@@ -474,13 +474,16 @@ export async function deleteTask(id: string): Promise<void> {
 export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
   const ctx = await getSupabaseContext();
   if (ctx) {
+    const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
+    const today = localDateInTimezone(timezone);
     const planTasks = unwrapSupabase(
       await ctx.supabase
         .from("daily_plan_tasks")
-        .select("id, daily_plans!inner(status), tasks!inner(required_focus_minutes)")
+        .select("id, daily_plans!inner(status, plan_date), tasks!inner(required_focus_minutes)")
         .eq("user_id", ctx.userId)
         .eq("task_id", id)
         .eq("daily_plans.status", "active")
+        .eq("daily_plans.plan_date", today)
         .limit(1),
     ) as Array<{
       id: string;
@@ -498,13 +501,20 @@ export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
           p_plan_task_id: activePlanTask.id,
         }),
       );
+      // Ensure completed_at is stamped on tasks so daily-habit reset never reverts today's completion.
+      await ctx.supabase
+        .from("tasks")
+        .update({ status: "completed", completed_at: new Date().toISOString() })
+        .eq("id", id)
+        .eq("user_id", ctx.userId)
+        .is("completed_at", null);
       return { viaPlan: true };
     }
 
     assertSupabaseOk(
       await ctx.supabase
         .from("tasks")
-        .update({ status: "completed" })
+        .update({ status: "completed", completed_at: new Date().toISOString() })
         .eq("id", id)
         .eq("user_id", ctx.userId)
         .neq("status", "completed"),
@@ -517,8 +527,12 @@ export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
       `select pt.id, t.required_focus_minutes as task_req
        from public.daily_plan_tasks pt
        join public.daily_plans p on p.id = pt.plan_id
+       join public.profiles pr on pr.id = p.user_id
        join public.tasks t on t.id = pt.task_id
-       where pt.user_id = $1 and pt.task_id = $2 and p.status = 'active'
+       where pt.user_id = $1
+         and pt.task_id = $2
+         and p.status = 'active'
+         and p.plan_date = (now() at time zone pr.timezone)::date
        limit 1`,
       [LOCAL_USER_ID, id],
     );
@@ -530,11 +544,16 @@ export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
           ? "public.rpc_complete_plan_task_direct"
           : "public.rpc_complete_plan_task";
       await db.query(`select ${rpcName}($1)`, [activePlanTask.id]);
+      await db.query(
+        `update public.tasks set status = 'completed', completed_at = coalesce(completed_at, now())
+         where id = $1 and user_id = $2`,
+        [id, LOCAL_USER_ID],
+      );
       return { viaPlan: true };
     }
 
     await db.query(
-      `update public.tasks set status = 'completed'
+      `update public.tasks set status = 'completed', completed_at = now()
        where id = $1 and user_id = $2 and status <> 'completed'`,
       [id, LOCAL_USER_ID],
     );
@@ -548,7 +567,7 @@ export async function reopenTask(id: string): Promise<void> {
     assertSupabaseOk(
       await ctx.supabase
         .from("tasks")
-        .update({ status: "todo" })
+        .update({ status: "todo", completed_at: null })
         .eq("id", id)
         .eq("user_id", ctx.userId)
         .eq("status", "completed"),
@@ -558,7 +577,7 @@ export async function reopenTask(id: string): Promise<void> {
 
   await withUser(async (db) => {
     await db.query(
-      `update public.tasks set status = 'todo'
+      `update public.tasks set status = 'todo', completed_at = null
        where id = $1 and user_id = $2 and status = 'completed'`,
       [id, LOCAL_USER_ID],
     );
