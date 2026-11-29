@@ -67,7 +67,11 @@ export function TaskRow({
     }
   }, [task.id, inspectorOpen]);
   const rowStatus = formatTaskRowStatus(task, timezone, locale);
-  const { completed } = rowStatus;
+  const [optimisticCompleted, setOptimisticCompleted] = useState(rowStatus.completed);
+  useEffect(() => {
+    setOptimisticCompleted(rowStatus.completed);
+  }, [rowStatus.completed]);
+  const completed = optimisticCompleted;
   const ageDays = Math.floor(
     (Date.now() - new Date(task.createdAt).getTime()) / 86_400_000,
   );
@@ -91,17 +95,21 @@ export function TaskRow({
       planStatus === "active");
 
   function toggleComplete() {
+    const prevCompleted = completed;
+    setOptimisticCompleted(!prevCompleted);
     startTransition(async () => {
-      const result = completed
+      const result = prevCompleted
         ? await reopenTaskAction(task.id)
         : await completeTaskAction(task.id);
       if (result.error) {
+        setOptimisticCompleted(prevCompleted);
         toast.push("error", result.error);
       } else if (result.success) {
-        if (!completed) {
+        if (!prevCompleted) {
           toast.push("success", result.success, {
             label: isVi ? "Hoàn tác" : "Undo",
             onClick: () => {
+              setOptimisticCompleted(false);
               startTransition(async () => {
                 await reopenTaskAction(task.id);
               });

@@ -166,6 +166,7 @@ fun HomeScreen(
     var showThemePickerSheet by remember { mutableStateOf(false) }
     var showAiSheet by remember { mutableStateOf(false) }
     var aiSheetAutoVoice by remember { mutableStateOf(false) }
+    var gateBotCheerText by remember { mutableStateOf<String?>(null) }
     var aiOrbOffsetX by remember { mutableFloatStateOf(0f) }
     var aiOrbOffsetY by remember { mutableFloatStateOf(0f) }
     var dailyFocusGoalMin by remember { mutableIntStateOf(90) }
@@ -326,6 +327,16 @@ fun HomeScreen(
                 }
                 planSnapshot = snapshot
                 planUnlocked = snapshot.unlocked
+                earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
+                gateBotCheerText = if (snapshot.unlocked) {
+                    tr("Gate unlocked! Enjoy your freedom 🎉", "Cổng đã mở! Tận hưởng nhé 🎉")
+                } else {
+                    tr("Awesome! +5m earned 🎉", "Tuyệt vời! +5p thưởng 🎉")
+                }
+                scope.launch {
+                    delay(3000L)
+                    gateBotCheerText = null
+                }
                 if (snapshot.unlocked) {
                     banner = "All planned tasks completed — restricted apps are now unlocked!"
                 }
@@ -1104,13 +1115,14 @@ fun HomeScreen(
                     ) {
                         AiRobotAvatar(
                             size = 32.dp,
-                            mood = if (planUnlocked) RobotMood.SUCCESS else RobotMood.IDLE,
+                            mood = if (planUnlocked || gateBotCheerText != null) RobotMood.SUCCESS else RobotMood.IDLE,
                         )
                         Text(
-                            text = "GateBot",
+                            text = gateBotCheerText ?: "GateBot",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = if (gateBotCheerText != null) Color(0xFF047857) else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
                         )
                     }
                 }
@@ -2636,7 +2648,7 @@ fun HomeScreen(
                 ) {
                     Column(Modifier.padding(16.dp)) {
                         Text(
-                            tr("Appearance · Theme Studio", "Giao diện · 4 Bảng màu"),
+                            tr("Appearance · Theme Studio", "Giao diện · 5 Bảng màu"),
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(4.dp))
@@ -2653,6 +2665,7 @@ fun HomeScreen(
                             Triple("auto", tr("Auto", "Tự động"), Color(0xFF78716C)),
                             Triple("crimson", "Crimson", Color(0xFFB91C1C)),
                             Triple("espresso", "Espresso", Color(0xFF28181A)),
+                            Triple("obsidian", "Obsidian OLED", Color(0xFF07070A)),
                             Triple("matcha", "Kyoto Matcha", Color(0xFF3F6A49)),
                             Triple("nordic", "Nordic Slate", Color(0xFF3B82F6)),
                         )

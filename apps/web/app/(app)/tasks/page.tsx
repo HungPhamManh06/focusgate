@@ -24,6 +24,7 @@ interface SearchParams {
   view?: string;
   kind?: string;
   q?: string;
+  habits?: string;
 }
 
 function buildHref(current: SearchParams, next: Partial<SearchParams>): string {
@@ -32,6 +33,7 @@ function buildHref(current: SearchParams, next: Partial<SearchParams>): string {
   if (merged.view && merged.view !== "open") params.set("view", merged.view);
   if (merged.kind) params.set("kind", merged.kind);
   if (merged.q) params.set("q", merged.q);
+  if (merged.habits === "1") params.set("habits", "1");
   const query = params.toString();
   return query ? `/tasks?${query}` : "/tasks";
 }
@@ -45,16 +47,18 @@ export default async function TasksPage({
   const view = params.view === "all" || params.view === "done" ? params.view : "open";
   const kind = kinds.includes(params.kind as TaskKind) ? (params.kind as TaskKind) : undefined;
   const search = params.q?.trim() || undefined;
+  const habitsOnly = params.habits === "1";
 
   const filters: TaskFilters = { view, kind: kind ?? null, search: search ?? null };
 
-  const [workspace, tasks, counts, plan, v2Settings] = await Promise.all([
+  const [workspace, rawTasks, counts, plan, v2Settings] = await Promise.all([
     getWorkspace(),
     listTasks(filters),
     getTaskCounts(),
     getTodayPlan(),
     getV2Settings().catch(() => null),
   ]);
+  const tasks = habitsOnly ? rawTasks.filter((t) => Boolean(t.isDailyHabit)) : rawTasks;
 
   const locale = v2Settings?.language ?? "en";
   const isVi = locale === "vi";
@@ -152,6 +156,18 @@ export default async function TasksPage({
                 {getKindLabel(option, locale)}
               </Link>
             ))}
+            <Link
+              href={buildHref(params, { habits: habitsOnly ? undefined : "1" })}
+              aria-current={habitsOnly ? "page" : undefined}
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                habitsOnly
+                  ? "border-success/35 bg-success-soft font-medium text-success"
+                  : "border-transparent text-muted hover:text-ink",
+              )}
+            >
+              🔁 {isVi ? "Thói quen" : "Habits"}
+            </Link>
           </div>
 
           <TaskSearch initialQuery={search} />

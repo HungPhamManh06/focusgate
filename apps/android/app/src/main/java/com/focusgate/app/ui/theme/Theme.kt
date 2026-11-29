@@ -110,6 +110,30 @@ private val NordicSlateColors = darkColorScheme(
     outline = Color(0xFF273452),
 )
 
+private val ObsidianOledColors = darkColorScheme(
+    primary = Color(0xFFF43F5E),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF2E0D15),
+    onPrimaryContainer = Color(0xFFFFE4E6),
+    secondary = Color(0xFF34D399),
+    onSecondary = Color(0xFF04261B),
+    secondaryContainer = Color(0xFF0B241C),
+    onSecondaryContainer = Color(0xFFA7F3D0),
+    tertiary = Color(0xFFF59E0B),
+    background = Color(0xFF050508),
+    onBackground = Color(0xFFF4F4F6),
+    surface = Color(0xFF0E0E12),
+    onSurface = Color(0xFFF4F4F6),
+    surfaceVariant = Color(0xFF17171D),
+    onSurfaceVariant = Color(0xFFA1A1AA),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0A0A0E),
+    surfaceContainer = Color(0xFF111116),
+    surfaceContainerHigh = Color(0xFF18181F),
+    surfaceContainerHighest = Color(0xFF1F1F28),
+    outline = Color(0xFF27272F),
+)
+
 @Composable
 fun FocusGateTheme(
     preset: String = "auto",
@@ -118,6 +142,7 @@ fun FocusGateTheme(
     val scheme = when (preset) {
         "crimson" -> CrimsonLightColors
         "espresso" -> EspressoDarkColors
+        "obsidian" -> ObsidianOledColors
         "matcha" -> KyotoMatchaColors
         "nordic" -> NordicSlateColors
         else -> if (isSystemInDarkTheme()) EspressoDarkColors else CrimsonLightColors
