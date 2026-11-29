@@ -98,13 +98,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <div className="flex items-center gap-2">
               <Link
                 href="/devices"
-                className="rounded-full border border-line bg-surface px-3 py-1.5 text-[11.5px] font-medium text-ink-soft"
+                className="whitespace-nowrap rounded-full border border-line bg-surface px-3 py-1.5 text-[11.5px] font-medium text-ink-soft"
               >
                 {isVi ? "Thiết bị" : "Devices"}
               </Link>
               <Link
                 href="/wallet"
-                className="rounded-full border border-line bg-surface px-3 py-1.5 text-[11.5px] font-medium text-ink-soft"
+                className="whitespace-nowrap rounded-full border border-line bg-surface px-3 py-1.5 text-[11.5px] font-medium text-ink-soft"
               >
                 {walletSummaryResult.minutes !== null
                   ? formatMinutes(walletSummaryResult.minutes)

@@ -30,15 +30,8 @@ export function DayTimelineRibbon({
   locale?: "en" | "vi";
 }) {
   const isVi = locale === "vi";
-  const [nowPct, setNowPct] = useState<number>(() => {
-    const d = new Date();
-    const mins = (d.getHours() - START_HOUR) * 60 + d.getMinutes();
-    return Math.max(0, Math.min(100, (mins / TOTAL_MINUTES) * 100));
-  });
-  const [nowLabel, setNowLabel] = useState<string>(() => {
-    const d = new Date();
-    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  });
+  const [nowPct, setNowPct] = useState<number>(0);
+  const [nowLabel, setNowLabel] = useState<string>("--:--");
   const [hoverInfo, setHoverInfo] = useState<{ pct: number; label: string } | null>(null);
 
   useEffect(() => {
@@ -48,6 +41,7 @@ export function DayTimelineRibbon({
       setNowPct(Math.max(0, Math.min(100, (mins / TOTAL_MINUTES) * 100)));
       setNowLabel(`${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`);
     };
+    tick();
     const id = window.setInterval(tick, 30_000);
     return () => window.clearInterval(id);
   }, []);

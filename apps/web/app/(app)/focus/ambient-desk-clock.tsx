@@ -22,7 +22,7 @@ const QUOTES_VI = [
 export function AmbientDeskClockTrigger() {
   const isVi = useLocale() === "vi";
   const [open, setOpen] = useState(false);
-  const [now, setNow] = useState(() => new Date());
+  const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -38,20 +38,21 @@ export function AmbientDeskClockTrigger() {
     };
   }, [open]);
 
-  const hours = String(now.getHours()).padStart(2, "0");
-  const minutes = String(now.getMinutes()).padStart(2, "0");
-  const seconds = String(now.getSeconds()).padStart(2, "0");
-  const dayProgress = Math.min(
-    100,
-    Math.round(((now.getHours() * 60 + now.getMinutes()) / 1440) * 100),
-  );
-  const dateStr = new Intl.DateTimeFormat(isVi ? "vi-VN" : "en-US", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  }).format(now);
+  const hours = now ? String(now.getHours()).padStart(2, "0") : "--";
+  const minutes = now ? String(now.getMinutes()).padStart(2, "0") : "--";
+  const seconds = now ? String(now.getSeconds()).padStart(2, "0") : "--";
+  const dayProgress = now
+    ? Math.min(100, Math.round(((now.getHours() * 60 + now.getMinutes()) / 1440) * 100))
+    : 0;
+  const dateStr = now
+    ? new Intl.DateTimeFormat(isVi ? "vi-VN" : "en-US", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      }).format(now)
+    : "";
   const quoteList = isVi ? QUOTES_VI : QUOTES_EN;
-  const quote = quoteList[now.getDate() % quoteList.length];
+  const quote = quoteList[(now ? now.getDate() : 0) % quoteList.length];
 
   return (
     <>

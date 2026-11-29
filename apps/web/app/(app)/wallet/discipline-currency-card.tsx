@@ -79,9 +79,9 @@ export function DisciplineCurrencyCard({
               }}
             />
           </div>
-          <div className="flex items-center justify-between pt-0.5 text-[10px] uppercase tracking-[0.14em] text-white/50">
-            <span>{displayName}</span>
-            <span>{remainingPct}% {isVi ? "còn lại" : "left"}</span>
+          <div className="flex items-center justify-between gap-3 pt-0.5 text-[10px] uppercase tracking-[0.14em] text-white/50">
+            <span className="min-w-0 truncate">{displayName}</span>
+            <span className="shrink-0 whitespace-nowrap">{remainingPct}% {isVi ? "còn lại" : "left"}</span>
           </div>
         </div>
       </div>
