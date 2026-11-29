@@ -177,17 +177,17 @@ export default async function DashboardPage() {
           </Link>
           <Link
             href="/planner"
-            className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-surface-2/70"
+            className="flex min-w-0 items-center justify-between gap-1.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-surface-2/70 sm:gap-2 sm:px-3"
           >
-            <div>
-              <p className="flex items-center gap-1 text-[10.5px] font-medium text-muted">
-                <Target className="size-3 text-accent" /> {isVi ? "Mở cổng" : "Gate"}
+            <div className="min-w-0">
+              <p className="flex items-center gap-1 whitespace-nowrap text-[10.5px] font-medium text-muted">
+                <Target className="size-3 shrink-0 text-accent" /> {isVi ? "Mở cổng" : "Gate"}
               </p>
-              <p className="mt-0.5 text-[16px] font-bold text-ink tabular-nums">
+              <p className="mt-0.5 truncate text-[14px] font-bold text-ink tabular-nums sm:text-[16px]">
                 {planStat.value}
               </p>
             </div>
-            <svg width="32" height="32" viewBox="0 0 36 36" className="shrink-0" aria-label="Gate readiness">
+            <svg width="28" height="28" viewBox="0 0 36 36" className="hidden shrink-0 sm:block" aria-label="Gate readiness">
               <circle cx="18" cy="18" r="14" fill="none" stroke="var(--surface-2)" strokeWidth="4" />
               <circle
                 cx="18"

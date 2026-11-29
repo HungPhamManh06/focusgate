@@ -15,8 +15,27 @@ const PRESETS: Array<{ id: MiniPreset; label: string; labelVi: string }> = [
 export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
   const [playing, setPlaying] = useState(false);
   const [preset, setPreset] = useState<MiniPreset>("brown");
+  const [volume, setVolume] = useState<number>(0.25);
   const [bars, setBars] = useState<number[]>([4, 8, 12, 7, 5]);
   const ctxRef = useRef<AudioContext | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("focusgate-ambient-volume"));
+      if (Number.isFinite(saved) && saved >= 0.05 && saved <= 1) {
+        setVolume(saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    if (gainRef.current) {
+      gainRef.current.gain.value = volume;
+    }
+  }, [volume]);
 
   const stop = () => {
     if (ctxRef.current) {
@@ -75,7 +94,8 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
     const freqData = new Uint8Array(analyser.frequencyBinCount);
 
     const gain = ctx.createGain();
-    gain.gain.value = 0.22;
+    gain.gain.value = volume;
+    gainRef.current = gain;
 
     src.connect(filter);
     filter.connect(analyser);
@@ -180,6 +200,33 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
           </button>
         ))}
       </div>
+
+      {playing ? (
+        <div className="mt-2.5 flex items-center gap-2 border-t border-line/60 pt-2">
+          <Volume2 className="size-3 shrink-0 text-muted" />
+          <input
+            type="range"
+            min={5}
+            max={100}
+            step={5}
+            value={Math.round(volume * 100)}
+            aria-label={isVi ? "Âm lượng nền" : "Ambient volume"}
+            onChange={(e) => {
+              const next = Number(e.target.value) / 100;
+              setVolume(next);
+              try {
+                window.localStorage.setItem("focusgate-ambient-volume", String(next));
+              } catch {
+                // ignore
+              }
+            }}
+            className="h-1 flex-1 cursor-pointer accent-[var(--accent)]"
+          />
+          <span className="w-7 text-right font-mono text-[10px] text-muted tabular-nums">
+            {Math.round(volume * 100)}%
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }

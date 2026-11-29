@@ -163,7 +163,9 @@ export default async function FocusPage({
             value={
               isVi && metrics.planFocusLeftValue === "No plan"
                 ? "Chưa có"
-                : metrics.planFocusLeftValue
+                : isVi && metrics.planFocusLeftValue === "Not configured"
+                  ? "Chưa thiết lập"
+                  : metrics.planFocusLeftValue
             }
             hint={
               isVi

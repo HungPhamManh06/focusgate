@@ -1528,7 +1528,7 @@ fun HomeScreen(
                             }
                         }
                     }
-                    // FocusGate 10.0: Daily Focus Goal Progress Bar
+                    // FocusGate 18.0: Daily Focus Goal Progress Bar + Milestone Selector Chips
                     val estimatedDoneMin = (mustDoDone * 25).coerceAtMost(dailyFocusGoalMin)
                     val goalFraction = (estimatedDoneMin.toFloat() / dailyFocusGoalMin.toFloat()).coerceIn(0f, 1f)
                     Spacer(Modifier.height(8.dp))
@@ -1537,22 +1537,15 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                dailyFocusGoalMin = when (dailyFocusGoalMin) {
-                                    60 -> 90
-                                    90 -> 120
-                                    else -> 60
-                                }
-                            }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = tr("Daily Focus Goal (tap to cycle)", "Mục tiêu Tập trung Ngày (chạm để đổi)"),
+                                text = tr("Daily Focus Goal", "Mục tiêu Tập trung Ngày"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -1566,8 +1559,49 @@ fun HomeScreen(
                         Spacer(Modifier.height(6.dp))
                         LinearProgressIndicator(
                             progress = { goalFraction },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp)),
                         )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(60, 90, 120).forEach { targetMin ->
+                                val selected = dailyFocusGoalMin == targetMin
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
+                                    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        dailyFocusGoalMin = targetMin
+                                    },
+                                ) {
+                                    Text(
+                                        text = if (isVi) "${targetMin}p" else "${targetMin}m",
+                                        modifier = Modifier.padding(vertical = 5.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.onPrimary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
                 item {

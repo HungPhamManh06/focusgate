@@ -1,5 +1,7 @@
 package com.focusgate.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,13 +15,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
- * FocusGate 9.0: Interactive Permission Health Checklist Card on Android GUARD tab.
+ * FocusGate 18.0: Collapsible Permission Health Card on Android GUARD tab.
+ * Auto-collapses into a compact emerald shield pill once all 3/3 permissions are granted.
  */
 @Composable
 fun PermissionHealthCard(
@@ -35,54 +43,81 @@ fun PermissionHealthCard(
         (if (isVi) "Quyền thông báo trực tiếp (Notifications)" else "Live Notifications") to notificationsGranted,
     )
     val readyCount = items.count { it.second }
+    val allReady = readyCount == items.size
     val progress = readyCount.toFloat() / items.size.toFloat()
+    var expanded by remember(allReady) { mutableStateOf(!allReady) }
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { if (allReady) expanded = !expanded },
+    ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = if (isVi) "Sức khỏe Quyền Bảo vệ ($readyCount/3)" else "Protection Health ($readyCount/3)",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (readyCount < items.size) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (allReady) {
+                            if (isVi) "✓ Bảo vệ toàn diện (3/3)" else "✓ Full Protection Active (3/3)"
+                        } else {
+                            if (isVi) "Sức khỏe Quyền Bảo vệ ($readyCount/3)" else "Protection Health ($readyCount/3)"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (allReady) Color(0xFF047857) else MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (allReady && !expanded) {
+                        Text(
+                            text = if (isVi) "Tất cả quyền đã sẵn sàng · Chạm để xem chi tiết" else "All permissions ready · Tap to view details",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (!allReady) {
                     TextButton(onClick = onOpenSetup) {
                         Text(if (isVi) "Cấp quyền" else "Fix now")
                     }
+                } else {
+                    Text(
+                        text = if (expanded) "▲" else "▼",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
-
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            items.forEach { (label, ok) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            AnimatedVisibility(visible = expanded || !allReady) {
+                Column {
+                    Spacer(Modifier.height(8.dp))
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    Text(
-                        text = if (ok) "✓" else "•",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
+                    Spacer(Modifier.height(10.dp))
+                    items.forEach { (label, ok) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = if (ok) "✓" else "•",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
                 }
             }
         }

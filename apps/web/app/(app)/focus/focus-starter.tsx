@@ -282,9 +282,19 @@ export function FocusStarter({
                     !preset.disabled && mode === preset.mode && "text-accent",
                   )}
                 >
-                  {preset.label}
+                  {isVi && preset.mode === "pomodoro_25_5"
+                    ? "Khối nhanh"
+                    : isVi && preset.mode === "pomodoro_50_10"
+                      ? "Tập trung sâu"
+                      : preset.label}
                 </span>
-                <span className="mt-0.5 block text-[10.5px] text-muted">{preset.hint}</span>
+                <span className="mt-0.5 block text-[10.5px] text-muted">
+                  {isVi && preset.mode === "pomodoro_25_5"
+                    ? "25p tập trung · 5p nghỉ"
+                    : isVi && preset.mode === "pomodoro_50_10"
+                      ? "50p tập trung · 10p nghỉ"
+                      : preset.hint}
+                </span>
                 {preset.disabledReason ? (
                   <span className="mt-1.5 block text-[10px] leading-snug text-warning">
                     {preset.disabledReason}

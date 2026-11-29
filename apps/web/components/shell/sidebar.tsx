@@ -351,8 +351,8 @@ export function Sidebar({
 
         <div
           className={cn(
-            "flex items-center border-t border-line pt-3",
-            collapsed ? "flex-col gap-2" : "justify-between",
+            "border-t border-line pt-3",
+            collapsed ? "flex flex-col items-center gap-2" : "space-y-2.5",
           )}
         >
           <div className="flex min-w-0 items-center gap-2.5">
@@ -363,15 +363,22 @@ export function Sidebar({
               {initials(displayName)}
             </span>
             {!collapsed ? (
-              <div className="min-w-0">
-                <p className="truncate text-[12.5px] font-medium">{displayName}</p>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[12.5px] font-semibold text-ink">{displayName}</p>
                 <p className="truncate text-[11px] text-muted">
                   {authEmail ?? (isVi ? "Không gian cục bộ" : "Local workspace")}
                 </p>
               </div>
             ) : null}
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div
+            className={cn(
+              "flex shrink-0 items-center",
+              collapsed
+                ? "flex-col gap-1"
+                : "justify-between rounded-xl border border-line/70 bg-surface-2/60 px-1.5 py-1",
+            )}
+          >
             <button
               type="button"
               onClick={() => {

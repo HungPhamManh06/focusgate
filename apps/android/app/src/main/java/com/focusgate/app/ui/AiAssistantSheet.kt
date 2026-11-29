@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import com.focusgate.app.util.AndroidCommandExecutor
 import com.focusgate.app.util.PlanSyncManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -74,6 +75,8 @@ fun AiAssistantSheetContent(
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var listeningVoice by remember { mutableStateOf(false) }
+    var celebrating by remember { mutableStateOf(false) }
     var voiceLang by remember { mutableStateOf(if (isVi) "vi-VN" else "en-US") }
     var ttsEnabled by remember { mutableStateOf(false) }
     var voiceError by remember { mutableStateOf<String?>(null) }
@@ -160,6 +163,13 @@ fun AiAssistantSheetContent(
                     ),
                 )
                 speakIfEnabled(reply.reply)
+                if (reply.actionExecuted) {
+                    celebrating = true
+                    scope.launch {
+                        delay(2800L)
+                        celebrating = false
+                    }
+                }
                 if (!reply.deviceCommandJson.isNullOrBlank()) {
                     AndroidCommandExecutor.execute(
                         context = context,
@@ -187,6 +197,7 @@ fun AiAssistantSheetContent(
     val speechLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
     ) { result ->
+        listeningVoice = false
         if (result.resultCode == Activity.RESULT_OK) {
             val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             val spoken = matches?.firstOrNull()?.trim().orEmpty()
@@ -198,18 +209,20 @@ fun AiAssistantSheetContent(
 
     fun launchVoiceInput() {
         voiceError = null
+        listeningVoice = true
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLang)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, voiceLang)
             putExtra(
                 RecognizerIntent.EXTRA_PROMPT,
-                if (isVi) "Nói lệnh cho FocusGate AI..." else "Speak a command for FocusGate AI...",
+                if (isVi) "Nói lệnh cho GateBot..." else "Speak a command for GateBot...",
             )
         }
         runCatching {
             speechLauncher.launch(intent)
         }.onFailure {
+            listeningVoice = false
             voiceError = if (isVi) {
                 "Thiết bị chưa cài dịch vụ nhận diện giọng nói (Google Speech)."
             } else {
@@ -246,9 +259,15 @@ fun AiAssistantSheetContent(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val robotMood = when {
+                    listeningVoice -> RobotMood.LISTENING
+                    busy -> RobotMood.THINKING
+                    celebrating -> RobotMood.SUCCESS
+                    else -> RobotMood.IDLE
+                }
                 AiRobotAvatar(
                     size = 38.dp,
-                    mood = if (busy) RobotMood.THINKING else RobotMood.IDLE,
+                    mood = robotMood,
                 )
                 Spacer(Modifier.width(10.dp))
                 Column {
@@ -258,10 +277,11 @@ fun AiAssistantSheetContent(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = if (busy) {
-                            if (isVi) "Để mình xử lý nhé..." else "Working on it..."
-                        } else {
-                            if (isVi) "Sẵn sàng giúp bạn · Web · PC · Android" else "Ready to help · Web · PC · Android"
+                        text = when {
+                            listeningVoice -> if (isVi) "Mình đang lắng nghe..." else "Listening closely..."
+                            busy -> if (isVi) "Để mình xử lý nhé..." else "Working on it..."
+                            celebrating -> if (isVi) "Xong rồi đó!" else "All done!"
+                            else -> if (isVi) "Sẵn sàng giúp bạn · Web · PC · Android" else "Ready to help · Web · PC · Android"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
