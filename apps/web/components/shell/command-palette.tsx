@@ -41,10 +41,10 @@ interface QuickActionItem {
   run: () => void;
 }
 
-function applyThemePreset(preset: "crimson" | "espresso" | "matcha" | "nordic") {
-  const isDark = preset === "espresso";
+function applyThemePreset(preset: "crimson" | "espresso" | "obsidian" | "matcha" | "nordic") {
+  const isDark = preset === "espresso" || preset === "obsidian";
   document.documentElement.classList.toggle("dark", isDark);
-  if (preset === "matcha" || preset === "nordic") {
+  if (preset === "matcha" || preset === "nordic" || preset === "obsidian") {
     document.documentElement.setAttribute("data-preset", preset);
   } else {
     document.documentElement.removeAttribute("data-preset");
@@ -172,6 +172,32 @@ export function CommandPalette() {
           playTabSwitchSfx();
           setOpen(false);
           router.push("/focus");
+        },
+      },
+      {
+        id: "act-open-gatebot",
+        labelEn: "Chat with GateBot AI",
+        labelVi: "Mở trợ lý GateBot AI",
+        keywords: "ai robot gatebot assistant voice chat",
+        icon: Command,
+        run: () => {
+          pushRecent("gatebot ai");
+          playTabSwitchSfx();
+          setOpen(false);
+          window.dispatchEvent(new CustomEvent("focusgate:open-ai"));
+        },
+      },
+      {
+        id: "act-theme-obsidian",
+        labelEn: "Theme: Obsidian OLED",
+        labelVi: "Giao diện: Đen Thuần OLED",
+        keywords: "theme obsidian oled dark black",
+        icon: Palette,
+        run: () => {
+          applyThemePreset("obsidian");
+          pushRecent("theme obsidian");
+          playTabSwitchSfx();
+          setOpen(false);
         },
       },
       {

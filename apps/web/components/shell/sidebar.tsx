@@ -212,7 +212,7 @@ export function Sidebar({
             {isVi ? "Không gian làm việc" : "Workspace"}
           </p>
         ) : null}
-        <ul className="space-y-1">
+        <ul className="space-y-0.5">
           {navItems.map((item) => {
             const active = isNavActive(item, pathname);
             const label = isVi ? item.labelVi : item.label;
@@ -223,7 +223,7 @@ export function Sidebar({
                   title={collapsed ? label : undefined}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "group flex h-10 items-center rounded-xl text-[13.5px] transition-colors",
+                    "group flex h-9 items-center rounded-xl text-[13px] transition-colors",
                     collapsed ? "justify-center px-0" : "gap-3 px-3",
                     active
                       ? "bg-accent-soft font-medium text-accent"
@@ -232,7 +232,7 @@ export function Sidebar({
                 >
                   <item.icon
                     className={cn(
-                      "size-[17px] shrink-0",
+                      "size-[16px] shrink-0",
                       active ? "text-accent" : "text-muted group-hover:text-ink-soft",
                     )}
                     strokeWidth={1.8}
@@ -248,7 +248,7 @@ export function Sidebar({
               title={collapsed ? (isVi ? "Thiết bị" : "Devices") : undefined}
               aria-current={pathname === "/devices" ? "page" : undefined}
               className={cn(
-                "group flex h-10 items-center rounded-xl text-[13.5px] transition-colors",
+                "group flex h-9 items-center rounded-xl text-[13px] transition-colors",
                 collapsed ? "justify-center px-0" : "gap-3 px-3",
                 pathname === "/devices"
                   ? "bg-accent-soft font-medium text-accent"
@@ -257,7 +257,7 @@ export function Sidebar({
             >
               <Laptop
                 className={cn(
-                  "size-[17px] shrink-0",
+                  "size-[16px] shrink-0",
                   pathname === "/devices" ? "text-accent" : "text-muted group-hover:text-ink-soft",
                 )}
                 strokeWidth={1.8}
@@ -271,7 +271,7 @@ export function Sidebar({
               title={collapsed ? (isVi ? "Cài đặt" : "Settings") : undefined}
               aria-current={pathname === "/settings" ? "page" : undefined}
               className={cn(
-                "group flex h-10 items-center rounded-xl text-[13.5px] transition-colors",
+                "group flex h-9 items-center rounded-xl text-[13px] transition-colors",
                 collapsed ? "justify-center px-0" : "gap-3 px-3",
                 pathname === "/settings"
                   ? "bg-accent-soft font-medium text-accent"
@@ -280,7 +280,7 @@ export function Sidebar({
             >
               <Settings
                 className={cn(
-                  "size-[17px] shrink-0",
+                  "size-[16px] shrink-0",
                   pathname === "/settings" ? "text-accent" : "text-muted group-hover:text-ink-soft",
                 )}
                 strokeWidth={1.8}
@@ -291,41 +291,32 @@ export function Sidebar({
         </ul>
       </nav>
 
-      <div className={cn("space-y-3 pb-4", collapsed ? "px-2.5" : "px-4")}>
+      <div className={cn("space-y-2 pb-3 pt-2", collapsed ? "px-2.5" : "px-3.5")}>
         {!collapsed ? (
           <>
             <SidebarAmbientPlayer isVi={isVi} />
-            <div className="rounded-2xl border border-line bg-surface-2 p-3.5">
-              <div className="flex items-center justify-between">
-                <p className="label-xs text-muted">{isVi ? "Thời gian khả dụng" : "Available time"}</p>
-                {hasAvailableTime ? (
-                  <span
-                    className="size-2 rounded-full bg-success"
-                    title={isVi ? "Có thời gian giải trí khả dụng" : "Leisure time available"}
-                  />
-                ) : null}
-              </div>
-              {walletError || availableMinutes === null ? (
-                <p className="mt-2 text-[12px] font-medium text-warning">
-                  {isVi ? "Không tải được số dư" : "Balance unavailable"}
-                </p>
-              ) : (
-                <p className="mt-2 font-display text-[28px] leading-none tracking-[-0.02em] tabular-nums">
-                  {formatMinutes(availableMinutes)}
-                </p>
-              )}
-              <Link
-                href="/wallet"
-                className="mt-2.5 inline-flex items-center gap-1 text-[11.5px] font-medium text-accent hover:underline"
-              >
+            <Link
+              href="/wallet"
+              className="flex items-center justify-between rounded-xl border border-line bg-surface-2/80 px-3 py-2 transition-colors hover:border-accent/40 hover:bg-surface-2"
+            >
+              <span className="flex items-center gap-2 text-[11.5px] font-medium text-muted">
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    hasAvailableTime ? "bg-success" : "bg-muted/40",
+                  )}
+                />
+                {isVi ? "Ví thưởng" : "Reward wallet"}
+              </span>
+              <span className="inline-flex items-center gap-1 font-mono text-[12.5px] font-semibold text-ink tabular-nums">
                 {walletError || availableMinutes === null
-                  ? isVi ? "Thử lại trong ví" : "Retry in wallet"
-                  : isVi ? "Mở ví thưởng" : "Open wallet"}{" "}
-                <ArrowUpRight className="size-3" />
-              </Link>
-            </div>
+                  ? "—"
+                  : formatMinutes(availableMinutes)}
+                <ArrowUpRight className="size-3 text-accent" />
+              </span>
+            </Link>
 
-            <div className="flex items-center justify-between rounded-xl border border-line bg-surface-2/60 px-3 py-2">
+            <div className="flex items-center justify-between rounded-xl border border-line bg-surface-2/60 px-3 py-1.5">
               <span className="text-[11px] font-medium text-muted">
                 {isVi ? "Bảng màu" : "Theme"}
               </span>
@@ -338,7 +329,7 @@ export function Sidebar({
                     title={t.label}
                     aria-label={t.label}
                     className={cn(
-                      "size-4 rounded-full border border-white/40 transition-transform hover:scale-125",
+                      "size-3.5 rounded-full border border-white/40 transition-transform hover:scale-125",
                       activePreset === t.id && "ring-2 ring-accent ring-offset-1 ring-offset-surface",
                     )}
                     style={{ backgroundColor: t.dot }}

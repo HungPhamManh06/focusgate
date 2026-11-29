@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +71,7 @@ fun AiAssistantSheetContent(
     isVi: Boolean,
     onActionMutated: () -> Unit,
     onOpenSanctuary: () -> Unit = {},
+    autoLaunchVoice: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -228,6 +230,12 @@ fun AiAssistantSheetContent(
             } else {
                 "No system speech recognition service found on this device."
             }
+        }
+    }
+
+    LaunchedEffect(autoLaunchVoice) {
+        if (autoLaunchVoice) {
+            launchVoiceInput()
         }
     }
 

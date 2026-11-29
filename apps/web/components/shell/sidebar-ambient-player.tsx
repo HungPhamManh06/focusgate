@@ -132,100 +132,102 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
   }, [playing, preset]);
 
   return (
-    <div className="rounded-2xl border border-line bg-surface-2/70 p-3">
+    <div className="rounded-xl border border-line bg-surface-2/70 p-2.5">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => setPlaying((p) => !p)}
-          className="flex min-w-0 items-center gap-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <span
             className={cn(
-              "flex size-7 shrink-0 items-center justify-center rounded-lg border transition-colors",
+              "flex size-6 shrink-0 items-center justify-center rounded-lg border transition-colors",
               playing
                 ? "border-accent bg-accent text-white"
                 : "border-line bg-surface text-muted hover:text-ink",
             )}
           >
-            {playing ? <Volume2 className="size-3.5" /> : <Headphones className="size-3.5" />}
+            {playing ? <Volume2 className="size-3" /> : <Headphones className="size-3" />}
           </span>
-          <div className="min-w-0">
+          <div className="flex min-w-0 items-baseline gap-1.5">
             <p className="truncate text-[11.5px] font-medium text-ink">
               {playing
                 ? isVi
-                  ? "Đang phát nền"
-                  : "Ambient playing"
+                  ? "Đang phát"
+                  : "Playing"
                 : isVi
                   ? "Âm thanh nền"
-                  : "Quick ambient"}
+                  : "Ambient"}
             </p>
-            <p className="text-[10px] text-muted">
-              {PRESETS.find((p) => p.id === preset)?.[isVi ? "labelVi" : "label"]}
-            </p>
+            <span className="truncate text-[10px] text-muted">
+              · {PRESETS.find((p) => p.id === preset)?.[isVi ? "labelVi" : "label"]}
+            </span>
           </div>
         </button>
 
         {playing ? (
-          <div className="flex h-5 items-end gap-0.5 pr-1" aria-hidden>
+          <div className="flex h-4 items-end gap-0.5 pr-0.5" aria-hidden>
             {bars.map((h, idx) => (
               <span
                 key={idx}
                 className="w-0.5 rounded-full bg-accent transition-all duration-100"
-                style={{ height: `${h}px` }}
+                style={{ height: `${Math.min(14, h)}px` }}
               />
             ))}
           </div>
         ) : (
-          <VolumeX className="size-3.5 text-muted/60" />
+          <VolumeX className="size-3.5 shrink-0 text-muted/60" />
         )}
       </div>
 
-      <div className="mt-2.5 flex gap-1">
-        {PRESETS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => {
-              setPreset(item.id);
-              setPlaying(true);
-            }}
-            className={cn(
-              "flex-1 rounded-lg border px-1.5 py-1 text-[10.5px] font-medium transition-colors",
-              preset === item.id && playing
-                ? "border-accent bg-accent-soft text-accent"
-                : "border-line bg-surface text-muted hover:text-ink",
-            )}
-          >
-            {isVi ? item.labelVi : item.label}
-          </button>
-        ))}
-      </div>
-
       {playing ? (
-        <div className="mt-2.5 flex items-center gap-2 border-t border-line/60 pt-2">
-          <Volume2 className="size-3 shrink-0 text-muted" />
-          <input
-            type="range"
-            min={5}
-            max={100}
-            step={5}
-            value={Math.round(volume * 100)}
-            aria-label={isVi ? "Âm lượng nền" : "Ambient volume"}
-            onChange={(e) => {
-              const next = Number(e.target.value) / 100;
-              setVolume(next);
-              try {
-                window.localStorage.setItem("focusgate-ambient-volume", String(next));
-              } catch {
-                // ignore
-              }
-            }}
-            className="h-1 flex-1 cursor-pointer accent-[var(--accent)]"
-          />
-          <span className="w-7 text-right font-mono text-[10px] text-muted tabular-nums">
-            {Math.round(volume * 100)}%
-          </span>
-        </div>
+        <>
+          <div className="mt-2 flex gap-1">
+            {PRESETS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setPreset(item.id);
+                  setPlaying(true);
+                }}
+                className={cn(
+                  "flex-1 rounded-lg border px-1.5 py-1 text-[10.5px] font-medium transition-colors",
+                  preset === item.id
+                    ? "border-accent bg-accent-soft text-accent"
+                    : "border-line bg-surface text-muted hover:text-ink",
+                )}
+              >
+                {isVi ? item.labelVi : item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-2 flex items-center gap-2 border-t border-line/60 pt-2">
+            <Volume2 className="size-3 shrink-0 text-muted" />
+            <input
+              type="range"
+              min={5}
+              max={100}
+              step={5}
+              value={Math.round(volume * 100)}
+              aria-label={isVi ? "Âm lượng nền" : "Ambient volume"}
+              onChange={(e) => {
+                const next = Number(e.target.value) / 100;
+                setVolume(next);
+                try {
+                  window.localStorage.setItem("focusgate-ambient-volume", String(next));
+                } catch {
+                  // ignore
+                }
+              }}
+              className="h-1 flex-1 cursor-pointer accent-[var(--accent)]"
+            />
+            <span className="w-7 text-right font-mono text-[10px] text-muted tabular-nums">
+              {Math.round(volume * 100)}%
+            </span>
+          </div>
+        </>
       ) : null}
     </div>
   );

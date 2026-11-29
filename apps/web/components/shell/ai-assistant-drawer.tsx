@@ -182,8 +182,17 @@ export function AiAssistantDrawer() {
       setVoiceIsError(!detail.ok);
       setVoiceStatus(`${detail.ok ? "💻 PC:" : "⚠️ PC:"} ${detail.message}`);
     };
+    const onOpenAi = () => {
+      setOpen(true);
+      setProactiveGreeting(null);
+      window.setTimeout(() => inputRef.current?.focus(), 80);
+    };
     window.addEventListener("focusgate:device-result", onDeviceResult);
-    return () => window.removeEventListener("focusgate:device-result", onDeviceResult);
+    window.addEventListener("focusgate:open-ai", onOpenAi);
+    return () => {
+      window.removeEventListener("focusgate:device-result", onDeviceResult);
+      window.removeEventListener("focusgate:open-ai", onOpenAi);
+    };
   }, []);
 
   useEffect(() => {

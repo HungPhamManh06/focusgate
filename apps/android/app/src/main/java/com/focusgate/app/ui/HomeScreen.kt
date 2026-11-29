@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -164,6 +165,7 @@ fun HomeScreen(
     var showScratchpadSheet by remember { mutableStateOf(false) }
     var showThemePickerSheet by remember { mutableStateOf(false) }
     var showAiSheet by remember { mutableStateOf(false) }
+    var aiSheetAutoVoice by remember { mutableStateOf(false) }
     var aiOrbOffsetX by remember { mutableFloatStateOf(0f) }
     var aiOrbOffsetY by remember { mutableFloatStateOf(0f) }
     var dailyFocusGoalMin by remember { mutableIntStateOf(90) }
@@ -763,14 +765,19 @@ fun HomeScreen(
     }
 
     if (showAiSheet) {
-        ModalBottomSheet(onDismissRequest = { showAiSheet = false }) {
+        ModalBottomSheet(onDismissRequest = {
+            showAiSheet = false
+            aiSheetAutoVoice = false
+        }) {
             AiAssistantSheetContent(
                 isVi = isVi,
                 onActionMutated = { syncPlanFromWeb(silent = true) },
                 onOpenSanctuary = {
                     showAiSheet = false
+                    aiSheetAutoVoice = false
                     showSanctuaryFullscreen = true
                 },
+                autoLaunchVoice = aiSheetAutoVoice,
             )
         }
     }
@@ -1075,9 +1082,19 @@ fun HomeScreen(
                                 aiOrbOffsetY = (aiOrbOffsetY + dragAmount.y).coerceIn(-1100f, 40f)
                             }
                         }
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showAiSheet = true
+                        .pointerInput(Unit) {
+                            detectTapGestures(
+                                onTap = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    aiSheetAutoVoice = false
+                                    showAiSheet = true
+                                },
+                                onLongPress = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    aiSheetAutoVoice = true
+                                    showAiSheet = true
+                                },
+                            )
                         },
                 ) {
                     Row(
@@ -2532,6 +2549,85 @@ fun HomeScreen(
             } // end HomeBottomTab.TODAY
 
             if (bottomTab == HomeBottomTab.GUARD) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "${pendingBlocked.size}",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = tr("Blocked", "App chặn"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = if (isVi) "${earnedMinutesBalance}p" else "${earnedMinutesBalance}m",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                text = tr("Earned", "Quỹ thưởng"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (planUnlocked) Color(0x1F10B981) else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = if (planUnlocked) tr("Open", "Đã mở") else tr("Locked", "Đang khóa"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (planUnlocked) Color(0xFF047857) else MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = tr("Gate", "Cổng"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
             item {
                 Card(
                     modifier = Modifier
