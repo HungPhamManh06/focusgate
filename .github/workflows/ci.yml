@@ -41,7 +41,7 @@ jobs:
         run: >
           dotnet publish apps/windows-agent/src/FocusGate.Agent.Poc/FocusGate.Agent.Poc.csproj
           -c Release -r win-x64 --self-contained true
-          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
           -p:Version=0.1.${{ github.run_number }}
           -o apps/windows-agent/release-out --nologo
       - name: Publish Windows Release EXE (for In-App Self-Updater)

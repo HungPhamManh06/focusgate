@@ -126,37 +126,16 @@ public static class WindowsAppUpdater
         var tempExePath = Path.Combine(Path.GetTempPath(), $"FocusGate-update-{Guid.NewGuid():N}.exe");
         var scriptPath = Path.Combine(Path.GetTempPath(), $"focusgate-swap-{Guid.NewGuid():N}.ps1");
 
-        using (var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) })
+        using (var handler = new SocketsHttpHandler
+        {
+            AllowAutoRedirect = true,
+            MaxConnectionsPerServer = 8,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+        })
+        using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(15) })
         {
             client.DefaultRequestHeaders.UserAgent.ParseAdd("FocusGate-WindowsAgent/1.0");
-            using var response = await client.GetAsync(
-                update.DownloadUrl,
-                HttpCompletionOption.ResponseHeadersRead,
-                cancellationToken);
-            response.EnsureSuccessStatusCode();
-
-            var totalBytes = response.Content.Headers.ContentLength ?? -1L;
-            await using var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-            await using var fileStream = new FileStream(tempExePath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, true);
-
-            var buffer = new byte[65536];
-            long downloaded = 0;
-            int lastPercent = -1;
-            int bytesRead;
-            while ((bytesRead = await remoteStream.ReadAsync(buffer, cancellationToken)) > 0)
-            {
-                await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
-                downloaded += bytesRead;
-                if (totalBytes > 0)
-                {
-                    var pct = (int)Math.Clamp((downloaded * 100L) / totalBytes, 0, 100);
-                    if (pct != lastPercent)
-                    {
-                        lastPercent = pct;
-                        progress?.Report(pct);
-                    }
-                }
-            }
+            await DownloadFileAcceleratedAsync(client, update.DownloadUrl, tempExePath, progress, cancellationToken);
         }
 
         var pid = Environment.ProcessId;
@@ -214,6 +193,128 @@ public static class WindowsAppUpdater
         });
 
         exitCurrentApp();
+    }
+
+    /// <summary>
+    /// Downloads a release asset using up to 6 parallel HTTP Range streams when supported
+    /// (GitHub Releases CDN supports Range requests), falling back cleanly to single-stream.
+    /// Dramatically accelerates downloads on throttled international routes (e.g. VN -> GitHub).
+    /// </summary>
+    private static async Task DownloadFileAcceleratedAsync(
+        HttpClient client,
+        string url,
+        string destinationPath,
+        IProgress<int>? progress,
+        CancellationToken cancellationToken)
+    {
+        long totalBytes = -1;
+        bool supportsRanges = false;
+        string finalUrl = url;
+
+        try
+        {
+            using var probeReq = new HttpRequestMessage(HttpMethod.Get, url);
+            probeReq.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, 0);
+            using var probeResp = await client.SendAsync(probeReq, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (probeResp.RequestMessage?.RequestUri is Uri resolved)
+            {
+                finalUrl = resolved.AbsoluteUri;
+            }
+            if (probeResp.StatusCode == System.Net.HttpStatusCode.PartialContent &&
+                probeResp.Content.Headers.ContentRange?.Length is long len && len > 0)
+            {
+                totalBytes = len;
+                supportsRanges = true;
+            }
+            else if (probeResp.IsSuccessStatusCode &&
+                     probeResp.Content.Headers.ContentLength is long fullLen && fullLen > 0)
+            {
+                totalBytes = fullLen;
+            }
+        }
+        catch
+        {
+            // Fall back to standard single-stream download below
+        }
+
+        if (supportsRanges && totalBytes >= 4 * 1024 * 1024)
+        {
+            const int parallelStreams = 6;
+            const int bufferSize = 262144; // 256 KB
+            long downloaded = 0;
+            int lastPercent = -1;
+            long chunkSize = totalBytes / parallelStreams;
+
+            using (var handle = File.OpenHandle(
+                destinationPath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                FileOptions.Asynchronous,
+                preallocationSize: totalBytes))
+            {
+                var tasks = new Task[parallelStreams];
+                for (int i = 0; i < parallelStreams; i++)
+                {
+                    long rangeStart = i * chunkSize;
+                    long rangeEnd = (i == parallelStreams - 1) ? (totalBytes - 1) : ((i + 1) * chunkSize - 1);
+                    tasks[i] = Task.Run(async () =>
+                    {
+                        using var req = new HttpRequestMessage(HttpMethod.Get, finalUrl);
+                        req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(rangeStart, rangeEnd);
+                        using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                        resp.EnsureSuccessStatusCode();
+
+                        await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
+                        var buf = new byte[bufferSize];
+                        long writeOffset = rangeStart;
+                        int read;
+                        while ((read = await stream.ReadAsync(buf, cancellationToken)) > 0)
+                        {
+                            await RandomAccess.WriteAsync(handle, buf.AsMemory(0, read), writeOffset, cancellationToken);
+                            writeOffset += read;
+                            var totalSoFar = Interlocked.Add(ref downloaded, read);
+                            var pct = (int)Math.Clamp((totalSoFar * 100L) / totalBytes, 0, 100);
+                            var prev = Volatile.Read(ref lastPercent);
+                            if (pct > prev && Interlocked.CompareExchange(ref lastPercent, pct, prev) == prev)
+                            {
+                                progress?.Report(pct);
+                            }
+                        }
+                    }, cancellationToken);
+                }
+                await Task.WhenAll(tasks);
+            }
+            progress?.Report(100);
+            return;
+        }
+
+        // Single-stream fallback with 256KB buffer
+        using var response = await client.GetAsync(finalUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        var fallbackTotal = response.Content.Headers.ContentLength ?? totalBytes;
+        await using var remoteStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var fileStream = new FileStream(destinationPath, FileMode.Create, FileAccess.Write, FileShare.None, 262144, true);
+
+        var buffer = new byte[262144];
+        long singleDownloaded = 0;
+        int singleLastPct = -1;
+        int bytesRead;
+        while ((bytesRead = await remoteStream.ReadAsync(buffer, cancellationToken)) > 0)
+        {
+            await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), cancellationToken);
+            singleDownloaded += bytesRead;
+            if (fallbackTotal > 0)
+            {
+                var pct = (int)Math.Clamp((singleDownloaded * 100L) / fallbackTotal, 0, 100);
+                if (pct != singleLastPct)
+                {
+                    singleLastPct = pct;
+                    progress?.Report(pct);
+                }
+            }
+        }
+        progress?.Report(100);
     }
 
     public static void OpenDownload(string url)
