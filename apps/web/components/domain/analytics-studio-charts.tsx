@@ -157,8 +157,8 @@ export function AnalyticsStudioCharts({
               </p>
             </div>
           </CardHeader>
-          <CardContent className="flex flex-col items-center pt-2 sm:flex-row sm:justify-around">
-            <svg viewBox="0 0 200 200" className="size-48 shrink-0">
+          <CardContent className="flex flex-col items-center gap-3 pt-2 sm:flex-row sm:justify-around">
+            <svg viewBox="-36 -8 272 216" className="h-52 w-64 shrink-0 overflow-visible">
               {[0.33, 0.66, 1].map((ring) => (
                 <polygon
                   key={ring}
@@ -175,16 +175,18 @@ export function AnalyticsStudioCharts({
               ))}
               {axes.map((a, i) => {
                 const [x, y] = polar(i, maxR);
-                const [lx, ly] = polar(i, maxR + 18);
+                const [lx, ly] = polar(i, maxR + 13);
+                const anchor = lx < cx - 12 ? "end" : lx > cx + 12 ? "start" : "middle";
+                const dy = i === 0 ? -3 : i === 2 || i === 3 ? 4 : 0;
                 return (
                   <g key={a.label}>
                     <line x1={cx} y1={cy} x2={x} y2={y} stroke="var(--line)" strokeWidth="1" />
                     <text
                       x={lx}
-                      y={ly}
-                      textAnchor="middle"
+                      y={ly + dy}
+                      textAnchor={anchor}
                       dominantBaseline="middle"
-                      className="fill-current text-[9px] font-medium text-muted"
+                      className="fill-current text-[9.5px] font-medium text-muted"
                     >
                       {a.label}
                     </text>
