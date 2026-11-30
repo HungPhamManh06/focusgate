@@ -23,9 +23,13 @@ const GO_ROUTES: Array<{
 
 const GENERAL_SHORTCUTS = [
   { keys: ["Ctrl", "K"], labelEn: "Command Palette 2.0", labelVi: "Bảng lệnh nhanh 2.0" },
+  { keys: ["Alt", "A"], labelEn: "Open GateBot AI Companion", labelVi: "Mở trợ lý GateBot AI" },
+  { keys: ["Alt", "N"], labelEn: "Quick Brain Dump Drawer", labelVi: "Mở Sổ nháp Brain Dump" },
+  { keys: ["/"], labelEn: "Focus Task Search (/tasks)", labelVi: "Nhảy vào ô Tìm nhiệm vụ (/tasks)" },
+  { keys: ["Z"], labelEn: "Toggle Zen Focus Mode (/focus)", labelVi: "Bật/tắt chế độ Zen Focus (/focus)" },
+  { keys: ["Space"], labelEn: "Pause / Resume Timer (/focus)", labelVi: "Tạm dừng / Tiếp tục đồng hồ (/focus)" },
   { keys: ["?"], labelEn: "Toggle Shortcut Cheatsheet", labelVi: "Mở / Đóng bảng phím tắt" },
-  { keys: ["F"], labelEn: "Fullscreen Focus Sanctuary", labelVi: "Buồng lái tập trung toàn MH" },
-  { keys: ["Esc"], labelEn: "Exit Modal / Studio / Desk Clock", labelVi: "Thoát Hộp thoại / Studio" },
+  { keys: ["Esc"], labelEn: "Exit Modal / Studio / Search", labelVi: "Thoát Hộp thoại / Studio / Tìm kiếm" },
 ];
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -52,7 +56,9 @@ export function KeyboardShortcuts() {
   const isVi = useLocale() === "vi";
   const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState("");
+  const [gChordActive, setGChordActive] = useState(false);
   const gPressedAtRef = useRef<number>(0);
+  const gTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -74,12 +80,16 @@ export function KeyboardShortcuts() {
       const now = Date.now();
       if (lower === "g") {
         gPressedAtRef.current = now;
+        setGChordActive(true);
+        if (gTimerRef.current) window.clearTimeout(gTimerRef.current);
+        gTimerRef.current = window.setTimeout(() => setGChordActive(false), 950);
         return;
       }
 
       if (gPressedAtRef.current > 0 && now - gPressedAtRef.current < 900) {
         const match = GO_ROUTES.find((r) => r.key === lower);
         gPressedAtRef.current = 0;
+        setGChordActive(false);
         if (match) {
           e.preventDefault();
           setOpen(false);
@@ -108,7 +118,21 @@ export function KeyboardShortcuts() {
     [q],
   );
 
-  if (!open) return null;
+  if (!open) {
+    if (!gChordActive) return null;
+    return (
+      <div
+        role="status"
+        className="fg-animate-in fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-accent/40 bg-surface/95 px-3.5 py-1.5 text-[11.5px] font-medium text-ink shadow-lift backdrop-blur-md"
+      >
+        <Keycap>G</Keycap>
+        <span className="text-muted">→</span>
+        <span className="font-mono text-[11px] text-ink-soft">
+          D {isVi ? "Tổng quan" : "Home"} · T {isVi ? "Việc" : "Tasks"} · P {isVi ? "Lịch" : "Plan"} · F Focus · W {isVi ? "Ví" : "Wallet"} · S {isVi ? "Thống kê" : "Stats"}
+        </span>
+      </div>
+    );
+  }
 
   return (
     <div

@@ -307,4 +307,29 @@ object AgentPreferences {
     fun setDailyReflection(context: Context, text: String) {
         prefs(context).edit().putString("daily_reflection", text).apply()
     }
+
+    // FocusGate 26.0: Auto Obsidian OLED after 22:00
+    fun isAutoNightOledEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("auto_night_oled", false)
+
+    fun setAutoNightOledEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("auto_night_oled", enabled).apply()
+    }
+
+    // FocusGate 26.0: Impulse trigger analytics from BlockOverlayContent
+    fun getImpulseCount(context: Context, tag: String): Int =
+        prefs(context).getInt("impulse_count_$tag", 0)
+
+    fun incrementImpulseCount(context: Context, tag: String) {
+        val current = getImpulseCount(context, tag)
+        prefs(context).edit().putInt("impulse_count_$tag", current + 1).apply()
+    }
+
+    // FocusGate 26.0: Context Quick-Block Profiles (work, sleep, weekend)
+    fun getQuickBlockProfile(context: Context, profileId: String): Set<String> =
+        prefs(context).getStringSet("quick_profile_$profileId", emptySet())?.toSet() ?: emptySet()
+
+    fun setQuickBlockProfile(context: Context, profileId: String, packages: Set<String>) {
+        prefs(context).edit().putStringSet("quick_profile_$profileId", packages.toSet()).apply()
+    }
 }

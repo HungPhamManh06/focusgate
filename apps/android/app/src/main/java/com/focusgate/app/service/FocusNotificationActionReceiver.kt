@@ -33,6 +33,20 @@ class FocusNotificationActionReceiver : BroadcastReceiver() {
                             }
                         }
                     }
+                    ACTION_EXTEND_5M -> {
+                        val title = AgentPreferences.getActiveFocusTitle(context) ?: "FocusGate Sprint"
+                        val baseEndsAt = AgentPreferences.getActiveFocusEndsAt(context)
+                            .coerceAtLeast(System.currentTimeMillis())
+                        val nextEndsAt = baseEndsAt + 5 * 60_000L
+                        AgentPreferences.setActiveFocusRunning(context, true)
+                        AgentPreferences.setActiveFocusEndsAt(context, nextEndsAt)
+                        Notifications.showLiveFocusNotification(
+                            context = context,
+                            taskTitle = title,
+                            endsAtEpochMs = nextEndsAt,
+                            isPaused = false,
+                        )
+                    }
                     ACTION_PAUSE_FOCUS -> {
                         val title = AgentPreferences.getActiveFocusTitle(context) ?: "FocusGate Sprint"
                         Notifications.showLiveFocusNotification(
@@ -57,5 +71,6 @@ class FocusNotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_COMPLETE_FOCUS = "com.focusgate.app.ACTION_COMPLETE_FOCUS"
         const val ACTION_PAUSE_FOCUS = "com.focusgate.app.ACTION_PAUSE_FOCUS"
+        const val ACTION_EXTEND_5M = "com.focusgate.app.ACTION_EXTEND_5M"
     }
 }

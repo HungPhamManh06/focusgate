@@ -20,16 +20,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val openAddTask = intent?.getBooleanExtra(EXTRA_OPEN_ADD_TASK, false) == true
+        val startQuickFocus = intent?.getBooleanExtra(EXTRA_START_QUICK_FOCUS, false) == true
         setContent {
             val context = LocalContext.current
             var themePreset by remember {
                 mutableStateOf(AgentPreferences.getAppThemePreset(context))
             }
-            FocusGateTheme(preset = themePreset) {
+            val effectivePreset = remember(themePreset) {
+                val autoNight = AgentPreferences.isAutoNightOledEnabled(context)
+                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                if (autoNight && (hour >= 22 || hour < 6)) "obsidian" else themePreset
+            }
+            FocusGateTheme(preset = effectivePreset) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     FocusGateRoot(
                         openAddTaskOnLaunch = openAddTask,
-                        themePreset = themePreset,
+                        startQuickFocusOnLaunch = startQuickFocus,
+                        themePreset = effectivePreset,
                         onThemePresetChange = { next ->
                             AgentPreferences.setAppThemePreset(context, next)
                             themePreset = next
@@ -42,12 +49,14 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_OPEN_ADD_TASK = "open_add_task"
+        const val EXTRA_START_QUICK_FOCUS = "start_quick_focus"
     }
 }
 
 @Composable
 private fun FocusGateRoot(
     openAddTaskOnLaunch: Boolean = false,
+    startQuickFocusOnLaunch: Boolean = false,
     themePreset: String = "auto",
     onThemePresetChange: (String) -> Unit = {},
 ) {
@@ -63,6 +72,7 @@ private fun FocusGateRoot(
                 onboardingComplete = false
             },
             openAddTaskOnLaunch = openAddTaskOnLaunch,
+            startQuickFocusOnLaunch = startQuickFocusOnLaunch,
             themePreset = themePreset,
             onThemePresetChange = onThemePresetChange,
         )

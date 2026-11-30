@@ -90,6 +90,7 @@
             <intent-filter>
                 <action android:name="com.focusgate.app.ACTION_COMPLETE_FOCUS" />
                 <action android:name="com.focusgate.app.ACTION_PAUSE_FOCUS" />
+                <action android:name="com.focusgate.app.ACTION_EXTEND_5M" />
             </intent-filter>
         </receiver>
 

@@ -168,11 +168,16 @@ export function V3GoalsTimeline({
                     type="button"
                     disabled={pending}
                     onClick={() => {
-                      const startHour = Math.max(8, Math.min(20, (nowClock?.hour ?? 9) + 1));
+                      const maxSlot = Math.max(12, Math.min(22, bedtimeStartHour - 1));
+                      const startHour = Math.max(8, Math.min(maxSlot, (nowClock?.hour ?? 9) + 1));
+                      const usedHours = new Set(scheduledByHour.keys());
                       let cursor = startHour;
                       startTransition(async () => {
-                        for (const item of unscheduled.slice(0, 4)) {
-                          while (scheduledByHour.has(cursor) && cursor < 22) cursor += 1;
+                        let scheduledCount = 0;
+                        for (const item of unscheduled.slice(0, 6)) {
+                          while (usedHours.has(cursor) && cursor < maxSlot) cursor += 1;
+                          if (usedHours.has(cursor) && cursor >= maxSlot) break;
+                          usedHours.add(cursor);
                           const s = `${String(cursor).padStart(2, "0")}:00`;
                           const e = addMinutesToTime(s, 60);
                           await setPlanTaskScheduleAction({
@@ -180,19 +185,20 @@ export function V3GoalsTimeline({
                             start: s,
                             end: e,
                           });
-                          cursor = Math.min(22, cursor + 1);
+                          scheduledCount += 1;
+                          cursor = Math.min(maxSlot, cursor + 1);
                         }
                         toast.push(
                           "success",
                           isVi
-                            ? "Đã tự động xếp giờ cho các việc chưa có lịch!"
-                            : "Auto-scheduled unscheduled tasks!",
+                            ? `Đã tự động xếp giờ cho ${scheduledCount} việc (ưu tiên Bắt buộc trước)!`
+                            : `Auto-scheduled ${scheduledCount} tasks (Must-do prioritized)!`,
                         );
                       });
                     }}
                     className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-white"
                   >
-                    ✨ {isVi ? "Tự động xếp giờ" : "Auto-schedule"}
+                    ✨ {isVi ? "Tự động xếp giờ thông minh" : "Smart auto-schedule"}
                   </button>
                 ) : null}
                 {unscheduled.length === 0 ? (

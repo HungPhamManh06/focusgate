@@ -30,6 +30,7 @@ import { FocusQuestsAndGateCard } from "@/components/domain/focus-quests-card";
 import { HallOfFameCard } from "@/components/domain/hall-of-fame-card";
 import { ReflectionHistoryCard } from "@/components/domain/reflection-history-card";
 import { StreakMilestonesCard } from "@/components/domain/streak-milestones-card";
+import { WeeklyAiDigestCard } from "@/components/domain/weekly-ai-digest-card";
 import { WeeklyReviewCard } from "@/components/domain/weekly-review-modal";
 import { YearlyDisciplineGrid } from "@/components/domain/yearly-discipline-grid";
 import { buildDailySeals } from "@/lib/domain/focus-passport";
@@ -213,6 +214,17 @@ export default async function StatisticsPage({
           icon={Flame}
         />
       </section>
+
+      <WeeklyAiDigestCard
+        focusMinutes={stats.focusMinutes}
+        periodDays={stats.periodDays}
+        completionRate={stats.completionRate}
+        peakFocusHour={stats.peakFocusHour}
+        currentStreak={passportSummary.currentStreak}
+        avgSleepMinutes={health.avgSleepMinutes}
+        blockedAttempts={stats.blockedAttempts ?? 0}
+        locale={locale}
+      />
 
       <AnalyticsStudioCharts
         days={stats.days}

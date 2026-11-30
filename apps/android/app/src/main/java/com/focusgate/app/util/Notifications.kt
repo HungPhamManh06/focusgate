@@ -165,6 +165,14 @@ object Notifications {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val extendIntent = PendingIntent.getBroadcast(
+            context,
+            23,
+            Intent(context, com.focusgate.app.service.FocusNotificationActionReceiver::class.java).apply {
+                action = com.focusgate.app.service.FocusNotificationActionReceiver.ACTION_EXTEND_5M
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         val builder = NotificationCompat.Builder(context, NotificationIds.CHANNEL_PROTECTION)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
@@ -191,6 +199,11 @@ object Notifications {
                 android.R.drawable.ic_media_pause,
                 if (isVi) "Nghỉ ngắn" else "Short break",
                 pauseIntent,
+            )
+            .addAction(
+                android.R.drawable.ic_input_add,
+                if (isVi) "+5p" else "+5m",
+                extendIntent,
             )
 
         if (!isPaused && endsAtEpochMs > System.currentTimeMillis()) {

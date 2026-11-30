@@ -103,9 +103,21 @@ export function BlockRulesCard({
             <code className="text-ink">/api/agent/policy</code>.
           </p>
         </div>
-        <span className="text-[12px] text-muted">
-          {rules.length} {isVi ? "quy tắc" : "rules"}
-        </span>
+        <div className="flex flex-col items-end gap-1">
+          <span className="text-[12px] text-muted">
+            {rules.length} {isVi ? "quy tắc" : "rules"}
+          </span>
+          {(() => {
+            const enabledBlocks = rules.filter((r) => r.ruleType === "block" && r.isEnabled).length;
+            if (enabledBlocks === 0) return null;
+            const estHoursWeek = Math.min(28, Math.round((enabledBlocks * 35 * 7) / 60 * 10) / 10);
+            return (
+              <span className="rounded-full border border-success/30 bg-success-soft/60 px-2.5 py-0.5 text-[10.5px] font-semibold text-success tabular-nums">
+                🛡️ {isVi ? `Bảo vệ ~${estHoursWeek}h sâu/tuần` : `~${estHoursWeek}h/wk protected`}
+              </span>
+            );
+          })()}
+        </div>
       </CardHeader>
 
       <CardContent className="space-y-5 pt-4">

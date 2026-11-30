@@ -40,12 +40,14 @@ class FocusGateTileService : TileService() {
                 this,
                 Intent(this, AppUsageMonitorService::class.java),
             )
+            val isVi = AgentPreferences.getLanguage(this) == "vi"
             Notifications.showLiveFocusNotification(
                 context = this,
-                taskTitle = "Focus Sprint (25m)",
+                taskTitle = if (isVi) "Tập trung 25p" else "Focus Sprint (25m)",
                 endsAtEpochMs = endsAt,
                 isPaused = false,
             )
+            com.focusgate.app.ui.FocusGateWidgetProvider.updateAll(this)
             scope.launch {
                 runCatching { PlanSyncManager.startRemoteFocusSession(this@FocusGateTileService, 25) }
             }
@@ -55,6 +57,7 @@ class FocusGateTileService : TileService() {
             AgentPreferences.setActiveFocusRunning(this, false)
             AgentPreferences.setActiveFocusEndsAt(this, 0L)
             Notifications.cancelLiveFocusNotification(this)
+            com.focusgate.app.ui.FocusGateWidgetProvider.updateAll(this)
             if (!sessionId.isNullOrBlank()) {
                 scope.launch {
                     runCatching {

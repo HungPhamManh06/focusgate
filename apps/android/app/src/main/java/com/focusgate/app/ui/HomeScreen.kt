@@ -137,6 +137,7 @@ private fun matchesAppCategory(packageName: String, label: String, category: Str
 fun HomeScreen(
     onOpenSetup: () -> Unit,
     openAddTaskOnLaunch: Boolean = false,
+    startQuickFocusOnLaunch: Boolean = false,
     themePreset: String = "auto",
     onThemePresetChange: (String) -> Unit = {},
 ) {
@@ -149,6 +150,27 @@ fun HomeScreen(
     val coordinator = remember { FocusGateApp.coordinator(context) }
 
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
+    var autoNightOled by remember { mutableStateOf(AgentPreferences.isAutoNightOledEnabled(context)) }
+    LaunchedEffect(startQuickFocusOnLaunch) {
+        if (startQuickFocusOnLaunch) {
+            if (!AgentPreferences.isActiveFocusRunning(context)) {
+                val endsAt = System.currentTimeMillis() + 25 * 60_000L
+                AgentPreferences.setActiveFocusRunning(context, true)
+                AgentPreferences.setActiveFocusEndsAt(context, endsAt)
+                AgentPreferences.setActiveFocusTitle(context, if (AgentPreferences.getLanguage(context) == "vi") "Tập trung nhanh (25p)" else "Quick Focus (25m)")
+                Notifications.showLiveFocusNotification(
+                    context = context,
+                    taskTitle = AgentPreferences.getActiveFocusTitle(context) ?: "Focus (25m)",
+                    endsAtEpochMs = endsAt,
+                    isPaused = false,
+                )
+                FocusGateWidgetProvider.updateAll(context)
+                withContext(Dispatchers.IO) {
+                    runCatching { PlanSyncManager.startRemoteFocusSession(context, 25) }
+                }
+            }
+        }
+    }
     var ruleLabels by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     // Separate persisted/applied policy from unsaved UI edits so protection
     // status never claims Protected for changes that have not been saved.
@@ -1363,7 +1385,8 @@ fun HomeScreen(
                                             maxLines = 1,
                                         )
                                         Text(
-                                            text = topFocusTitle ?: tr("Synced across Web & PC", "Đồng bộ Web & PC"),
+                                            text = (topFocusTitle ?: tr("Synced from Web & PC", "Đồng bộ từ Web & PC")) +
+                                                " · " + tr("Tap for Fullscreen", "Chạm mở Toàn MH"),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                                             maxLines = 1,
@@ -2831,6 +2854,36 @@ fun HomeScreen(
                                     label = { Text("English") },
                                 )
                             }
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                    Text(
+                                        text = tr("Auto Obsidian OLED after 22:00", "Tự bật Obsidian OLED sau 22:00"),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                    )
+                                    Text(
+                                        text = tr("Protects eyes and saves AMOLED battery overnight.", "Bảo vệ mắt và tiết kiệm pin AMOLED vào ban đêm."),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = autoNightOled,
+                                    onCheckedChange = { enabled ->
+                                        autoNightOled = enabled
+                                        AgentPreferences.setAutoNightOledEnabled(context, enabled)
+                                        if (enabled) {
+                                            val hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                                            if (hr >= 22 || hr < 6) onThemePresetChange("obsidian")
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -3486,6 +3539,49 @@ fun HomeScreen(
                                 onClick = { tab = AppTab.EXEMPT },
                                 label = { Text("${tr("Exempt", "Miễn trừ")} (${pendingExempt.size})") },
                             )
+                        }
+                        // FocusGate 26.0: Context Quick-Block Profiles (Study / Sleep / Weekend)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val profiles = listOf(
+                                "work" to tr("Study", "Học tập"),
+                                "sleep" to tr("Sleep", "Ngủ sâu"),
+                                "weekend" to tr("Weekend", "Cuối tuần"),
+                            )
+                            profiles.forEach { (profileId, profileLabel) ->
+                                val savedSet = AgentPreferences.getQuickBlockProfile(context, profileId)
+                                val isActiveProfile = savedSet.isNotEmpty() && savedSet == pendingBlocked
+                                FilterChip(
+                                    selected = isActiveProfile,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (savedSet.isEmpty() && pendingBlocked.isNotEmpty()) {
+                                            AgentPreferences.setQuickBlockProfile(context, profileId, pendingBlocked)
+                                            banner = tr(
+                                                "Saved ${pendingBlocked.size} apps to $profileLabel profile.",
+                                                "Đã lưu ${pendingBlocked.size} ứng dụng vào hồ sơ $profileLabel.",
+                                            )
+                                        } else if (savedSet.isNotEmpty()) {
+                                            pendingBlocked = savedSet
+                                            banner = tr(
+                                                "Loaded $profileLabel profile (${savedSet.size} apps). Tap Save rules to apply.",
+                                                "Đã nạp hồ sơ $profileLabel (${savedSet.size} app). Bấm Lưu quy tắc để áp dụng.",
+                                            )
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            if (savedSet.isNotEmpty()) "$profileLabel (${savedSet.size})" else "+ $profileLabel",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                        )
+                                    },
+                                )
+                            }
                         }
                         OutlinedTextField(
                             value = search,

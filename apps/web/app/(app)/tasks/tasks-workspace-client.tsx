@@ -24,6 +24,7 @@ import { getCategoryLabel, getKindLabel, kindDescriptions } from "@/components/d
 import { TaskInspectorDrawer } from "@/components/domain/task-inspector-drawer";
 import { AiRobotAvatar } from "@/components/ui/ai-robot-avatar";
 import { cn } from "@/lib/utils";
+import { HabitStackStrip } from "./habit-stack-strip";
 import { TaskRow } from "./task-row";
 import { TaskTemplatesStrip } from "./task-templates-strip";
 
@@ -221,6 +222,7 @@ export function TasksWorkspaceClient({
             </a>
           </div>
         ) : null}
+        <HabitStackStrip habits={tasks.filter((t) => Boolean(t.isDailyHabit))} />
         <TaskTemplatesStrip />
 
         {/* FocusGate 8.0: Daily Time-Budget Meter & Category Filter Pills */}

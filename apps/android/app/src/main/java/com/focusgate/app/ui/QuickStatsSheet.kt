@@ -195,6 +195,46 @@ fun QuickStatsSheetContent(
         }
 
         if (onSaveReflection != null) {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val boredCnt = com.focusgate.app.util.AgentPreferences.getImpulseCount(ctx, "bored")
+            val habitCnt = com.focusgate.app.util.AgentPreferences.getImpulseCount(ctx, "habit")
+            val infoCnt = com.focusgate.app.util.AgentPreferences.getImpulseCount(ctx, "info")
+            val impulseTotal = boredCnt + habitCnt + infoCnt
+            if (impulseTotal > 0) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Text(
+                        text = if (isVi) "NGUYÊN NHÂN MỞ APP BỊ CHẶN ($impulseTotal)" else "IMPULSE TRIGGERS LOGGED ($impulseTotal)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = if (isVi) "Chán: $boredCnt" else "Bored: $boredCnt",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Text(
+                            text = if (isVi) "Thói quen: $habitCnt" else "Habit: $habitCnt",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Text(
+                            text = if (isVi) "Tìm tin: $infoCnt" else "Quick check: $infoCnt",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
             Text(
                 text = if (isVi) "1 dòng nhìn lại hôm nay" else "1-Line Daily Reflection",
                 style = MaterialTheme.typography.labelLarge,

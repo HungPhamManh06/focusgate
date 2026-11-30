@@ -45,6 +45,15 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
             val preview = AgentPreferences.getWidgetTasksPreview(context)
             views.setTextViewText(R.id.widget_status, summary)
             views.setTextViewText(R.id.widget_tasks_preview, preview)
+            val focusRunning = AgentPreferences.isActiveFocusRunning(context)
+            views.setTextViewText(
+                R.id.widget_focus_btn,
+                if (focusRunning) {
+                    if (isVi) "● Đang chạy" else "● Live"
+                } else {
+                    if (isVi) "▶ 25p" else "▶ 25m"
+                },
+            )
             views.setTextViewText(R.id.widget_add_btn, if (isVi) "+ Thêm" else "+ Add")
 
             val launchIntent = Intent(context, MainActivity::class.java)
@@ -55,6 +64,18 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
+
+            val focusIntent = Intent(context, MainActivity::class.java).apply {
+                putExtra(MainActivity.EXTRA_START_QUICK_FOCUS, true)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val focusPendingIntent = PendingIntent.getActivity(
+                context,
+                2,
+                focusIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            views.setOnClickPendingIntent(R.id.widget_focus_btn, focusPendingIntent)
 
             val addTaskIntent = Intent(context, MainActivity::class.java).apply {
                 putExtra(MainActivity.EXTRA_OPEN_ADD_TASK, true)

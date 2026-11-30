@@ -68,6 +68,7 @@ fun BlockOverlayContent(
     themePreset: String = "auto",
 ) {
     val haptic = LocalHapticFeedback.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var confirmEmergency by remember { mutableStateOf(false) }
     var countdownSeconds by remember { mutableIntStateOf(30) }
     var breathPauseActive by remember { mutableStateOf(false) }
@@ -292,6 +293,9 @@ fun BlockOverlayContent(
                     TextButton(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (!picked) {
+                                com.focusgate.app.util.AgentPreferences.incrementImpulseCount(context, id)
+                            }
                             impulseTag = if (picked) null else id
                         },
                         modifier = Modifier
