@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { AiRobotAvatar, type RobotMood } from "@/components/ui/ai-robot-avatar";
 import { useLocale } from "@/components/i18n/language-provider";
 import { executeWebAiCommands } from "@/lib/client/ai-web-executor";
@@ -96,6 +96,7 @@ function clampPosition(x: number, y: number, width = 88, height = 46): FabPositi
 
 export function AiAssistantDrawer() {
   const router = useRouter();
+  const pathname = usePathname();
   const isVi = useLocale() === "vi";
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -845,19 +846,66 @@ export function AiAssistantDrawer() {
     });
   };
 
-  const quickChips = isVi
-    ? [
-        { icon: "✨", label: "Hôm nay còn gì?", prompt: "Hôm nay còn gì?" },
-        { icon: "⏱️", label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
-        { icon: "🧭", label: "Làm gì tiếp?", prompt: "Làm gì tiếp theo?" },
-        { icon: "🔓", label: "Mở khóa 10p", prompt: "Mở khóa 10 phút giải trí" },
-      ]
-    : [
-        { icon: "✨", label: "Today's status", prompt: "Today's status" },
-        { icon: "⏱️", label: "Focus 25m", prompt: "Start focus 25 minutes" },
-        { icon: "🧭", label: "What's next?", prompt: "What's next?" },
-        { icon: "🔓", label: "Unlock 10m", prompt: "Unlock 10 minutes pass" },
-      ];
+  const quickChips = (() => {
+    if (pathname.startsWith("/planner")) {
+      return isVi
+        ? [
+            { icon: "⚖️", label: "Hôm nay còn gì?", prompt: "Hôm nay còn gì?" },
+            { icon: "🧭", label: "Làm gì tiếp?", prompt: "Làm gì tiếp theo?" },
+            { icon: "⏱️", label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
+            { icon: "➕", label: "Thêm việc mới", prompt: "Thêm nhiệm vụ Đọc tài liệu 25 phút" },
+          ]
+        : [
+            { icon: "⚖️", label: "Today's plan", prompt: "Today's status" },
+            { icon: "🧭", label: "What's next?", prompt: "What's next?" },
+            { icon: "⏱️", label: "Focus 25m", prompt: "Start focus 25 minutes" },
+            { icon: "➕", label: "Add task", prompt: "Add task Review notes 25m" },
+          ];
+    }
+    if (pathname.startsWith("/statistics")) {
+      return isVi
+        ? [
+            { icon: "📊", label: "Tổng kết hôm nay", prompt: "Hôm nay còn gì?" },
+            { icon: "⏱️", label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
+            { icon: "🧭", label: "Việc ưu tiên nhất", prompt: "Làm gì tiếp theo?" },
+            { icon: "🔓", label: "Mở khóa 10p", prompt: "Mở khóa 10 phút giải trí" },
+          ]
+        : [
+            { icon: "📊", label: "Today's summary", prompt: "Today's status" },
+            { icon: "⏱️", label: "Focus 25m", prompt: "Start focus 25 minutes" },
+            { icon: "🧭", label: "Top priority", prompt: "What's next?" },
+            { icon: "🔓", label: "Unlock 10m", prompt: "Unlock 10 minutes pass" },
+          ];
+    }
+    if (pathname.startsWith("/devices")) {
+      return isVi
+        ? [
+            { icon: "💻", label: "Mở YouTube Học", prompt: "Mở chrome và mở youtube" },
+            { icon: "🔓", label: "Mở khóa 10p", prompt: "Mở khóa 10 phút giải trí" },
+            { icon: "⏱️", label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
+            { icon: "✨", label: "Hôm nay còn gì?", prompt: "Hôm nay còn gì?" },
+          ]
+        : [
+            { icon: "💻", label: "Open Chrome", prompt: "Open chrome" },
+            { icon: "🔓", label: "Unlock 10m", prompt: "Unlock 10 minutes pass" },
+            { icon: "⏱️", label: "Focus 25m", prompt: "Start focus 25 minutes" },
+            { icon: "✨", label: "Today's status", prompt: "Today's status" },
+          ];
+    }
+    return isVi
+      ? [
+          { icon: "✨", label: "Hôm nay còn gì?", prompt: "Hôm nay còn gì?" },
+          { icon: "⏱️", label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
+          { icon: "🧭", label: "Làm gì tiếp?", prompt: "Làm gì tiếp theo?" },
+          { icon: "🔓", label: "Mở khóa 10p", prompt: "Mở khóa 10 phút giải trí" },
+        ]
+      : [
+          { icon: "✨", label: "Today's status", prompt: "Today's status" },
+          { icon: "⏱️", label: "Focus 25m", prompt: "Start focus 25 minutes" },
+          { icon: "🧭", label: "What's next?", prompt: "What's next?" },
+          { icon: "🔓", label: "Unlock 10m", prompt: "Unlock 10 minutes pass" },
+        ];
+  })();
 
   const robotMood: RobotMood = listening
     ? "listening"

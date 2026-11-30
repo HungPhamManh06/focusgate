@@ -142,34 +142,32 @@ fun BlockOverlayContent(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Box(
-                    modifier = Modifier.size(46.dp),
+                    modifier = Modifier.size(54.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(52.dp)
                             .scale(breathScale)
                             .clip(CircleShape)
                             .background(overlayAccent.copy(alpha = 0.2f))
                             .border(1.5.dp, overlayAccent, CircleShape),
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(overlayAccent),
+                    AiRobotAvatar(
+                        size = 42.dp,
+                        mood = RobotMood.IDLE,
                     )
                 }
                 Column {
                     Text(
-                        text = "FOCUSGATE",
+                        text = if (isVi) "GATEBOT · FOCUSGATE" else "GATEBOT · FOCUSGATE",
                         color = Color(0xFFF87171),
                         fontSize = 12.sp,
                         letterSpacing = 1.5.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = if (isVi) "Hít thở chậm 4 giây…" else "Take a 4-second breath…",
+                        text = if (isVi) "Hít thở chậm 4 giây, quay lại làm nốt nhé…" else "Take a 4-second breath, let's finish strong…",
                         color = Color(0xFFB4A3A6),
                         fontSize = 12.sp,
                     )

@@ -16,6 +16,7 @@ import { Sidebar } from "@/components/shell/sidebar";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { AmbientVisualShell } from "@/components/shell/ambient-visual-shell";
 import { AiAssistantDrawer } from "@/components/shell/ai-assistant-drawer";
+import { BrainDumpDrawer } from "@/components/shell/brain-dump-drawer";
 import { FloatingFocusPill } from "@/components/shell/floating-focus-pill";
 import { FocusHeaderRibbon } from "@/components/shell/focus-header-ribbon";
 import { KeyboardShortcuts } from "@/components/shell/keyboard-shortcuts";
@@ -127,6 +128,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <FocusHeaderRibbon />
           <TopProgressBar percent={topProgressPct} />
           <CommandPalette />
+          <BrainDumpDrawer />
           <AiAssistantDrawer />
           <FloatingFocusPill />
           <MobileQuickFab />

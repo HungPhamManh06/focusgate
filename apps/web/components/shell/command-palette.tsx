@@ -175,6 +175,19 @@ export function CommandPalette() {
         },
       },
       {
+        id: "act-open-brain-dump",
+        labelEn: "Quick Brain-Dump Notes (Alt+N)",
+        labelVi: "Mở Ghi chú nhanh (Alt+N)",
+        keywords: "note brain dump scratchpad quick idea",
+        icon: Plus,
+        run: () => {
+          pushRecent("brain dump");
+          playTabSwitchSfx();
+          setOpen(false);
+          window.dispatchEvent(new CustomEvent("focusgate:open-brain-dump"));
+        },
+      },
+      {
         id: "act-open-gatebot",
         labelEn: "Chat with GateBot AI",
         labelVi: "Mở trợ lý GateBot AI",

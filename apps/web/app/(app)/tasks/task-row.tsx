@@ -51,8 +51,48 @@ export function TaskRow({
   const [pending, startTransition] = useTransition();
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(task.title);
+  const [displayTitle, setDisplayTitle] = useState(task.title);
   const [subtaskSummary, setSubtaskSummary] = useState<{ done: number; total: number } | null>(null);
   const toast = useToast();
+
+  useEffect(() => {
+    setDisplayTitle(task.title);
+    setDraftTitle(task.title);
+  }, [task.title]);
+
+  function saveInlineTitle() {
+    const trimmed = draftTitle.trim();
+    setEditingTitle(false);
+    if (!trimmed || trimmed === displayTitle) {
+      setDraftTitle(displayTitle);
+      return;
+    }
+    const prev = displayTitle;
+    setDisplayTitle(trimmed);
+    startTransition(async () => {
+      const fd = new FormData();
+      fd.set("id", task.id);
+      fd.set("title", trimmed);
+      fd.set("description", task.description ?? "");
+      fd.set("category", task.category);
+      fd.set("kind", task.kind);
+      fd.set("priority", task.priority);
+      fd.set("estimatedMinutes", String(task.estimatedMinutes));
+      fd.set("requiredFocusMinutes", String(task.requiredFocusMinutes));
+      fd.set("dueDate", task.dueDate ? task.dueDate.slice(0, 10) : "");
+      if (task.isDailyHabit) fd.set("isDailyHabit", "on");
+      const res = await updateTaskAction(EMPTY_ACTION_STATE, fd);
+      if (res.error) {
+        setDisplayTitle(prev);
+        setDraftTitle(prev);
+        toast.push("error", res.error);
+      } else {
+        toast.push("success", isVi ? "Đã đổi tên nhiệm vụ." : "Task renamed.");
+      }
+    });
+  }
 
   useEffect(() => {
     try {
@@ -229,16 +269,42 @@ export function TaskRow({
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setInspectorOpen(true)}
-            className={cn(
-              "text-left text-[14px] font-medium leading-snug transition-colors hover:text-accent",
-              completed && "text-muted line-through",
-            )}
-          >
-            {task.title}
-          </button>
+          {editingTitle ? (
+            <input
+              type="text"
+              value={draftTitle}
+              onChange={(e) => setDraftTitle(e.target.value)}
+              onBlur={saveInlineTitle}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  saveInlineTitle();
+                } else if (e.key === "Escape") {
+                  setDraftTitle(displayTitle);
+                  setEditingTitle(false);
+                }
+              }}
+              maxLength={160}
+              autoFocus
+              className="min-w-[180px] flex-1 rounded-lg border border-accent bg-surface px-2 py-0.5 text-[14px] font-medium text-ink focus:outline-none"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setInspectorOpen(true)}
+              onDoubleClick={(e) => {
+                e.stopPropagation();
+                setEditingTitle(true);
+              }}
+              title={isVi ? "Bấm để xem chi tiết · Nháy đúp để đổi tên nhanh" : "Click to inspect · Double-click to rename"}
+              className={cn(
+                "text-left text-[14px] font-medium leading-snug transition-colors hover:text-accent",
+                completed && "text-muted line-through",
+              )}
+            >
+              {displayTitle}
+            </button>
+          )}
           {rowStatus.showPriorityBadge && task.priority === "urgent" ? (
             <Badge tone="danger">{isVi ? "Khẩn cấp" : "Urgent"}</Badge>
           ) : null}

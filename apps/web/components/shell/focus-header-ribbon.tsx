@@ -72,6 +72,66 @@ export function FocusHeaderRibbon() {
     return () => window.clearInterval(tick);
   }, [session]);
 
+  // FocusGate 22.0: Dynamic Focus Tab Favicon Ring
+  const faviconBucket = session
+    ? Math.floor(
+        (session.mode === "open_ended"
+          ? ((elapsedSec % 3600) / 3600) * 20
+          : (elapsedSec / Math.max(60, session.plannedMinutes * 60)) * 20),
+      )
+    : -1;
+  const faviconStatus = session?.status ?? "idle";
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    if (!link) {
+      link = document.createElement("link");
+      link.rel = "icon";
+      document.head.appendChild(link);
+    }
+    if (faviconBucket < 0) {
+      if (link.dataset.fgDynamic === "1") {
+        link.href = "/icon.svg";
+        delete link.dataset.fgDynamic;
+      }
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 32;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const pct = Math.max(0.05, Math.min(1, faviconBucket / 20));
+    const color =
+      faviconStatus === "paused"
+        ? "#f59e0b"
+        : pct >= 1
+          ? "#10b981"
+          : "#e11d48";
+
+    ctx.fillStyle = "#140d0e";
+    ctx.beginPath();
+    ctx.arc(16, 16, 15, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = "rgba(255,255,255,0.16)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(16, 16, 11, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.arc(16, 16, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+    ctx.stroke();
+
+    link.dataset.fgDynamic = "1";
+    link.href = canvas.toDataURL("image/png");
+  }, [faviconBucket, faviconStatus]);
+
   if (!session) return null;
 
   const isPaused = session.status === "paused";

@@ -1471,6 +1471,10 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
+                                Text(
+                                    text = "❄️",
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
                                 repeat(7) { idx ->
                                     val filled = idx < 5 || mustDoDone > 0
                                     Box(
