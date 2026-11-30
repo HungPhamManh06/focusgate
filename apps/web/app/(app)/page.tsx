@@ -155,14 +155,47 @@ export default async function DashboardPage() {
         >
           <Link
             href="/focus"
-            className="rounded-xl px-3 py-2 transition-colors hover:bg-surface-2/70"
+            className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-surface-2/70"
           >
-            <p className="flex items-center gap-1 text-[10.5px] font-medium text-muted">
-              <Timer className="size-3 text-accent" /> {isVi ? "Tập trung" : "Focus"}
-            </p>
-            <p className="mt-0.5 text-[16px] font-bold text-ink tabular-nums">
-              <AnimatedMinutes minutes={focus.minutes} />
-            </p>
+            <div>
+              <p className="flex items-center gap-1 text-[10.5px] font-medium text-muted">
+                <Timer className="size-3 text-accent" /> {isVi ? "Tập trung" : "Focus"}
+              </p>
+              <p className="mt-0.5 text-[16px] font-bold text-ink tabular-nums">
+                <AnimatedMinutes minutes={focus.minutes} />
+              </p>
+            </div>
+            {weeklyStats && weeklyStats.days.length >= 2 ? (
+              <svg
+                width="42"
+                height="22"
+                viewBox="0 0 42 22"
+                className="hidden shrink-0 sm:block"
+                aria-label={isVi ? "Nhịp tập trung 7 ngày" : "7-day focus momentum"}
+              >
+                {(() => {
+                  const pts = weeklyStats.days.slice(-7);
+                  const maxVal = Math.max(15, ...pts.map((d) => d.focusMinutes));
+                  const coords = pts
+                    .map((d, idx) => {
+                      const x = 2 + (idx / Math.max(1, pts.length - 1)) * 38;
+                      const y = 19 - (d.focusMinutes / maxVal) * 15;
+                      return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    })
+                    .join(" ");
+                  return (
+                    <polyline
+                      fill="none"
+                      stroke="var(--accent)"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={coords}
+                    />
+                  );
+                })()}
+              </svg>
+            ) : null}
           </Link>
           <Link
             href="/tasks"

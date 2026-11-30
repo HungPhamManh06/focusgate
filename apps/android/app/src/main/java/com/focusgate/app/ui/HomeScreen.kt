@@ -1185,6 +1185,41 @@ fun HomeScreen(
             }
 
             if (bottomTab == HomeBottomTab.TODAY) {
+            if (syncError != null) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0x26F59E0B),
+                        border = BorderStroke(1.dp, Color(0x66F59E0B)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = tr("Offline or sync pending — tap Retry", "Đang chờ đồng bộ mạng — chạm Thử lại"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            TextButton(
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                onClick = { if (signedInEmail != null) syncPlanFromWeb() },
+                            ) {
+                                Text(tr("Retry", "Thử lại"), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 val currentHour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
                 val greetingText = when {
@@ -1282,6 +1317,7 @@ fun HomeScreen(
                             shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.primaryContainer,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            onClick = { showSanctuaryFullscreen = true },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -2723,6 +2759,38 @@ fun HomeScreen(
                                         )
                                     },
                                     label = { Text(label) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = tr("Language", "Ngôn ngữ"),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = isVi,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        AgentPreferences.setLanguage(context, "vi")
+                                        language = "vi"
+                                    },
+                                    label = { Text("Tiếng Việt") },
+                                )
+                                FilterChip(
+                                    selected = !isVi,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        AgentPreferences.setLanguage(context, "en")
+                                        language = "en"
+                                    },
+                                    label = { Text("English") },
                                 )
                             }
                         }

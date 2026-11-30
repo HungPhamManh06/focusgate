@@ -85,6 +85,19 @@ export function LeisureBatteryBar({
         </div>
         <div className="h-2.5 w-1 rounded-r-sm bg-line" aria-hidden="true" />
       </div>
+
+      {availableMinutes >= 20 ? (
+        <p className="mt-2.5 rounded-xl bg-surface-2/80 px-3 py-1.5 text-[11px] text-muted">
+          💡{" "}
+          {isVi
+            ? `Gợi ý chia quỹ: ${Math.min(15, Math.floor(availableMinutes / 3))}p nghỉ giữa ngày + ${
+                availableMinutes - Math.min(15, Math.floor(availableMinutes / 3))
+              }p thư giãn buổi tối để giữ nhịp kỷ luật.`
+            : `Smart budget split: ${Math.min(15, Math.floor(availableMinutes / 3))}m midday break + ${
+                availableMinutes - Math.min(15, Math.floor(availableMinutes / 3))
+              }m evening unwind.`}
+        </p>
+      ) : null}
     </section>
   );
 }
