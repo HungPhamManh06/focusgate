@@ -1234,12 +1234,21 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = greetingText,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AiRobotAvatar(
+                            size = 24.dp,
+                            mood = if (planUnlocked) RobotMood.SUCCESS else RobotMood.IDLE,
+                        )
+                        Text(
+                            text = greetingText,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                    }
                     Text(
                         text = tr("Pull to sync & check updates", "Kéo xuống để đồng bộ"),
                         style = MaterialTheme.typography.labelSmall,
@@ -1641,21 +1650,41 @@ fun HomeScreen(
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
+                        val goalMet = goalFraction >= 1f
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = tr("Daily Focus Goal", "Mục tiêu Tập trung Ngày"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = tr("Daily Focus Goal", "Mục tiêu Tập trung Ngày"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                if (goalMet) {
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = Color(0xFF10B981).copy(alpha = 0.16f),
+                                    ) {
+                                        Text(
+                                            text = tr("★ Goal met", "★ Đạt mục tiêu"),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color(0xFF10B981),
+                                        )
+                                    }
+                                }
+                            }
                             Text(
                                 text = "${estimatedDoneMin}m / ${dailyFocusGoalMin}m",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = if (goalMet) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
                             )
                         }
                         Spacer(Modifier.height(6.dp))
@@ -1665,6 +1694,7 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(999.dp)),
+                            color = if (goalMet) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
                         )
                         Spacer(Modifier.height(8.dp))
                         Row(
@@ -2197,6 +2227,9 @@ fun HomeScreen(
                                         Spacer(Modifier.height(8.dp))
                                     }
                                     var todayFilter by remember { mutableStateOf("all") }
+                                    val allCount = currentPlan.tasks.size
+                                    val mustDoCount = currentPlan.tasks.count { it.kind == "must_do" }
+                                    val pendingCount = currentPlan.tasks.count { it.status != "completed" }
                                     Row(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.padding(bottom = 6.dp),
@@ -2204,17 +2237,17 @@ fun HomeScreen(
                                         FilterChip(
                                             selected = todayFilter == "all",
                                             onClick = { todayFilter = "all" },
-                                            label = { Text(tr("All", "Tất cả")) },
+                                            label = { Text("${tr("All", "Tất cả")} ($allCount)") },
                                         )
                                         FilterChip(
                                             selected = todayFilter == "must_do",
                                             onClick = { todayFilter = "must_do" },
-                                            label = { Text(tr("Must do", "Bắt buộc")) },
+                                            label = { Text("${tr("Must do", "Bắt buộc")} ($mustDoCount)") },
                                         )
                                         FilterChip(
                                             selected = todayFilter == "pending",
                                             onClick = { todayFilter = "pending" },
-                                            label = { Text(tr("Pending", "Chưa xong")) },
+                                            label = { Text("${tr("Pending", "Chưa xong")} ($pendingCount)") },
                                         )
                                     }
                                     val filteredSource = when (todayFilter) {
@@ -2833,34 +2866,66 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    tr("Strict Friction Challenge", "Chế độ Nghiêm khắc (Ma sát)"),
-                                    fontWeight = FontWeight.Medium,
-                                )
-                                Text(
+                            Text(
+                                tr("Emergency Unlock Friction", "Ma sát khi mở khẩn cấp"),
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                if (strictFrictionMode) {
                                     tr(
-                                        "Require typing commitment phrase to emergency-unlock.",
-                                        "Bắt buộc gõ câu cam kết khi xin mở khẩn cấp.",
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        "Strict: must type commitment phrase before emergency-unlock.",
+                                        "Nghiêm ngặt: bắt buộc gõ câu cam kết trước khi xin mở khẩn cấp.",
+                                    )
+                                } else {
+                                    tr(
+                                        "Standard: 30s calm breathing countdown before unlock.",
+                                        "Chuẩn: chờ đếm ngược 30 giây hít thở trước khi mở.",
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FilterChip(
+                                    selected = !strictFrictionMode,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        strictFrictionMode = false
+                                        AgentPreferences.setStrictFrictionMode(context, false)
+                                    },
+                                    label = {
+                                        Text(
+                                            tr("Standard · 30s", "Chuẩn · 30s thở"),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                                FilterChip(
+                                    selected = strictFrictionMode,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        strictFrictionMode = true
+                                        AgentPreferences.setStrictFrictionMode(context, true)
+                                    },
+                                    label = {
+                                        Text(
+                                            tr("Strict · Type phrase", "Nghiêm ngặt · Gõ cam kết"),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
                                 )
                             }
-                            Switch(
-                                checked = strictFrictionMode,
-                                onCheckedChange = { enabled ->
-                                    strictFrictionMode = enabled
-                                    AgentPreferences.setStrictFrictionMode(context, enabled)
-                                },
-                            )
                         }
                     }
                 }

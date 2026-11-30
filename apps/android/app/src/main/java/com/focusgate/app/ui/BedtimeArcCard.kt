@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -107,6 +108,23 @@ fun BedtimeArcCard(
                     )
                 }
 
+                val statusSubtitle = remember(enabled, isVi) {
+                    if (!enabled) {
+                        if (isVi) "Đang tắt" else "Off"
+                    } else {
+                        val cal = java.util.Calendar.getInstance()
+                        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+                        val minute = cal.get(java.util.Calendar.MINUTE)
+                        if (hour >= 23 || hour < 6) {
+                            if (isVi) "🌙 Đang trong giờ ngủ" else "🌙 Quiet hours active"
+                        } else {
+                            val minsLeft = (23 * 60) - (hour * 60 + minute)
+                            val h = minsLeft / 60
+                            val m = minsLeft % 60
+                            if (isVi) "Còn ${h}g ${m}p đến giờ khóa" else "${h}h ${m}m until lock"
+                        }
+                    }
+                }
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.padding(bottom = 6.dp),
@@ -118,11 +136,7 @@ fun BedtimeArcCard(
                         color = if (enabled) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Text(
-                        text = if (enabled) {
-                            if (isVi) "Đang bảo vệ" else "Protected"
-                        } else {
-                            if (isVi) "Đang tắt" else "Off"
-                        },
+                        text = statusSubtitle,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

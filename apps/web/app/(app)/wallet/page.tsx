@@ -40,6 +40,7 @@ import { RewardTierCard } from "./reward-tier-card";
 import { RewardWishlistCard } from "./reward-wishlist-card";
 import { SpendForm } from "./spend-form";
 import { WalletInsightsStrip } from "./wallet-insights-strip";
+import { WalletLedgerList } from "./wallet-ledger-list";
 
 export const dynamic = "force-dynamic";
 
@@ -378,46 +379,22 @@ export default async function WalletPage() {
                   className="px-5 py-7"
                 />
               ) : (
-                <ul className="divide-y divide-line">
-                  {wallet.ledger.map((entry) => {
-                    const positive = entry.deltaMinutes > 0;
-                    return (
-                      <li key={entry.id} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
-                        <span
-                          className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${
-                            positive ? "bg-success-soft text-success" : "bg-surface-2 text-muted"
-                          }`}
-                        >
-                          {positive ? (
-                            <TrendingUp className="size-3.5" />
-                          ) : (
-                            <TrendingDown className="size-3.5" />
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-[12px] font-medium">{humanizeLocalized(entry.reason)}</p>
-                          <p className="mt-0.5 text-[10.5px] text-muted">
-                            {formatDate(
-                              entry.createdAt,
-                              { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
-                              timezone,
-                              locale,
-                            )}
-                            {entry.note ? ` · ${entry.note}` : ""}
-                          </p>
-                        </div>
-                        <span
-                          className={`text-[12px] font-semibold ${
-                            positive ? "text-success" : "text-ink-soft"
-                          }`}
-                        >
-                          {positive ? "+" : "−"}
-                          {formatMinutes(Math.abs(entry.deltaMinutes))}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
+                <WalletLedgerList
+                  isVi={isVi}
+                  items={wallet.ledger.map((entry) => ({
+                    id: entry.id,
+                    deltaMinutes: entry.deltaMinutes,
+                    reasonLabel: humanizeLocalized(entry.reason),
+                    formattedDate: formatDate(
+                      entry.createdAt,
+                      { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
+                      timezone,
+                      locale,
+                    ),
+                    note: entry.note,
+                    formattedMinutes: formatMinutes(Math.abs(entry.deltaMinutes)),
+                  }))}
+                />
               )}
             </CardContent>
           </Card>

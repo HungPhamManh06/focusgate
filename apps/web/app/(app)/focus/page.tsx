@@ -42,6 +42,7 @@ import {
   resolveInitialFocusTaskId,
 } from "@/lib/domain/tasks-planner-state";
 import { AmbientDeskClockTrigger } from "./ambient-desk-clock";
+import { AmbientMixerCard } from "./ambient-mixer-card";
 import { BreakTimerCard } from "./break-timer-card";
 import { CustomFocusPresetsCard } from "./custom-focus-presets";
 import { FocusChimePicker } from "./focus-chime-picker";
@@ -311,6 +312,7 @@ export default async function FocusPage({
         <aside className="space-y-4">
           <CustomFocusPresetsCard />
           <FocusChimePicker />
+          <AmbientMixerCard />
           <Card>
             <CardHeader>
               <CardTitle>{isVi ? "Cổng hôm nay" : "Today's gate"}</CardTitle>

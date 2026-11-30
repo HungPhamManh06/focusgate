@@ -54,13 +54,41 @@ export function TaskRow({
   const [editingTitle, setEditingTitle] = useState(false);
   const [draftTitle, setDraftTitle] = useState(task.title);
   const [displayTitle, setDisplayTitle] = useState(task.title);
+  const [priority, setPriority] = useState(task.priority);
   const [subtaskSummary, setSubtaskSummary] = useState<{ done: number; total: number } | null>(null);
   const toast = useToast();
 
   useEffect(() => {
     setDisplayTitle(task.title);
     setDraftTitle(task.title);
-  }, [task.title]);
+    setPriority(task.priority);
+  }, [task.title, task.priority]);
+
+  function cyclePriority() {
+    if (completed || pending) return;
+    const order: Array<Task["priority"]> = ["low", "medium", "high", "urgent"];
+    const prev = priority;
+    const next = order[(order.indexOf(prev) + 1) % order.length] ?? "medium";
+    setPriority(next);
+    startTransition(async () => {
+      const fd = new FormData();
+      fd.set("id", task.id);
+      fd.set("title", displayTitle);
+      fd.set("description", task.description ?? "");
+      fd.set("category", task.category);
+      fd.set("kind", task.kind);
+      fd.set("priority", next);
+      fd.set("estimatedMinutes", String(task.estimatedMinutes));
+      fd.set("requiredFocusMinutes", String(task.requiredFocusMinutes));
+      fd.set("dueDate", task.dueDate ? task.dueDate.slice(0, 10) : "");
+      if (task.isDailyHabit) fd.set("isDailyHabit", "on");
+      const res = await updateTaskAction(EMPTY_ACTION_STATE, fd);
+      if (res.error) {
+        setPriority(prev);
+        toast.push("error", res.error);
+      }
+    });
+  }
 
   function saveInlineTitle() {
     const trimmed = draftTitle.trim();
@@ -305,11 +333,24 @@ export function TaskRow({
               {displayTitle}
             </button>
           )}
-          {rowStatus.showPriorityBadge && task.priority === "urgent" ? (
-            <Badge tone="danger">{isVi ? "Khẩn cấp" : "Urgent"}</Badge>
-          ) : null}
-          {rowStatus.showPriorityBadge && task.priority === "high" ? (
-            <Badge tone="warning">{isVi ? "Cao" : "High"}</Badge>
+          {!completed ? (
+            <button
+              type="button"
+              onClick={cyclePriority}
+              disabled={pending}
+              title={isVi ? "Bấm để xoay vòng độ ưu tiên" : "Click to cycle priority"}
+              className="transition-transform active:scale-95"
+            >
+              {priority === "urgent" ? (
+                <Badge tone="danger">{isVi ? "Khẩn cấp" : "Urgent"}</Badge>
+              ) : priority === "high" ? (
+                <Badge tone="warning">{isVi ? "Cao" : "High"}</Badge>
+              ) : priority === "medium" ? (
+                <Badge tone="neutral">{isVi ? "Vừa" : "Med"}</Badge>
+              ) : (
+                <Badge tone="neutral">{isVi ? "Thấp" : "Low"}</Badge>
+              )}
+            </button>
           ) : null}
           {planTask ? (
             <Badge tone="accent">

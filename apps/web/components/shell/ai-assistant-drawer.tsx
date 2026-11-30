@@ -987,7 +987,7 @@ export function AiAssistantDrawer() {
         aria-label="Toggle or drag FocusGate GateBot AI companion"
         className={`group fixed z-40 flex touch-none select-none items-center gap-2 rounded-full border border-line bg-surface/96 py-1 pl-1.5 pr-3.5 text-ink shadow-lift backdrop-blur-md transition-all hover:border-accent/60 hover:shadow-xl ${
           fabPos ? "" : "bottom-24 right-4 lg:bottom-28 lg:right-5"
-        } ${dragging ? "cursor-grabbing scale-105 border-accent shadow-2xl" : "cursor-grab"}`}
+        } ${listening ? "ring-4 ring-accent/30 border-accent" : ""} ${dragging ? "cursor-grabbing scale-105 border-accent shadow-2xl" : "cursor-grab"}`}
       >
         <AiRobotAvatar
           size={36}

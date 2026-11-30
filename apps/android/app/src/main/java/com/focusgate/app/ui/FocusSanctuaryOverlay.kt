@@ -254,12 +254,17 @@ fun FocusSanctuaryOverlay(
                             )
                             Text(
                                 text = if (breathingMode) {
-                                    if (isVi) "Hít vào 4s · Thở ra 4s" else "Inhale 4s · Exhale 4s"
+                                    if (breathScale >= 1.0f) {
+                                        if (isVi) "Hít vào chậm 4s…" else "Inhale slowly 4s…"
+                                    } else {
+                                        if (isVi) "Thở ra nhẹ 4s…" else "Exhale gently 4s…"
+                                    }
                                 } else {
                                     if (isVi) "Màn hình luôn sáng" else "Screen stays awake"
                                 },
-                                color = Color(0xFFB4A3A6),
+                                color = if (breathingMode) accent else Color(0xFFB4A3A6),
                                 fontSize = 12.sp,
+                                fontWeight = if (breathingMode) FontWeight.Medium else FontWeight.Normal,
                             )
                         }
                     }
@@ -278,41 +283,46 @@ fun FocusSanctuaryOverlay(
 
                 Spacer(Modifier.height(28.dp))
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    OutlinedButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            flipClockMode = !flipClockMode
-                        },
-                        shape = RoundedCornerShape(999.dp),
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = if (flipClockMode) {
-                                if (isVi) "Vòng cung" else "Arc"
-                            } else {
-                                if (isVi) "Đồng hồ lật" else "Flip"
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                flipClockMode = !flipClockMode
                             },
-                            color = Color(0xFFFAF7F5),
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            breathingMode = !breathingMode
-                        },
-                        shape = RoundedCornerShape(999.dp),
-                    ) {
-                        Text(
-                            text = if (breathingMode) {
-                                if (isVi) "Tắt nhịp thở" else "Stop Breathing"
-                            } else {
-                                if (isVi) "Nhịp thở 4-4-4" else "4-4-4 Breath"
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = if (flipClockMode) {
+                                    if (isVi) "Vòng cung" else "Arc"
+                                } else {
+                                    if (isVi) "Đồng hồ lật" else "Flip"
+                                },
+                                color = Color(0xFFFAF7F5),
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                breathingMode = !breathingMode
                             },
-                            color = Color(0xFFFAF7F5),
-                        )
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = if (breathingMode) {
+                                    if (isVi) "Tắt nhịp thở" else "Stop Breath"
+                                } else {
+                                    if (isVi) "Nhịp thở 4-4-4" else "4-4-4 Breath"
+                                },
+                                color = if (breathingMode) accent else Color(0xFFFAF7F5),
+                            )
+                        }
                     }
                     Button(
                         onClick = {
@@ -328,6 +338,7 @@ fun FocusSanctuaryOverlay(
                         Text(
                             text = if (isVi) "Hoàn thành phiên" else "Complete Sprint",
                             fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
                         )
                     }
                 }

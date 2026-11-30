@@ -108,22 +108,37 @@ export default async function StatisticsPage({
         }
       />
 
-      <div className="mt-6 flex flex-wrap items-center gap-1 rounded-full border border-line bg-surface p-1 sm:w-fit">
-        {periods.map((option) => (
-          <Link
-            key={option.value}
-            href={`/statistics?period=${option.value}`}
-            aria-current={period === option.value ? "page" : undefined}
-            className={cn(
-              "rounded-full px-4 py-1.5 text-[12px] font-medium transition-colors",
-              period === option.value
-                ? "bg-ink text-canvas"
-                : "text-muted hover:bg-surface-2 hover:text-ink",
-            )}
-          >
-            {isVi ? `${option.value} ngày` : option.label}
-          </Link>
-        ))}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1 rounded-full border border-line bg-surface p-1 sm:w-fit">
+          {periods.map((option) => (
+            <Link
+              key={option.value}
+              href={`/statistics?period=${option.value}`}
+              aria-current={period === option.value ? "page" : undefined}
+              className={cn(
+                "rounded-full px-4 py-1.5 text-[12px] font-medium transition-colors",
+                period === option.value
+                  ? "bg-ink text-canvas"
+                  : "text-muted hover:bg-surface-2 hover:text-ink",
+              )}
+            >
+              {isVi ? `${option.value} ngày` : option.label}
+            </Link>
+          ))}
+        </div>
+
+        {typeof stats.peakFocusHour === "number" ? (
+          <div className="inline-flex items-center gap-2 rounded-full border border-accent/25 bg-accent-soft/70 px-3.5 py-1.5 text-[11.5px] font-medium text-accent">
+            <Sparkles className="size-3.5" />
+            <span>
+              {isVi ? "Khung giờ vàng:" : "Peak focus hour:"}{" "}
+              <strong className="font-mono font-semibold tabular-nums">
+                {String(stats.peakFocusHour).padStart(2, "0")}:00 –{" "}
+                {String((stats.peakFocusHour + 1) % 24).padStart(2, "0")}:00
+              </strong>
+            </span>
+          </div>
+        ) : null}
       </div>
 
       <DisciplineScoreRing

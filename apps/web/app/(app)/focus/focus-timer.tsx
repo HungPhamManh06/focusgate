@@ -67,6 +67,7 @@ export function FocusTimer({
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [zenMode, setZenMode] = useState(false);
   const [breatheMode, setBreatheMode] = useState(false);
+  const [extraGoalMinutes, setExtraGoalMinutes] = useState(0);
   const [splitView, setSplitView] = useState(false);
   const [splitTab, setSplitTab] = useState<"notes" | "queue">("notes");
   const [splitNote, setSplitNote] = useState("");
@@ -635,8 +636,8 @@ export function FocusTimer({
 
         {/* Task & Authoritative State Banner */}
         <div className="mt-7 w-full max-w-md text-center">
-          {/* FocusGate 10.0: Mid-Session 15m Milestone Bar */}
-          <div className="mb-3 flex items-center justify-center gap-1.5">
+          {/* FocusGate 10.0 + 24.0: Mid-Session Milestone Bar + Quick Extend +5p/+10p */}
+          <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
             {[15, 30, 45, 60].map((m) => {
               const reached = timerState.elapsedMinutes >= m;
               return (
@@ -655,6 +656,29 @@ export function FocusTimer({
                 </span>
               );
             })}
+            {[5, 10].map((ext) => (
+              <button
+                key={ext}
+                type="button"
+                onClick={() => {
+                  setExtraGoalMinutes((prev) => prev + ext);
+                  toast.push(
+                    "success",
+                    isVi
+                      ? `Đã nối thêm +${ext}p cho mục tiêu phiên này (+${extraGoalMinutes + ext}p).`
+                      : `Extended session flow goal by +${ext}m (+${extraGoalMinutes + ext}m).`,
+                  );
+                }}
+                className={cn(
+                  "rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors",
+                  zenMode
+                    ? "border-white/25 bg-white/10 text-white hover:bg-white/20"
+                    : "border-accent/35 bg-accent-soft/70 text-accent hover:bg-accent hover:text-white",
+                )}
+              >
+                +{ext}{isVi ? "p" : "m"}
+              </button>
+            ))}
           </div>
           <p className="text-[16px] font-semibold text-ink">
             {session.taskTitle ?? (isVi ? "Tập trung tự do" : "Free focus")}

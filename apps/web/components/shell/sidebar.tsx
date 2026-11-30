@@ -223,13 +223,19 @@ export function Sidebar({
                   title={collapsed ? label : undefined}
                   aria-current={active ? "page" : undefined}
                   className={cn(
-                    "group flex h-9 items-center rounded-xl text-[13px] transition-colors",
+                    "group relative flex h-9 items-center rounded-xl text-[13px] transition-colors",
                     collapsed ? "justify-center px-0" : "gap-3 px-3",
                     active
                       ? "bg-accent-soft font-medium text-accent"
                       : "text-ink-soft hover:bg-surface-2 hover:text-ink",
                   )}
                 >
+                  {active && !collapsed ? (
+                    <span
+                      aria-hidden
+                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-accent shadow-[0_0_8px_var(--accent)]"
+                    />
+                  ) : null}
                   <item.icon
                     className={cn(
                       "size-[16px] shrink-0",

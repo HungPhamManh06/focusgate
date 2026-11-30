@@ -241,17 +241,17 @@ fun AiAssistantSheetContent(
 
     val quickPrompts = if (isVi) {
         listOf(
-            "Hôm nay còn gì?" to "Hôm nay còn gì?",
-            "Tập trung 25p" to "Bắt đầu tập trung 25 phút",
-            "Việc tiếp theo" to "Làm gì tiếp theo?",
-            "Mở khóa 10p" to "Mở khóa 10 phút giải trí",
+            "✨ Hôm nay còn gì?" to "Hôm nay còn gì?",
+            "⏱️ Tập trung 25p" to "Bắt đầu tập trung 25 phút",
+            "🧭 Việc tiếp theo" to "Làm gì tiếp theo?",
+            "🔓 Mở khóa 10p" to "Mở khóa 10 phút giải trí",
         )
     } else {
         listOf(
-            "Today's status" to "Today's status",
-            "Focus 25m" to "Start focus 25 minutes",
-            "Next move" to "What's next?",
-            "Unlock 10m" to "Unlock 10 minutes pass",
+            "✨ Today's status" to "Today's status",
+            "⏱️ Focus 25m" to "Start focus 25 minutes",
+            "🧭 Next move" to "What's next?",
+            "🔓 Unlock 10m" to "Unlock 10 minutes pass",
         )
     }
 
