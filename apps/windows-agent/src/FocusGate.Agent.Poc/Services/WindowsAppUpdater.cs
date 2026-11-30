@@ -284,13 +284,21 @@ public static class WindowsAppUpdater
                                         VersionPolicy = HttpVersionPolicy.RequestVersionExact,
                                     };
                                     req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(writeOffset, chunk.End);
-                                    using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+
+                                    using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                                    connectCts.CancelAfter(TimeSpan.FromSeconds(15));
+                                    using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, connectCts.Token);
                                     resp.EnsureSuccessStatusCode();
 
-                                    await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
-                                    int read;
-                                    while ((read = await stream.ReadAsync(buf, cancellationToken)) > 0)
+                                    await using var stream = await resp.Content.ReadAsStreamAsync(connectCts.Token);
+                                    while (true)
                                     {
+                                        // 12s per-read idle watchdog: kills half-open stalled TCP sockets immediately!
+                                        using var readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                                        readCts.CancelAfter(TimeSpan.FromSeconds(12));
+                                        int read = await stream.ReadAsync(buf, readCts.Token);
+                                        if (read <= 0) break;
+
                                         await RandomAccess.WriteAsync(handle, buf.AsMemory(0, read), writeOffset, cancellationToken);
                                         writeOffset += read;
                                         var totalSoFar = Interlocked.Add(ref downloaded, read);
@@ -303,10 +311,10 @@ public static class WindowsAppUpdater
                                     }
                                     break;
                                 }
-                                catch when (attempt < 3 && !cancellationToken.IsCancellationRequested)
+                                catch when (attempt < 5 && !cancellationToken.IsCancellationRequested)
                                 {
                                     attempt++;
-                                    await Task.Delay(350 * attempt, cancellationToken);
+                                    await Task.Delay(300 * attempt, cancellationToken);
                                 }
                             }
                         }
