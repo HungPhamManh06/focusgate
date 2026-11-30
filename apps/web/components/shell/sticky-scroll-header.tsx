@@ -64,9 +64,6 @@ export function StickyScrollHeader() {
           </Link>
         </div>
       </div>
-      <div className="h-[2px] w-full bg-surface-2">
-        <div className="h-full bg-accent transition-all duration-150" style={{ width: `${scrollPct}%` }} />
-      </div>
     </div>
   );
 }
