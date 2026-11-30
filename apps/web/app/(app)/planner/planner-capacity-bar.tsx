@@ -86,11 +86,19 @@ export function PlannerCapacityBar({
         </span>
       </div>
 
-      <div className="relative mt-3 h-2.5 w-full overflow-hidden rounded-full bg-surface-2">
+      <div
+        className={cn(
+          "relative mt-3 h-2.5 w-full overflow-hidden rounded-full bg-surface-2",
+          isOverloaded && "ring-1 ring-danger/40",
+        )}
+      >
         <div className="flex h-full w-full">
           {mustPct > 0 ? (
             <div
-              className="h-full bg-accent transition-[width] duration-500 ease-out"
+              className={cn(
+                "h-full transition-[width] duration-500 ease-out",
+                isOverloaded ? "bg-danger" : isHeavy ? "bg-amber-500" : "bg-accent",
+              )}
               style={{ width: `${mustPct.toFixed(2)}%` }}
               title={`${isVi ? "Bắt buộc" : "Must-do"}: ${formatMinutes(mustDoMin)}`}
             />
@@ -116,6 +124,22 @@ export function PlannerCapacityBar({
           style={{ left: `${sixHourMarkerPct.toFixed(2)}%` }}
         />
       </div>
+
+      {isOverloaded ? (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-danger/25 bg-danger-soft/40 px-3 py-1.5 text-[11.5px] text-danger">
+          <span>
+            {isVi
+              ? "Lịch hôm nay hơi dày — giữ lại các việc Bắt buộc và dời bớt việc phụ để đảm bảo mở cổng đúng giờ."
+              : "Today's plan is overloaded — keep Must-do items and defer optional tasks to protect your unlock."}
+          </span>
+          <a
+            href="/tasks"
+            className="shrink-0 rounded-full border border-danger/30 bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-danger transition-colors hover:bg-danger hover:text-white"
+          >
+            {isVi ? "Dời bớt việc phụ →" : "Trim tasks →"}
+          </a>
+        </div>
+      ) : null}
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
         <span className="inline-flex items-center gap-1.5">

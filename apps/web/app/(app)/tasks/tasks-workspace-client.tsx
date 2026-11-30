@@ -22,6 +22,7 @@ import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { getCategoryLabel, getKindLabel, kindDescriptions } from "@/components/domain/labels";
 import { TaskInspectorDrawer } from "@/components/domain/task-inspector-drawer";
+import { AiRobotAvatar } from "@/components/ui/ai-robot-avatar";
 import { cn } from "@/lib/utils";
 import { TaskRow } from "./task-row";
 import { TaskTemplatesStrip } from "./task-templates-strip";
@@ -61,6 +62,7 @@ export function TasksWorkspaceClient({
   const toast = useToast();
   const [layout, setLayout] = useState<"list" | "board" | "matrix">("list");
   const [smartFilter, setSmartFilter] = useState<"all" | "habit" | "due" | "high" | "unscheduled">("all");
+  const [durationFilter, setDurationFilter] = useState<"all" | "quick" | "medium" | "deep">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
   const [hideCompleted, setHideCompleted] = useState(false);
   const [sortBy, setSortBy] = useState<"default" | "priority" | "shortest" | "due">("default");
@@ -101,6 +103,9 @@ export function TasksWorkspaceClient({
   const filteredTasks = tasks.filter((t) => {
     if (hideCompleted && t.status === "completed") return false;
     if (categoryFilter !== "all" && (t.category || "other") !== categoryFilter) return false;
+    if (durationFilter === "quick" && (t.estimatedMinutes || 0) > 15) return false;
+    if (durationFilter === "medium" && ((t.estimatedMinutes || 0) < 20 || (t.estimatedMinutes || 0) > 45)) return false;
+    if (durationFilter === "deep" && (t.estimatedMinutes || 0) < 60) return false;
     if (smartFilter === "habit") return Boolean(t.isDailyHabit);
     if (smartFilter === "due") return Boolean(t.dueDate);
     if (smartFilter === "high") return t.priority === "urgent" || t.priority === "high";
@@ -337,6 +342,28 @@ export function TasksWorkspaceClient({
               {f.label}
             </button>
           ))}
+          <span className="mx-0.5 h-3.5 w-px bg-line" aria-hidden />
+          {(
+            [
+              { id: "quick", label: "≤ 15p" },
+              { id: "medium", label: "25–45p" },
+              { id: "deep", label: "≥ 60p" },
+            ] as const
+          ).map((d) => (
+            <button
+              key={d.id}
+              type="button"
+              onClick={() => setDurationFilter((prev) => (prev === d.id ? "all" : d.id))}
+              className={cn(
+                "rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-medium transition-colors tabular-nums",
+                durationFilter === d.id
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-line bg-surface text-muted hover:text-ink",
+              )}
+            >
+              ⏱ {d.label}
+            </button>
+          ))}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -400,7 +427,40 @@ export function TasksWorkspaceClient({
         </div>
       </div>
 
-      {layout === "list" ? (
+      {sortedTasks.length === 0 ? (
+        <Card className="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+          <AiRobotAvatar mood={completedCount > 0 && tasks.length === completedCount ? "success" : "idle"} size={56} />
+          <div className="space-y-1">
+            <p className="text-[14px] font-semibold text-ink">
+              {completedCount > 0 && hideCompleted
+                ? isVi
+                  ? "Bạn đã hoàn thành hết các việc đang hiển thị!"
+                  : "All visible tasks are completed!"
+                : isVi
+                  ? "Không có nhiệm vụ nào khớp bộ lọc hiện tại"
+                  : "No tasks match your current filters"}
+            </p>
+            <p className="text-[12px] text-muted">
+              {isVi
+                ? "Thử đặt lại bộ lọc danh mục, thời lượng hoặc hiển thị lại các việc đã xong."
+                : "Reset category, duration, or completed filters to view your full list."}
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setSmartFilter("all");
+              setDurationFilter("all");
+              setCategoryFilter("all");
+              setHideCompleted(false);
+            }}
+          >
+            {isVi ? "Đặt lại bộ lọc" : "Reset filters"}
+          </Button>
+        </Card>
+      ) : layout === "list" ? (
         <div className="space-y-6">
           {groups
             .filter((g) => g.tasks.length > 0)

@@ -97,6 +97,21 @@ export function FocusTimer({
   const [activeSound, setActiveSound] = useState<SoundPreset>("off");
   const [clockStyle, setClockStyle] = useState<"dial" | "flip" | "minimal">("dial");
 
+  // FocusGate 25.0: Press 'Z' to toggle Zen Focus mode anytime (outside inputs)
+  useEffect(() => {
+    const onZenKey = (event: KeyboardEvent) => {
+      if ((event.key === "z" || event.key === "Z") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const tag = (event.target as HTMLElement | null)?.tagName;
+        const isEditable = (event.target as HTMLElement | null)?.isContentEditable;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || isEditable) return;
+        event.preventDefault();
+        setZenMode((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onZenKey);
+    return () => window.removeEventListener("keydown", onZenKey);
+  }, []);
+
   useEffect(() => {
     if (!zenMode) {
       setZenControlsDimmed(false);

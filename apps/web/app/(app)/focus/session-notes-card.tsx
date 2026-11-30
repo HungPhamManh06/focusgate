@@ -1,6 +1,6 @@
 "use client";
 
-import { NotebookPen, Save } from "lucide-react";
+import { Clock, Copy, NotebookPen, Save } from "lucide-react";
 import { useState, useTransition } from "react";
 import { saveFocusSessionNoteAction } from "@/lib/actions/v2";
 import type { FocusNoteItem } from "@/lib/data/v3-features";
@@ -23,6 +23,25 @@ export function SessionNotesCard({ items }: { items: FocusNoteItem[] }) {
   });
 
   if (items.length === 0) return null;
+
+  const insertTimestamp = (sessionId: string) => {
+    const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    setDrafts((prev) => {
+      const cur = (prev[sessionId] ?? "").trimEnd();
+      return { ...prev, [sessionId]: cur ? `${cur} [${stamp}] ` : `[${stamp}] ` };
+    });
+  };
+
+  const copyNote = async (sessionId: string) => {
+    const text = (drafts[sessionId] ?? "").trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast.push("success", isVi ? "Đã sao chép ghi chú." : "Copied note to clipboard.");
+    } catch {
+      toast.push("error", isVi ? "Không thể sao chép." : "Could not copy.");
+    }
+  };
 
   const handleSave = (sessionId: string) => {
     startTransition(async () => {
@@ -71,6 +90,26 @@ export function SessionNotesCard({ items }: { items: FocusNoteItem[] }) {
                 }
                 disabled={pending}
               />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={pending}
+                title={isVi ? "Chèn dấu thời gian hiện tại" : "Insert current timestamp"}
+                onClick={() => insertTimestamp(item.id)}
+              >
+                <Clock className="size-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={pending || !(drafts[item.id] ?? "").trim()}
+                title={isVi ? "Sao chép ghi chú" : "Copy note"}
+                onClick={() => copyNote(item.id)}
+              >
+                <Copy className="size-3.5" />
+              </Button>
               <Button
                 type="button"
                 variant="outline"

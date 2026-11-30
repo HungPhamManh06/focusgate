@@ -744,6 +744,11 @@ fun HomeScreen(
                 isVi = isVi,
                 onSave = { AgentPreferences.setQuickScratchpad(context, it) },
                 onDismiss = { showScratchpadSheet = false },
+                onPromoteToTask = { line ->
+                    newTaskTitle = line
+                    newTaskKind = "must_do"
+                    showAddTaskDialog = true
+                },
             )
         }
     }
@@ -3427,7 +3432,37 @@ fun HomeScreen(
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                 ) {
                     Column(Modifier.padding(16.dp)) {
-                        Text(tr("Rules", "Quy tắc chặn"), fontWeight = FontWeight.SemiBold)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(tr("Rules", "Quy tắc chặn"), fontWeight = FontWeight.SemiBold)
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (pendingBlocked.isNotEmpty()) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                            ) {
+                                Text(
+                                    text = if (isVi) {
+                                        "Đang khóa ${pendingBlocked.size} ứng dụng"
+                                    } else {
+                                        "${pendingBlocked.size} apps blocked"
+                                    },
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (pendingBlocked.isNotEmpty()) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                        }
                         Text(
                             tr(
                                 "Restricted apps show the block screen. Exempt apps are never blocked, even if they also appear on the restricted list. Phone, messages, settings, permission controllers and the Play Store are always allowed.",
@@ -3456,6 +3491,13 @@ fun HomeScreen(
                             value = search,
                             onValueChange = { search = it },
                             label = { Text(tr("Search apps", "Tìm ứng dụng")) },
+                            trailingIcon = if (search.isNotEmpty()) {
+                                {
+                                    TextButton(onClick = { search = "" }) {
+                                        Text("✕")
+                                    }
+                                }
+                            } else null,
                             singleLine = true,
                             modifier = Modifier
                                 .fillMaxWidth()

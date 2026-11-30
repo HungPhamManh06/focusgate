@@ -135,6 +135,7 @@ export function QuickRedeemVault({
             const Icon = preset.icon;
             const canAfford = grants.some((g) => g.remainingMinutes >= preset.minutes);
             const justRedeemed = redeemedId === preset.id;
+            const afterRemaining = Math.max(0, availableMinutes - preset.minutes);
             return (
               <button
                 key={preset.id}
@@ -156,14 +157,18 @@ export function QuickRedeemVault({
                   </span>
                   <div>
                     <p className="text-[13px] font-semibold text-ink">{preset.label}</p>
-                    <p className="text-[11px] text-muted">
+                    <p className="text-[11px] text-muted tabular-nums">
                       {justRedeemed
                         ? isVi
                           ? "ĐÃ ĐỔI THÀNH CÔNG"
                           : "REDEEMED"
-                        : isVi
-                          ? `Đổi ${preset.minutes} phút`
-                          : `Redeem ${preset.minutes}m`}
+                        : canAfford
+                          ? isVi
+                            ? `Đổi ${preset.minutes}p → còn ${afterRemaining}p`
+                            : `Spend ${preset.minutes}m → ${afterRemaining}m left`
+                          : isVi
+                            ? `Cần thêm ${Math.max(1, preset.minutes - availableMinutes)}p`
+                            : `Need ${Math.max(1, preset.minutes - availableMinutes)}m more`}
                     </p>
                   </div>
                 </div>

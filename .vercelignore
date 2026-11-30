@@ -1,0 +1,10 @@
+.android-tools
+.freebuff
+apps/android
+apps/windows-agent
+apps/browser-extension
+node_modules
+apps/web/node_modules
+apps/web/.next
+.git
+.env.local

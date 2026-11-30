@@ -90,11 +90,29 @@ fun QuickStatsSheetContent(
 
         Spacer(Modifier.height(18.dp))
 
-        Text(
-            text = if (isVi) "Biểu đồ hoạt động 7 ngày" else "7-Day Activity Bars",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
+        val weekTotal = weeklyBars.sumOf { it.second }
+        val peakValue = weeklyBars.maxOfOrNull { it.second } ?: 0
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (isVi) "Biểu đồ hoạt động 7 ngày" else "7-Day Activity Bars",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = if (isVi) "Tổng: $weekTotal" else "Total: $weekTotal",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = primaryColor,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(primaryColor.copy(alpha = 0.14f))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
+        }
 
         Spacer(Modifier.height(10.dp))
 
@@ -109,6 +127,7 @@ fun QuickStatsSheetContent(
             weeklyBars.forEachIndexed { idx, (_, value) ->
                 val x = idx * (barWidth + gap)
                 val barH = (size.height * (value.toFloat() / maxVal.toFloat())).coerceAtLeast(8f)
+                val isPeak = peakValue > 0 && value == peakValue
                 drawRoundRect(
                     color = trackColor,
                     topLeft = Offset(x, 0f),
@@ -116,7 +135,7 @@ fun QuickStatsSheetContent(
                     cornerRadius = CornerRadius(14f, 14f),
                 )
                 drawRoundRect(
-                    color = primaryColor,
+                    color = if (isPeak) androidx.compose.ui.graphics.Color(0xFF10B981) else primaryColor,
                     topLeft = Offset(x, size.height - barH),
                     size = Size(barWidth, barH),
                     cornerRadius = CornerRadius(14f, 14f),
@@ -130,12 +149,24 @@ fun QuickStatsSheetContent(
                 .padding(top = 6.dp, bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            weeklyBars.forEach { (dayLabel, _) ->
-                Text(
-                    text = dayLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            weeklyBars.forEach { (dayLabel, value) ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = value.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (peakValue > 0 && value == peakValue) FontWeight.Bold else FontWeight.Normal,
+                        color = if (peakValue > 0 && value == peakValue) {
+                            androidx.compose.ui.graphics.Color(0xFF10B981)
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                    )
+                    Text(
+                        text = dayLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
 

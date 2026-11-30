@@ -30,8 +30,10 @@ fun ScratchpadSheetContent(
     isVi: Boolean,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit,
+    onPromoteToTask: ((String) -> Unit)? = null,
 ) {
     var draft by remember(initialText) { mutableStateOf(initialText) }
+    val firstLine = draft.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
 
     Column(
         modifier = Modifier
@@ -69,7 +71,28 @@ fun ScratchpadSheetContent(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+
+        if (onPromoteToTask != null && !firstLine.isNullOrBlank()) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    onSave(draft)
+                    onPromoteToTask(firstLine)
+                    onDismiss()
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = if (isVi) {
+                        "+ Tạo nhiệm vụ từ dòng 1: \"${firstLine.take(26)}\""
+                    } else {
+                        "+ Turn line 1 into task: \"${firstLine.take(26)}\""
+                    },
+                    maxLines = 1,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
 
         Row(
             modifier = Modifier

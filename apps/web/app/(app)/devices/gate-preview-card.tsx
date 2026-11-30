@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Lock, Search, ShieldAlert, Sparkles } from "lucide-react";
+import { CheckCircle2, Globe, Laptop, Lock, Search, ShieldAlert, Smartphone, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { BlockRuleRecord } from "@/lib/data/devices";
 import { useLocale } from "@/components/i18n/language-provider";
@@ -18,6 +18,7 @@ export function GatePreviewCard({ rules }: { rules: BlockRuleRecord[] }) {
   const blockedRules = rules.filter((r) => r.ruleType === "block" && r.isEnabled);
   const [selectedId, setSelectedId] = useState<string>(blockedRules[0]?.id ?? "");
   const [testInput, setTestInput] = useState("");
+  const [previewPlatform, setPreviewPlatform] = useState<"android" | "windows" | "browser">("android");
 
   const testResult = useMemo(() => {
     const query = normalizeHost(testInput);
@@ -132,6 +133,35 @@ export function GatePreviewCard({ rules }: { rules: BlockRuleRecord[] }) {
           </div>
         ) : null}
 
+        {/* FocusGate 25.0: Platform preview switcher */}
+        <div className="flex items-center gap-1 rounded-full border border-line bg-surface-2/60 p-0.5 text-[11px]">
+          {(
+            [
+              { id: "android", label: "Android", icon: Smartphone },
+              { id: "windows", label: "Windows", icon: Laptop },
+              { id: "browser", label: isVi ? "Trình duyệt" : "Browser", icon: Globe },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setPreviewPlatform(tab.id)}
+                className={cn(
+                  "inline-flex flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 py-1 font-medium transition-colors",
+                  previewPlatform === tab.id
+                    ? "bg-surface text-ink shadow-xs"
+                    : "text-muted hover:text-ink",
+                )}
+              >
+                <Icon className="size-3" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-b from-[#1e1214] via-[#140d0e] to-[#0f0a0b] p-5 text-[#f5eeee] shadow-inner">
           <div className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-accent/25 blur-2xl" />
           <div className="relative flex flex-col items-center text-center">
@@ -139,7 +169,18 @@ export function GatePreviewCard({ rules }: { rules: BlockRuleRecord[] }) {
               <Lock className="size-5" />
             </span>
             <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-300/80">
-              FOCUSGATE · {isVi ? "ĐANG BẢO VỆ" : "GATE ACTIVE"}
+              FOCUSGATE ·{" "}
+              {previewPlatform === "android"
+                ? isVi
+                  ? "MÀN HÌNH CHẶN ANDROID"
+                  : "ANDROID OVERLAY"
+                : previewPlatform === "windows"
+                  ? isVi
+                    ? "LỚP KHÓA WINDOWS"
+                    : "WINDOWS AGENT"
+                  : isVi
+                    ? "TIỆN ÍCH TRÌNH DUYỆT"
+                    : "BROWSER EXTENSION"}
             </p>
             <h3 className="mt-1.5 font-display text-[20px] leading-snug text-white">
               {isVi ? `${targetLabel} đang tạm khóa` : `${targetLabel} is paused`}

@@ -21,6 +21,22 @@ export function TaskSearch({ initialQuery }: { initialQuery?: string }) {
     setQuery(urlQuery);
   }, [urlQuery]);
 
+  // FocusGate 25.0: Press '/' to focus task search, 'Escape' to clear & blur
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        const isEditable = (e.target as HTMLElement | null)?.isContentEditable;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || isEditable) return;
+        e.preventDefault();
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   function commitQuery(nextValue: string) {
     const trimmed = nextValue.trim();
     const params = new URLSearchParams(searchParams.toString());
@@ -62,6 +78,15 @@ export function TaskSearch({ initialQuery }: { initialQuery?: string }) {
         name="q"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            if (query) {
+              setQuery("");
+              commitQuery("");
+            }
+            inputRef.current?.blur();
+          }
+        }}
         placeholder={isVi ? "Tìm nhiệm vụ…" : "Search tasks…"}
         aria-label={isVi ? "Tìm nhiệm vụ" : "Search tasks"}
         className="h-9 w-full pl-8 pr-8 text-[12px] sm:w-[210px]"
@@ -79,7 +104,14 @@ export function TaskSearch({ initialQuery }: { initialQuery?: string }) {
         >
           <X className="size-3" />
         </button>
-      ) : null}
+      ) : (
+        <kbd
+          aria-hidden
+          className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted sm:inline-block"
+        >
+          /
+        </kbd>
+      )}
     </form>
   );
 }

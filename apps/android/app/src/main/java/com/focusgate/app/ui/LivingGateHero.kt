@@ -123,10 +123,22 @@ fun LivingGateHero(
                     val archCenterY = h * 0.46f
                     val bottomY = h * 0.88f
 
-                    // Glow
+                    // FocusGate 25.0: Radial progress halo shifting amber -> accent -> emerald
+                    val haloColor = when {
+                        isOpen -> FocusGateEmeraldLight
+                        animatedProgress > 0f -> accentColor
+                        else -> Color(0xFFF59E0B)
+                    }
                     drawCircle(
-                        color = accentColor.copy(alpha = 0.18f),
-                        radius = radius * 1.05f,
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                haloColor.copy(alpha = if (isOpen) 0.34f else 0.24f),
+                                haloColor.copy(alpha = 0f),
+                            ),
+                            center = Offset(centerX, archCenterY),
+                            radius = radius * 1.25f,
+                        ),
+                        radius = radius * 1.25f,
                         center = Offset(centerX, archCenterY),
                     )
 
@@ -227,16 +239,34 @@ fun LivingGateHero(
 
             // Right copy + quick actions
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (isOpen) {
-                        if (isVi) "Cổng đã mở khóa" else "Gate Unlocked"
-                    } else {
-                        if (isVi) "Cổng đang bảo vệ" else "Focus Gate Active"
-                    },
-                    color = accentColor,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (isOpen) {
+                            if (isVi) "Cổng đã mở khóa" else "Gate Unlocked"
+                        } else {
+                            if (isVi) "Cổng đang bảo vệ" else "Focus Gate Active"
+                        },
+                        color = accentColor,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (mustDoTotal > 0 || isOpen) {
+                        val pct = if (isOpen) 100 else (targetProgress * 100).toInt()
+                        Text(
+                            text = "$pct%",
+                            color = accentColor,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(accentColor.copy(alpha = 0.16f))
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = if (isOpen) {

@@ -50,6 +50,24 @@ export function DeviceRow({
       : ageMin <= 15
         ? "online"
         : "recent";
+  const relativeSyncLabel =
+    ageMin === null
+      ? null
+      : ageMin < 2
+        ? isVi
+          ? "Vừa xong"
+          : "Just now"
+        : ageMin < 60
+          ? isVi
+            ? `${ageMin} phút trước`
+            : `${ageMin}m ago`
+          : ageMin < 1440
+            ? isVi
+              ? `${Math.floor(ageMin / 60)} giờ trước`
+              : `${Math.floor(ageMin / 60)}h ago`
+            : isVi
+              ? "Ngoại tuyến"
+              : "Offline";
 
   function saveRename(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -89,7 +107,13 @@ export function DeviceRow({
           <span
             aria-hidden
             className={`absolute -bottom-0.5 -right-0.5 size-2.5 rounded-full ring-2 ring-surface ${
-              isRevoked ? "bg-muted" : "bg-success"
+              isRevoked
+                ? "bg-muted"
+                : syncHealth === "online"
+                  ? "animate-pulse bg-success"
+                  : syncHealth === "recent"
+                    ? "bg-amber-500"
+                    : "bg-muted"
             }`}
           />
         </span>
@@ -164,9 +188,11 @@ export function DeviceRow({
             ) : null}
             <span aria-hidden>·</span>
             <span>
-              {device.lastSeenAt
-                ? `${isVi ? "Hoạt động cuối" : "Last seen"} ${formatDate(device.lastSeenAt, undefined, timezone, locale)}`
-                : `${isVi ? "Đã thêm" : "Added"} ${formatDate(device.createdAt, undefined, timezone, locale)}`}
+              {relativeSyncLabel
+                ? `${isVi ? "Đồng bộ:" : "Synced:"} ${relativeSyncLabel}`
+                : device.lastSeenAt
+                  ? `${isVi ? "Hoạt động cuối" : "Last seen"} ${formatDate(device.lastSeenAt, undefined, timezone, locale)}`
+                  : `${isVi ? "Đã thêm" : "Added"} ${formatDate(device.createdAt, undefined, timezone, locale)}`}
             </span>
           </div>
         </div>

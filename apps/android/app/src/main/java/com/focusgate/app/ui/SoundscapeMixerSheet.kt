@@ -15,6 +15,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -35,6 +41,15 @@ fun SoundscapeMixerSheetContent(
     onTogglePlay: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    var sleepTimerMin by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(isPlaying, sleepTimerMin) {
+        if (isPlaying && sleepTimerMin > 0) {
+            delay(sleepTimerMin * 60_000L)
+            sleepTimerMin = 0
+            onTogglePlay()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -75,7 +90,37 @@ fun SoundscapeMixerSheetContent(
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
+
+        Text(
+            text = if (isVi) "Hẹn giờ tự tắt" else "Auto-stop timer",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0, 15, 30, 60).forEach { mins ->
+                FilterChip(
+                    selected = sleepTimerMin == mins,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        sleepTimerMin = mins
+                    },
+                    label = {
+                        Text(
+                            if (mins == 0) {
+                                if (isVi) "Không giới hạn" else "Off"
+                            } else {
+                                if (isVi) "${mins}p" else "${mins}m"
+                            },
+                        )
+                    },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
 
         Row(
             modifier = Modifier

@@ -4,8 +4,10 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,8 +15,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -110,11 +115,61 @@ fun OnboardingScreen(onFinished: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Spacer(Modifier.height(4.dp))
+            // FocusGate 25.0: Interactive GateBot companion + pill step indicator
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                val botMood = when (step) {
+                    0 -> RobotMood.IDLE
+                    1 -> RobotMood.THINKING
+                    2 -> RobotMood.LISTENING
+                    else -> RobotMood.SUCCESS
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    AiRobotAvatar(size = 44.dp, mood = botMood)
+                    Text(
+                        text = when (step) {
+                            0 -> "GateBot · Welcome"
+                            1 -> "GateBot · Usage Access"
+                            2 -> "GateBot · Gate Overlay"
+                            else -> "GateBot · Ready to Protect"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    for (i in 0 until STEP_COUNT) {
+                        val active = i == step
+                        val done = i < step
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(if (active) 22.dp else 8.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    when {
+                                        active -> MaterialTheme.colorScheme.primary
+                                        done -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                    },
+                                ),
+                        )
+                    }
+                }
+            }
             LinearProgressIndicator(
                 progress = { (step + 1).toFloat() / STEP_COUNT.toFloat() },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp),
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(999.dp)),
             )
 
             when (step) {

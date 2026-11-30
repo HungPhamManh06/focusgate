@@ -111,11 +111,13 @@ fun BlockOverlayContent(
     }
 
     val overlayBg = when (themePreset) {
+        "obsidian" -> listOf(Color(0xFF000000), Color(0xFF050508), Color(0xFF000000))
         "matcha" -> listOf(Color(0xFF14241B), Color(0xFF0E1913), Color(0xFF08100B))
         "nordic" -> listOf(Color(0xFF0E1A30), Color(0xFF0A1222), Color(0xFF060B15))
         else -> listOf(Color(0xFF1B0E11), Color(0xFF100A0B), Color(0xFF090607))
     }
     val overlayAccent = when (themePreset) {
+        "obsidian" -> Color(0xFFF43F5E)
         "matcha" -> Color(0xFF74C69D)
         "nordic" -> Color(0xFF60A5FA)
         else -> Color(0xFFF87171)
@@ -316,11 +318,28 @@ fun BlockOverlayContent(
             ) {
                 Text(
                     text = if (breathPauseActive) {
-                        if (isVi) "🌬️ Đang hít thở chậm… còn ${breathPauseLeft}s" else "🌬️ Breathing pause… ${breathPauseLeft}s left"
+                        val phaseText = if (breathScale >= 0.93f) {
+                            if (isVi) "Hít vào chậm…" else "Inhale slowly…"
+                        } else {
+                            if (isVi) "Thở ra nhẹ…" else "Exhale gently…"
+                        }
+                        "🌬️ $phaseText (${breathPauseLeft}s)"
                     } else {
                         if (isVi) "🌬️ Hít thở 10 giây cắt cơn lướt" else "🌬️ 10-Second Mindful Breath"
                     },
-                    color = Color(0xFFFAF7F5),
+                    color = if (breathPauseActive) overlayAccent else Color(0xFFFAF7F5),
+                    fontWeight = if (breathPauseActive) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+            if (breathPauseActive) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { (10 - breathPauseLeft).toFloat() / 10f },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = overlayAccent,
+                    trackColor = Color.White.copy(alpha = 0.12f),
                 )
             }
 
