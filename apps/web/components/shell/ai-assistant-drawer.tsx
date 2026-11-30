@@ -112,6 +112,7 @@ export function AiAssistantDrawer() {
   const [spotlightMode, setSpotlightMode] = useState(false);
   const [celebrating, setCelebrating] = useState(false);
   const [proactiveGreeting, setProactiveGreeting] = useState<string | null>(null);
+  const [fabPetted, setFabPetted] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<AiPendingConfirmation | null>(null);
   const [messages, setMessages] = useState<ChatEntry[]>(() => [
     {
@@ -979,50 +980,70 @@ export function AiAssistantDrawer() {
           </div>
         )}
 
-        {/* Draggable Floating GateBot Companion Trigger */}
-        <button
-          ref={fabRef}
-          type="button"
-          onPointerDown={handleFabPointerDown}
-          onPointerMove={handleFabPointerMove}
-          onPointerUp={handleFabPointerUp}
-          onPointerCancel={() => {
-            dragStateRef.current = null;
-            setDragging(false);
-          }}
-          title={
-            isVi
-              ? "Kéo để di chuyển · Bấm để trò chuyện với GateBot (Alt+A · Giọng nói Alt+Shift+A)"
-              : "Drag to move · Click to chat with GateBot (Alt+A · Voice Alt+Shift+A)"
-          }
-          aria-label="Toggle or drag FocusGate GateBot AI companion"
-          className={`group flex touch-none select-none items-center gap-2 rounded-full border border-line bg-surface/96 py-1 pl-1.5 pr-3.5 text-ink shadow-lift backdrop-blur-md transition-all hover:border-accent/60 hover:shadow-xl ${
-            listening ? "ring-4 ring-accent/30 border-accent" : ""
-          } ${dragging ? "cursor-grabbing scale-105 border-accent shadow-2xl" : "cursor-grab"}`}
-        >
-          <AiRobotAvatar
-            size={36}
-            mood={robotMood}
-            className="transition-transform duration-200 group-hover:scale-105"
-          />
-          <div className="flex flex-col items-start text-left">
-            <span className="text-[12px] font-semibold leading-none tracking-tight text-ink">
-              {listening ? (isVi ? "Đang nghe..." : "Listening...") : "GateBot"}
-            </span>
-            <span className="mt-0.5 flex items-center gap-1 text-[9.5px] font-medium text-muted">
-              <span
-                className={`size-1.5 rounded-full ${
-                  listening
-                    ? "animate-pulse bg-accent"
-                    : busy
-                      ? "animate-pulse bg-amber-500"
-                      : "bg-emerald-500"
-                }`}
-              />
-              {isVi ? "Trợ lý AI" : "AI Buddy"}
-            </span>
-          </div>
-        </button>
+        {/* Draggable Floating GateBuddy Companion Trigger + 1-Tap Pet Button */}
+        <div className="flex items-center gap-1.5">
+          <button
+            ref={fabRef}
+            type="button"
+            onPointerDown={handleFabPointerDown}
+            onPointerMove={handleFabPointerMove}
+            onPointerUp={handleFabPointerUp}
+            onPointerCancel={() => {
+              dragStateRef.current = null;
+              setDragging(false);
+            }}
+            title={
+              isVi
+                ? "Kéo thả tự do mọi nơi · Bấm để trò chuyện với GateBuddy (Alt+A)"
+                : "Drag freely anywhere · Click to chat with GateBuddy (Alt+A)"
+            }
+            aria-label="Toggle or drag FocusGate GateBuddy AI companion"
+            className={`group flex touch-none select-none items-center gap-2 rounded-full border border-line bg-surface/96 py-1 pl-1.5 pr-3.5 text-ink shadow-lift backdrop-blur-md transition-all hover:border-accent/60 hover:shadow-xl ${
+              listening ? "ring-4 ring-accent/30 border-accent" : ""
+            } ${dragging ? "cursor-grabbing scale-105 border-accent shadow-2xl" : "cursor-grab"}`}
+          >
+            <AiRobotAvatar
+              size={38}
+              mood={robotMood}
+              petted={fabPetted}
+              className="transition-transform duration-200 group-hover:scale-105"
+            />
+            <div className="flex flex-col items-start text-left">
+              <span className="text-[12px] font-semibold leading-none tracking-tight text-ink">
+                {listening ? (isVi ? "Đang nghe..." : "Listening...") : "GateBuddy"}
+              </span>
+              <span className="mt-0.5 flex items-center gap-1 text-[9.5px] font-medium text-muted">
+                <span
+                  className={`size-1.5 rounded-full ${
+                    listening
+                      ? "animate-pulse bg-accent"
+                      : busy
+                        ? "animate-pulse bg-amber-500"
+                        : "bg-emerald-500"
+                  }`}
+                />
+                {isVi ? "Kéo tự do · AI" : "Drag me · AI"}
+              </span>
+            </div>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setFabPetted(true);
+              const cheers = isVi
+                ? ["Hihi nhột quá! Cố lên nhé 💚", "Xoa đầu nạp năng lượng nè ✨", "Đang cổ vũ bạn hết mình! 🏋️"]
+                : ["Hehe that tickles! 💚", "Head-pat energy boost ✨", "Cheering you on! 🏋️"];
+              setProactiveGreeting(cheers[Math.floor(Math.random() * cheers.length)] ?? cheers[0]!);
+              window.setTimeout(() => setFabPetted(false), 750);
+              window.setTimeout(() => setProactiveGreeting(null), 3200);
+            }}
+            title={isVi ? "Xoa đầu GateBuddy" : "Pet GateBuddy"}
+            aria-label={isVi ? "Xoa đầu GateBuddy" : "Pet GateBuddy"}
+            className="flex size-8 items-center justify-center rounded-full border border-line bg-surface/94 text-[13px] text-rose-400 shadow-lift backdrop-blur-md transition-transform hover:scale-110 hover:border-rose-400/50 active:scale-95"
+          >
+            ♥
+          </button>
+        </div>
       </div>
 
       {/* Interactive Drawer / Center Spotlight */}

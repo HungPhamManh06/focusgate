@@ -29,7 +29,6 @@ import { Progress } from "@/components/ui/progress";
 import { KindBadge, PlanStatusBadge } from "@/components/domain/labels";
 import { GateUnlockConfetti } from "@/components/domain/gate-unlock-confetti";
 import { LivingGateVisual } from "@/components/domain/living-gate-visual";
-import { InteractiveGateBuddy } from "@/components/ui/ai-robot-avatar";
 import { LivingSanctuaryBanner } from "@/components/domain/living-sanctuary-banner";
 import { MissionInteractiveChecklist } from "@/components/domain/mission-interactive-checklist";
 import { getGateThemeSpec, type GateThemeId } from "@/lib/domain/gate-themes";
@@ -83,14 +82,6 @@ export function DailyMissionCard({
       }}
     >
       <GateUnlockConfetti active={isUnlockedDay} planKey={plan?.id ?? "today"} />
-      {/* FocusGate 28.0: Cute interactive GateBuddy perched inside top-right corner of Daily Mission */}
-      <div className="absolute right-4 top-3 z-20 hidden sm:block">
-        <InteractiveGateBuddy
-          size={52}
-          baseMood={isUnlockedDay ? "success" : plan && plan.status === "active" ? "focus" : "idle"}
-          isVi={isVi}
-        />
-      </div>
       {isUnlockedDay && (
         <div aria-hidden="true" className="pointer-events-none absolute right-5 top-4 z-10 flex gap-2">
           <span className="fg-sparkle text-[12px] text-emerald-400" style={{ animationDelay: "0ms" }}>✦</span>

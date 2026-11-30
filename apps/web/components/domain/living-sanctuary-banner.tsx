@@ -1,7 +1,7 @@
 "use client";
 
 import { Moon, Sun, Sunrise, Sunset } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { getGateThemeSpec, type GateThemeId } from "@/lib/domain/gate-themes";
 
 type TimePhase = "dawn" | "midday" | "evening" | "bedtime";
@@ -13,6 +13,10 @@ function resolvePhase(hour: number): TimePhase {
   return "bedtime";
 }
 
+/**
+ * FocusGate 29.0: Architectural Sanctuary Banner with sculpted bronze/stone archway,
+ * clipped parting double doors with brass ring knockers, and volumetric light spill.
+ */
 export function LivingSanctuaryBanner({
   mustDoCompleted,
   mustDoTotal,
@@ -27,6 +31,7 @@ export function LivingSanctuaryBanner({
   locale?: "en" | "vi";
 }) {
   const isVi = locale === "vi";
+  const uid = useId().replace(/:/g, "");
   const [phase, setPhase] = useState<TimePhase>("midday");
 
   useEffect(() => {
@@ -39,19 +44,19 @@ export function LivingSanctuaryBanner({
     : mustDoTotal > 0
       ? Math.max(0, Math.min(1, mustDoCompleted / mustDoTotal))
       : 0;
-  // Physical door parting offset (0px sealed -> 24px wide open)
-  const doorOffset = Math.round(progress * 24);
+  // Physical door parting offset inside clipped portal (0px sealed -> 23px wide open)
+  const doorOffset = Math.round(progress * 23);
 
   const skyGradient =
     isUnlocked
-      ? "linear-gradient(110deg, #0b241d 0%, #12382c 52%, #1d4d3d 100%)"
+      ? "linear-gradient(110deg, #091f19 0%, #103328 52%, #194738 100%)"
       : phase === "dawn"
-        ? "linear-gradient(110deg, #2b1517 0%, #4a231c 55%, #7c3a21 100%)"
+        ? "linear-gradient(110deg, #241215 0%, #3d1d18 55%, #5c2d1e 100%)"
         : phase === "midday"
-          ? "linear-gradient(110deg, #1f1315 0%, #2d1619 52%, #3f1a1e 100%)"
+          ? "linear-gradient(110deg, #1b1013 0%, #291418 52%, #3a191e 100%)"
           : phase === "evening"
-            ? "linear-gradient(110deg, #140d18 0%, #23121c 52%, #35151a 100%)"
-            : "linear-gradient(110deg, #0b0a12 0%, #13101d 55%, #1d1522 100%)";
+            ? "linear-gradient(110deg, #130c17 0%, #20111a 52%, #301419 100%)"
+            : "linear-gradient(110deg, #0a0912 0%, #120f1c 55%, #1c1421 100%)";
 
   const phaseLabel =
     phase === "dawn"
@@ -73,32 +78,37 @@ export function LivingSanctuaryBanner({
   const PhaseIcon =
     phase === "dawn" ? Sunrise : phase === "midday" ? Sun : phase === "evening" ? Sunset : Moon;
 
+  const clipId = `sanctuary-arch-${uid}`;
+  const lightGradId = `sanctuary-light-${uid}`;
+  const stoneGradId = `sanctuary-stone-${uid}`;
+  const doorGradId = `sanctuary-door-${uid}`;
+
   return (
     <div
-      className="relative flex h-[92px] w-full items-center justify-between overflow-hidden border-b border-line px-5 text-[#faf7f5] sm:px-7"
+      className="relative flex h-[96px] w-full items-center justify-between overflow-hidden border-b border-line px-5 text-[#faf7f5] sm:px-7"
       style={{ background: skyGradient }}
     >
-      {/* Subtle stars / horizon light */}
+      {/* Atmospheric horizon glow */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 opacity-45"
+        className="pointer-events-none absolute inset-0 opacity-50"
         style={{
           backgroundImage:
-            "radial-gradient(circle at 50% 90%, " +
-            (isUnlocked ? "rgba(52,211,153,0.45)" : theme.glowHex) +
-            ", transparent 60%)",
+            "radial-gradient(circle at 82% 85%, " +
+            (isUnlocked ? "rgba(52,211,153,0.45)" : "rgba(251,191,36,0.28)") +
+            ", transparent 55%)",
         }}
       />
 
-      <div className="relative z-10 flex items-center gap-2.5">
-        <span className="flex size-8 items-center justify-center rounded-full bg-white/10 backdrop-blur-xs">
+      <div className="relative z-10 flex items-center gap-3">
+        <span className="flex size-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 shadow-inner backdrop-blur-xs">
           <PhaseIcon className="size-4 text-[#fde68a]" />
         </span>
         <div>
           <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/70">
             {phaseLabel} · {isVi ? theme.nameVi : theme.nameEn}
           </p>
-          <p className="text-[13px] font-semibold text-white">
+          <p className="mt-0.5 text-[13.5px] font-semibold text-white">
             {isUnlocked
               ? isVi
                 ? "Cánh cổng đã mở toang — Chào mừng tự do!"
@@ -114,50 +124,97 @@ export function LivingSanctuaryBanner({
         </div>
       </div>
 
-      {/* Parting Gate Doors Miniature SVG */}
+      {/* Sculpted Architectural Sanctuary Portal SVG */}
       <svg
         aria-hidden
-        viewBox="0 0 120 76"
-        className="relative z-10 hidden h-[74px] w-[116px] shrink-0 sm:block"
+        viewBox="0 0 144 84"
+        className="relative z-10 hidden h-[80px] w-[136px] shrink-0 sm:block"
         fill="none"
       >
-        {/* Horizon light beam behind parting doors */}
+        <defs>
+          <clipPath id={clipId}>
+            <path d="M40 74V40a32 32 0 0 1 64 0v34H40Z" />
+          </clipPath>
+          <radialGradient id={lightGradId} cx="72" cy="56" r="38" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={isUnlocked ? "#6ee7b7" : "#fde68a"} stopOpacity="0.95" />
+            <stop offset="55%" stopColor={isUnlocked ? "#10b981" : "#f59e0b"} stopOpacity="0.45" />
+            <stop offset="100%" stopColor={isUnlocked ? "#064e3b" : "#451a03"} stopOpacity="0.1" />
+          </radialGradient>
+          <linearGradient id={stoneGradId} x1="32" y1="8" x2="112" y2="76" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={isUnlocked ? "#a7f3d0" : "#e7ded8"} />
+            <stop offset="50%" stopColor={isUnlocked ? "#34d399" : "#b8a79e"} />
+            <stop offset="100%" stopColor={isUnlocked ? "#065f46" : "#6b5a54"} />
+          </linearGradient>
+          <linearGradient id={doorGradId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#321f22" />
+            <stop offset="100%" stopColor="#190e10" />
+          </linearGradient>
+        </defs>
+
+        {/* Ground light spill reflection */}
+        <ellipse
+          cx="72"
+          cy="76"
+          rx={24 + doorOffset * 0.9}
+          ry="4.2"
+          fill={isUnlocked ? "#34d399" : "#fbbf24"}
+          opacity={0.18 + progress * 0.25}
+        />
+
+        {/* Interior volumetric light & parting carved doors (strictly clipped inside arch!) */}
+        <g clipPath={`url(#${clipId})`}>
+          {/* Warm volumetric sanctuary glow */}
+          <rect x="38" y="6" width="68" height="70" fill={`url(#${lightGradId})`} />
+          {/* Subtle light rays */}
+          <path d="M72 20 L52 74 H92 Z" fill="#ffffff" opacity={0.1 + progress * 0.14} />
+
+          {/* Left Carved Sanctuary Door */}
+          <g style={{ transform: `translateX(${-doorOffset}px)`, transition: "transform 700ms cubic-bezier(0.22, 1, 0.36, 1)" }}>
+            <rect x="40" y="8" width="32" height="66" fill={`url(#${doorGradId})`} stroke="rgba(255,255,255,0.16)" strokeWidth="1" />
+            {/* Recessed architectural door molding */}
+            <rect x="45" y="24" width="21" height="20" rx="2" fill="none" stroke="rgba(253,230,138,0.28)" strokeWidth="1" />
+            <rect x="45" y="48" width="21" height="20" rx="2" fill="none" stroke="rgba(253,230,138,0.22)" strokeWidth="1" />
+            {/* Brass ring knocker */}
+            <circle cx="67.5" cy="46" r="2.2" fill="none" stroke="#fbbf24" strokeWidth="1.2" />
+          </g>
+
+          {/* Right Carved Sanctuary Door */}
+          <g style={{ transform: `translateX(${doorOffset}px)`, transition: "transform 700ms cubic-bezier(0.22, 1, 0.36, 1)" }}>
+            <rect x="72" y="8" width="32" height="66" fill={`url(#${doorGradId})`} stroke="rgba(255,255,255,0.16)" strokeWidth="1" />
+            <rect x="78" y="24" width="21" height="20" rx="2" fill="none" stroke="rgba(253,230,138,0.28)" strokeWidth="1" />
+            <rect x="78" y="48" width="21" height="20" rx="2" fill="none" stroke="rgba(253,230,138,0.22)" strokeWidth="1" />
+            {/* Brass ring knocker */}
+            <circle cx="76.5" cy="46" r="2.2" fill="none" stroke="#fbbf24" strokeWidth="1.2" />
+          </g>
+        </g>
+
+        {/* Sculpted outer stone archway */}
         <path
-          d="M28 72V38a32 32 0 0 1 64 0v34H28Z"
-          fill={isUnlocked ? "rgba(52,211,153,0.35)" : "rgba(251,191,36,0.22)"}
+          d="M36 74V40a36 36 0 0 1 72 0v34"
+          stroke={`url(#${stoneGradId})`}
+          strokeWidth="6.5"
+          strokeLinecap="butt"
         />
-        {/* Left Gate Door */}
-        <rect
-          x={28 - doorOffset}
-          y="22"
-          width="32"
-          height="50"
-          rx="3"
-          fill="#1b1113"
-          stroke={isUnlocked ? "#34d399" : theme.accentHex}
-          strokeWidth="1.5"
-          style={{ transition: "x 700ms cubic-bezier(0.22, 1, 0.36, 1)" }}
-        />
-        {/* Right Gate Door */}
-        <rect
-          x={60 + doorOffset}
-          y="22"
-          width="32"
-          height="50"
-          rx="3"
-          fill="#1b1113"
-          stroke={isUnlocked ? "#34d399" : theme.accentHex}
-          strokeWidth="1.5"
-          style={{ transition: "x 700ms cubic-bezier(0.22, 1, 0.36, 1)" }}
-        />
-        {/* Outer Arch Frame */}
+        {/* Inner bronze trim bevel */}
         <path
-          d="M24 72V38a36 36 0 0 1 72 0v34"
-          stroke={isUnlocked ? "#34d399" : "rgba(255,255,255,0.75)"}
-          strokeWidth="3.5"
-          strokeLinecap="round"
+          d="M39.5 74V40a32.5 32.5 0 0 1 65 0v34"
+          stroke={isUnlocked ? "#6ee7b7" : "#fbbf24"}
+          strokeWidth="1.2"
+          opacity="0.65"
         />
-        <path d="M12 72h96" stroke="rgba(255,255,255,0.4)" strokeWidth="2.5" strokeLinecap="round" />
+
+        {/* Carved Keystone Crest at Apex */}
+        <polygon
+          points="66,3 78,3 75.5,11 68.5,11"
+          fill={isUnlocked ? "#34d399" : "#f59e0b"}
+          stroke="#fffbeb"
+          strokeWidth="0.9"
+        />
+
+        {/* Column Base Plinths & Stone Threshold Steps */}
+        <rect x="30" y="70" width="12" height="5" rx="1.2" fill={`url(#${stoneGradId})`} />
+        <rect x="102" y="70" width="12" height="5" rx="1.2" fill={`url(#${stoneGradId})`} />
+        <rect x="20" y="74" width="104" height="3.5" rx="1.75" fill="rgba(255,255,255,0.38)" />
       </svg>
     </div>
   );

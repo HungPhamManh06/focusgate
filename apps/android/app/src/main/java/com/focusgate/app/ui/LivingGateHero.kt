@@ -193,36 +193,53 @@ fun LivingGateHero(
                 modifier = Modifier.size(104.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Canvas(modifier = Modifier.size(104.dp)) {
+                Canvas(modifier = Modifier.size(110.dp)) {
                     val w = size.width
                     val h = size.height
                     val padX = w * 0.16f
                     val archW = w - padX * 2f
                     val radius = archW / 2f
                     val centerX = w / 2f
-                    val archCenterY = h * 0.46f
+                    val archCenterY = h * 0.48f
                     val bottomY = h * 0.88f
 
-                    // FocusGate 25.0: Radial progress halo shifting amber -> accent -> emerald
+                    // Deep inner sanctuary portal backdrop
+                    val portalPath = Path().apply {
+                        moveTo(padX + 2f, bottomY)
+                        lineTo(padX + 2f, archCenterY)
+                        arcTo(
+                            rect = androidx.compose.ui.geometry.Rect(
+                                Offset(padX + 2f, archCenterY - radius + 2f),
+                                Size(archW - 4f, archW - 4f),
+                            ),
+                            startAngleDegrees = 180f,
+                            sweepAngleDegrees = 180f,
+                            forceMoveTo = false,
+                        )
+                        lineTo(w - padX - 2f, bottomY)
+                        close()
+                    }
+                    drawPath(path = portalPath, color = Color.Black.copy(alpha = 0.34f))
+
+                    // Volumetric sanctuary glow inside arch
                     val haloColor = when {
                         isOpen -> FocusGateEmeraldLight
                         animatedProgress > 0f -> accentColor
                         else -> Color(0xFFF59E0B)
                     }
-                    drawCircle(
+                    drawPath(
+                        path = portalPath,
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                haloColor.copy(alpha = if (isOpen) 0.34f else 0.24f),
+                                haloColor.copy(alpha = if (isOpen) 0.42f else 0.30f),
                                 haloColor.copy(alpha = 0f),
                             ),
-                            center = Offset(centerX, archCenterY),
-                            radius = radius * 1.25f,
+                            center = Offset(centerX, archCenterY + radius * 0.15f),
+                            radius = radius * 1.15f,
                         ),
-                        radius = radius * 1.25f,
-                        center = Offset(centerX, archCenterY),
                     )
 
-                    // Outer arch track
+                    // Sculpted outer stone archway (thick metallic/stone bevel)
                     val trackPath = Path().apply {
                         moveTo(padX, bottomY)
                         lineTo(padX, archCenterY)
@@ -239,58 +256,94 @@ fun LivingGateHero(
                     }
                     drawPath(
                         path = trackPath,
-                        color = Color.White.copy(alpha = 0.16f),
-                        style = Stroke(width = 7f, cap = StrokeCap.Round),
+                        brush = Brush.linearGradient(
+                            colors = if (isOpen) {
+                                listOf(Color(0xFFA7F3D0), Color(0xFF10B981), Color(0xFF064E3B))
+                            } else {
+                                listOf(Color(0xFFE5D5CF).copy(alpha = 0.72f), Color(0xFF8C726B).copy(alpha = 0.45f), Color(0xFF3D2A28))
+                            },
+                            start = Offset(padX, archCenterY - radius),
+                            end = Offset(w - padX, bottomY),
+                        ),
+                        style = Stroke(width = 10.5f, cap = StrokeCap.Butt),
                     )
 
+                    // Glowing progress energy beam along upper arch
                     if (animatedProgress > 0.01f) {
                         drawArc(
-                            color = accentColor,
+                            brush = Brush.horizontalGradient(
+                                colors = if (isOpen) {
+                                    listOf(Color(0xFF10B981), Color(0xFF6EE7B7))
+                                } else {
+                                    listOf(Color(0xFFF59E0B), Color(0xFFEF4444), Color(0xFFFB7185))
+                                },
+                            ),
                             startAngle = 180f,
                             sweepAngle = 180f * animatedProgress,
                             useCenter = false,
                             topLeft = Offset(padX, archCenterY - radius),
                             size = Size(archW, archW),
-                            style = Stroke(width = 7.5f, cap = StrokeCap.Round),
+                            style = Stroke(width = 5.5f, cap = StrokeCap.Round),
                         )
                     }
 
-                    // Ground threshold
+                    // Column plinths & sculpted stone threshold
+                    val plinthColor = if (isOpen) Color(0xFF10B981) else Color(0xFF6D5550)
+                    drawRect(color = plinthColor, topLeft = Offset(padX - 6f, bottomY - 5f), size = Size(12f, 6f))
+                    drawRect(color = plinthColor, topLeft = Offset(w - padX - 6f, bottomY - 5f), size = Size(12f, 6f))
                     drawLine(
-                        color = if (isOpen) FocusGateEmeraldLight else Color.White.copy(alpha = 0.35f),
-                        start = Offset(w * 0.1f, bottomY),
-                        end = Offset(w * 0.9f, bottomY),
-                        strokeWidth = 4f,
+                        color = if (isOpen) FocusGateEmeraldLight else Color.White.copy(alpha = 0.32f),
+                        start = Offset(w * 0.08f, bottomY + 1f),
+                        end = Offset(w * 0.92f, bottomY + 1f),
+                        strokeWidth = 3.5f,
                         cap = StrokeCap.Round,
                     )
 
-                    // Keystone dot
-                    drawCircle(
-                        color = accentColor,
-                        radius = 5f,
-                        center = Offset(centerX, archCenterY - radius * 0.56f),
-                    )
+                    // Engraved diamond keystone crest at apex
+                    val apexY = archCenterY - radius
+                    val crest = Path().apply {
+                        moveTo(centerX, apexY - 7f)
+                        lineTo(centerX + 5.5f, apexY)
+                        lineTo(centerX, apexY + 7f)
+                        lineTo(centerX - 5.5f, apexY)
+                        close()
+                    }
+                    drawPath(crest, color = if (isOpen) FocusGateEmeraldLight else Color(0xFFFBBF24))
 
-                    // Individual Must-do lock pins along upper arch
+                    // Faceted gemstone progress crystals with halos
                     val pinCount = mustDoTotal.coerceIn(0, 8)
                     val litCount = if (mustDoTotal > 0) {
                         ((mustDoCompleted.toFloat() / mustDoTotal.toFloat()) * pinCount).toInt()
                     } else 0
                     for (i in 0 until pinCount) {
                         val t = if (pinCount == 1) 0.5f else i.toFloat() / (pinCount - 1).toFloat()
-                        val angleRad = (180.0 - t * 180.0) * PI / 180.0
+                        val angleRad = (172.0 - t * 164.0) * PI / 180.0
                         val cx = centerX + (cos(angleRad) * radius).toFloat()
                         val cy = archCenterY - (sin(angleRad) * radius).toFloat()
                         val lit = isOpen || i < litCount
+                        if (lit) {
+                            drawCircle(
+                                color = (if (isOpen) FocusGateEmeraldLight else Color(0xFFFBBF24)).copy(alpha = 0.28f),
+                                radius = 8.5f,
+                                center = Offset(cx, cy),
+                            )
+                        }
                         drawCircle(
                             color = if (lit) {
                                 if (isOpen) FocusGateEmeraldLight else Color(0xFFFBBF24)
                             } else {
-                                Color(0xFF3E2225)
+                                Color(0xFF2B181A)
                             },
-                            radius = if (lit) 5.5f else 4f,
+                            radius = if (lit) 4.6f else 3.4f,
                             center = Offset(cx, cy),
                         )
+                        if (lit) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.85f),
+                                radius = 1.4f,
+                                center = Offset(cx - 1.3f, cy - 1.3f),
+                            )
+                        }
                     }
                 }
 

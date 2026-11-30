@@ -196,19 +196,23 @@ fun AiRobotAvatar(
         drawOval(color = cream, topLeft = Offset(20.2f * s, (53.8f - leftFootLift) * s), size = Size(10.5f * s, 6.8f * s))
         drawOval(color = cream, topLeft = Offset(33.3f * s, (53.8f - rightFootLift) * s), size = Size(10.5f * s, 6.8f * s))
 
-        // Breathing chunky torso
+        // Breathing soft organic mochi torso (volume-preserving jelly squash!)
+        val jellyW = (if (isLifting) (1f - liftPhase) * 1.4f else breathSin * 0.9f) * s
+        val jellyH = -jellyW * 0.7f
         translate(top = torsoBobY * s) {
-            drawRoundRect(
-                brush = bodyBrush,
-                topLeft = Offset(19.5f * s, 39f * s),
-                size = Size(25f * s, 18f * s),
-                cornerRadius = CornerRadius(9f * s, 9f * s),
-            )
+            val torsoPath = Path().apply {
+                moveTo(20f * s - jellyW, 41f * s)
+                cubicTo(17.5f * s - jellyW, 50f * s, 21f * s, 57.5f * s + jellyH, 32f * s, 57.5f * s + jellyH)
+                cubicTo(43f * s, 57.5f * s + jellyH, 46.5f * s + jellyW, 50f * s, 44f * s + jellyW, 41f * s)
+                cubicTo(41f * s, 38.5f * s, 23f * s, 38.5f * s, 20f * s - jellyW, 41f * s)
+                close()
+            }
+            drawPath(path = torsoPath, brush = bodyBrush)
         }
 
-        // Articulated swaying head group
+        // Articulated swaying soft mochi head group
         translate(top = headBobY * s) {
-            rotate(degrees = headTiltDeg, pivot = Offset(32f * s, 38f * s)) {
+            rotate(degrees = headTiltDeg, pivot = Offset(32f * s, 39f * s)) {
                 if (isSleepy) {
                     val cap = Path().apply {
                         moveTo(18f * s, 14f * s)
@@ -220,12 +224,21 @@ fun AiRobotAvatar(
                     drawCircle(Color(0xFFFEF3C7), 2.6f * s, Offset(49f * s, 11f * s))
                 }
 
-                // Chunky rounded-square head
-                drawRoundRect(
-                    brush = bodyBrush,
-                    topLeft = Offset(15.5f * s, 10.5f * s),
-                    size = Size(33f * s, 32.5f * s),
-                    cornerRadius = CornerRadius(12.5f * s, 12.5f * s),
+                // Soft organic mochi/plushie head silhouette (no rigid box!)
+                val headPath = Path().apply {
+                    moveTo(32f * s, 10f * s)
+                    cubicTo(45.5f * s, 10f * s, 49.5f * s, 16.5f * s, 48.8f * s, 28f * s)
+                    cubicTo(48.2f * s, 39.5f * s, 43.5f * s, 43.2f * s, 32f * s, 43.2f * s)
+                    cubicTo(20.5f * s, 43.2f * s, 15.8f * s, 39.5f * s, 15.2f * s, 28f * s)
+                    cubicTo(14.5f * s, 16.5f * s, 18.5f * s, 10f * s, 32f * s, 10f * s)
+                    close()
+                }
+                drawPath(path = headPath, brush = bodyBrush)
+                // Soft plush top highlight gloss
+                drawOval(
+                    color = Color.White.copy(alpha = 0.16f),
+                    topLeft = Offset(22f * s, 12.2f * s),
+                    size = Size(20f * s, 4.8f * s),
                 )
 
                 // Sporty headband (glows bright mint/gold during Focus!)
