@@ -69,7 +69,7 @@ export function SessionNotesCard({ items }: { items: FocusNoteItem[] }) {
               <span className="font-medium text-ink">
                 {item.taskTitle ?? (isVi ? "Tập trung tự do" : "Free Focus Session")}
               </span>
-              <span className="text-muted">
+              <span className="text-muted" suppressHydrationWarning>
                 {item.creditedMinutes}m ·{" "}
                 {new Date(item.startedAt).toLocaleTimeString([], {
                   hour: "2-digit",

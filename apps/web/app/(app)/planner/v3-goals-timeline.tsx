@@ -65,10 +65,10 @@ export function V3GoalsTimeline({
     return () => window.clearInterval(timer);
   }, []);
 
-  const capacity = useMemo(
-    () => computeCapacityAnalysis(pendingEstimatedMinutes, undefined, undefined, bedtimeStartHour),
-    [pendingEstimatedMinutes, bedtimeStartHour],
-  );
+  const capacity = useMemo(() => {
+    if (!nowClock) return null;
+    return computeCapacityAnalysis(pendingEstimatedMinutes, nowClock.hour, nowClock.minute, bedtimeStartHour);
+  }, [pendingEstimatedMinutes, nowClock, bedtimeStartHour]);
 
   const unscheduled = schedules.filter((s) => !s.scheduledStart);
   const scheduledByHour = useMemo(() => {
@@ -129,15 +129,17 @@ export function V3GoalsTimeline({
             <CalendarClock className="size-4 text-accent" />
             {isVi ? "Trục thời gian trực quan (08:00 → 22:00)" : "Visual Time-Blocking (08:00 → 22:00)"}
           </CardTitle>
-          <Badge tone={capacity.isOverCapacity ? "warning" : "neutral"}>
-            <Clock3 className="mr-1 size-3" />
-            {isVi
-              ? `Còn ${Math.floor(capacity.remainingMinutesToday / 60)}h${capacity.remainingMinutesToday % 60}p hôm nay`
-              : `${Math.floor(capacity.remainingMinutesToday / 60)}h ${capacity.remainingMinutesToday % 60}m left today`}
-          </Badge>
+          {capacity ? (
+            <Badge tone={capacity.isOverCapacity ? "warning" : "neutral"}>
+              <Clock3 className="mr-1 size-3" />
+              {isVi
+                ? `Còn ${Math.floor(capacity.remainingMinutesToday / 60)}h${capacity.remainingMinutesToday % 60}p hôm nay`
+                : `${Math.floor(capacity.remainingMinutesToday / 60)}h ${capacity.remainingMinutesToday % 60}m left today`}
+            </Badge>
+          ) : null}
         </CardHeader>
         <CardContent className="space-y-4 pt-2">
-          {capacity.isOverCapacity && (
+          {capacity?.isOverCapacity && (
             <div className="flex items-start gap-2.5 rounded-xl border border-warning/35 bg-warning-soft/50 px-3.5 py-2.5 text-[12px] text-ink">
               <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
               <p>

@@ -158,8 +158,8 @@ export default async function DashboardPage() {
             className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-surface-2/70"
           >
             <div>
-              <p className="flex items-center gap-1 text-[10.5px] font-medium text-muted">
-                <Timer className="size-3 text-accent" /> {isVi ? "Tập trung" : "Focus"}
+              <p className="flex items-center gap-1 whitespace-nowrap text-[10.5px] font-medium text-muted">
+                <Timer className="size-3 shrink-0 text-accent" /> {isVi ? "Tập trung" : "Focus"}
               </p>
               <p className="mt-0.5 text-[16px] font-bold text-ink tabular-nums">
                 <AnimatedMinutes minutes={focus.minutes} />

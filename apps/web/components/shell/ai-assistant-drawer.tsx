@@ -197,15 +197,20 @@ export function AiAssistantDrawer() {
   }, []);
 
   useEffect(() => {
-    const onResize = () => {
+    const clampCurrent = () => {
       setFabPos((prev) => {
         if (!prev) return prev;
         const rect = fabRef.current?.getBoundingClientRect();
-        return clampPosition(prev.x, prev.y, rect?.width ?? 88, rect?.height ?? 46);
+        return clampPosition(prev.x, prev.y, rect?.width ?? 168, rect?.height ?? 48);
       });
     };
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    // Clamp once right after mount so saved positions from wider screens never clip off the right edge
+    const raf = window.requestAnimationFrame(clampCurrent);
+    window.addEventListener("resize", clampCurrent);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener("resize", clampCurrent);
+    };
   }, []);
 
   useEffect(() => {

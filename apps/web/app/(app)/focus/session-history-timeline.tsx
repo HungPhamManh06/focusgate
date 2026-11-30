@@ -104,7 +104,7 @@ export function SessionHistoryTimeline({
                   <p className="truncate font-medium text-ink">
                     {s.taskTitle || (isVi ? "Tập trung tự do" : "Free focus")}
                   </p>
-                  <p className="text-[10.5px] text-muted tabular-nums">
+                  <p className="text-[10.5px] text-muted tabular-nums" suppressHydrationWarning>
                     {new Date(s.startedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                     {" · "}
                     {s.isValid ? (isVi ? "Hợp lệ" : "Verified") : isVi ? "Dưới ngưỡng" : "Below threshold"}
