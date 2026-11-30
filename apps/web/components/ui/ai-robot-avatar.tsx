@@ -8,26 +8,29 @@ export type RobotMood = "idle" | "listening" | "thinking" | "success" | "error" 
 interface AiRobotAvatarProps {
   size?: number;
   mood?: RobotMood;
+  petted?: boolean;
   className?: string;
   eyeOffset?: { x: number; y: number };
 }
 
 /**
- * GateBuddy — Cute Interactive Kawaii Chibi AI Companion (SVG).
- * Soft matcha-sage rounded chibi with cream headband, stubby paws & feet,
- * expressive ^ ^ / blinking eyes, cat ω smile, mini barbell, hearts & nightcap.
+ * GateBuddy — Cute Interactive Living Chibi AI Companion (SVG).
+ * Articulated breathing torso, swaying head, blinking cursor-tracking eyes,
+ * continuous barbell curls, and smooth pet hop + hearts (no hard sprite swaps!).
  */
 export function AiRobotAvatar({
   size = 36,
   mood = "idle",
+  petted = false,
   className,
   eyeOffset = { x: 0, y: 0 },
 }: AiRobotAvatarProps) {
   const uid = useId().replace(/:/g, "");
   const bodyGradId = `gb-chibi-${uid}`;
   const isLifting = mood === "focus" || mood === "thinking";
-  const isHappy = mood === "success" || mood === "petted";
-  const isSleepy = mood === "sleepy";
+  const isPetHappy = petted || mood === "petted";
+  const isHappy = mood === "success" || isPetHappy;
+  const isSleepy = mood === "sleepy" && !isPetHappy;
 
   const ex = Math.max(-1.6, Math.min(1.6, eyeOffset.x));
   const ey = Math.max(-1.2, Math.min(1.2, eyeOffset.y));
@@ -36,8 +39,7 @@ export function AiRobotAvatar({
     <span
       className={cn(
         "relative inline-flex shrink-0 items-center justify-center select-none",
-        mood === "idle" && "fg-robot-float",
-        mood === "petted" && "fg-buddy-squish",
+        isPetHappy && "fg-buddy-squish",
         className,
       )}
       style={{ width: size, height: size }}
@@ -78,7 +80,7 @@ export function AiRobotAvatar({
         )}
 
         {/* Petted floating hearts */}
-        {mood === "petted" && (
+        {isPetHappy && (
           <g fill="#fb7185">
             <path
               d="M15 11c0-1.6 2-2.2 2.8-.8.8-1.4 2.8-.8 2.8.8 0 1.8-2.8 3.4-2.8 3.4S15 12.8 15 11z"
@@ -110,16 +112,20 @@ export function AiRobotAvatar({
         <ellipse cx="25.5" cy="57.2" rx="5.2" ry="3.4" fill="#e5f2d6" />
         <ellipse cx="38.5" cy="57.2" rx="5.2" ry="3.4" fill="#e5f2d6" />
 
-        {/* Chunky rounded chibi torso */}
-        <rect
-          x="19.5"
-          y="39"
-          width="25"
-          height="18"
-          rx="9"
-          fill={`url(#${bodyGradId})`}
-        />
+        {/* Chunky rounded chibi torso (gentle continuous breathing) */}
+        <g className="fg-buddy-breathe">
+          <rect
+            x="19.5"
+            y="39"
+            width="25"
+            height="18"
+            rx="9"
+            fill={`url(#${bodyGradId})`}
+          />
+        </g>
 
+        {/* Articulated swaying head group */}
+        <g className="fg-buddy-head-sway">
         {/* Chunky rounded-square chibi head */}
         <rect
           x="15.5"
@@ -201,6 +207,7 @@ export function AiRobotAvatar({
             fill="none"
           />
         )}
+        </g>
 
         {/* Props & Stubby Paws */}
         {isLifting ? (
@@ -340,11 +347,8 @@ export function InteractiveGateBuddy({
     window.setTimeout(() => setWhisper(null), 3200);
   }
 
-  const effectiveMood: RobotMood = petted
-    ? "petted"
-    : baseMood === "idle" && isNight
-      ? "sleepy"
-      : baseMood;
+  const effectiveMood: RobotMood =
+    baseMood === "idle" && isNight ? "sleepy" : baseMood;
 
   return (
     <div className={cn("relative inline-flex flex-col items-center", className)}>
@@ -371,7 +375,7 @@ export function InteractiveGateBuddy({
         aria-label={isVi ? "Xoa đầu GateBuddy" : "Pet GateBuddy"}
         className="group cursor-pointer rounded-full p-0.5 transition-transform hover:scale-105 focus:outline-none"
       >
-        <AiRobotAvatar size={size} mood={effectiveMood} eyeOffset={eyeOffset} />
+        <AiRobotAvatar size={size} mood={effectiveMood} petted={petted} eyeOffset={eyeOffset} />
       </button>
     </div>
   );

@@ -503,6 +503,26 @@
   100% { transform: translate(5px, -10px) scale(1.08); opacity: 0; }
 }
 
+@keyframes fgBuddyHeadSway {
+  0%, 100% { transform: rotate(-3deg) translateY(0px); }
+  50% { transform: rotate(3deg) translateY(-1.2px); }
+}
+
+@keyframes fgBuddyBreathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(1.035) translateY(-0.6px); }
+}
+
+.fg-buddy-head-sway {
+  animation: fgBuddyHeadSway 2.6s ease-in-out infinite;
+  transform-origin: 32px 38px;
+}
+
+.fg-buddy-breathe {
+  animation: fgBuddyBreathe 2.6s ease-in-out infinite;
+  transform-origin: 32px 54px;
+}
+
 .fg-buddy-squish {
   animation: fgBuddySquish 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }

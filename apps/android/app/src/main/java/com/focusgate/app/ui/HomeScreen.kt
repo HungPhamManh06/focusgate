@@ -2936,36 +2936,36 @@ fun HomeScreen(
                                     label = { Text("English") },
                                 )
                             }
-                            Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                    Text(
-                                        text = tr("Auto Obsidian OLED after 22:00", "Tự bật Obsidian OLED sau 22:00"),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                    Text(
-                                        text = tr("Protects eyes and saves AMOLED battery overnight.", "Bảo vệ mắt và tiết kiệm pin AMOLED vào ban đêm."),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Switch(
-                                    checked = autoNightOled,
-                                    onCheckedChange = { enabled ->
-                                        autoNightOled = enabled
-                                        AgentPreferences.setAutoNightOledEnabled(context, enabled)
-                                        if (enabled) {
-                                            val hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                                            if (hr >= 22 || hr < 6) onThemePresetChange("obsidian")
-                                        }
-                                    },
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = tr("Auto Obsidian OLED after 22:00", "Tự bật Obsidian OLED sau 22:00"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = tr("Protects eyes and saves AMOLED battery overnight.", "Bảo vệ mắt và tiết kiệm pin AMOLED vào ban đêm."),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                            Switch(
+                                checked = autoNightOled,
+                                onCheckedChange = { enabled ->
+                                    autoNightOled = enabled
+                                    AgentPreferences.setAutoNightOledEnabled(context, enabled)
+                                    if (enabled) {
+                                        val hr = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                                        if (hr >= 22 || hr < 6) onThemePresetChange("obsidian")
+                                    }
+                                },
+                            )
                         }
                     }
                 }
