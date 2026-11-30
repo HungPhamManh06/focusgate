@@ -1,57 +1,43 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
-export type RobotMood = "idle" | "listening" | "thinking" | "success" | "error";
+export type RobotMood = "idle" | "listening" | "thinking" | "success" | "error" | "petted" | "focus" | "sleepy";
 
 interface AiRobotAvatarProps {
   size?: number;
   mood?: RobotMood;
   className?: string;
+  eyeOffset?: { x: number; y: number };
 }
 
 /**
- * GateBot — Friendly FocusGate Companion Robot SVG Avatar.
- * Warm ceramic arch-head + obsidian glass visor + 5 expressive animated moods.
+ * GateBuddy — Cute Interactive Kawaii Chibi AI Companion (SVG).
+ * Soft matcha-sage rounded chibi with cream headband, stubby paws & feet,
+ * expressive ^ ^ / blinking eyes, cat ω smile, mini barbell, hearts & nightcap.
  */
 export function AiRobotAvatar({
   size = 36,
   mood = "idle",
   className,
+  eyeOffset = { x: 0, y: 0 },
 }: AiRobotAvatarProps) {
   const uid = useId().replace(/:/g, "");
-  const shellGradId = `gb-shell-${uid}`;
-  const visorGradId = `gb-visor-${uid}`;
-  const eyeGlowId = `gb-glow-${uid}`;
+  const bodyGradId = `gb-chibi-${uid}`;
+  const isLifting = mood === "focus" || mood === "thinking";
+  const isHappy = mood === "success" || mood === "petted";
+  const isSleepy = mood === "sleepy";
 
-  const antennaColor =
-    mood === "success"
-      ? "#34d399"
-      : mood === "listening"
-        ? "#f43f5e"
-        : mood === "thinking"
-          ? "#f59e0b"
-          : mood === "error"
-            ? "#fb923c"
-            : "var(--accent, #b91c1c)";
-
-  const eyeColor =
-    mood === "success"
-      ? "#6ee7b7"
-      : mood === "listening"
-        ? "#fda4af"
-        : mood === "thinking"
-          ? "#fde68a"
-          : mood === "error"
-            ? "#fdba74"
-            : "#fef2f2";
+  const ex = Math.max(-1.6, Math.min(1.6, eyeOffset.x));
+  const ey = Math.max(-1.2, Math.min(1.2, eyeOffset.y));
 
   return (
     <span
       className={cn(
         "relative inline-flex shrink-0 items-center justify-center select-none",
         mood === "idle" && "fg-robot-float",
+        mood === "petted" && "fg-buddy-squish",
         className,
       )}
       style={{ width: size, height: size }}
@@ -66,195 +52,327 @@ export function AiRobotAvatar({
         className="overflow-visible"
       >
         <defs>
-          <linearGradient id={shellGradId} x1="12" y1="10" x2="52" y2="58" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#fffaf8" />
-            <stop offset="55%" stopColor="#f2e9e6" />
-            <stop offset="100%" stopColor="#dcd0cc" />
+          <linearGradient id={bodyGradId} x1="16" y1="8" x2="48" y2="58" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor="#8eb374" />
+            <stop offset="55%" stopColor="#779c5f" />
+            <stop offset="100%" stopColor="#62854d" />
           </linearGradient>
-          <linearGradient id={visorGradId} x1="16" y1="24" x2="48" y2="48" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#261d21" />
-            <stop offset="100%" stopColor="#0f0b0d" />
-          </linearGradient>
-          <filter id={eyeGlowId} x="-35%" y="-35%" width="170%" height="170%">
-            <feGaussianBlur stdDeviation="1.4" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
         </defs>
 
-        {/* Listening side audio waves */}
+        {/* Listening side soundwaves */}
         {mood === "listening" && (
-          <g stroke={antennaColor} strokeWidth="2.2" strokeLinecap="round" opacity="0.85">
-            <path d="M5 32v6" className="fg-robot-wave" />
-            <path d="M9 28v14" className="fg-robot-wave" style={{ animationDelay: "120ms" }} />
-            <path d="M55 28v14" className="fg-robot-wave" style={{ animationDelay: "180ms" }} />
-            <path d="M59 32v6" className="fg-robot-wave" style={{ animationDelay: "60ms" }} />
-          </g>
-        )}
-
-        {/* Thinking orbiting sparkles */}
-        {mood === "thinking" && (
-          <g fill="#f59e0b">
-            <circle cx="15" cy="11" r="2.1" className="animate-pulse" />
-            <circle cx="49" cy="11" r="1.8" className="animate-pulse" style={{ animationDelay: "200ms" }} />
-            <circle cx="32" cy="4" r="1.5" className="animate-pulse" style={{ animationDelay: "400ms" }} />
+          <g stroke="#f43f5e" strokeWidth="2.2" strokeLinecap="round" opacity="0.85">
+            <path d="M5 24v6" className="fg-robot-wave" />
+            <path d="M9 20v14" className="fg-robot-wave" style={{ animationDelay: "120ms" }} />
+            <path d="M55 20v14" className="fg-robot-wave" style={{ animationDelay: "180ms" }} />
+            <path d="M59 24v6" className="fg-robot-wave" style={{ animationDelay: "60ms" }} />
           </g>
         )}
 
         {/* Success celebration sparkles */}
         {mood === "success" && (
-          <g fill="#34d399">
-            <path d="M12 10l1.4 3.2L16.6 14.6 13.4 16 12 19.2 10.6 16 7.4 14.6l3.2-1.4z" className="animate-pulse" />
-            <path d="M52 11l1.1 2.4 2.4 1.1-2.4 1.1-1.1 2.4-1.1-2.4-2.4-1.1 2.4-1.1z" className="animate-pulse" style={{ animationDelay: "180ms" }} />
+          <g fill="#fbbf24">
+            <path d="M10 8l1.3 3 3 1.3-3 1.3-1.3 3-1.3-3-3-1.3 3-1.3z" className="animate-pulse" />
+            <path d="M54 9l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" className="animate-pulse" style={{ animationDelay: "180ms" }} />
           </g>
         )}
 
-        {/* Antenna stem + glowing bulb */}
-        <line x1="32" y1="10" x2="32" y2="17" stroke="#b8a8a3" strokeWidth="2.4" strokeLinecap="round" />
-        <circle
-          cx="32"
-          cy="8.5"
-          r="3.6"
-          fill={antennaColor}
-          className={mood === "listening" || mood === "thinking" ? "animate-pulse" : undefined}
-        />
-        <circle cx="30.8" cy="7.3" r="1.1" fill="#ffffff" opacity="0.7" />
+        {/* Petted floating hearts */}
+        {mood === "petted" && (
+          <g fill="#fb7185">
+            <path
+              d="M15 11c0-1.6 2-2.2 2.8-.8.8-1.4 2.8-.8 2.8.8 0 1.8-2.8 3.4-2.8 3.4S15 12.8 15 11z"
+              className="fg-buddy-heart"
+            />
+            <path
+              d="M44 9c0-1.4 1.8-2 2.5-.7.7-1.3 2.5-.7 2.5.7 0 1.6-2.5 3-2.5 3S44 10.6 44 9z"
+              className="fg-buddy-heart"
+              style={{ animationDelay: "140ms" }}
+            />
+          </g>
+        )}
 
-        {/* Cute rounded ears */}
-        <rect x="7" y="29" width="5.5" height="13" rx="2.75" fill="#d8cbc7" stroke="#b9a9a4" strokeWidth="1" />
-        <rect x="51.5" y="29" width="5.5" height="13" rx="2.75" fill="#d8cbc7" stroke="#b9a9a4" strokeWidth="1" />
+        {/* Sleepy nightcap + Zzz */}
+        {isSleepy && (
+          <g>
+            <path d="M18 14 C22 3 40 3 48 11 L43 16 Z" fill="#4c6b94" />
+            <circle cx="49" cy="11" r="2.6" fill="#fef3c7" />
+            <text x="48" y="8" fill="#cbd5e1" fontSize="8" fontWeight="700" className="fg-buddy-zzz">
+              zZ
+            </text>
+          </g>
+        )}
 
-        {/* Ceramic arch-contoured robot head */}
+        {/* Ground shadow */}
+        <ellipse cx="32" cy="59.5" rx="14" ry="2.6" fill="#000000" opacity="0.22" />
+
+        {/* Little stubby cream feet */}
+        <ellipse cx="25.5" cy="57.2" rx="5.2" ry="3.4" fill="#e5f2d6" />
+        <ellipse cx="38.5" cy="57.2" rx="5.2" ry="3.4" fill="#e5f2d6" />
+
+        {/* Chunky rounded chibi torso */}
         <rect
-          x="11.5"
-          y="16.5"
-          width="41"
-          height="38"
-          rx="16.5"
-          fill={`url(#${shellGradId})`}
-          stroke="#c9bbb7"
-          strokeWidth="1.5"
+          x="19.5"
+          y="39"
+          width="25"
+          height="18"
+          rx="9"
+          fill={`url(#${bodyGradId})`}
         />
 
-        {/* Subtle FocusGate arch detail on forehead */}
-        <path
-          d="M25 22.5 C25 19.8 39 19.8 39 22.5"
-          stroke={antennaColor}
-          strokeWidth="1.6"
-          strokeLinecap="round"
-          opacity="0.55"
-        />
-
-        {/* Obsidian dark glass visor */}
+        {/* Chunky rounded-square chibi head */}
         <rect
-          x="16"
-          y="25"
-          width="32"
-          height="21.5"
-          rx="9.5"
-          fill={`url(#${visorGradId})`}
+          x="15.5"
+          y="10.5"
+          width="33"
+          height="32.5"
+          rx="12.5"
+          fill={`url(#${bodyGradId})`}
         />
-        {/* Subtle glass sheen */}
+
+        {/* Sporty cream headband across forehead */}
         <path
-          d="M21 27.5 H33"
-          stroke="#ffffff"
-          strokeWidth="1.4"
-          strokeLinecap="round"
-          opacity="0.18"
+          d="M16.2 19.2 Q32 16.2 47.8 19.2 L47.4 23 Q32 20 16.6 23 Z"
+          fill="#e5f2d6"
+          opacity="0.94"
         />
 
-        {/* Expressive Eyes + Mouth */}
-        <g filter={`url(#${eyeGlowId})`}>
-          {mood === "success" ? (
-            <>
-              {/* Happy ^ ^ arched eyes */}
-              <path
-                d="M21.5 35.5 Q25 30.8 28.5 35.5"
-                stroke={eyeColor}
-                strokeWidth="2.6"
-                strokeLinecap="round"
-                fill="none"
-              />
-              <path
-                d="M35.5 35.5 Q39 30.8 42.5 35.5"
-                stroke={eyeColor}
-                strokeWidth="2.6"
-                strokeLinecap="round"
-                fill="none"
-              />
-              <path
-                d="M28.5 40.5 Q32 43.8 35.5 40.5"
-                stroke={eyeColor}
-                strokeWidth="2"
-                strokeLinecap="round"
-                fill="none"
-              />
-            </>
-          ) : mood === "listening" ? (
-            <>
-              {/* Attentive wide glowing eyes */}
-              <circle cx="25" cy="34.5" r="3.4" fill={eyeColor} />
-              <circle cx="39" cy="34.5" r="3.4" fill={eyeColor} />
-              <circle cx="26" cy="33.5" r="1.1" fill="#ffffff" />
-              <circle cx="40" cy="33.5" r="1.1" fill="#ffffff" />
-              {/* Small attentive o-smile */}
-              <circle cx="32" cy="41" r="1.8" fill={eyeColor} opacity="0.9" />
-            </>
-          ) : mood === "thinking" ? (
-            <>
-              {/* Playful focused eyes glancing upward */}
-              <ellipse cx="25" cy="33.5" rx="2.7" ry="3.1" fill={eyeColor} />
-              <ellipse cx="39" cy="33.5" rx="2.7" ry="3.1" fill={eyeColor} />
-              <circle cx="26.2" cy="32.2" r="0.9" fill="#ffffff" />
-              <circle cx="40.2" cy="32.2" r="0.9" fill="#ffffff" />
-              <path
-                d="M29 41.2 H35"
-                stroke={eyeColor}
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                opacity="0.85"
-              />
-            </>
-          ) : mood === "error" ? (
-            <>
-              {/* Gentle concerned eyes */}
-              <circle cx="25" cy="35" r="2.6" fill={eyeColor} />
-              <circle cx="39" cy="35" r="2.6" fill={eyeColor} />
-              <path
-                d="M28.5 42 Q32 39.8 35.5 42"
-                stroke={eyeColor}
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                fill="none"
-              />
-            </>
-          ) : (
-            <>
-              {/* Idle friendly blinking eyes + warm smile */}
-              <g className="fg-robot-blink" style={{ transformOrigin: "32px 34.5px" }}>
-                <rect x="22.3" y="31.3" width="5.4" height="6.4" rx="2.7" fill={eyeColor} />
-                <rect x="36.3" y="31.3" width="5.4" height="6.4" rx="2.7" fill={eyeColor} />
-                <circle cx="23.9" cy="33" r="1" fill="#ffffff" opacity="0.9" />
-                <circle cx="37.9" cy="33" r="1" fill="#ffffff" opacity="0.9" />
-              </g>
-              <path
-                d="M28.8 40.8 Q32 43.4 35.2 40.8"
-                stroke={eyeColor}
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                fill="none"
-                opacity="0.92"
-              />
-            </>
-          )}
-        </g>
+        {/* Rosy cheeks */}
+        <ellipse
+          cx="21.5"
+          cy="33.5"
+          rx="2.6"
+          ry="1.6"
+          fill="#fda4af"
+          opacity={isHappy ? "0.78" : "0.42"}
+        />
+        <ellipse
+          cx="42.5"
+          cy="33.5"
+          rx="2.6"
+          ry="1.6"
+          fill="#fda4af"
+          opacity={isHappy ? "0.78" : "0.42"}
+        />
 
-        {/* Soft rosy cheeks for extra friendliness */}
-        <circle cx="19.5" cy="39.5" r="1.6" fill="#fda4af" opacity="0.45" />
-        <circle cx="44.5" cy="39.5" r="1.6" fill="#fda4af" opacity="0.45" />
+        {/* Expressive Eyes */}
+        {isHappy ? (
+          <g stroke="#1b2416" strokeWidth="2.4" strokeLinecap="round" fill="none">
+            <path d="M22.2 30.2 Q25.5 26.2 28.8 30.2" />
+            <path d="M35.2 30.2 Q38.5 26.2 41.8 30.2" />
+          </g>
+        ) : isSleepy ? (
+          <g stroke="#1b2416" strokeWidth="2.2" strokeLinecap="round" fill="none">
+            <path d="M22.5 29.8 Q25.5 31.8 28.5 29.8" />
+            <path d="M35.5 29.8 Q38.5 31.8 41.5 29.8" />
+          </g>
+        ) : mood === "error" ? (
+          <g fill="#1b2416">
+            <circle cx="25.5" cy="29.5" r="2.2" />
+            <circle cx="38.5" cy="29.5" r="2.2" />
+          </g>
+        ) : (
+          <g className="fg-robot-blink" style={{ transformOrigin: "32px 29.5px" }}>
+            <circle cx={25.5 + ex} cy={29.5 + ey} r={mood === "listening" ? 2.8 : 2.4} fill="#1b2416" />
+            <circle cx={38.5 + ex} cy={29.5 + ey} r={mood === "listening" ? 2.8 : 2.4} fill="#1b2416" />
+            <circle cx={24.8 + ex} cy={28.7 + ey} r="0.85" fill="#ffffff" />
+            <circle cx={37.8 + ex} cy={28.7 + ey} r="0.85" fill="#ffffff" />
+          </g>
+        )}
+
+        {/* Cute tiny cat ω smile */}
+        {mood === "error" ? (
+          <path
+            d="M29.2 36.2 Q32 34.4 34.8 36.2"
+            stroke="#1b2416"
+            strokeWidth="2"
+            strokeLinecap="round"
+            fill="none"
+          />
+        ) : mood === "listening" ? (
+          <circle cx="32" cy="35.6" r="2" fill="#1b2416" />
+        ) : (
+          <path
+            d="M28.6 34.8 Q30.3 37.2 32 35.3 Q33.7 37.2 35.4 34.8"
+            stroke="#1b2416"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        )}
+
+        {/* Props & Stubby Paws */}
+        {isLifting ? (
+          <g className="fg-buddy-barbell">
+            {/* Cute mini barbell inspired by reference */}
+            <rect x="7.5" y="45.8" width="49" height="2.6" rx="1.3" fill="#9ca3af" />
+            <rect x="9.5" y="42.5" width="3.8" height="9.2" rx="1.6" fill="#6b7280" />
+            <rect x="13.8" y="44" width="2.8" height="6.2" rx="1.2" fill="#9ca3af" />
+            <rect x="50.7" y="42.5" width="3.8" height="9.2" rx="1.6" fill="#6b7280" />
+            <rect x="47.4" y="44" width="2.8" height="6.2" rx="1.2" fill="#9ca3af" />
+            {/* Cream paws gripping the bar */}
+            <circle cx="23.5" cy="47.1" r="4" fill="#e5f2d6" />
+            <circle cx="40.5" cy="47.1" r="4" fill="#e5f2d6" />
+          </g>
+        ) : (
+          <g>
+            {/* Resting / waving stubby cream paws */}
+            <circle cx="21.5" cy={mood === "success" ? 41.5 : 46.5} r="3.8" fill="#e5f2d6" />
+            <circle cx="42.5" cy={mood === "success" ? 41.5 : 46.5} r="3.8" fill="#e5f2d6" />
+          </g>
+        )}
       </svg>
     </span>
+  );
+}
+
+const PET_WHISPERS_VI = [
+  "Hihi nhột quá! Cố thêm chút nữa nhé 💚",
+  "Xoa đầu lấy năng lượng nè! ✨",
+  "Bạn làm tốt lắm, mình luôn ở đây cổ vũ!",
+  "Cố lên! Hoàn thành nốt việc rồi nghỉ nhé 🌿",
+  "Hehe thích quá! Bấm 1 phiên 25p nào 🏋️",
+];
+
+const PET_WHISPERS_EN = [
+  "Hehe that tickles! Keep going 💚",
+  "Head-pat energy boost! ✨",
+  "You're doing great, I'm cheering for you!",
+  "Finish one more task and earn your break 🌿",
+  "Yay! Ready for a 25m sprint? 🏋️",
+];
+
+function playSoftBoop() {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(520, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(780, ctx.currentTime + 0.09);
+    gain.gain.setValueAtTime(0.05, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.14);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    osc.stop(ctx.currentTime + 0.15);
+    window.setTimeout(() => void ctx.close(), 220);
+  } catch {
+    // Ignore audio errors
+  }
+}
+
+/**
+ * Interactive Perched GateBuddy — tracks mouse cursor, squishes & floats hearts
+ * when petted, plays a tiny soft boop, and shows a playful cheer whisper.
+ */
+export function InteractiveGateBuddy({
+  size = 56,
+  baseMood = "idle",
+  isVi = true,
+  className,
+}: {
+  size?: number;
+  baseMood?: RobotMood;
+  isVi?: boolean;
+  className?: string;
+}) {
+  const hostRef = useRef<HTMLButtonElement | null>(null);
+  const [petted, setPetted] = useState(false);
+  const [whisper, setWhisper] = useState<string | null>(null);
+  const [petCount, setPetCount] = useState(0);
+  const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 });
+  const [isNight, setIsNight] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = Number(window.localStorage.getItem("focusgate-buddy-pets") || "0");
+      if (Number.isFinite(saved)) setPetCount(saved);
+    } catch {
+      // ignore
+    }
+    const hr = new Date().getHours();
+    setIsNight(hr >= 22 || hr < 6);
+  }, []);
+
+  useEffect(() => {
+    let raf = 0;
+    const onMove = (e: MouseEvent) => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        const rect = hostRef.current?.getBoundingClientRect();
+        if (!rect) return;
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = (e.clientX - cx) / 140;
+        const dy = (e.clientY - cy) / 140;
+        setEyeOffset({
+          x: Math.max(-1.4, Math.min(1.4, dx)),
+          y: Math.max(-1.0, Math.min(1.0, dy)),
+        });
+      });
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  function handlePet() {
+    playSoftBoop();
+    setPetted(true);
+    const next = petCount + 1;
+    setPetCount(next);
+    try {
+      window.localStorage.setItem("focusgate-buddy-pets", String(next));
+    } catch {
+      // ignore
+    }
+    const pool = isVi ? PET_WHISPERS_VI : PET_WHISPERS_EN;
+    setWhisper(pool[next % pool.length] ?? pool[0]!);
+    window.setTimeout(() => setPetted(false), 620);
+    window.setTimeout(() => setWhisper(null), 3200);
+  }
+
+  const effectiveMood: RobotMood = petted
+    ? "petted"
+    : baseMood === "idle" && isNight
+      ? "sleepy"
+      : baseMood;
+
+  return (
+    <div className={cn("relative inline-flex flex-col items-center", className)}>
+      {whisper ? (
+        <div
+          role="status"
+          className="fg-animate-in pointer-events-none absolute bottom-full right-0 z-30 mb-1.5 w-max max-w-[220px] rounded-2xl rounded-br-sm border border-line bg-surface/96 px-3 py-1.5 text-[11px] font-medium text-ink shadow-lift backdrop-blur-md"
+        >
+          {whisper}
+          {petCount > 0 ? (
+            <span className="ml-1.5 font-mono text-[10px] text-rose-400">♥ {petCount}</span>
+          ) : null}
+        </div>
+      ) : null}
+      <button
+        ref={hostRef}
+        type="button"
+        onClick={handlePet}
+        title={
+          isVi
+            ? `Xoa đầu GateBuddy (đã xoa ${petCount} lần)`
+            : `Pet GateBuddy (${petCount} pets)`
+        }
+        aria-label={isVi ? "Xoa đầu GateBuddy" : "Pet GateBuddy"}
+        className="group cursor-pointer rounded-full p-0.5 transition-transform hover:scale-105 focus:outline-none"
+      >
+        <AiRobotAvatar size={size} mood={effectiveMood} eyeOffset={eyeOffset} />
+      </button>
+    </div>
   );
 }

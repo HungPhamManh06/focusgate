@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AiRobotAvatar, type RobotMood } from "@/components/ui/ai-robot-avatar";
+import { AiRobotAvatar, InteractiveGateBuddy, type RobotMood } from "@/components/ui/ai-robot-avatar";
 import { useLocale } from "@/components/i18n/language-provider";
 import { executeWebAiCommands } from "@/lib/client/ai-web-executor";
 import {
@@ -1049,7 +1049,7 @@ export function AiAssistantDrawer() {
           <div className="relative flex items-center justify-between border-b border-line bg-gradient-to-r from-surface-2/90 via-surface-2/70 to-accent-soft/30 px-4 py-3">
             <div className="flex items-center gap-2.5">
               <div className="flex size-10 items-center justify-center rounded-2xl border border-line bg-surface shadow-sm">
-                <AiRobotAvatar size={36} mood={robotMood} />
+                <InteractiveGateBuddy size={36} baseMood={robotMood} isVi={isVi} />
               </div>
               <div>
                 <div className="flex items-center gap-1.5">

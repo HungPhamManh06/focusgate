@@ -157,8 +157,14 @@ fun LivingGateHero(
         Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
+            InteractiveGateBuddy(
+                size = 44.dp,
+                baseMood = if (isOpen) RobotMood.SUCCESS else RobotMood.FOCUS,
+                isVi = isVi,
+            )
             Text(
                 text = if (isVi) "Thu gọn ▲" else "Compact ▲",
                 color = Color(0xFFB4A3A6),
