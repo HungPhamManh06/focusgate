@@ -334,6 +334,32 @@ export function FocusTimer({
     }
   }
 
+  const togglePauseResumeRef = useRef<() => void>(() => {});
+  togglePauseResumeRef.current = () => {
+    void togglePauseResume();
+  };
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== "Space" || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      const tag = target?.tagName?.toLowerCase();
+      if (
+        tag === "input" ||
+        tag === "textarea" ||
+        tag === "select" ||
+        tag === "button" ||
+        target?.isContentEditable
+      ) {
+        return;
+      }
+      event.preventDefault();
+      togglePauseResumeRef.current();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
   const headerDotTone =
     timerState.isPaused ||
     timerState.phase === "credit_limit_reached" ||
@@ -405,6 +431,9 @@ export function FocusTimer({
             {session.mode === "open_ended"
               ? `${formatFocusModeLabel(session.mode)} · ${formatMinutes(effectiveMinValidMinutes)} min threshold`
               : `${formatFocusModeLabel(session.mode)} · ${session.plannedMinutes} min planned · ${formatMinutes(effectiveMinValidMinutes)} min threshold (max ${timerState.maxCreditedMinutes}m credit)`}
+            <span className="ml-2 hidden opacity-75 sm:inline">
+              · {isVi ? "[Space] Tạm dừng" : "[Space] Pause"}
+            </span>
           </p>
           <button
             type="button"

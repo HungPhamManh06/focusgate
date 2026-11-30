@@ -35,6 +35,7 @@ private data class ThemeOption(
 private val THEME_OPTIONS = listOf(
     ThemeOption("crimson", "Crimson Editorial", "Giấy Ấm & Đỏ Thẫm", Color(0xFFF7F3F3), Color(0xFFB91C1C)),
     ThemeOption("espresso", "Midnight Espresso", "Espresso Đêm Đỏ", Color(0xFF140D0E), Color(0xFFF87171)),
+    ThemeOption("obsidian", "Obsidian OLED", "Đen Thuần OLED", Color(0xFF050508), Color(0xFFF43F5E)),
     ThemeOption("matcha", "Kyoto Matcha", "Trà Đạo Kyoto", Color(0xFFF3F5F0), Color(0xFF2D6A4F)),
     ThemeOption("nordic", "Nordic Slate", "Bắc Âu Tối Giản", Color(0xFFF3F6FA), Color(0xFF2563EB)),
 )

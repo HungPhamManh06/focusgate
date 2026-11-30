@@ -95,14 +95,35 @@ export default async function TasksPage({
         }
       />
 
-      <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2 text-[11.5px] text-muted">
-        <span>{counts.total} {isVi ? "tổng" : "total"}</span>
-        <span className="size-1 rounded-full bg-line" aria-hidden />
-        <span>{counts.open} {isVi ? "đang mở" : "open"}</span>
-        <span className="size-1 rounded-full bg-line" aria-hidden />
-        <span>{counts.completed} {isVi ? "đã xong" : "completed"}</span>
-        <span className="size-1 rounded-full bg-line" aria-hidden />
-        <span>{counts.mustDoOpen} {isVi ? "việc Bắt buộc còn lại" : "must-do remaining"}</span>
+      <div className="mt-7 rounded-2xl border border-line bg-surface/90 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              <strong className="font-semibold text-ink tabular-nums">{counts.completed}/{counts.total}</strong>{" "}
+              {isVi ? "đã xong" : "completed"}
+            </span>
+            <span className="size-1 rounded-full bg-line" aria-hidden />
+            <span>{counts.open} {isVi ? "đang mở" : "open"}</span>
+            <span className="size-1 rounded-full bg-line" aria-hidden />
+            <span className={counts.mustDoOpen > 0 ? "font-medium text-accent" : "font-medium text-success"}>
+              {counts.mustDoOpen} {isVi ? "việc Bắt buộc còn lại" : "must-do remaining"}
+            </span>
+          </div>
+          <span className="font-mono text-[11.5px] font-semibold text-ink tabular-nums">
+            {counts.total > 0 ? Math.round((counts.completed / counts.total) * 100) : 0}%
+          </span>
+        </div>
+        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+          <div
+            className={cn(
+              "h-full rounded-full transition-[width] duration-500 ease-out",
+              counts.total > 0 && counts.completed >= counts.total ? "bg-success" : "bg-accent",
+            )}
+            style={{
+              width: `${counts.total > 0 ? Math.round((counts.completed / counts.total) * 100) : 0}%`,
+            }}
+          />
+        </div>
       </div>
 
       <QuickAddTaskBar />

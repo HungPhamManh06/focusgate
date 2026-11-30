@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, Chrome, Laptop, ShieldCheck, Smartphone } from "lucide-react";
 import { LivingGateVisual } from "@/components/domain/living-gate-visual";
+import { AiRobotAvatar } from "@/components/ui/ai-robot-avatar";
 import { Logo } from "@/components/ui/logo";
 import { buttonVariants } from "@/components/ui/button";
 import { isSupabaseConfigured, sanitizeNextPath } from "@/lib/env";
@@ -86,12 +87,18 @@ export default async function LoginPage({
 
           <div className="surface-card p-6 sm:p-8">
             <div className="text-center">
-              <p className="label-xs text-muted">Account access</p>
+              <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-line bg-surface-2 px-3 py-1">
+                <AiRobotAvatar size={22} mood="idle" />
+                <span className="text-[11px] font-medium text-ink-soft">
+                  GateBot AI sẵn sàng đồng hành
+                </span>
+              </div>
+              <p className="label-xs text-muted">Truy cập tài khoản</p>
               <h1 className="mt-2 font-display text-[32px] leading-none tracking-[-0.01em] text-ink">
-                Finish your tasks.
+                Bắt đầu ngày tập trung.
               </h1>
               <p className="mt-2 text-[13px] leading-relaxed text-muted">
-                Sign in to sync your daily gate, verified focus blocks, and reward balance across devices.
+                Đăng nhập để đồng bộ cổng kỷ luật, phiên tập trung và quỹ thưởng trên Web, Windows PC và Android.
               </p>
             </div>
 

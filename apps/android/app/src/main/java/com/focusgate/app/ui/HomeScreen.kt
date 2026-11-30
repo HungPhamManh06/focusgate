@@ -1142,7 +1142,13 @@ fun HomeScreen(
         } else {
         PullToRefreshBox(
             isRefreshing = userPullRefreshing,
-            onRefresh = { if (signedInEmail != null) syncPlanFromWeb(fromPullToRefresh = true) },
+            onRefresh = {
+                if (signedInEmail != null) syncPlanFromWeb(fromPullToRefresh = true)
+                scope.launch {
+                    val latest = AppUpdater.checkForUpdate()
+                    if (latest != null) availableUpdate = latest
+                }
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
@@ -1179,6 +1185,33 @@ fun HomeScreen(
             }
 
             if (bottomTab == HomeBottomTab.TODAY) {
+            item {
+                val currentHour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
+                val greetingText = when {
+                    currentHour < 12 -> tr("Good morning ☀️", "Chào buổi sáng ☀️")
+                    currentHour < 18 -> tr("Good afternoon 🌤️", "Chào buổi chiều 🌤️")
+                    else -> tr("Quiet evening 🌙", "Buổi tối tĩnh tại 🌙")
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = greetingText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        text = tr("Pull to sync & check updates", "Kéo xuống để đồng bộ"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             availableUpdate?.let { update ->
                 item {
                     Card(
