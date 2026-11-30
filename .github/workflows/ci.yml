@@ -32,12 +32,22 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
       - run: dotnet test apps/windows-agent/FocusGate.Agent.slnx
-      - name: Publish Windows Single-File EXE
+      - name: Detect Windows Agent changes
+        id: win_changes
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        shell: pwsh
+        run: |
+          $changed = git diff --name-only HEAD~1 HEAD -- apps/windows-agent/ .github/workflows/ci.yml
+          if ($changed) { "changed=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append }
+          else { "changed=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append }
+      - name: Publish Windows Single-File EXE
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.win_changes.outputs.changed == 'true'
         run: >
           dotnet publish apps/windows-agent/src/FocusGate.Agent.Poc/FocusGate.Agent.Poc.csproj
           -c Release -r win-x64 --self-contained true
@@ -45,7 +55,7 @@ jobs:
           -p:Version=0.1.${{ github.run_number }}
           -o apps/windows-agent/release-out --nologo
       - name: Publish Windows Release EXE (for In-App Self-Updater)
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push' && steps.win_changes.outputs.changed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: windows-v0.1.${{ github.run_number }}

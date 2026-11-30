@@ -129,8 +129,10 @@ public static class WindowsAppUpdater
         using (var handler = new SocketsHttpHandler
         {
             AllowAutoRedirect = true,
-            MaxConnectionsPerServer = 8,
+            MaxConnectionsPerServer = 12,
+            EnableMultipleHttp2Connections = true,
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            ConnectTimeout = TimeSpan.FromSeconds(15),
         })
         using (var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(15) })
         {
@@ -239,11 +241,20 @@ public static class WindowsAppUpdater
 
         if (supportsRanges && totalBytes >= 4 * 1024 * 1024)
         {
-            const int parallelStreams = 6;
+            // FocusGate 28.2: 8 independent HTTP/1.1 TCP workers pulling 2MB chunks
+            // dynamically (work-stealing queue) so one slow TCP stream never stalls at 69%.
+            const int parallelWorkers = 8;
+            const long chunkBytes = 2L * 1024 * 1024; // 2 MB dynamic chunks
             const int bufferSize = 262144; // 256 KB
             long downloaded = 0;
             int lastPercent = -1;
-            long chunkSize = totalBytes / parallelStreams;
+
+            var queue = new System.Collections.Concurrent.ConcurrentQueue<(long Start, long End)>();
+            for (long offset = 0; offset < totalBytes; offset += chunkBytes)
+            {
+                long end = Math.Min(totalBytes - 1, offset + chunkBytes - 1);
+                queue.Enqueue((offset, end));
+            }
 
             using (var handle = File.OpenHandle(
                 destinationPath,
@@ -253,37 +264,55 @@ public static class WindowsAppUpdater
                 FileOptions.Asynchronous,
                 preallocationSize: totalBytes))
             {
-                var tasks = new Task[parallelStreams];
-                for (int i = 0; i < parallelStreams; i++)
+                var workers = new Task[parallelWorkers];
+                for (int i = 0; i < parallelWorkers; i++)
                 {
-                    long rangeStart = i * chunkSize;
-                    long rangeEnd = (i == parallelStreams - 1) ? (totalBytes - 1) : ((i + 1) * chunkSize - 1);
-                    tasks[i] = Task.Run(async () =>
+                    workers[i] = Task.Run(async () =>
                     {
-                        using var req = new HttpRequestMessage(HttpMethod.Get, finalUrl);
-                        req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(rangeStart, rangeEnd);
-                        using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                        resp.EnsureSuccessStatusCode();
-
-                        await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
                         var buf = new byte[bufferSize];
-                        long writeOffset = rangeStart;
-                        int read;
-                        while ((read = await stream.ReadAsync(buf, cancellationToken)) > 0)
+                        while (queue.TryDequeue(out var chunk))
                         {
-                            await RandomAccess.WriteAsync(handle, buf.AsMemory(0, read), writeOffset, cancellationToken);
-                            writeOffset += read;
-                            var totalSoFar = Interlocked.Add(ref downloaded, read);
-                            var pct = (int)Math.Clamp((totalSoFar * 100L) / totalBytes, 0, 100);
-                            var prev = Volatile.Read(ref lastPercent);
-                            if (pct > prev && Interlocked.CompareExchange(ref lastPercent, pct, prev) == prev)
+                            long writeOffset = chunk.Start;
+                            int attempt = 0;
+                            while (true)
                             {
-                                progress?.Report(pct);
+                                try
+                                {
+                                    using var req = new HttpRequestMessage(HttpMethod.Get, finalUrl)
+                                    {
+                                        Version = System.Net.HttpVersion.Version11,
+                                        VersionPolicy = HttpVersionPolicy.RequestVersionExact,
+                                    };
+                                    req.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(writeOffset, chunk.End);
+                                    using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                                    resp.EnsureSuccessStatusCode();
+
+                                    await using var stream = await resp.Content.ReadAsStreamAsync(cancellationToken);
+                                    int read;
+                                    while ((read = await stream.ReadAsync(buf, cancellationToken)) > 0)
+                                    {
+                                        await RandomAccess.WriteAsync(handle, buf.AsMemory(0, read), writeOffset, cancellationToken);
+                                        writeOffset += read;
+                                        var totalSoFar = Interlocked.Add(ref downloaded, read);
+                                        var pct = (int)Math.Clamp((totalSoFar * 100L) / totalBytes, 0, 100);
+                                        var prev = Volatile.Read(ref lastPercent);
+                                        if (pct > prev && Interlocked.CompareExchange(ref lastPercent, pct, prev) == prev)
+                                        {
+                                            progress?.Report(pct);
+                                        }
+                                    }
+                                    break;
+                                }
+                                catch when (attempt < 3 && !cancellationToken.IsCancellationRequested)
+                                {
+                                    attempt++;
+                                    await Task.Delay(350 * attempt, cancellationToken);
+                                }
                             }
                         }
                     }, cancellationToken);
                 }
-                await Task.WhenAll(tasks);
+                await Task.WhenAll(workers);
             }
             progress?.Report(100);
             return;
