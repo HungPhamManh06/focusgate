@@ -63,6 +63,7 @@ fun LivingGateHero(
     syncBusy: Boolean,
     themePreset: String = "auto",
     strictMode: Boolean = false,
+    isFocusing: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val isOpen = unlocked || planStatus == "completed"
@@ -161,8 +162,12 @@ fun LivingGateHero(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             InteractiveGateBuddy(
-                size = 44.dp,
-                baseMood = if (isOpen) RobotMood.SUCCESS else RobotMood.FOCUS,
+                size = 56.dp,
+                baseMood = when {
+                    isFocusing -> RobotMood.FOCUS
+                    isOpen -> RobotMood.SUCCESS
+                    else -> RobotMood.IDLE
+                },
                 isVi = isVi,
             )
             Text(

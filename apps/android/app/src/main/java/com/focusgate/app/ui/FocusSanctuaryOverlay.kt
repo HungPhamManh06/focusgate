@@ -274,7 +274,8 @@ fun FocusSanctuaryOverlay(
                 Spacer(Modifier.height(24.dp))
 
                 Text(
-                    text = taskTitle,
+                    text = taskTitle.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                        ?: if (isVi) "Phiên tập trung sâu" else "Deep Focus Sprint",
                     color = Color(0xFFFAF7F5),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
@@ -282,7 +283,15 @@ fun FocusSanctuaryOverlay(
                     modifier = Modifier.padding(horizontal = 12.dp),
                 )
 
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(14.dp))
+
+                InteractiveGateBuddy(
+                    size = 60.dp,
+                    baseMood = if (breakMode) RobotMood.IDLE else RobotMood.FOCUS,
+                    isVi = isVi,
+                )
+
+                Spacer(Modifier.height(18.dp))
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,

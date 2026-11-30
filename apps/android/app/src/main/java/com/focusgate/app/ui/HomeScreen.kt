@@ -1508,6 +1508,9 @@ fun HomeScreen(
                     val mustDoTasks = heroPlan?.tasks?.filter { it.kind == "must_do" }.orEmpty()
                     val mustDoTotal = mustDoTasks.size
                     val mustDoDone = mustDoTasks.count { it.status == "completed" }
+                    val heroFocusing = remember(focusSyncVersion) {
+                        AgentPreferences.isActiveFocusRunning(context)
+                    }
                     LivingGateHero(
                         planStatus = heroPlan?.status,
                         mustDoCompleted = mustDoDone,
@@ -1523,6 +1526,7 @@ fun HomeScreen(
                         syncBusy = planSyncBusy,
                         themePreset = themePreset,
                         strictMode = strictFrictionMode,
+                        isFocusing = heroFocusing,
                     )
                     if (planUnlocked) {
                         Spacer(Modifier.height(10.dp))
@@ -1885,10 +1889,22 @@ fun HomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(
-                                    tr("Quick Focus Timer", "Tập trung nhanh"),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    if (focusRunning) {
+                                        InteractiveGateBuddy(
+                                            size = 48.dp,
+                                            baseMood = RobotMood.FOCUS,
+                                            isVi = isVi,
+                                        )
+                                    }
+                                    Text(
+                                        tr("Quick Focus Timer", "Tập trung nhanh"),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                                 if (focusRunning) {
                                     val isOpenEnded = focusMode == "open_ended"
                                     val displaySec = if (isOpenEnded && focusStartedAt > 0L) {
@@ -1945,9 +1961,12 @@ fun HomeScreen(
                                 }
                             }
                             Spacer(Modifier.height(4.dp))
+                            val cleanFocusTitle = focusTitle?.takeIf {
+                                it.isNotBlank() && !it.equals("null", ignoreCase = true)
+                            }
                             Text(
                                 text = if (focusRunning) {
-                                    focusTitle ?: tr("Session synced with FocusGate Web", "Đang đồng bộ với FocusGate Web")
+                                    cleanFocusTitle ?: tr("Deep Focus Sprint · Synced with Web", "Phiên tập trung sâu · Đồng bộ Web")
                                 } else {
                                     tr("Start a synced focus block right from your phone.", "Bắt đầu phiên tập trung đồng bộ ngay trên điện thoại.")
                                 },
@@ -1982,6 +2001,7 @@ fun HomeScreen(
                                                         focusEndsAt = AgentPreferences.getActiveFocusEndsAt(context)
                                                         focusSessionId = AgentPreferences.getActiveFocusSessionId(context)
                                                         focusTitle = AgentPreferences.getActiveFocusTitle(context)
+                                                        focusSyncVersion += 1
                                                     } finally {
                                                         focusBusy = false
                                                     }
