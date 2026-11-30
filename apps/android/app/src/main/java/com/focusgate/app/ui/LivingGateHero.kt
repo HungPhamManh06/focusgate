@@ -24,6 +24,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +67,7 @@ fun LivingGateHero(
 ) {
     val isOpen = unlocked || planStatus == "completed"
     val haptic = LocalHapticFeedback.current
+    var compactHero by remember { mutableStateOf(false) }
     val targetProgress = when {
         isOpen -> 1f
         mustDoTotal > 0 -> (mustDoCompleted.toFloat() / mustDoTotal.toFloat()).coerceIn(0f, 1f)
@@ -100,9 +105,73 @@ fun LivingGateHero(
             .clip(RoundedCornerShape(24.dp))
             .background(bgBrush)
             .border(1.dp, borderColor, RoundedCornerShape(24.dp))
-            .padding(20.dp),
+            .padding(if (compactHero) 14.dp else 20.dp),
     ) {
+        if (compactHero) {
+            val pct = if (isOpen) 100 else (targetProgress * 100).toInt()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            compactHero = false
+                        },
+                ) {
+                    Text(
+                        text = if (isOpen) {
+                            if (isVi) "✓ Cổng đã mở ($pct%)" else "✓ Gate Open ($pct%)"
+                        } else {
+                            if (isVi) "🔒 Cổng bảo vệ ($mustDoCompleted/$mustDoTotal)" else "🔒 Gate Active ($mustDoCompleted/$mustDoTotal)"
+                        },
+                        color = accentColor,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "▼",
+                        color = Color(0xFFB4A3A6),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onAddTask()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ctaColor,
+                        contentColor = Color.White,
+                    ),
+                ) {
+                    Text(if (isVi) "+ Việc" else "+ Task", maxLines = 1)
+                }
+            }
+        } else {
         Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            Text(
+                text = if (isVi) "Thu gọn ▲" else "Compact ▲",
+                color = Color(0xFFB4A3A6),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        compactHero = true
+                    }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -326,6 +395,7 @@ fun LivingGateHero(
                     softWrap = false,
                 )
             }
+        }
         }
         }
     }

@@ -32,6 +32,7 @@ export function BlockRulesCard({
   const [category, setCategory] = useState<BlockRuleRecord["category"]>("games");
   const [action, setAction] = useState<BlockRuleRecord["action"]>("overlay");
   const [filterCat, setFilterCat] = useState<string>("all");
+  const [quickDomain, setQuickDomain] = useState("");
   const [pending, startTransition] = useTransition();
   const toast = useToast();
 
@@ -146,6 +147,51 @@ export function BlockRulesCard({
             </button>
           ))}
         </div>
+
+        {/* FocusGate 27.0: 1-Line Quick Domain Block */}
+        {deviceId ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const clean = quickDomain.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0] ?? "";
+              if (!clean) return;
+              startTransition(async () => {
+                const res = await createBlockRuleAction({
+                  deviceId,
+                  ruleType: "block",
+                  identifier: clean,
+                  displayName: clean,
+                  category: "other",
+                  action: "overlay",
+                });
+                if (res.error) toast.push("error", res.error);
+                else {
+                  toast.push(
+                    "success",
+                    isVi ? `Đã chặn nhanh "${clean}"!` : `Quick-blocked "${clean}"!`,
+                  );
+                  setQuickDomain("");
+                }
+              });
+            }}
+            className="flex items-center gap-2"
+          >
+            <Input
+              value={quickDomain}
+              onChange={(e) => setQuickDomain(e.target.value)}
+              disabled={pending}
+              placeholder={
+                isVi
+                  ? "Chặn nhanh tên miền (vd: shopee.vn, reddit.com) → Enter"
+                  : "Quick-block domain (e.g. reddit.com, x.com) → Enter"
+              }
+              className="h-9 text-[12px]"
+            />
+            <Button type="submit" variant="outline" size="sm" disabled={pending || !quickDomain.trim()}>
+              <Plus className="size-3.5" /> {isVi ? "Chặn ngay" : "Block"}
+            </Button>
+          </form>
+        ) : null}
         {activeDevices.length === 0 ? (
           <div className="flex items-center gap-2 rounded-xl border border-line bg-surface-2 px-4 py-3 text-[12.5px] text-muted">
             <ShieldAlert className="size-4 shrink-0" />

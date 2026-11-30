@@ -111,6 +111,7 @@ fun FocusSanctuaryOverlay(
     }
 
     val bgStops = when (themePreset) {
+        "obsidian" -> listOf(Color(0xFF000000), Color(0xFF050508), Color(0xFF000000))
         "matcha" -> listOf(Color(0xFF102218), Color(0xFF0A1610), Color(0xFF060D09))
         "nordic" -> listOf(Color(0xFF0C182D), Color(0xFF08101E), Color(0xFF040812))
         else -> listOf(Color(0xFF1C0E11), Color(0xFF110A0C), Color(0xFF080506))
@@ -318,9 +319,31 @@ fun FocusSanctuaryOverlay(
                                 text = if (breathingMode) {
                                     if (isVi) "Tắt nhịp thở" else "Stop Breath"
                                 } else {
-                                    if (isVi) "Nhịp thở 4-4-4" else "4-4-4 Breath"
+                                    if (isVi) "Nhịp thở" else "Breath"
                                 },
                                 color = if (breathingMode) accent else Color(0xFFFAF7F5),
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                if (breakMode) {
+                                    breakMode = false
+                                    breakEndsAtMs = 0L
+                                } else {
+                                    breakMode = true
+                                    breakEndsAtMs = System.currentTimeMillis() + 5 * 60_000L
+                                }
+                            },
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = if (breakMode) {
+                                    if (isVi) "Tập trung" else "Focus"
+                                } else {
+                                    if (isVi) "☕ Nghỉ 5p" else "☕ 5m Break"
+                                },
+                                color = if (breakMode) accent else Color(0xFFFAF7F5),
                             )
                         }
                     }

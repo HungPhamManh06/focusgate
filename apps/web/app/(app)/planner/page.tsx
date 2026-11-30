@@ -42,6 +42,7 @@ import type { Plan, PlanStatus, TaskKind } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
 import { AddPlanTask } from "./add-plan-task";
 import { CapacityForecastRing } from "./capacity-forecast-ring";
+import { CopyPlanMarkdownButton } from "./copy-plan-markdown-button";
 import { DayEndCountdownPill } from "./day-end-countdown-pill";
 import { DeadlineMiniCalendar } from "./deadline-mini-calendar";
 import { PlanTaskRow } from "./plan-task-row";
@@ -196,9 +197,22 @@ export default async function PlannerPage() {
             : `Plan for ${displayName.split(/\s+/)[0] ?? displayName}. Commit to a small number of must-dos, then let verified focus carry the rest.`
         }
         actions={
-          <Link href="/tasks" className={buttonVariants({ variant: "outline", size: "md" })}>
-            <ListTodo className="size-4" /> {isVi ? "Quản lý nhiệm vụ" : "Manage tasks"}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {plan && plan.tasks.length > 0 ? (
+              <CopyPlanMarkdownButton
+                planDate={planDate}
+                tasks={plan.tasks.map((t) => ({
+                  title: t.title,
+                  kind: t.kind,
+                  requiredFocusMinutes: t.requiredFocusMinutes,
+                  completedAt: t.completedAt,
+                }))}
+              />
+            ) : null}
+            <Link href="/tasks" className={buttonVariants({ variant: "outline", size: "md" })}>
+              <ListTodo className="size-4" /> {isVi ? "Quản lý nhiệm vụ" : "Manage tasks"}
+            </Link>
+          </div>
         }
       />
 

@@ -83,7 +83,11 @@ object AppUpdater {
         }
     }
 
-    suspend fun downloadAndInstall(context: Context, update: AppUpdateInfo): Result<Unit> =
+    suspend fun downloadAndInstall(
+        context: Context,
+        update: AppUpdateInfo,
+        onProgress: ((percent: Int, downloadedMb: Float, totalMb: Float, speedMbps: Float) -> Unit)? = null,
+    ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -99,9 +103,29 @@ object AppUpdater {
                     if (conn.responseCode !in 200..299) {
                         error("HTTP ${conn.responseCode} downloading update")
                     }
+                    val totalBytes = conn.contentLengthLong.coerceAtLeast(-1L)
+                    val startedMs = System.currentTimeMillis()
+                    var downloaded = 0L
+                    var lastReportMs = 0L
                     conn.inputStream.use { input ->
                         FileOutputStream(apkFile).use { output ->
-                            input.copyTo(output)
+                            val buf = ByteArray(65536)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read <= 0) break
+                                output.write(buf, 0, read)
+                                downloaded += read
+                                val now = System.currentTimeMillis()
+                                if (onProgress != null && (now - lastReportMs >= 250L || (totalBytes > 0L && downloaded >= totalBytes))) {
+                                    lastReportMs = now
+                                    val elapsedSec = ((now - startedMs).coerceAtLeast(1L)) / 1000f
+                                    val dlMb = downloaded / (1024f * 1024f)
+                                    val totMb = if (totalBytes > 0L) totalBytes / (1024f * 1024f) else 0f
+                                    val pct = if (totalBytes > 0L) ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
+                                    val speed = dlMb / elapsedSec
+                                    onProgress(pct, dlMb, totMb, speed)
+                                }
+                            }
                         }
                     }
                 } finally {

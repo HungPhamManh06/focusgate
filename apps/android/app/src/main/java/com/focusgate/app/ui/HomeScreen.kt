@@ -1282,61 +1282,143 @@ fun HomeScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            availableUpdate?.let { update ->
-                item {
+                // FocusGate 27.0: Evening Recap Card auto-shown after 20:00
+                if (currentHour >= 20 && signedInEmail != null) {
+                    var eveningNote by remember { mutableStateOf(AgentPreferences.getDailyReflection(context)) }
+                    val recapPlan = planSnapshot?.plan
+                    val recapDone = recapPlan?.allTasksCompleted ?: 0
+                    val recapTotal = recapPlan?.allTasksTotal ?: 0
+                    val recapEarned = AgentPreferences.getEarnedMinutesBalance(context)
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    tr(
-                                        "Update available: ${update.versionName}",
-                                        "Có bản cập nhật mới: ${update.versionName}",
-                                    ),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    tr(
-                                        "Tap to download & install directly (no uninstall needed).",
-                                        "Chạm để tải & cài đè trực tiếp (không cần gỡ app cũ).",
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Button(
-                                enabled = !updatingApp,
-                                onClick = {
-                                    updatingApp = true
-                                    scope.launch {
-                                        val res = AppUpdater.downloadAndInstall(context, update)
-                                        updatingApp = false
-                                        res.onFailure {
-                                            banner = tr(
-                                                "Update download failed: ${it.message}",
-                                                "Tải cập nhật thất bại: ${it.message}",
-                                            )
-                                        }
-                                    }
-                                },
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Text(
+                                text = tr("🌙 Evening Recap", "🌙 Tổng kết cuối ngày"),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = tr(
+                                    "Done $recapDone/$recapTotal · Earned ${recapEarned}m · ${if (planUnlocked) "Gate Open" else "Gate Locked"}",
+                                    "Xong $recapDone/$recapTotal việc · Tích lũy ${recapEarned}p · ${if (planUnlocked) "Đã mở cổng" else "Cổng đang khóa"}",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 2.dp),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    if (updatingApp) {
-                                        tr("Downloading...", "Đang tải...")
-                                    } else {
-                                        tr("Update", "Cập nhật")
+                                OutlinedTextField(
+                                    value = eveningNote,
+                                    onValueChange = { eveningNote = it },
+                                    singleLine = true,
+                                    placeholder = {
+                                        Text(
+                                            tr("1-line win today…", "1 dòng thành tựu hôm nay…"),
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
                                     },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        AgentPreferences.setDailyReflection(context, eveningNote.trim())
+                                        banner = tr("Evening reflection saved!", "Đã lưu nhật ký cuối ngày!")
+                                    },
+                                ) {
+                                    Text(tr("Save", "Lưu"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            availableUpdate?.let { update ->
+                item {
+                    var updateProgressPct by remember { mutableIntStateOf(0) }
+                    var updateProgressText by remember { mutableStateOf<String?>(null) }
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        tr(
+                                            "Update available: ${update.versionName}",
+                                            "Có bản cập nhật mới: ${update.versionName}",
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        updateProgressText ?: tr(
+                                            "Tap to download & install directly (no uninstall needed).",
+                                            "Chạm để tải & cài đè trực tiếp (không cần gỡ app cũ).",
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Button(
+                                    enabled = !updatingApp,
+                                    onClick = {
+                                        updatingApp = true
+                                        updateProgressPct = 0
+                                        updateProgressText = null
+                                        scope.launch {
+                                            val res = AppUpdater.downloadAndInstall(context, update) { pct, dlMb, totMb, speed ->
+                                                scope.launch {
+                                                    updateProgressPct = pct
+                                                    updateProgressText = if (totMb > 0f) {
+                                                        "%.1f / %.1f MB · %.1f MB/s (%d%%)".format(dlMb, totMb, speed, pct)
+                                                    } else {
+                                                        "%.1f MB · %.1f MB/s".format(dlMb, speed)
+                                                    }
+                                                }
+                                            }
+                                            updatingApp = false
+                                            res.onFailure {
+                                                updateProgressText = null
+                                                banner = tr(
+                                                    "Update download failed: ${it.message}",
+                                                    "Tải cập nhật thất bại: ${it.message}",
+                                                )
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        if (updatingApp) {
+                                            if (updateProgressPct > 0) "${updateProgressPct}%" else tr("Downloading...", "Đang tải...")
+                                        } else {
+                                            tr("Update", "Cập nhật")
+                                        },
+                                    )
+                                }
+                            }
+                            if (updatingApp && updateProgressPct > 0) {
+                                Spacer(Modifier.height(8.dp))
+                                LinearProgressIndicator(
+                                    progress = { updateProgressPct / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
                                 )
                             }
                         }
@@ -2983,6 +3065,66 @@ fun HomeScreen(
                                         )
                                     },
                                 )
+                            }
+                        }
+                    }
+                }
+                item {
+                    // FocusGate 27.0: 1-Tap Deep Lock 1h for urgent deadlines
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    tr("Deep Lock · 1 Hour", "Khóa cứng nhanh · 1 giờ"),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    tr(
+                                        "Immediately locks distractions & launches a 60m sprint.",
+                                        "Khóa ngay toàn bộ ứng dụng giải trí và chạy phiên 60p.",
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val endsAt = System.currentTimeMillis() + 60 * 60_000L
+                                    AgentPreferences.setMonitorEnabled(context, true)
+                                    AgentPreferences.setActiveFocusRunning(context, true)
+                                    AgentPreferences.setActiveFocusEndsAt(context, endsAt)
+                                    AgentPreferences.setActiveFocusTitle(
+                                        context,
+                                        tr("Deep Lock Sprint (60m)", "Khóa cứng tập trung (60p)"),
+                                    )
+                                    Notifications.showLiveFocusNotification(
+                                        context = context,
+                                        taskTitle = tr("Deep Lock (60m)", "Khóa cứng (60p)"),
+                                        endsAtEpochMs = endsAt,
+                                        isPaused = false,
+                                    )
+                                    FocusGateWidgetProvider.updateAll(context)
+                                    focusSyncVersion += 1
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { PlanSyncManager.startRemoteFocusSession(context, 60) }
+                                        }
+                                    }
+                                    banner = tr("Deep Lock 1h activated!", "Đã bật Khóa cứng 1 giờ!")
+                                },
+                            ) {
+                                Text(tr("Lock 1h", "Khóa 1h"), maxLines = 1)
                             }
                         }
                     }

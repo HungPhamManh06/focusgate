@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Pause,
   PictureInPicture2,
   Play,
@@ -67,6 +69,27 @@ export function FloatingFocusPill() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [pipSupported, setPipSupported] = useState(false);
   const [busyAction, setBusyAction] = useState<"pause" | "complete" | null>(null);
+  const [dockCollapsed, setDockCollapsed] = useState(false);
+
+  useEffect(() => {
+    try {
+      setDockCollapsed(window.localStorage.getItem("focusgate-quick-focus-collapsed") === "1");
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  function toggleDockCollapsed() {
+    setDockCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("focusgate-quick-focus-collapsed", next ? "1" : "0");
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     setPipSupported(
@@ -118,6 +141,20 @@ export function FloatingFocusPill() {
   if (pathname === "/focus") return null;
 
   if (!session) {
+    if (dockCollapsed) {
+      return (
+        <button
+          type="button"
+          onClick={toggleDockCollapsed}
+          title={isVi ? "Mở nhanh Focus 15m/25m/45m" : "Expand quick Focus presets"}
+          aria-label={isVi ? "Mở thanh Focus nhanh" : "Expand quick Focus dock"}
+          className="fixed bottom-16 right-5 z-30 hidden size-9 items-center justify-center rounded-full border border-line bg-surface/92 text-accent shadow-lift backdrop-blur-md transition-colors hover:border-accent/50 hover:bg-accent-soft/40 lg:inline-flex"
+        >
+          <ChevronLeft className="size-3.5" />
+          <Timer className="size-3.5" />
+        </button>
+      );
+    }
     return (
       <div className="fixed bottom-16 right-5 z-30 hidden items-center gap-1 rounded-full border border-line bg-surface/92 p-1 shadow-lift backdrop-blur-md lg:inline-flex">
         <span className="flex items-center gap-1 pl-2 pr-1 text-[10.5px] font-semibold text-muted">
@@ -133,6 +170,15 @@ export function FloatingFocusPill() {
             {m}m
           </Link>
         ))}
+        <button
+          type="button"
+          onClick={toggleDockCollapsed}
+          title={isVi ? "Thu gọn thanh Focus nhanh" : "Collapse quick Focus dock"}
+          aria-label={isVi ? "Thu gọn thanh Focus nhanh" : "Collapse quick Focus dock"}
+          className="flex size-5 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+        >
+          <ChevronRight className="size-3" />
+        </button>
       </div>
     );
   }

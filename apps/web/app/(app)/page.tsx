@@ -166,35 +166,55 @@ export default async function DashboardPage() {
               </p>
             </div>
             {weeklyStats && weeklyStats.days.length >= 2 ? (
-              <svg
-                width="42"
-                height="22"
-                viewBox="0 0 42 22"
-                className="hidden shrink-0 sm:block"
-                aria-label={isVi ? "Nhịp tập trung 7 ngày" : "7-day focus momentum"}
-              >
+              <div className="hidden flex-col items-end gap-0.5 sm:flex">
+                <svg
+                  width="42"
+                  height="22"
+                  viewBox="0 0 42 22"
+                  className="shrink-0"
+                  aria-label={isVi ? "Nhịp tập trung 7 ngày" : "7-day focus momentum"}
+                >
+                  {(() => {
+                    const pts = weeklyStats.days.slice(-7);
+                    const maxVal = Math.max(15, ...pts.map((d) => d.focusMinutes));
+                    const coords = pts
+                      .map((d, idx) => {
+                        const x = 2 + (idx / Math.max(1, pts.length - 1)) * 38;
+                        const y = 19 - (d.focusMinutes / maxVal) * 15;
+                        return `${x.toFixed(1)},${y.toFixed(1)}`;
+                      })
+                      .join(" ");
+                    return (
+                      <polyline
+                        fill="none"
+                        stroke="var(--accent)"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        points={coords}
+                      />
+                    );
+                  })()}
+                </svg>
                 {(() => {
                   const pts = weeklyStats.days.slice(-7);
-                  const maxVal = Math.max(15, ...pts.map((d) => d.focusMinutes));
-                  const coords = pts
-                    .map((d, idx) => {
-                      const x = 2 + (idx / Math.max(1, pts.length - 1)) * 38;
-                      const y = 19 - (d.focusMinutes / maxVal) * 15;
-                      return `${x.toFixed(1)},${y.toFixed(1)}`;
-                    })
-                    .join(" ");
+                  const mid = Math.max(1, Math.floor(pts.length / 2));
+                  const prevSum = pts.slice(0, mid).reduce((s, d) => s + d.focusMinutes, 0);
+                  const currSum = pts.slice(mid).reduce((s, d) => s + d.focusMinutes, 0);
+                  if (prevSum === 0 && currSum === 0) return null;
+                  const delta =
+                    prevSum > 0 ? Math.round(((currSum - prevSum) / prevSum) * 100) : 100;
                   return (
-                    <polyline
-                      fill="none"
-                      stroke="var(--accent)"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      points={coords}
-                    />
+                    <span
+                      className={`font-mono text-[9.5px] font-semibold tabular-nums ${
+                        delta >= 0 ? "text-success" : "text-warning"
+                      }`}
+                    >
+                      {delta >= 0 ? `+${delta}%` : `${delta}%`}
+                    </span>
                   );
                 })()}
-              </svg>
+              </div>
             ) : null}
           </Link>
           <Link

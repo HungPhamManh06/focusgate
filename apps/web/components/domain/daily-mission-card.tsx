@@ -27,6 +27,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { KindBadge, PlanStatusBadge } from "@/components/domain/labels";
+import { GateUnlockConfetti } from "@/components/domain/gate-unlock-confetti";
 import { LivingGateVisual } from "@/components/domain/living-gate-visual";
 import { LivingSanctuaryBanner } from "@/components/domain/living-sanctuary-banner";
 import { MissionInteractiveChecklist } from "@/components/domain/mission-interactive-checklist";
@@ -80,6 +81,7 @@ export function DailyMissionCard({
             : undefined,
       }}
     >
+      <GateUnlockConfetti active={isUnlockedDay} planKey={plan?.id ?? "today"} />
       {isUnlockedDay && (
         <div aria-hidden="true" className="pointer-events-none absolute right-5 top-4 z-10 flex gap-2">
           <span className="fg-sparkle text-[12px] text-emerald-400" style={{ animationDelay: "0ms" }}>✦</span>

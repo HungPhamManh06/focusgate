@@ -78,10 +78,35 @@ export function TasksWorkspaceClient({
     try {
       const saved = JSON.parse(window.localStorage.getItem("focusgate-task-order") || "[]") as string[];
       if (Array.isArray(saved)) setCustomOrder(saved);
+      const prefs = JSON.parse(window.localStorage.getItem("focusgate-tasks-prefs") || "{}") as {
+        layout?: "list" | "board" | "matrix";
+        sortBy?: "default" | "priority" | "shortest" | "due";
+        hideCompleted?: boolean;
+      };
+      if (prefs.layout === "list" || prefs.layout === "board" || prefs.layout === "matrix") {
+        setLayout(prefs.layout);
+      }
+      if (prefs.sortBy === "default" || prefs.sortBy === "priority" || prefs.sortBy === "shortest" || prefs.sortBy === "due") {
+        setSortBy(prefs.sortBy);
+      }
+      if (typeof prefs.hideCompleted === "boolean") {
+        setHideCompleted(prefs.hideCompleted);
+      }
     } catch {
       // ignore
     }
   }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        "focusgate-tasks-prefs",
+        JSON.stringify({ layout, sortBy, hideCompleted }),
+      );
+    } catch {
+      // ignore
+    }
+  }, [layout, sortBy, hideCompleted]);
 
   function moveTaskBefore(sourceId: string, targetId: string) {
     if (sourceId === targetId) return;
