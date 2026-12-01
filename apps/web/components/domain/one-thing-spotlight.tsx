@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, Crosshair, Timer, X } from "lucide-react";
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocale } from "@/components/i18n/language-provider";
 import { buttonVariants } from "@/components/ui/button";
 
@@ -33,13 +34,14 @@ export function OneThingSpotlight({
         {isVi ? "Chế độ 1 Việc" : "One Thing Mode"}
       </button>
 
-      {open ? (
-        <div
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-canvas/96 p-6 backdrop-blur-xl"
-          role="dialog"
-          aria-modal="true"
-          aria-label={isVi ? "Chế độ 1 việc duy nhất" : "One Thing Spotlight"}
-        >
+      {open && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-canvas/96 p-6 backdrop-blur-xl"
+              role="dialog"
+              aria-modal="true"
+              aria-label={isVi ? "Chế độ 1 việc duy nhất" : "One Thing Spotlight"}
+            >
           <button
             type="button"
             onClick={() => setOpen(false)}
@@ -79,8 +81,10 @@ export function OneThingSpotlight({
               </Link>
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

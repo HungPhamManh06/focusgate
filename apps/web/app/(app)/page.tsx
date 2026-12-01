@@ -132,7 +132,7 @@ export default async function DashboardPage() {
                 : "Finish what matters right here, focus deeply, and unlock guilt-free freedom."
             }
           />
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-line/85 bg-surface/92 p-1 shadow-xs backdrop-blur-md">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-line/85 bg-surface p-1 shadow-xs">
             <OneThingSpotlight
               taskId={nextMove?.task.id ?? null}
               taskTitle={nextMove?.task.title ?? null}

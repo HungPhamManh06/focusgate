@@ -2,6 +2,7 @@
 
 import { Award, Check, MoonStar, Sparkles, X } from "lucide-react";
 import { useState, useTransition } from "react";
+import { createPortal } from "react-dom";
 import { completeTaskAction } from "@/lib/actions/tasks";
 import { formatMinutes } from "@/lib/data/format";
 import type { PlanTask } from "@/lib/data/types";
@@ -46,16 +47,17 @@ export function EveningWrapupTrigger({
         {isVi ? "Tổng kết ngày" : "Evening wrap-up"}
       </button>
 
-      {open ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-          aria-label={isVi ? "Tổng kết cuối ngày" : "Evening wrap-up"}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOpen(false);
-          }}
-        >
+      {open && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+              role="dialog"
+              aria-modal="true"
+              aria-label={isVi ? "Tổng kết cuối ngày" : "Evening wrap-up"}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setOpen(false);
+              }}
+            >
           <div className="fg-animate-in relative w-full max-w-lg overflow-hidden rounded-3xl border border-line bg-surface shadow-2xl">
             <div className="bg-gradient-to-br from-ink/5 via-surface to-accent-soft/50 px-6 pb-5 pt-6">
               <button
@@ -174,8 +176,10 @@ export function EveningWrapupTrigger({
               </div>
             </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

@@ -80,6 +80,8 @@ class AppUsageMonitorService : Service() {
     @Volatile
     private var suppressedPackage: String? = null
     @Volatile
+    private var suppressedAt = 0L
+    @Volatile
     private var suppressedUntil = 0L
 
     @Volatile
@@ -262,7 +264,7 @@ class AppUsageMonitorService : Service() {
 
         refreshDeviceEssential(now)
         val current = resolveCurrentForeground(manager, now)
-        if (current != null && current != foregroundPackage) {
+        if (current != foregroundPackage) {
             foregroundPackage = current
         }
 
@@ -308,10 +310,12 @@ class AppUsageMonitorService : Service() {
         val events = manager.queryEvents(now - FOREGROUND_LOOKBACK_MS, now) ?: return null
         val event = UsageEvents.Event()
         var latestActive: String? = null
+        var latestActiveAt = 0L
         var lastPausedPkg: String? = null
         var lastPausedAt = 0L
         var lastNonEssentialPkg: String? = null
         var lastNonEssentialAt = 0L
+        val stoppedPackages = mutableSetOf<String>()
 
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
@@ -319,9 +323,22 @@ class AppUsageMonitorService : Service() {
             when {
                 isForegroundEvent(event.eventType) -> {
                     latestActive = pkg
+                    latestActiveAt = event.timeStamp
+                    stoppedPackages.remove(pkg)
                     if (pkg != packageName && !PolicyEvaluator.isEssential(pkg, deviceEssential)) {
                         lastNonEssentialPkg = pkg
                         lastNonEssentialAt = event.timeStamp
+                    }
+                    // A genuinely new launch/resume after goHome() immediately cancels suppression
+                    if (pkg == suppressedPackage && event.timeStamp > suppressedAt + 150L) {
+                        suppressedPackage = null
+                        suppressedUntil = 0L
+                    }
+                }
+                isStoppedEvent(event.eventType) -> {
+                    stoppedPackages.add(pkg)
+                    if (pkg == latestActive) {
+                        latestActive = null
                     }
                 }
                 isBackgroundEvent(event.eventType) -> {
@@ -334,32 +351,38 @@ class AppUsageMonitorService : Service() {
             }
         }
 
-        if (latestActive != null) return latestActive
+        if (latestActive != null) {
+            // If the user tapped Back Home after this event, don't re-trigger on stale event
+            if (latestActive == suppressedPackage && latestActiveAt <= suppressedAt) {
+                return null
+            }
+            return latestActive
+        }
 
-        // On MIUI/HyperOS, dragging into Recents and dropping back into an app can:
-        // 1) emit ACTIVITY_PAUSED for the app without re-emitting ACTIVITY_RESUMED, OR
-        // 2) emit ACTIVITY_RESUMED then ACTIVITY_PAUSED for the launcher (Recents) when
-        //    the gesture is cancelled back into the underlying app.
+        // Only consider a brief MIUI/HyperOS Recents-cancel gesture (< 2.5s) when the app
+        // was merely paused and has NOT been stopped (swiped away or sent to background).
         val candidate = when {
             lastPausedPkg != null &&
                 lastPausedPkg != packageName &&
                 !PolicyEvaluator.isEssential(lastPausedPkg, deviceEssential) &&
-                now - lastPausedAt < FOREGROUND_LOOKBACK_MS -> lastPausedPkg
+                lastPausedPkg !in stoppedPackages &&
+                now - lastPausedAt < RECENTS_CANCEL_GRACE_MS -> lastPausedPkg
             lastPausedPkg != null &&
                 PolicyEvaluator.isEssential(lastPausedPkg, deviceEssential) &&
                 lastNonEssentialPkg != null &&
-                now - lastNonEssentialAt < FOREGROUND_LOOKBACK_MS -> lastNonEssentialPkg
+                lastNonEssentialPkg !in stoppedPackages &&
+                now - lastNonEssentialAt < RECENTS_CANCEL_GRACE_MS -> lastNonEssentialPkg
             else -> null
         }
 
-        if (candidate != null) {
+        if (candidate != null && !(candidate == suppressedPackage && lastPausedAt <= suppressedAt)) {
             val stats = manager.queryUsageStats(
                 UsageStatsManager.INTERVAL_BEST,
                 lastPausedAt,
                 now,
             )
             val essentialUsedAfter = stats?.any { stat ->
-                stat.lastTimeUsed > lastPausedAt + 300L &&
+                stat.lastTimeUsed > lastPausedAt + 250L &&
                     (stat.packageName == packageName ||
                         PolicyEvaluator.isEssential(stat.packageName, deviceEssential))
             } == true
@@ -367,7 +390,10 @@ class AppUsageMonitorService : Service() {
                 return candidate
             }
         }
-        return foregroundPackage
+
+        // No active foreground app detected (e.g. user is on Home screen or swiped app away):
+        // explicitly return null instead of stale foregroundPackage so overlay never sticks on Home.
+        return null
     }
 
     private fun refreshDeviceEssential(now: Long) {
@@ -461,9 +487,12 @@ class AppUsageMonitorService : Service() {
 
         if (shown) {
             lastShownBlockFor = packageName
-            runCatching { startActivity(LockActivity.createIntent(this, appLabel)) }
+            // Keep the system overlay active without launching LockActivity on top:
+            // launching LockActivity makes UsageStats report FocusGate as foreground,
+            // which immediately hides the overlay and lets swipe-up dismiss the lock!
         } else {
             lastShownBlockFor = null
+            runCatching { startActivity(LockActivity.createIntent(this, appLabel)) }
             val now = System.currentTimeMillis()
             if (now - lastBlockFailureAt >= FAILURE_NOTIFY_INTERVAL_MS) {
                 lastBlockFailureAt = now
@@ -482,8 +511,11 @@ class AppUsageMonitorService : Service() {
     }
 
     private fun suppressBriefly() {
+        val now = System.currentTimeMillis()
         suppressedPackage = foregroundPackage
-        suppressedUntil = System.currentTimeMillis() + SUPPRESS_AFTER_EXIT_MS
+        suppressedAt = now
+        suppressedUntil = now + SUPPRESS_AFTER_EXIT_MS
+        foregroundPackage = null
     }
 
     private fun goHome() {
@@ -552,6 +584,10 @@ class AppUsageMonitorService : Service() {
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
                 type == UsageEvents.Event.ACTIVITY_PAUSED)
 
+    private fun isStoppedEvent(type: Int): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            type == UsageEvents.Event.ACTIVITY_STOPPED
+
     companion object {
         private const val TAG = "FocusGateMonitor"
         private const val POLL_INTERVAL_MS = 350L
@@ -559,9 +595,10 @@ class AppUsageMonitorService : Service() {
         private const val RESTART_REQUEST_CODE = 1001
         private const val INITIAL_LOOKBACK_MS = 10_000L
         private const val FOREGROUND_LOOKBACK_MS = 20_000L
+        private const val RECENTS_CANCEL_GRACE_MS = 2_500L
         private const val FAILURE_NOTIFY_INTERVAL_MS = 30_000L
         private const val ESSENTIAL_REFRESH_MS = 60_000L
-        private const val SUPPRESS_AFTER_EXIT_MS = 2_000L
+        private const val SUPPRESS_AFTER_EXIT_MS = 1_500L
         private val SETTINGS_GUARD_PACKAGES = setOf(
             "com.android.settings",
             "com.miui.securitycenter",
