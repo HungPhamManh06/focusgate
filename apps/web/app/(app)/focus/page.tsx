@@ -45,6 +45,7 @@ import { AmbientDeskClockTrigger } from "./ambient-desk-clock";
 import { AmbientMixerCard } from "./ambient-mixer-card";
 import { BreakTimerCard } from "./break-timer-card";
 import { CustomFocusPresetsCard } from "./custom-focus-presets";
+import { FocusAsideTabs } from "./focus-aside-tabs";
 import { FocusChimePicker } from "./focus-chime-picker";
 import { FocusIntentionCard } from "./focus-intention-card";
 import { FocusQueueCard } from "./focus-queue-card";
@@ -335,142 +336,155 @@ export default async function FocusPage({
           ) : null}
         </div>
 
-        <aside className="space-y-4">
-          <CustomFocusPresetsCard />
-          <FocusChimePicker />
-          <AmbientMixerCard />
-          <Card>
-            <CardHeader>
-              <CardTitle>{isVi ? "Cổng hôm nay" : "Today's gate"}</CardTitle>
-              <Link href="/planner" className="text-[11px] font-medium text-accent hover:underline">
-                {isVi ? "Kế hoạch" : "Plan"}
-              </Link>
-            </CardHeader>
-            <CardContent className="pt-4">
-              {plan && metrics.gateConfigured ? (
-                <>
-                  {metrics.planFocusRequired > 0 ? (
+        <FocusAsideTabs
+          notesCount={focusNotes.length}
+          gatePanel={
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle>{isVi ? "Cổng hôm nay" : "Today's gate"}</CardTitle>
+                  <Link href="/planner" className="text-[11px] font-medium text-accent hover:underline">
+                    {isVi ? "Kế hoạch" : "Plan"}
+                  </Link>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  {plan && metrics.gateConfigured ? (
                     <>
-                      <div className="flex items-end justify-between gap-3">
-                        <p className="font-display text-[30px] leading-none tabular-nums">
-                          {formatMinutes(metrics.planFocusDone)}
-                          <span className="font-sans text-[12px] text-muted">
-                            {" "}
-                            / {formatMinutes(metrics.planFocusRequired)}
+                      {metrics.planFocusRequired > 0 ? (
+                        <>
+                          <div className="flex items-end justify-between gap-3">
+                            <p className="font-display text-[30px] leading-none tabular-nums">
+                              {formatMinutes(metrics.planFocusDone)}
+                              <span className="font-sans text-[12px] text-muted">
+                                {" "}
+                                / {formatMinutes(metrics.planFocusRequired)}
+                              </span>
+                            </p>
+                            <p className="text-[11px] text-muted">{isVi ? "được tính" : "credited"}</p>
+                          </div>
+                          <Progress
+                            value={metrics.planFocusPercent}
+                            tone={metrics.planFocusRemaining === 0 ? "success" : "accent"}
+                            className="mt-3"
+                          />
+                        </>
+                      ) : (
+                        <div className="rounded-xl border border-line bg-surface-2/50 px-3.5 py-2.5">
+                          <p className="text-[12.5px] font-semibold text-ink">
+                            {isVi ? "Không yêu cầu phút tập trung" : "No focus minutes required"}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-muted">
+                            {isVi
+                              ? "Các việc Bắt buộc của bạn có yêu cầu tập trung là 0m."
+                              : "Your Must-do tasks have a 0m focus requirement."}
+                          </p>
+                        </div>
+                      )}
+                      <ul className="mt-4 space-y-2.5 border-t border-line pt-4">
+                        <li className="flex items-center justify-between gap-3 text-[11.5px]">
+                          <span className="text-muted">
+                            {isVi ? "Việc Bắt buộc đã xong" : "Must-dos complete"}
                           </span>
+                          <span className="font-medium tabular-nums">
+                            {plan.progress.mustDoCompleted}/{plan.progress.mustDoTotal}
+                          </span>
+                        </li>
+                        <li className="flex items-center justify-between gap-3 text-[11.5px]">
+                          <span className="text-muted">
+                            {isVi ? "Việc Thưởng đã xong" : "Bonus done"}
+                          </span>
+                          <span className="font-medium tabular-nums">{plan.progress.bonusCompleted}</span>
+                        </li>
+                        <li className="flex items-center justify-between gap-3 text-[11.5px]">
+                          <span className="text-muted">
+                            {isVi ? "Tập trung còn lại" : "Focus remaining"}
+                          </span>
+                          <span className="font-medium tabular-nums">
+                            {formatMinutes(metrics.planFocusRemaining)}
+                          </span>
+                        </li>
+                      </ul>
+                      {plan.status === "active" &&
+                      metrics.planFocusRequired > 0 &&
+                      metrics.planFocusRemaining === 0 ? (
+                        <p className="mt-4 flex items-start gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-[10.5px] leading-relaxed text-success">
+                          <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />{" "}
+                          {isVi
+                            ? "Đã đạt mục tiêu tập trung. Hãy hoàn thành các việc Bắt buộc trong Kế hoạch để chốt ngày."
+                            : "Focus target met. Complete the must-do tasks in the planner to close the day."}
                         </p>
-                        <p className="text-[11px] text-muted">{isVi ? "được tính" : "credited"}</p>
-                      </div>
-                      <Progress
-                        value={metrics.planFocusPercent}
-                        tone={metrics.planFocusRemaining === 0 ? "success" : "accent"}
-                        className="mt-3"
-                      />
+                      ) : null}
                     </>
                   ) : (
-                    <div className="rounded-xl border border-line bg-surface-2/50 px-3.5 py-2.5">
-                      <p className="text-[12.5px] font-semibold text-ink">
-                        {isVi ? "Không yêu cầu phút tập trung" : "No focus minutes required"}
+                    <div className="rounded-xl border border-line bg-surface-2/40 p-4">
+                      <p className="text-[13px] font-semibold text-ink">
+                        {isVi ? "Chưa thiết lập cổng ngày" : metrics.gateTitle}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-muted">
+                      <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
                         {isVi
-                          ? "Các việc Bắt buộc của bạn có yêu cầu tập trung là 0m."
-                          : "Your Must-do tasks have a 0m focus requirement."}
+                          ? "Tạo và xác nhận kế hoạch hôm nay để tính giờ tập trung vào phần thưởng."
+                          : metrics.gateDescription}
                       </p>
+                      <div className="mt-3">
+                        <Link
+                          href="/planner"
+                          className={buttonVariants({ variant: "outline", size: "sm" })}
+                        >
+                          {isVi ? "Mở Kế hoạch" : "Open Planner"} <ArrowRight className="size-3" />
+                        </Link>
+                      </div>
                     </div>
                   )}
-                  <ul className="mt-4 space-y-2.5 border-t border-line pt-4">
-                    <li className="flex items-center justify-between gap-3 text-[11.5px]">
-                      <span className="text-muted">
-                        {isVi ? "Việc Bắt buộc đã xong" : "Must-dos complete"}
-                      </span>
-                      <span className="font-medium tabular-nums">
-                        {plan.progress.mustDoCompleted}/{plan.progress.mustDoTotal}
-                      </span>
-                    </li>
-                    <li className="flex items-center justify-between gap-3 text-[11.5px]">
-                      <span className="text-muted">
-                        {isVi ? "Việc Thưởng đã xong" : "Bonus done"}
-                      </span>
-                      <span className="font-medium tabular-nums">{plan.progress.bonusCompleted}</span>
-                    </li>
-                    <li className="flex items-center justify-between gap-3 text-[11.5px]">
-                      <span className="text-muted">
-                        {isVi ? "Tập trung còn lại" : "Focus remaining"}
-                      </span>
-                      <span className="font-medium tabular-nums">
-                        {formatMinutes(metrics.planFocusRemaining)}
-                      </span>
-                    </li>
-                  </ul>
-                  {plan.status === "active" &&
-                  metrics.planFocusRequired > 0 &&
-                  metrics.planFocusRemaining === 0 ? (
-                    <p className="mt-4 flex items-start gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-[10.5px] leading-relaxed text-success">
-                      <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />{" "}
-                      {isVi
-                        ? "Đã đạt mục tiêu tập trung. Hãy hoàn thành các việc Bắt buộc trong Kế hoạch để chốt ngày."
-                        : "Focus target met. Complete the must-do tasks in the planner to close the day."}
-                    </p>
-                  ) : null}
-                </>
-              ) : (
-                <div className="rounded-xl border border-line bg-surface-2/40 p-4">
-                  <p className="text-[13px] font-semibold text-ink">
-                    {isVi ? "Chưa thiết lập cổng ngày" : metrics.gateTitle}
-                  </p>
-                  <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
-                    {isVi
-                      ? "Tạo và xác nhận kế hoạch hôm nay để tính giờ tập trung vào phần thưởng."
-                      : metrics.gateDescription}
-                  </p>
-                  <div className="mt-3">
-                    <Link
-                      href="/planner"
-                      className={buttonVariants({ variant: "outline", size: "sm" })}
-                    >
-                      {isVi ? "Mở Kế hoạch" : "Open Planner"} <ArrowRight className="size-3" />
-                    </Link>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+                </CardContent>
+              </Card>
 
-          <Card>
-            <CardContent className="pt-5">
-              <div className="flex items-center gap-2">
-                <Wallet className="size-4 text-accent" strokeWidth={1.8} />
-                <p className="text-[12.5px] font-medium">
-                  {isVi ? "Quy tắc tính điểm tập trung" : "Focus credit rules"}
-                </p>
-              </div>
-              <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-                {isVi ? (
-                  <>
-                    Một phiên được tính điểm khi kéo dài ít nhất{" "}
-                    <span className="font-medium text-ink">
-                      {formatMinutes(workspace.settings.minValidFocusMinutes)}
-                    </span>{" "}
-                    theo đồng hồ máy chủ. Cho phép làm quá giờ, nhưng số phút được cộng tối đa bằng{" "}
-                    <span className="font-medium text-ink">2× thời lượng dự kiến</span> để tránh
-                    quên tắt đồng hồ.
-                  </>
-                ) : (
-                  <>
-                    A session earns credit when it lasts at least{" "}
-                    <span className="font-medium text-ink">
-                      {formatMinutes(workspace.settings.minValidFocusMinutes)}
-                    </span>{" "}
-                    on the server clock. Overtime is allowed, and credited focus is capped at{" "}
-                    <span className="font-medium text-ink">2× the planned block duration</span> so a
-                    forgotten timer neither invalidates your work nor inflates reward time.
-                  </>
-                )}
-              </p>
-            </CardContent>
-          </Card>
-        </aside>
+              <FocusQueueCard />
+              <BreakTimerCard />
+
+              <Card>
+                <CardContent className="pt-5">
+                  <div className="flex items-center gap-2">
+                    <Wallet className="size-4 text-accent" strokeWidth={1.8} />
+                    <p className="text-[12.5px] font-medium">
+                      {isVi ? "Quy tắc tính điểm tập trung" : "Focus credit rules"}
+                    </p>
+                  </div>
+                  <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+                    {isVi ? (
+                      <>
+                        Một phiên được tính điểm khi kéo dài ít nhất{" "}
+                        <span className="font-medium text-ink">
+                          {formatMinutes(workspace.settings.minValidFocusMinutes)}
+                        </span>{" "}
+                        theo đồng hồ máy chủ. Cho phép làm quá giờ, nhưng số phút được cộng tối đa bằng{" "}
+                        <span className="font-medium text-ink">2× thời lượng dự kiến</span> để tránh
+                        quên tắt đồng hồ.
+                      </>
+                    ) : (
+                      <>
+                        A session earns credit when it lasts at least{" "}
+                        <span className="font-medium text-ink">
+                          {formatMinutes(workspace.settings.minValidFocusMinutes)}
+                        </span>{" "}
+                        on the server clock. Overtime is allowed, and credited focus is capped at{" "}
+                        <span className="font-medium text-ink">2× the planned block duration</span> so a
+                        forgotten timer neither invalidates your work nor inflates reward time.
+                      </>
+                    )}
+                  </p>
+                </CardContent>
+              </Card>
+            </>
+          }
+          soundPanel={
+            <>
+              <AmbientMixerCard />
+              <FocusChimePicker />
+              <CustomFocusPresetsCard />
+            </>
+          }
+          notesPanel={<SessionNotesCard items={focusNotes} />}
+        />
       </div>
 
       <section className="mt-6">
@@ -571,10 +585,6 @@ export default async function FocusPage({
           </Card>
         )}
       </section>
-
-      <BreakTimerCard />
-      <FocusQueueCard />
-      <SessionNotesCard items={focusNotes} />
     </div>
   );
 }

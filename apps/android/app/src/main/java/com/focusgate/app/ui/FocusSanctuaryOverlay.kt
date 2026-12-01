@@ -43,10 +43,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -242,6 +246,29 @@ fun FocusSanctuaryOverlay(
                             )
                             val stroke = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round)
                             val glowStroke = Stroke(width = 20.dp.toPx(), cap = StrokeCap.Round)
+                            val radius = size.minDimension / 2f
+                            val centerPt = Offset(size.width / 2f, size.height / 2f)
+
+                            // 12 radial precision tick marks
+                            for (i in 0 until 12) {
+                                val angleRad = (i * 30.0 - 90.0) * (PI / 180.0)
+                                val innerR = radius - 18.dp.toPx()
+                                val outerR = radius - 13.dp.toPx()
+                                drawLine(
+                                    color = Color.White.copy(alpha = if (i % 3 == 0) 0.28f else 0.12f),
+                                    start = Offset(
+                                        centerPt.x + (innerR * cos(angleRad)).toFloat(),
+                                        centerPt.y + (innerR * sin(angleRad)).toFloat(),
+                                    ),
+                                    end = Offset(
+                                        centerPt.x + (outerR * cos(angleRad)).toFloat(),
+                                        centerPt.y + (outerR * sin(angleRad)).toFloat(),
+                                    ),
+                                    strokeWidth = if (i % 3 == 0) 2.dp.toPx() else 1.2.dp.toPx(),
+                                    cap = StrokeCap.Round,
+                                )
+                            }
+
                             drawArc(
                                 color = Color.White.copy(alpha = 0.10f),
                                 startAngle = -90f,
@@ -263,6 +290,25 @@ fun FocusSanctuaryOverlay(
                                 useCenter = false,
                                 style = stroke,
                             )
+
+                            // Glowing orbital tip at arc head
+                            if (progress > 0.01f) {
+                                val tipRad = (-90.0 + 360.0 * progress) * (PI / 180.0)
+                                val tipOffset = Offset(
+                                    centerPt.x + (radius * cos(tipRad)).toFloat(),
+                                    centerPt.y + (radius * sin(tipRad)).toFloat(),
+                                )
+                                drawCircle(
+                                    color = accent.copy(alpha = 0.42f),
+                                    radius = 10.dp.toPx(),
+                                    center = tipOffset,
+                                )
+                                drawCircle(
+                                    color = Color.White,
+                                    radius = 4.5.dp.toPx(),
+                                    center = tipOffset,
+                                )
+                            }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(
@@ -317,42 +363,53 @@ fun FocusSanctuaryOverlay(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = 0.07f))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedButton(
+                        TextButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 flipClockMode = !flipClockMode
                             },
-                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (flipClockMode) accent.copy(alpha = 0.24f) else Color.Transparent),
                         ) {
                             Text(
                                 text = if (flipClockMode) {
-                                    if (isVi) "Vòng cung" else "Arc"
+                                    if (isVi) "Vòng sáng" else "Arc"
                                 } else {
-                                    if (isVi) "Đồng hồ lật" else "Flip"
+                                    if (isVi) "Flip Clock" else "Flip"
                                 },
-                                color = Color(0xFFFAF7F5),
+                                color = if (flipClockMode) accent else Color(0xFFFAF7F5),
+                                fontWeight = if (flipClockMode) FontWeight.Bold else FontWeight.Medium,
                             )
                         }
-                        OutlinedButton(
+                        TextButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 breathingMode = !breathingMode
                             },
-                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (breathingMode) accent.copy(alpha = 0.24f) else Color.Transparent),
                         ) {
                             Text(
                                 text = if (breathingMode) {
-                                    if (isVi) "Tắt nhịp thở" else "Stop Breath"
+                                    if (isVi) "Hít thở 4s" else "Breathing"
                                 } else {
                                     if (isVi) "Nhịp thở" else "Breath"
                                 },
                                 color = if (breathingMode) accent else Color(0xFFFAF7F5),
+                                fontWeight = if (breathingMode) FontWeight.Bold else FontWeight.Medium,
                             )
                         }
-                        OutlinedButton(
+                        TextButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 if (breakMode) {
@@ -363,7 +420,9 @@ fun FocusSanctuaryOverlay(
                                     breakEndsAtMs = System.currentTimeMillis() + 5 * 60_000L
                                 }
                             },
-                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (breakMode) accent.copy(alpha = 0.24f) else Color.Transparent),
                         ) {
                             Text(
                                 text = if (breakMode) {
@@ -372,6 +431,7 @@ fun FocusSanctuaryOverlay(
                                     if (isVi) "☕ Nghỉ 5p" else "☕ 5m Break"
                                 },
                                 color = if (breakMode) accent else Color(0xFFFAF7F5),
+                                fontWeight = if (breakMode) FontWeight.Bold else FontWeight.Medium,
                             )
                         }
                     }

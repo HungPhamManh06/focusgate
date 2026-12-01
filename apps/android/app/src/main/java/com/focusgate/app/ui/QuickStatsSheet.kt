@@ -25,6 +25,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -119,26 +122,49 @@ fun QuickStatsSheetContent(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(110.dp),
+                .height(116.dp),
         ) {
             val count = weeklyBars.size.coerceAtLeast(1)
             val gap = 12.dp.toPx()
             val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(8f)
+
+            // Subtle dashed midline guide
+            drawLine(
+                color = trackColor.copy(alpha = 0.85f),
+                start = Offset(0f, size.height * 0.5f),
+                end = Offset(size.width, size.height * 0.5f),
+                strokeWidth = 1.dp.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+            )
+
             weeklyBars.forEachIndexed { idx, (_, value) ->
                 val x = idx * (barWidth + gap)
-                val barH = (size.height * (value.toFloat() / maxVal.toFloat())).coerceAtLeast(8f)
+                val barH = (size.height * (value.toFloat() / maxVal.toFloat())).coerceAtLeast(10f)
                 val isPeak = peakValue > 0 && value == peakValue
                 drawRoundRect(
-                    color = trackColor,
+                    color = trackColor.copy(alpha = 0.55f),
                     topLeft = Offset(x, 0f),
                     size = Size(barWidth, size.height),
-                    cornerRadius = CornerRadius(14f, 14f),
+                    cornerRadius = CornerRadius(16f, 16f),
                 )
+                val barBrush = if (isPeak) {
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFF34D399), Color(0xFF059669)),
+                        startY = size.height - barH,
+                        endY = size.height,
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        colors = listOf(primaryColor, primaryColor.copy(alpha = 0.65f)),
+                        startY = size.height - barH,
+                        endY = size.height,
+                    )
+                }
                 drawRoundRect(
-                    color = if (isPeak) androidx.compose.ui.graphics.Color(0xFF10B981) else primaryColor,
+                    brush = barBrush,
                     topLeft = Offset(x, size.height - barH),
                     size = Size(barWidth, barH),
-                    cornerRadius = CornerRadius(14f, 14f),
+                    cornerRadius = CornerRadius(16f, 16f),
                 )
             }
         }

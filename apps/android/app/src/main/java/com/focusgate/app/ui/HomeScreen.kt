@@ -2504,6 +2504,19 @@ fun HomeScreen(
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     )
+                                                    if (!isDone && task.requiredFocusMinutes > 0) {
+                                                        val pct = (task.focusDone.toFloat() / task.requiredFocusMinutes.toFloat()).coerceIn(0f, 1f)
+                                                        LinearProgressIndicator(
+                                                            progress = { pct },
+                                                            modifier = Modifier
+                                                                .fillMaxWidth(0.72f)
+                                                                .padding(top = 5.dp)
+                                                                .height(3.5.dp)
+                                                                .clip(RoundedCornerShape(999.dp)),
+                                                            color = if (pct >= 1f) Color(0xFF10B981) else dotColor,
+                                                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                                        )
+                                                    }
                                                 }
                                                 Spacer(Modifier.width(8.dp))
                                                 if (isDone) {

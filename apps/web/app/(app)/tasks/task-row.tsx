@@ -235,10 +235,10 @@ export function TaskRow({
 
   const kindAccentBorder =
     task.kind === "must_do"
-      ? "border-l-2 border-l-accent/70"
+      ? "border-l-[3px] border-l-accent/85"
       : task.kind === "should_do"
-        ? "border-l-2 border-l-warning/60"
-        : "border-l-2 border-l-success/60";
+        ? "border-l-[3px] border-l-warning/75"
+        : "border-l-[3px] border-l-success/75";
 
   const focusProgressPct =
     planTask && planTask.requiredFocusMinutes > 0
