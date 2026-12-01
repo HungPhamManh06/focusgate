@@ -31,20 +31,20 @@
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
 
-  --radius-card: 18px;
+  --radius-card: 20px;
 
-  --shadow-card: 0 1px 2px rgb(20 21 26 / 0.04), 0 8px 24px -16px rgb(20 21 26 / 0.18);
-  --shadow-lift: 0 2px 4px rgb(20 21 26 / 0.04), 0 20px 48px -24px rgb(20 21 26 / 0.28);
+  --shadow-card: 0 1px 2px rgb(20 21 26 / 0.05), 0 10px 28px -14px rgb(20 21 26 / 0.16);
+  --shadow-lift: 0 4px 10px rgb(20 21 26 / 0.06), 0 22px 50px -22px rgb(20 21 26 / 0.28);
 }
 
 :root {
-  --canvas: #f7f3f3;
+  --canvas: #f4efee;
   --surface: #ffffff;
-  --surface-2: #fbf8f8;
+  --surface-2: #faf7f6;
   --ink: #181213;
   --ink-soft: #3f3335;
   --muted: #625355;
-  --line: #e8dede;
+  --line: #e5dada;
   --accent: #b91c1c;
   --accent-strong: #991b1b;
   --accent-soft: #fdeaea;
@@ -81,13 +81,13 @@
 
 /* FocusGate 2.0 Visual Presets */
 :root[data-preset="matcha"] {
-  --canvas: #f3f5f0;
-  --surface: #fcfdf9;
-  --surface-2: #ebf0e6;
-  --ink: #162119;
-  --ink-soft: #334739;
-  --muted: #5a6f60;
-  --line: #d8e2d2;
+  --canvas: #edf1e8;
+  --surface: #ffffff;
+  --surface-2: #f4f7f0;
+  --ink: #142017;
+  --ink-soft: #314637;
+  --muted: #586e5e;
+  --line: #d4dfd0;
   --accent: #2d6a4f;
   --accent-strong: #1b4332;
   --accent-soft: #dff0e6;

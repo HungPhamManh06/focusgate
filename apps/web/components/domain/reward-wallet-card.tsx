@@ -44,34 +44,34 @@ export function RewardWalletCard({
         )}
       />
 
-      {/* Ticket notch cutouts when unlocked */}
-      {isUnlocked ? (
-        <>
-          <span
-            aria-hidden
-            className="pointer-events-none absolute -left-2.5 top-[52%] size-5 -translate-y-1/2 rounded-full border border-success/30 bg-canvas"
-          />
-          <span
-            aria-hidden
-            className="pointer-events-none absolute -right-2.5 top-[52%] size-5 -translate-y-1/2 rounded-full border border-success/30 bg-canvas"
-          />
-        </>
-      ) : null}
+      {/* Signature ticket notches on both unlocked & locked states for tactile pass feel */}
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute -left-2.5 top-[50%] size-5 -translate-y-1/2 rounded-full border bg-canvas",
+          isUnlocked ? "border-success/30" : "border-line",
+        )}
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute -right-2.5 top-[50%] size-5 -translate-y-1/2 rounded-full border bg-canvas",
+          isUnlocked ? "border-success/30" : "border-line",
+        )}
+      />
 
-      <CardContent className="relative p-5 sm:p-6">
+      <CardContent className="relative p-5">
         <div>
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <p className={cn("label-xs", isUnlocked ? "text-success" : "text-muted")}>
-                {isUnlocked
-                  ? isVi
-                    ? "Vé tự do · Đã mở khóa"
-                    : "Leisure pass · Unlocked"
-                  : isVi
-                    ? "Ví thưởng"
-                    : "Reward wallet"}
-              </p>
-            </div>
+            <p className={cn("label-xs", isUnlocked ? "text-success" : "text-muted")}>
+              {isUnlocked
+                ? isVi
+                  ? "Vé tự do · Đã mở khóa"
+                  : "Leisure pass · Unlocked"
+                : isVi
+                  ? "Ví thưởng"
+                  : "Reward wallet"}
+            </p>
             <span
               className={cn(
                 "flex size-8 items-center justify-center rounded-xl",
@@ -88,11 +88,11 @@ export function RewardWalletCard({
             </span>
           </div>
 
-          <div className="mt-3.5">
+          <div className="mt-2.5">
             <div className="flex items-baseline gap-2.5">
               <p
                 className={cn(
-                  "font-display text-[48px] leading-none tracking-[-0.025em] tabular-nums",
+                  "font-display text-[44px] leading-none tracking-[-0.025em] tabular-nums",
                   isUnlocked && "text-success",
                 )}
               >
@@ -108,67 +108,62 @@ export function RewardWalletCard({
                 </span>
               )}
             </div>
-            <p className="mt-2 text-[13.5px] font-medium text-ink">
+            <p className="mt-1.5 text-[12.5px] text-ink-soft">
               {isUnlocked
                 ? isVi
-                  ? "Thời gian giải trí bạn đã tự kiếm được"
-                  : "Earned leisure time ready to enjoy"
+                  ? "Thời gian giải trí bạn đã tự kiếm được."
+                  : "Earned leisure time ready to enjoy."
                 : isVi
-                  ? "Thời gian giải trí khả dụng"
-                  : "Available leisure time"}
-            </p>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-ink-soft">
-              {isVi
-                ? "Nhận được khi hoàn thành cổng Bắt buộc hằng ngày với các phiên tập trung hợp lệ."
-                : "Earned by completing daily Must-do gates with verified focus."}
+                  ? "Hoàn thành cổng Bắt buộc hôm nay để mở khóa vé giải trí."
+                  : "Complete today's Must-do gate to unlock leisure time."}
             </p>
           </div>
 
-          {/* Perforated ticket divider when unlocked */}
+          {/* Perforated ticket divider */}
           <div
             className={cn(
-              "my-4 border-t",
-              isUnlocked ? "border-dashed border-success/35" : "border-line/80",
+              "my-3.5 border-t border-dashed",
+              isUnlocked ? "border-success/35" : "border-line",
             )}
           />
 
-          {/* Authoritative Ledger Breakdown */}
+          {/* Compact Ledger Breakdown */}
           <dl className="grid grid-cols-3 gap-2">
-            <div className="rounded-xl border border-line/80 bg-surface/80 px-3 py-2.5">
-              <dt className="text-[11.5px] text-muted">{isVi ? "Đã nhận" : "Earned"}</dt>
-              <dd className="mt-1 text-[14px] font-semibold tabular-nums">
+            <div className="rounded-xl border border-line/70 bg-surface-2/50 px-2.5 py-2">
+              <dt className="text-[10.5px] text-muted">{isVi ? "Đã nhận" : "Earned"}</dt>
+              <dd className="mt-0.5 text-[13.5px] font-semibold tabular-nums">
                 {formatMinutes(earnedMinutes)}
               </dd>
             </div>
-            <div className="rounded-xl border border-line/80 bg-surface/80 px-3 py-2.5">
-              <dt className="text-[11.5px] text-muted">{isVi ? "Đã dùng" : "Spent"}</dt>
-              <dd className="mt-1 text-[14px] font-semibold tabular-nums">
+            <div className="rounded-xl border border-line/70 bg-surface-2/50 px-2.5 py-2">
+              <dt className="text-[10.5px] text-muted">{isVi ? "Đã dùng" : "Spent"}</dt>
+              <dd className="mt-0.5 text-[13.5px] font-semibold tabular-nums">
                 {formatMinutes(consumedMinutes)}
               </dd>
             </div>
-            <div className="rounded-xl border border-line/80 bg-surface/80 px-3 py-2.5">
-              <dt className="text-[11.5px] text-muted">{isVi ? "Hết hạn" : "Expired"}</dt>
-              <dd className="mt-1 text-[14px] font-semibold text-ink-soft tabular-nums">
+            <div className="rounded-xl border border-line/70 bg-surface-2/50 px-2.5 py-2">
+              <dt className="text-[10.5px] text-muted">{isVi ? "Hết hạn" : "Expired"}</dt>
+              <dd className="mt-0.5 text-[13.5px] font-semibold text-ink-soft tabular-nums">
                 {formatMinutes(expiredMinutes)}
               </dd>
             </div>
           </dl>
 
-          {/* Grant Status / Next Expiration Window */}
+          {/* Grant Expiration Window (only shown when active grant exists) */}
           {nextExpiringGrant ? (
-            <div className="mt-4 rounded-xl border border-success/25 bg-surface/90 px-3.5 py-3">
+            <div className="mt-3 rounded-xl border border-success/25 bg-surface/90 px-3 py-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted">
+                <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted">
                   <Clock3 className="size-3.5 text-success" />{" "}
                   {isVi ? "Hết hạn tiếp theo" : "Next expiration"}
                 </span>
                 <Badge tone="success">
                   {isVi
-                    ? `${activeGrants.length} gói đang hiệu lực`
-                    : `${activeGrants.length} active grant${activeGrants.length === 1 ? "" : "s"}`}
+                    ? `${activeGrants.length} gói hiệu lực`
+                    : `${activeGrants.length} active`}
                 </Badge>
               </div>
-              <p className="mt-1.5 text-[13px] font-medium text-ink tabular-nums">
+              <p className="mt-1 text-[12.5px] font-medium text-ink tabular-nums">
                 {formatMinutes(nextExpiringGrant.remainingMinutes)} ·{" "}
                 <span className="font-normal text-ink-soft">
                   {formatDate(
@@ -186,22 +181,7 @@ export function RewardWalletCard({
                 </span>
               </p>
             </div>
-          ) : (
-            <div className="mt-4 rounded-xl border border-line bg-surface-2/60 px-3.5 py-3">
-              <p className="text-[12.5px] font-semibold text-ink">
-                {isVi ? "Không có phần thưởng đang hiệu lực." : "No active grants."}
-              </p>
-              <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
-                {expiredGrants.length > 0
-                  ? isVi
-                    ? "Các phần thưởng trước đã hết hạn. Hoàn thành kế hoạch hôm nay để nhận thưởng mới."
-                    : "Previous rewards have expired. Complete today's plan to earn a fresh grant."
-                  : isVi
-                    ? "Hoàn thành kế hoạch hôm nay để nhận phần thưởng đầu tiên."
-                    : "Complete today's plan to earn your first leisure grant."}
-              </p>
-            </div>
-          )}
+          ) : null}
         </div>
 
         <div

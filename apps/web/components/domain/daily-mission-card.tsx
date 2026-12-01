@@ -29,7 +29,6 @@ import { Progress } from "@/components/ui/progress";
 import { KindBadge, PlanStatusBadge } from "@/components/domain/labels";
 import { GateUnlockConfetti } from "@/components/domain/gate-unlock-confetti";
 import { LivingGateVisual } from "@/components/domain/living-gate-visual";
-import { LivingSanctuaryBanner } from "@/components/domain/living-sanctuary-banner";
 import { MissionInteractiveChecklist } from "@/components/domain/mission-interactive-checklist";
 import { getGateThemeSpec, type GateThemeId } from "@/lib/domain/gate-themes";
 import { formatMinutes, formatTime } from "@/lib/data/format";
@@ -71,16 +70,17 @@ export function DailyMissionCard({
   const isUnlockedDay = Boolean(todayGrant) || plan?.status === "completed";
 
   return (
-    <Card
-      className="spotlight-card gate-tilt-card relative overflow-hidden"
-      style={{
-        backgroundImage: isUnlockedDay
-          ? "radial-gradient(circle at 12% 18%, rgba(16,185,129,0.12), transparent 55%)"
-          : plan && plan.status !== "draft"
-            ? `radial-gradient(circle at 12% 18%, ${themeSpec.glowHex}, transparent 52%)`
-            : undefined,
-      }}
-    >
+    <Card className="spotlight-card relative overflow-hidden border-line/90 bg-surface shadow-card">
+      {/* Signature 3px top accent hairline */}
+      <div
+        aria-hidden="true"
+        className={cn(
+          "h-[3px] w-full",
+          isUnlockedDay
+            ? "bg-gradient-to-r from-success via-emerald-400 to-success"
+            : "bg-gradient-to-r from-accent via-accent/70 to-transparent",
+        )}
+      />
       <GateUnlockConfetti active={isUnlockedDay} planKey={plan?.id ?? "today"} />
       {isUnlockedDay && (
         <div aria-hidden="true" className="pointer-events-none absolute right-5 top-4 z-10 flex gap-2">
@@ -90,41 +90,31 @@ export function DailyMissionCard({
         </div>
       )}
       <div>
-        {/* Panoramic Real-Time Living Sanctuary Banner */}
-        <LivingSanctuaryBanner
-          mustDoCompleted={plan?.progress.mustDoCompleted ?? 0}
-          mustDoTotal={plan?.progress.mustDoTotal ?? 0}
-          isUnlocked={isUnlockedDay}
-          themeId={themeId}
-          locale={locale}
-        />
-
-        {/* Card Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4 sm:px-7">
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="label-xs text-muted">{isVi ? "Nhiệm vụ hôm nay" : "Today's mission"}</p>
-            {plan ? (
-              <PlanStatusBadge status={plan.status} locale={locale} />
-            ) : (
-              <Badge tone="neutral">{isVi ? "Chưa bắt đầu" : "Not started"}</Badge>
-            )}
-            {todayGrant ? (
-              <Badge tone="success">{isVi ? "Đã nhận thưởng" : "Reward claimed"}</Badge>
-            ) : null}
+        {/* Unified Compact Header + Slim 5-Stage Journey Stepper */}
+        <div className="flex flex-col gap-3 border-b border-line/80 bg-surface-2/35 px-5 py-3.5 sm:px-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="label-xs text-muted">{isVi ? "Cổng hôm nay" : "Today's gate"}</p>
+              {plan ? (
+                <PlanStatusBadge status={plan.status} locale={locale} />
+              ) : (
+                <Badge tone="neutral">{isVi ? "Chưa bắt đầu" : "Not started"}</Badge>
+              )}
+              {todayGrant ? (
+                <Badge tone="success">{isVi ? "Đã nhận thưởng" : "Reward claimed"}</Badge>
+              ) : null}
+            </div>
+            <span className="font-mono text-[11px] font-medium text-muted tabular-nums">
+              {isVi
+                ? `Bước ${vm.currentStepNumber}/05 · ${vm.currentStepLabel}`
+                : `Step ${vm.currentStepNumber}/05 · ${vm.currentStepLabel}`}
+            </span>
           </div>
-          <span className="text-[11.5px] font-medium text-muted tabular-nums">
-            {isVi
-              ? `Bước ${vm.currentStepNumber} / 05 · ${vm.currentStepLabel}`
-              : `Step ${vm.currentStepNumber} of 05 · ${vm.currentStepLabel}`}
-          </span>
-        </div>
 
-        {/* 5-Stage Connected Stepper: 01 Plan ━━ 02 Commit ━━ 03 Focus ━━ 04 Complete ━━ 05 Unlock */}
-        <div className="border-b border-line bg-surface-2/50 px-5 py-3.5 sm:px-7">
-          <div className="relative -mx-1 overflow-x-auto px-1 pb-0.5">
+          <div className="-mx-1 overflow-x-auto px-1">
             <ol
               aria-label="FocusGate daily journey"
-              className="flex min-w-max items-center justify-between gap-1.5 sm:min-w-0"
+              className="flex min-w-max items-center gap-1.5 sm:min-w-0"
             >
               {vm.stages.map((stage, index) => {
                 const StageIcon = STAGE_ICONS[stage.key];
@@ -143,63 +133,41 @@ export function DailyMissionCard({
                   >
                     <div
                       className={cn(
-                        "flex items-center gap-2 rounded-xl border px-3 py-2 transition-colors",
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
                         isCurrent
-                          ? "border-accent bg-accent-soft/85 shadow-[0_1px_2px_rgba(43,89,255,0.08)]"
+                          ? "border-accent/50 bg-accent-soft text-accent shadow-xs"
                           : isCompleted
-                            ? "border-success/30 bg-success-soft/50"
-                            : "border-line bg-surface",
+                            ? "border-success/25 bg-success-soft/60 text-success"
+                            : "border-transparent bg-transparent text-muted",
                       )}
                     >
                       <span
                         className={cn(
-                          "flex size-6 shrink-0 items-center justify-center rounded-full",
+                          "flex size-4 shrink-0 items-center justify-center rounded-full",
                           isCompleted
                             ? "bg-success text-white"
                             : isCurrent
                               ? "bg-accent text-white"
-                              : "bg-surface-2 text-ink-soft",
+                              : "bg-surface-2 text-muted",
                         )}
                       >
                         {isCompleted ? (
-                          <Check className="size-3.5" strokeWidth={2.8} />
+                          <Check className="size-2.5" strokeWidth={3} />
                         ) : isCurrent ? (
-                          <StageIcon className="size-3.5" strokeWidth={2} />
+                          <StageIcon className="size-2.5" strokeWidth={2.2} />
                         ) : (
-                          <Lock className="size-3" strokeWidth={1.9} />
+                          <Lock className="size-2.5" strokeWidth={2} />
                         )}
                       </span>
-
-                      <div className=" leading-none">
-                        <span
-                          className={cn(
-                            "block text-[9.5px] font-semibold uppercase tracking-[0.12em] tabular-nums",
-                            isCurrent
-                              ? "text-accent"
-                              : isCompleted
-                                ? "text-success"
-                                : "text-muted",
-                          )}
-                        >
-                          {stage.stepNumber}
-                        </span>
-                        <span
-                          className={cn(
-                            "mt-0.5 block whitespace-nowrap text-[12.5px] font-semibold",
-                            isCurrent ? "text-accent" : "text-ink",
-                          )}
-                        >
-                          {stage.label}
-                        </span>
-                      </div>
+                      <span className="whitespace-nowrap">{stage.label}</span>
                     </div>
 
                     {index < vm.stages.length - 1 ? (
                       <span
                         aria-hidden
                         className={cn(
-                          "h-[2px] min-w-[10px] flex-1 rounded-full transition-colors",
-                          connectorDone ? "bg-success/55" : "bg-line",
+                          "h-[1.5px] min-w-[10px] flex-1 rounded-full transition-colors",
+                          connectorDone ? "bg-success/50" : "bg-line",
                         )}
                       />
                     ) : null}
@@ -357,18 +325,7 @@ export function DailyMissionCard({
                           </p>
                         ) : null}
                       </div>
-                    ) : (
-                      <div className="rounded-2xl border border-line bg-surface-2/50 px-4 py-3">
-                        <p className="text-[12px] font-semibold text-ink">
-                          {isVi ? "Chưa đặt mục tiêu tập trung." : "Focus target not set."}
-                        </p>
-                        <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
-                          {isVi
-                            ? "Thêm số phút tập trung yêu cầu cho việc Bắt buộc trong trang Kế hoạch."
-                            : "Add required focus minutes to your Must-do task in the planner."}
-                        </p>
-                      </div>
-                    )}
+                    ) : null}
 
                     {/* Interactive Committed Task List (direct 1-click completion + expand + quick-add) */}
                     {plan.tasks.length > 0 ? (
