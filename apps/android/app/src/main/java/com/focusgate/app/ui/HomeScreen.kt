@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -21,10 +22,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -74,7 +77,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -1008,200 +1014,11 @@ fun HomeScreen(
                 },
             )
         },
-        bottomBar = {
-            Column {
-                val activeFocusRunning = AgentPreferences.isActiveFocusRunning(context)
-                val activeFocusTitle = AgentPreferences.getActiveFocusTitle(context)
-                if (soundscapePlaying || activeFocusRunning) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(Color(0xFF34D399)),
-                            )
-                            Column {
-                                Text(
-                                    text = if (activeFocusRunning) {
-                                        activeFocusTitle ?: tr("Focus session running", "Đang tập trung")
-                                    } else {
-                                        tr("Ambient soundscape playing", "Đang phát âm thanh tập trung")
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = if (soundscapePlaying) {
-                                        tr("Tap Stop to mute audio", "Chạm Dừng để tắt âm thanh")
-                                    } else {
-                                        tr("Tap Web to open timer", "Mở tab Web để xem đồng hồ")
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                )
-                            }
-                        }
-                        if (soundscapePlaying) {
-                            TextButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    FocusSoundscapePlayer.stop()
-                                    soundscapePlaying = false
-                                },
-                            ) {
-                                Text(tr("Stop", "Dừng"))
-                            }
-                        } else {
-                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                TextButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        showSanctuaryFullscreen = true
-                                    },
-                                ) {
-                                    Text(tr("Full", "Toàn MH"))
-                                }
-                                TextButton(onClick = { bottomTab = HomeBottomTab.WEB }) {
-                                    Text(tr("Open", "Mở"))
-                                }
-                            }
-                        }
-                    }
-                }
-                // FocusGate 33.0: Floating Glass Bottom Navigation Dock 2.0
-                val mustDoRemaining = remember(planSnapshot) {
-                    planSnapshot?.plan?.tasks?.count {
-                        it.kind == "must_do" && it.status != "completed"
-                    } ?: 0
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        tonalElevation = 10.dp,
-                        shadowElevation = 12.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 7.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            val navTabs = listOf(
-                                Triple(HomeBottomTab.TODAY, tr("Today", "Hôm nay"), mustDoRemaining),
-                                Triple(HomeBottomTab.WEB, tr("Web", "Web"), 0),
-                                Triple(HomeBottomTab.GUARD, tr("Guard", "Bảo vệ"), pendingBlocked.size),
-                            )
-                            navTabs.forEach { (itemTab, itemLabel, badgeCount) ->
-                                val selected = bottomTab == itemTab
-                                val pillBg by animateColorAsState(
-                                    targetValue = if (selected) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        Color.Transparent
-                                    },
-                                    animationSpec = tween(durationMillis = 220),
-                                    label = "dock_pill_bg",
-                                )
-                                val contentColor by animateColorAsState(
-                                    targetValue = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    animationSpec = tween(durationMillis = 220),
-                                    label = "dock_pill_fg",
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(22.dp))
-                                        .background(pillBg)
-                                        .clickable {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            if (itemTab == HomeBottomTab.TODAY && bottomTab != HomeBottomTab.TODAY) {
-                                                bottomTab = HomeBottomTab.TODAY
-                                                if (signedInEmail != null) syncPlanFromWeb(silent = true)
-                                            } else {
-                                                bottomTab = itemTab
-                                            }
-                                        }
-                                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    when (itemTab) {
-                                        HomeBottomTab.TODAY -> NavHomeIcon(active = selected)
-                                        HomeBottomTab.WEB -> NavWebIcon(active = selected)
-                                        HomeBottomTab.GUARD -> NavGuardIcon(active = selected)
-                                    }
-                                    Text(
-                                        text = itemLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = contentColor,
-                                        maxLines = 1,
-                                    )
-                                    if (badgeCount > 0) {
-                                        val isUrgentToday = itemTab == HomeBottomTab.TODAY
-                                        Surface(
-                                            shape = RoundedCornerShape(99.dp),
-                                            color = when {
-                                                selected -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f)
-                                                isUrgentToday -> MaterialTheme.colorScheme.primary
-                                                else -> MaterialTheme.colorScheme.surfaceVariant
-                                            },
-                                        ) {
-                                            Text(
-                                                text = if (badgeCount > 99) "99+" else badgeCount.toString(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = when {
-                                                    selected -> MaterialTheme.colorScheme.onPrimaryContainer
-                                                    isUrgentToday -> MaterialTheme.colorScheme.onPrimary
-                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                                                maxLines = 1,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
         floatingActionButton = {
-            // FocusGate 29.0: GateBuddy is integrated cleanly inside LivingGateHero & the quick dock,
-            // removing the floating FAB that previously overlapped the 120p goal chip & task cards.
+            // FocusGate 35.0: Liquid Glass Translucent Dock & quick-add orb float over scrolling content below.
         },
     ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize()) {
         Crossfade(targetState = bottomTab, label = "home_tab") { activeTab ->
         if (activeTab == HomeBottomTab.WEB) {
             WebDashboardScreen(
@@ -1210,7 +1027,10 @@ fun HomeScreen(
                     if (signedInEmail != null) syncPlanFromWeb()
                     bottomTab = HomeBottomTab.TODAY
                 },
-                modifier = Modifier.padding(innerPadding),
+                modifier = Modifier.padding(
+                    top = innerPadding.calculateTopPadding(),
+                    bottom = 86.dp,
+                ),
             )
         } else {
         PullToRefreshBox(
@@ -1224,11 +1044,11 @@ fun HomeScreen(
             },
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(top = innerPadding.calculateTopPadding()),
         ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 28.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 124.dp),
         ) {
             item {
                 AnimatedVisibility(visible = planSyncBusy) {
@@ -4020,6 +3840,266 @@ fun HomeScreen(
         } // end PullToRefreshBox
         }
         } // end Crossfade
+
+        // FocusGate 35.0: True Liquid Glass Floating Bottom Dock (content scrolls smoothly underneath)
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val glassFill = Brush.verticalGradient(
+                colors = if (isDarkSurface) {
+                    listOf(
+                        Color(0xFF282426).copy(alpha = 0.58f),
+                        Color(0xFF141112).copy(alpha = 0.68f),
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.68f),
+                        Color(0xFFF3EFEA).copy(alpha = 0.76f),
+                    )
+                },
+            )
+            val glassBorder = Brush.verticalGradient(
+                colors = if (isDarkSurface) {
+                    listOf(
+                        Color.White.copy(alpha = 0.36f),
+                        Color.White.copy(alpha = 0.08f),
+                        Color.White.copy(alpha = 0.22f),
+                    )
+                } else {
+                    listOf(
+                        Color.White.copy(alpha = 0.90f),
+                        Color.Black.copy(alpha = 0.08f),
+                        Color.Black.copy(alpha = 0.14f),
+                    )
+                },
+            )
+            val activeFocusRunning = AgentPreferences.isActiveFocusRunning(context)
+            val activeFocusTitle = AgentPreferences.getActiveFocusTitle(context)
+            if (soundscapePlaying || activeFocusRunning) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(glassFill)
+                        .border(1.dp, glassBorder, RoundedCornerShape(22.dp))
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(Color(0xFF34D399)),
+                        )
+                        Column {
+                            Text(
+                                text = if (activeFocusRunning) {
+                                    activeFocusTitle ?: tr("Focus session running", "Đang tập trung")
+                                } else {
+                                    tr("Ambient soundscape playing", "Đang phát âm thanh tập trung")
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (soundscapePlaying) {
+                                    tr("Tap Stop to mute audio", "Chạm Dừng để tắt âm thanh")
+                                } else {
+                                    tr("Tap Web to open timer", "Mở tab Web để xem đồng hồ")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isDarkSurface) Color.White.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (soundscapePlaying) {
+                        TextButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                FocusSoundscapePlayer.stop()
+                                soundscapePlaying = false
+                            },
+                        ) {
+                            Text(tr("Stop", "Dừng"))
+                        }
+                    } else {
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showSanctuaryFullscreen = true
+                                },
+                            ) {
+                                Text(tr("Full", "Toàn MH"))
+                            }
+                            TextButton(onClick = { bottomTab = HomeBottomTab.WEB }) {
+                                Text(tr("Open", "Mở"))
+                            }
+                        }
+                    }
+                }
+            }
+
+            val mustDoRemaining = remember(planSnapshot) {
+                planSnapshot?.plan?.tasks?.count {
+                    it.kind == "must_do" && it.status != "completed"
+                } ?: 0
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Main Liquid Glass 3-tab Capsule
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(34.dp))
+                        .background(glassFill)
+                        .border(1.dp, glassBorder, RoundedCornerShape(34.dp))
+                        .padding(horizontal = 5.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val navTabs = listOf(
+                        Triple(HomeBottomTab.TODAY, tr("Today", "Hôm nay"), mustDoRemaining),
+                        Triple(HomeBottomTab.WEB, tr("Web", "Web"), 0),
+                        Triple(HomeBottomTab.GUARD, tr("Guard", "Bảo vệ"), pendingBlocked.size),
+                    )
+                    navTabs.forEach { (itemTab, itemLabel, badgeCount) ->
+                        val selected = bottomTab == itemTab
+                        val bubbleFill by animateColorAsState(
+                            targetValue = when {
+                                selected && isDarkSurface -> Color.White.copy(alpha = 0.14f)
+                                selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                else -> Color.Transparent
+                            },
+                            animationSpec = tween(durationMillis = 220),
+                            label = "glass_bubble_bg",
+                        )
+                        val bubbleBorder by animateColorAsState(
+                            targetValue = when {
+                                selected && isDarkSurface -> Color.White.copy(alpha = 0.28f)
+                                selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                                else -> Color.Transparent
+                            },
+                            animationSpec = tween(durationMillis = 220),
+                            label = "glass_bubble_border",
+                        )
+                        val labelColor by animateColorAsState(
+                            targetValue = when {
+                                selected && isDarkSurface -> Color.White
+                                selected -> MaterialTheme.colorScheme.primary
+                                isDarkSurface -> Color.White.copy(alpha = 0.76f)
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            animationSpec = tween(durationMillis = 220),
+                            label = "glass_label_fg",
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(28.dp))
+                                .background(bubbleFill)
+                                .border(0.8.dp, bubbleBorder, RoundedCornerShape(28.dp))
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (itemTab == HomeBottomTab.TODAY && bottomTab != HomeBottomTab.TODAY) {
+                                        bottomTab = HomeBottomTab.TODAY
+                                        if (signedInEmail != null) syncPlanFromWeb(silent = true)
+                                    } else {
+                                        bottomTab = itemTab
+                                    }
+                                }
+                                .padding(vertical = 7.dp, horizontal = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)) {
+                                    when (itemTab) {
+                                        HomeBottomTab.TODAY -> NavHomeIcon(active = selected)
+                                        HomeBottomTab.WEB -> NavWebIcon(active = selected)
+                                        HomeBottomTab.GUARD -> NavGuardIcon(active = selected)
+                                    }
+                                }
+                                if (badgeCount > 0) {
+                                    val isUrgentToday = itemTab == HomeBottomTab.TODAY
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isUrgentToday) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    Color(0xFF34D399)
+                                                },
+                                            )
+                                            .padding(horizontal = 4.5.dp, vertical = 0.5.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                                            fontSize = 9.sp,
+                                            lineHeight = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = itemLabel,
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = labelColor,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+
+                // Companion Liquid Glass Quick-Add Orb (+)
+                Box(
+                    modifier = Modifier
+                        .size(58.dp)
+                        .clip(CircleShape)
+                        .background(glassFill)
+                        .border(1.dp, glassBorder, CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showAddTaskDialog = true
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "+",
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Light,
+                        color = if (isDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+        } // end root overlay Box
     }
 }
 
