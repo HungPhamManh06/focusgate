@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Button, buttonVariants, type ButtonProps } from "./button";
 
@@ -25,6 +26,8 @@ const FOCUSABLE_SELECTOR =
 export function useDialogAccessibility(open: boolean, onClose: () => void) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (!open) return;
@@ -38,7 +41,7 @@ export function useDialogAccessibility(open: boolean, onClose: () => void) {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
 
@@ -74,7 +77,7 @@ export function useDialogAccessibility(open: boolean, onClose: () => void) {
       document.body.style.overflow = previousOverflow;
       previousFocusRef.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   return dialogRef;
 }
@@ -100,11 +103,11 @@ export function ConfirmDialog({
   const descriptionId = useId();
   const dialogRef = useDialogAccessibility(open, onClose);
 
-  if (!open) return null;
+  if (!open || typeof document === "undefined") return null;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-ink/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-6"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-ink/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !pending) onClose();
@@ -116,9 +119,9 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="w-full max-w-[460px] overflow-hidden rounded-t-[22px] border border-line bg-surface shadow-lift sm:rounded-[22px]"
+        className="flex max-h-[90dvh] w-full max-w-[460px] flex-col overflow-hidden rounded-t-[22px] border border-line bg-surface shadow-lift sm:rounded-[22px]"
       >
-        <div className="flex items-start justify-between border-b border-line px-6 py-5">
+        <div className="flex shrink-0 items-start justify-between border-b border-line px-6 py-5">
           <div>
             <p className="label-xs flex items-center gap-1.5 text-muted">
               {confirmVariant === "danger" ? (
@@ -141,14 +144,14 @@ export function ConfirmDialog({
           </button>
         </div>
 
-        <div className="space-y-4 px-6 py-5">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-5">
           <div id={descriptionId} className="text-[13px] leading-relaxed text-ink-soft">
             {description}
           </div>
           {children}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t border-line px-6 py-4">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-line px-6 py-4">
           <button
             type="button"
             onClick={onClose}
@@ -162,13 +165,14 @@ export function ConfirmDialog({
             variant={confirmVariant}
             onClick={onConfirm}
             disabled={pending}
-            autoFocus
+            autoFocus={!children}
           >
             {pending ? <Loader2 className="size-4 animate-spin" /> : null}
             {resolvedConfirmLabel}
           </Button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
