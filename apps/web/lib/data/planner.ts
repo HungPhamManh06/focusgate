@@ -10,6 +10,7 @@ import {
   unwrapSupabase,
 } from "@/lib/supabase/data-client";
 import { toIso } from "./format";
+import { ensureAutoRolloverForToday } from "./auto-rollover-service";
 import { resetStaleDailyHabitsForNewDay } from "./tasks";
 import type {
   Plan,
@@ -290,6 +291,7 @@ async function loadPlanSupabase(
 
 export async function getTodayPlan(): Promise<Plan | null> {
   await resetStaleDailyHabitsForNewDay().catch(() => 0);
+  await ensureAutoRolloverForToday().catch(() => null);
   const ctx = await getSupabaseContext();
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);

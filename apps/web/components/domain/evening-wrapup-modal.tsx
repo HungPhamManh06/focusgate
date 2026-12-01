@@ -1,9 +1,11 @@
 "use client";
 
-import { Award, Check, MoonStar, Sparkles, X } from "lucide-react";
+import { ArrowRight, Award, Check, MoonStar, Sparkles, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { completeTaskAction } from "@/lib/actions/tasks";
+import { rolloverTasksAction } from "@/lib/actions/v2";
+import { addDaysIso } from "@/lib/domain/upcoming-schedule";
 import { formatMinutes } from "@/lib/data/format";
 import type { PlanTask } from "@/lib/data/types";
 import { useLocale } from "@/components/i18n/language-provider";
@@ -33,6 +35,24 @@ export function EveningWrapupTrigger({
       const res = await completeTaskAction(taskId);
       if (res.error) toast.push("error", res.error);
       else toast.push("success", isVi ? "Đã đánh dấu xong!" : "Marked done!");
+    });
+  }
+
+  function rollRemainingToTomorrow() {
+    if (pending || remainingTasks.length === 0) return;
+    const todayLocal = new Date().toISOString().slice(0, 10);
+    const tomorrowLocal = addDaysIso(todayLocal, 1);
+    startTransition(async () => {
+      const res = await rolloverTasksAction(todayLocal, tomorrowLocal);
+      if (res.error) toast.push("error", res.error);
+      else {
+        toast.push(
+          "success",
+          isVi
+            ? `Đã chuyển ${remainingTasks.length} việc chưa xong sang ngày mai!`
+            : `Rolled ${remainingTasks.length} unfinished tasks to tomorrow!`,
+        );
+      }
     });
   }
 
@@ -135,12 +155,25 @@ export function EveningWrapupTrigger({
                 </div>
               )}
 
-              <div className="flex items-center justify-between border-t border-line pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
                 {sealed ? (
                   <span className="fg-animate-in inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-[12px] font-semibold text-amber-600 dark:text-amber-400">
                     <Award className="size-4" />
                     {isVi ? "Đã đóng dấu hoàn tất ngày hôm nay!" : "Today sealed & archived!"}
                   </span>
+                ) : remainingTasks.length > 0 ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={rollRemainingToTomorrow}
+                  >
+                    {isVi
+                      ? `Chuyển ${remainingTasks.length} việc sang ngày mai`
+                      : `Roll ${remainingTasks.length} to tomorrow`}
+                    <ArrowRight className="size-3.5" />
+                  </Button>
                 ) : (
                   <span className="text-[11.5px] text-muted">
                     {isVi ? "Sẵn sàng kết thúc ngày?" : "Ready to close the ledger?"}
