@@ -61,7 +61,7 @@ export function NextMoveCard({
     const noTasksCreatedYet = totalTasksCount === 0 && completedTasksCount === 0 && !hasPlan;
 
     return (
-      <Card>
+      <Card className="spotlight-card relative overflow-hidden border-l-[3px] border-l-accent shadow-card">
         <CardHeader>
           <div className="flex items-center gap-2">
             <Compass className="size-4 text-accent" strokeWidth={1.8} />
@@ -137,7 +137,7 @@ export function NextMoveCard({
   const displayReason = translateNextMoveReason(reason, isVi);
 
   return (
-    <Card>
+    <Card className="spotlight-card relative overflow-hidden border-l-[3px] border-l-accent shadow-card">
       <CardHeader className="items-start gap-2">
         <div className="min-w-0">
           <p className="label-xs text-muted">{isVi ? "Bước tiếp theo" : "Your next move"}</p>

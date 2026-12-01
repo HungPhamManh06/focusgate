@@ -32,11 +32,21 @@ export function RewardWalletCard({
   return (
     <Card
       className={cn(
-        "relative overflow-hidden transition-colors",
+        "spotlight-card relative overflow-hidden border-line/90 shadow-card transition-all",
         isUnlocked &&
-          "border-success/35 bg-gradient-to-br from-success-soft/55 via-surface to-warning-soft/35",
+          "border-success/40 bg-gradient-to-br from-success-soft/55 via-surface to-warning-soft/35",
       )}
     >
+      {/* Top pass accent bar */}
+      <div
+        aria-hidden
+        className={cn(
+          "h-[3px] w-full",
+          isUnlocked
+            ? "bg-gradient-to-r from-success via-emerald-400 to-amber-400"
+            : "bg-gradient-to-r from-accent via-accent/60 to-transparent",
+        )}
+      />
       <div
         className={cn(
           "pointer-events-none absolute -right-12 -top-16 size-48 rounded-full blur-2xl",
@@ -181,7 +191,20 @@ export function RewardWalletCard({
                 </span>
               </p>
             </div>
-          ) : null}
+          ) : (
+            <div className="mt-3 flex items-center gap-2 rounded-xl border border-line/80 bg-surface-2/60 px-3 py-2 text-[11.5px] text-ink-soft">
+              <Lock className="size-3.5 shrink-0 text-muted" />
+              <span>
+                {expiredGrants.length > 0
+                  ? isVi
+                    ? "Thưởng cũ đã hết hạn · hoàn thành hôm nay để mở khóa gói mới."
+                    : "Previous grants expired · finish today's plan for a fresh grant."
+                  : isVi
+                    ? "Hoàn thành kế hoạch hôm nay để nhận gói giải trí đầu tiên."
+                    : "Complete today's plan to earn your first leisure grant."}
+              </span>
+            </div>
+          )}
         </div>
 
         <div

@@ -85,7 +85,7 @@ export function LivingSanctuaryBanner({
 
   return (
     <div
-      className="relative flex h-[96px] w-full items-center justify-between overflow-hidden border-b border-line px-5 text-[#faf7f5] sm:px-7"
+      className="relative flex h-[102px] w-full items-center justify-between overflow-hidden border-b border-white/10 px-5 text-[#faf7f5] ring-1 ring-inset ring-white/10 sm:px-7"
       style={{ background: skyGradient }}
     >
       {/* Atmospheric horizon glow */}
@@ -216,6 +216,22 @@ export function LivingSanctuaryBanner({
         <rect x="102" y="70" width="12" height="5" rx="1.2" fill={`url(#${stoneGradId})`} />
         <rect x="20" y="74" width="104" height="3.5" rx="1.75" fill="rgba(255,255,255,0.38)" />
       </svg>
+
+      {/* Luminous bottom gate progress filament */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px] bg-white/10">
+        <div
+          className="h-full transition-all duration-700 ease-out"
+          style={{
+            width: `${Math.max(4, Math.round(progress * 100))}%`,
+            background: isUnlocked
+              ? "linear-gradient(90deg, #34d399, #6ee7b7)"
+              : "linear-gradient(90deg, #d97706, #fbbf24)",
+            boxShadow: isUnlocked
+              ? "0 0 10px rgba(52,211,153,0.75)"
+              : "0 0 10px rgba(251,191,36,0.7)",
+          }}
+        />
+      </div>
     </div>
   );
 }

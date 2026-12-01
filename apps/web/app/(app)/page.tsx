@@ -132,7 +132,7 @@ export default async function DashboardPage() {
                 : "Finish what matters right here, focus deeply, and unlock guilt-free freedom."
             }
           />
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-2xl border border-line/80 bg-surface/80 p-1.5 shadow-xs backdrop-blur-md">
             <OneThingSpotlight
               taskId={nextMove?.task.id ?? null}
               taskTitle={nextMove?.task.title ?? null}
@@ -150,18 +150,21 @@ export default async function DashboardPage() {
         </div>
 
         <div
-          className="spotlight-card grid grid-cols-3 gap-2 rounded-2xl border border-line bg-surface/90 p-2 backdrop-blur-sm sm:w-auto sm:min-w-[390px]"
+          className="spotlight-card grid grid-cols-3 gap-1.5 rounded-2xl border border-line/90 bg-surface/95 p-2 shadow-card backdrop-blur-md sm:w-auto sm:min-w-[410px]"
           aria-label={isVi ? "Chỉ số nhanh hôm nay" : "Quick metrics"}
         >
           <Link
             href="/focus"
-            className="flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-surface-2/70"
+            className="group flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition-all hover:bg-surface-2/80"
           >
             <div>
-              <p className="flex items-center gap-1 whitespace-nowrap text-[10.5px] font-medium text-muted">
-                <Timer className="size-3 shrink-0 text-accent" /> {isVi ? "Tập trung" : "Focus"}
+              <p className="flex items-center gap-1.5 whitespace-nowrap text-[10.5px] font-medium text-muted">
+                <span className="flex size-4 items-center justify-center rounded-md bg-accent-soft text-accent">
+                  <Timer className="size-2.5 shrink-0" />
+                </span>
+                {isVi ? "Tập trung" : "Focus"}
               </p>
-              <p className="mt-0.5 text-[16px] font-bold text-ink tabular-nums">
+              <p className="mt-1 text-[17px] font-bold tracking-tight text-ink tabular-nums">
                 <AnimatedMinutes minutes={focus.minutes} />
               </p>
             </div>

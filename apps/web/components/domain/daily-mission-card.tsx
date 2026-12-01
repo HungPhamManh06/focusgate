@@ -29,6 +29,7 @@ import { Progress } from "@/components/ui/progress";
 import { KindBadge, PlanStatusBadge } from "@/components/domain/labels";
 import { GateUnlockConfetti } from "@/components/domain/gate-unlock-confetti";
 import { LivingGateVisual } from "@/components/domain/living-gate-visual";
+import { LivingSanctuaryBanner } from "@/components/domain/living-sanctuary-banner";
 import { MissionInteractiveChecklist } from "@/components/domain/mission-interactive-checklist";
 import { getGateThemeSpec, type GateThemeId } from "@/lib/domain/gate-themes";
 import { formatMinutes, formatTime } from "@/lib/data/format";
@@ -70,17 +71,14 @@ export function DailyMissionCard({
   const isUnlockedDay = Boolean(todayGrant) || plan?.status === "completed";
 
   return (
-    <Card className="spotlight-card relative overflow-hidden border-line/90 bg-surface shadow-card">
-      {/* Signature 3px top accent hairline */}
-      <div
-        aria-hidden="true"
-        className={cn(
-          "h-[3px] w-full",
-          isUnlockedDay
-            ? "bg-gradient-to-r from-success via-emerald-400 to-success"
-            : "bg-gradient-to-r from-accent via-accent/70 to-transparent",
-        )}
-      />
+    <Card
+      className="spotlight-card relative overflow-hidden border-line/90 bg-surface shadow-card"
+      style={{
+        backgroundImage: isUnlockedDay
+          ? "radial-gradient(600px circle at 12% 24%, color-mix(in srgb, var(--success) 7%, transparent), transparent 60%)"
+          : "radial-gradient(600px circle at 12% 24%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 60%)",
+      }}
+    >
       <GateUnlockConfetti active={isUnlockedDay} planKey={plan?.id ?? "today"} />
       {isUnlockedDay && (
         <div aria-hidden="true" className="pointer-events-none absolute right-5 top-4 z-10 flex gap-2">
@@ -90,11 +88,20 @@ export function DailyMissionCard({
         </div>
       )}
       <div>
-        {/* Unified Compact Header + Slim 5-Stage Journey Stepper */}
-        <div className="flex flex-col gap-3 border-b border-line/80 bg-surface-2/35 px-5 py-3.5 sm:px-7">
+        {/* Panoramic Real-Time Living Sanctuary Banner (Gate #1) */}
+        <LivingSanctuaryBanner
+          mustDoCompleted={plan?.progress.mustDoCompleted ?? 0}
+          mustDoTotal={plan?.progress.mustDoTotal ?? 0}
+          isUnlocked={isUnlockedDay}
+          themeId={themeId}
+          locale={locale}
+        />
+
+        {/* Unified Compact Header + Refined 5-Stage Journey Stepper */}
+        <div className="flex flex-col gap-3 border-b border-line/80 bg-surface-2/40 px-5 py-3.5 sm:px-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="label-xs text-muted">{isVi ? "Cổng hôm nay" : "Today's gate"}</p>
+              <p className="label-xs text-muted">{isVi ? "Nhiệm vụ hôm nay" : "Today's mission"}</p>
               {plan ? (
                 <PlanStatusBadge status={plan.status} locale={locale} />
               ) : (
@@ -104,10 +111,10 @@ export function DailyMissionCard({
                 <Badge tone="success">{isVi ? "Đã nhận thưởng" : "Reward claimed"}</Badge>
               ) : null}
             </div>
-            <span className="font-mono text-[11px] font-medium text-muted tabular-nums">
+            <span className="rounded-full border border-line/80 bg-surface px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted tabular-nums">
               {isVi
-                ? `Bước ${vm.currentStepNumber}/05 · ${vm.currentStepLabel}`
-                : `Step ${vm.currentStepNumber}/05 · ${vm.currentStepLabel}`}
+                ? `Bước ${vm.currentStepNumber} / 05 · ${vm.currentStepLabel}`
+                : `Step ${vm.currentStepNumber} / 05 · ${vm.currentStepLabel}`}
             </span>
           </div>
 
@@ -133,17 +140,17 @@ export function DailyMissionCard({
                   >
                     <div
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                        "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-all",
                         isCurrent
-                          ? "border-accent/50 bg-accent-soft text-accent shadow-xs"
+                          ? "border-accent/60 bg-surface text-accent shadow-sm ring-2 ring-accent/15"
                           : isCompleted
-                            ? "border-success/25 bg-success-soft/60 text-success"
-                            : "border-transparent bg-transparent text-muted",
+                            ? "border-success/30 bg-success-soft/65 text-success"
+                            : "border-line/70 bg-surface/60 text-muted",
                       )}
                     >
                       <span
                         className={cn(
-                          "flex size-4 shrink-0 items-center justify-center rounded-full",
+                          "flex size-4.5 shrink-0 items-center justify-center rounded-full",
                           isCompleted
                             ? "bg-success text-white"
                             : isCurrent
@@ -159,7 +166,10 @@ export function DailyMissionCard({
                           <Lock className="size-2.5" strokeWidth={2} />
                         )}
                       </span>
-                      <span className="whitespace-nowrap">{stage.label}</span>
+                      <span className="whitespace-nowrap">
+                        <span className="mr-1 font-mono text-[10px] opacity-65">{stage.stepNumber}</span>
+                        {stage.label}
+                      </span>
                     </div>
 
                     {index < vm.stages.length - 1 ? (
@@ -167,7 +177,7 @@ export function DailyMissionCard({
                         aria-hidden
                         className={cn(
                           "h-[1.5px] min-w-[10px] flex-1 rounded-full transition-colors",
-                          connectorDone ? "bg-success/50" : "bg-line",
+                          connectorDone ? "bg-success/55" : "bg-line",
                         )}
                       />
                     ) : null}
