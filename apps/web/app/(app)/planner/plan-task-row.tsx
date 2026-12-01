@@ -8,6 +8,8 @@ import {
   completePlanTaskAction,
   removePlanTaskAction,
 } from "@/lib/actions/planner";
+import { rolloverSelectedTasksAction } from "@/lib/actions/v2";
+import { addDaysIso } from "@/lib/domain/upcoming-schedule";
 import type { PlanStatus, PlanTask, TaskKind } from "@/lib/data/types";
 import { formatMinutes } from "@/lib/data/format";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +38,7 @@ export function PlanTaskRow({
   const [amendReason, setAmendReason] = useState("");
   const [amendError, setAmendError] = useState<string | null>(null);
   const [confirmRemoveOpen, setConfirmRemoveOpen] = useState(false);
+  const [movedToTomorrow, setMovedToTomorrow] = useState(false);
   const toast = useToast();
 
   const done = Boolean(task.completedAt);
@@ -97,6 +100,25 @@ export function PlanTaskRow({
       const result = await completePlanTaskAction(task.id);
       if (result.error) toast.push("error", result.error);
       else if (result.success) toast.push("success", result.success);
+    });
+  }
+
+  function deferToTomorrow() {
+    if (pending || movedToTomorrow) return;
+    const todayLocal = new Date().toISOString().slice(0, 10);
+    const tomorrowLocal = addDaysIso(todayLocal, 1);
+    startTransition(async () => {
+      const result = await rolloverSelectedTasksAction([task.taskId], tomorrowLocal);
+      if (result.error) toast.push("error", result.error);
+      else {
+        setMovedToTomorrow(true);
+        toast.push(
+          "success",
+          isVi
+            ? `Đã chuyển "${task.title}" sang ngày mai!`
+            : `Moved "${task.title}" to tomorrow!`,
+        );
+      }
     });
   }
 
@@ -212,6 +234,29 @@ export function PlanTaskRow({
 
       {isCommitted && !done ? (
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            onClick={deferToTomorrow}
+            disabled={pending || movedToTomorrow}
+            title={
+              isVi
+                ? "Chuyển riêng việc này sang ngày mai"
+                : "Move this task to tomorrow"
+            }
+            aria-label={`Move ${task.title} to tomorrow`}
+            className={cn(
+              "inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10.5px] font-medium transition-colors disabled:opacity-70",
+              movedToTomorrow
+                ? "border-accent/35 bg-accent-soft text-accent"
+                : "border-line bg-surface-2/60 text-muted hover:border-accent/35 hover:bg-accent-soft/60 hover:text-accent",
+            )}
+          >
+            <ArrowRight className="size-3" />
+            <span className="hidden sm:inline">
+              {movedToTomorrow ? (isVi ? "Đã hẹn mai" : "Tomorrow ✓") : isVi ? "Mai" : "Tmrw"}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => {

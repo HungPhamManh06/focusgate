@@ -1,5 +1,6 @@
 "use server";
 
+import { rolloverSelectedTasksToDate } from "@/lib/data/auto-rollover-service";
 import { friendlyDbError } from "@/lib/data/errors";
 import { addPlanTask, ensureTodayPlan } from "@/lib/data/planner";
 import { createTask } from "@/lib/data/tasks";
@@ -68,6 +69,36 @@ export async function rolloverTasksAction(
     return res.moved > 0
       ? { success: `Rolled over ${res.moved} incomplete task${res.moved === 1 ? "" : "s"}.` }
       : { success: "No incomplete tasks needed to roll over." };
+  } catch (error) {
+    return { error: friendlyDbError(error) };
+  }
+}
+
+export async function rolloverSelectedTasksAction(
+  taskIds: string[],
+  toDate: string,
+): Promise<ActionState> {
+  const cleaned = taskIds.map((id) => id.trim()).filter(Boolean);
+  if (cleaned.length === 0) {
+    return { error: "Please select at least one task to move to tomorrow." };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+    return { error: "Invalid target date format." };
+  }
+  try {
+    const res = await rolloverSelectedTasksToDate({ taskIds: cleaned, toDate });
+    revalidateWorkspace();
+    if (res.moved > 0) {
+      return {
+        success: `Moved ${res.moved} selected task${res.moved === 1 ? "" : "s"} to ${toDate}.`,
+      };
+    }
+    if (res.alreadyScheduled > 0) {
+      return {
+        success: "Selected tasks are already scheduled for tomorrow.",
+      };
+    }
+    return { success: "No eligible open tasks to move." };
   } catch (error) {
     return { error: friendlyDbError(error) };
   }

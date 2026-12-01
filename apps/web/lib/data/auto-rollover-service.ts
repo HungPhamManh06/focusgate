@@ -1,7 +1,11 @@
 import "server-only";
 
 import { LOCAL_USER_ID, withUser } from "@/lib/db";
-import { selectRolloverCandidates, type RolloverSourceTask } from "@/lib/domain/auto-rollover";
+import {
+  selectRolloverCandidates,
+  selectSpecificRolloverTasks,
+  type RolloverSourceTask,
+} from "@/lib/domain/auto-rollover";
 import { addDaysIso, extractDateIso } from "@/lib/domain/upcoming-schedule";
 import type { TaskKind, TaskStatus } from "@/lib/data/types";
 import {
@@ -271,5 +275,187 @@ export async function ensureAutoRolloverForToday(request?: Request): Promise<Aut
     }
 
     return { rolledOver: added, planId };
+  });
+}
+
+/**
+ * FocusGate v35.0: Selective per-task / multi-select rollover to a target date (e.g. tomorrow).
+ * Idempotently ensures the target date's `daily_plans` exists, adds only the selected open tasks
+ * that aren't already in that plan, and updates their `tasks.due_date` so Upcoming & Android stay in sync.
+ */
+export async function rolloverSelectedTasksToDate(input: {
+  taskIds: ReadonlyArray<string>;
+  toDate: string;
+}): Promise<{ moved: number; alreadyScheduled: number; planId: string | null }> {
+  const uniqueIds = Array.from(new Set(input.taskIds.map((id) => id.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) {
+    return { moved: 0, alreadyScheduled: 0, planId: null };
+  }
+
+  const ctx = await getSupabaseContext();
+  if (ctx) {
+    // 1. Ensure target date plan exists (idempotent)
+    let planId: string | null = null;
+    const existingPlan = await ctx.supabase
+      .from("daily_plans")
+      .select("id")
+      .eq("user_id", ctx.userId)
+      .eq("plan_date", input.toDate)
+      .maybeSingle();
+
+    if (existingPlan.data?.id) {
+      planId = existingPlan.data.id as string;
+    } else {
+      const createdRes = await ctx.supabase.rpc("rpc_create_daily_plan", {
+        p_plan_date: input.toDate,
+      });
+      planId = (createdRes.data as { planId?: string } | null)?.planId ?? null;
+    }
+    if (!planId) return { moved: 0, alreadyScheduled: 0, planId: null };
+
+    // 2. Fetch existing tasks in target plan + live task metadata
+    const [targetTasksRes, liveTasksRes] = await Promise.all([
+      ctx.supabase
+        .from("daily_plan_tasks")
+        .select("task_id")
+        .eq("plan_id", planId)
+        .eq("user_id", ctx.userId),
+      ctx.supabase
+        .from("tasks")
+        .select("id, kind, status, completed_at, required_focus_minutes, due_date")
+        .eq("user_id", ctx.userId)
+        .in("id", uniqueIds),
+    ]);
+
+    const alreadyIds = ((targetTasksRes.data ?? []) as Array<{ task_id: string }>).map(
+      (r) => r.task_id,
+    );
+    const liveRows = (liveTasksRes.data ?? []) as Array<{
+      id: string;
+      kind: TaskKind;
+      status: TaskStatus;
+      completed_at: string | null;
+      required_focus_minutes: number;
+      due_date: string | null;
+    }>;
+
+    const toAdd = selectSpecificRolloverTasks({
+      candidates: liveRows.map((t) => ({
+        taskId: t.id,
+        kind: t.kind,
+        status: t.status,
+        completedAt: t.completed_at,
+        requiredFocusMinutes: t.required_focus_minutes,
+        dueDate: t.due_date,
+      })),
+      selectedTaskIds: uniqueIds,
+      alreadyInTargetPlanIds: alreadyIds,
+    });
+
+    let moved = 0;
+    for (const item of toAdd) {
+      const addRes = await ctx.supabase.rpc("rpc_add_plan_task", {
+        p_plan_id: planId,
+        p_task_id: item.taskId,
+        p_kind: item.kind,
+        p_planned_start: null,
+        p_planned_minutes: null,
+      });
+      if (!addRes.error) moved += 1;
+    }
+
+    // 3. Update due_date on all selected open tasks so Upcoming Planner & Android reflect tomorrow
+    const openSelectedIds = liveRows
+      .filter((t) => !t.completed_at && (t.status === "todo" || t.status === "in_progress"))
+      .map((t) => t.id);
+    if (openSelectedIds.length > 0) {
+      await ctx.supabase
+        .from("tasks")
+        .update({ due_date: `${input.toDate}T12:00:00.000Z` })
+        .eq("user_id", ctx.userId)
+        .in("id", openSelectedIds);
+    }
+
+    const alreadyScheduled = openSelectedIds.filter((id) => alreadyIds.includes(id)).length;
+    return { moved, alreadyScheduled, planId };
+  }
+
+  // Local Postgres fallback
+  return withUser(async (db) => {
+    let planId: string | null = null;
+    const existing = await db.query<{ id: string }>(
+      `select id from public.daily_plans where user_id = $1 and plan_date = $2::date limit 1`,
+      [LOCAL_USER_ID, input.toDate],
+    );
+    if (existing.rows[0]?.id) {
+      planId = existing.rows[0].id;
+    } else {
+      const created = await db.query<{ result: { planId?: string } }>(
+        `select public.rpc_create_daily_plan($1::date) as result`,
+        [input.toDate],
+      );
+      planId = created.rows[0]?.result?.planId ?? null;
+    }
+    if (!planId) return { moved: 0, alreadyScheduled: 0, planId: null };
+
+    const targetRes = await db.query<{ task_id: string }>(
+      `select task_id from public.daily_plan_tasks where plan_id = $1 and user_id = $2`,
+      [planId, LOCAL_USER_ID],
+    );
+    const alreadyIds = targetRes.rows.map((r) => r.task_id);
+
+    const liveRes = await db.query<{
+      id: string;
+      kind: TaskKind;
+      status: TaskStatus;
+      completed_at: string | null;
+      required_focus_minutes: number;
+      due_date: string | null;
+    }>(
+      `select id, kind, status, completed_at, required_focus_minutes,
+              to_char(due_date, 'YYYY-MM-DD') as due_date
+       from public.tasks
+       where user_id = $1 and id = any($2::uuid[])`,
+      [LOCAL_USER_ID, uniqueIds],
+    );
+
+    const toAdd = selectSpecificRolloverTasks({
+      candidates: liveRes.rows.map((t) => ({
+        taskId: t.id,
+        kind: t.kind,
+        status: t.status,
+        completedAt: t.completed_at,
+        requiredFocusMinutes: t.required_focus_minutes,
+        dueDate: t.due_date,
+      })),
+      selectedTaskIds: uniqueIds,
+      alreadyInTargetPlanIds: alreadyIds,
+    });
+
+    let moved = 0;
+    for (const item of toAdd) {
+      try {
+        await db.query(
+          `select public.rpc_add_plan_task($1::uuid, $2::uuid, $3::public.task_kind, null, null)`,
+          [planId, item.taskId, item.kind],
+        );
+        moved += 1;
+      } catch {
+        // Skip duplicate safely
+      }
+    }
+
+    const openSelectedIds = liveRes.rows
+      .filter((t) => !t.completed_at && (t.status === "todo" || t.status === "in_progress"))
+      .map((t) => t.id);
+    if (openSelectedIds.length > 0) {
+      await db.query(
+        `update public.tasks set due_date = $1::timestamptz where user_id = $2 and id = any($3::uuid[])`,
+        [`${input.toDate}T12:00:00.000Z`, LOCAL_USER_ID, openSelectedIds],
+      );
+    }
+
+    const alreadyScheduled = openSelectedIds.filter((id) => alreadyIds.includes(id)).length;
+    return { moved, alreadyScheduled, planId };
   });
 }

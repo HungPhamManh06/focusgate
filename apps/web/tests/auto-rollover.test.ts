@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { selectRolloverCandidates } from "../lib/domain/auto-rollover.ts";
+import {
+  selectRolloverCandidates,
+  selectSpecificRolloverTasks,
+} from "../lib/domain/auto-rollover.ts";
 
 describe("Auto-Rollover domain selector", () => {
   const today = "2026-12-02";
@@ -62,5 +65,25 @@ describe("Auto-Rollover domain selector", () => {
         { id: "t-prev-bonus", kind: "bonus", source: "previous_plan" },
       ],
     );
+  });
+
+  it("selects only explicitly chosen open tasks and skips already-scheduled or completed items", () => {
+    const picked = selectSpecificRolloverTasks({
+      candidates: [
+        { taskId: "t-1", kind: "must_do", status: "todo", requiredFocusMinutes: 25 },
+        { taskId: "t-2", kind: "should_do", status: "todo", requiredFocusMinutes: 0 },
+        { taskId: "t-3", kind: "bonus", status: "todo", requiredFocusMinutes: 0 },
+        { taskId: "t-4", kind: "must_do", status: "completed", completedAt: "2026-12-01T12:00:00Z" },
+      ],
+      selectedTaskIds: ["t-2", "t-3", "t-4", "t-2"],
+      alreadyInTargetPlanIds: ["t-3"],
+    });
+
+    assert.equal(picked.length, 1);
+    assert.deepEqual(picked[0], {
+      taskId: "t-2",
+      kind: "should_do",
+      requiredFocusMinutes: 0,
+    });
   });
 });

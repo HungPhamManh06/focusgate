@@ -76,3 +76,34 @@ export function selectRolloverCandidates(input: {
     (a, b) => (KIND_ORDER[a.kind] ?? 2) - (KIND_ORDER[b.kind] ?? 2),
   );
 }
+
+/**
+ * Pure selector for user-chosen selective rollover (moving specific tasks to tomorrow).
+ * Keeps only open tasks whose `taskId` is in `selectedTaskIds` and not already present
+ * in the target date's plan (`alreadyInTargetPlanIds`), deduplicated and ordered by tier.
+ */
+export function selectSpecificRolloverTasks(input: {
+  candidates: ReadonlyArray<RolloverSourceTask>;
+  selectedTaskIds: ReadonlyArray<string>;
+  alreadyInTargetPlanIds?: ReadonlyArray<string>;
+}): Array<{ taskId: string; kind: TaskKind; requiredFocusMinutes: number }> {
+  const wanted = new Set(input.selectedTaskIds.filter((id) => id.trim().length > 0));
+  const existing = new Set(input.alreadyInTargetPlanIds ?? []);
+  const picked = new Map<string, { taskId: string; kind: TaskKind; requiredFocusMinutes: number }>();
+
+  for (const item of input.candidates) {
+    if (!wanted.has(item.taskId)) continue;
+    if (existing.has(item.taskId)) continue;
+    if (!isOpenTask(item.status, item.completedAt)) continue;
+    if (picked.has(item.taskId)) continue;
+    picked.set(item.taskId, {
+      taskId: item.taskId,
+      kind: item.kind,
+      requiredFocusMinutes: Math.max(0, item.requiredFocusMinutes ?? 0),
+    });
+  }
+
+  return Array.from(picked.values()).sort(
+    (a, b) => (KIND_ORDER[a.kind] ?? 2) - (KIND_ORDER[b.kind] ?? 2),
+  );
+}

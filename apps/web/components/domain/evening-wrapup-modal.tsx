@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowRight, Award, Check, MoonStar, Sparkles, X } from "lucide-react";
+import { ArrowRight, Award, CalendarArrowUp, Check, MoonStar, Sparkles, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { completeTaskAction } from "@/lib/actions/tasks";
-import { rolloverTasksAction } from "@/lib/actions/v2";
+import { rolloverSelectedTasksAction, rolloverTasksAction } from "@/lib/actions/v2";
 import { addDaysIso } from "@/lib/domain/upcoming-schedule";
 import { formatMinutes } from "@/lib/data/format";
 import type { PlanTask } from "@/lib/data/types";
@@ -28,29 +28,83 @@ export function EveningWrapupTrigger({
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [sealed, setSealed] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [movedIds, setMovedIds] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
+
+  const movedSet = new Set(movedIds);
+  const selectableTasks = remainingTasks.filter((t) => !movedSet.has(t.taskId));
+  const selectedSet = new Set(selectedIds);
+  const activeSelectedIds = selectableTasks
+    .map((t) => t.taskId)
+    .filter((id) => selectedSet.has(id));
+
+  function toggleSelect(taskId: string) {
+    setSelectedIds((prev) =>
+      prev.includes(taskId) ? prev.filter((id) => id !== taskId) : [...prev, taskId],
+    );
+  }
+
+  function toggleSelectAll() {
+    if (activeSelectedIds.length === selectableTasks.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(selectableTasks.map((t) => t.taskId));
+    }
+  }
 
   function finishTask(taskId: string) {
     startTransition(async () => {
       const res = await completeTaskAction(taskId);
       if (res.error) toast.push("error", res.error);
-      else toast.push("success", isVi ? "Đã đánh dấu xong!" : "Marked done!");
+      else {
+        setSelectedIds((prev) => prev.filter((id) => id !== taskId));
+        toast.push("success", isVi ? "Đã đánh dấu xong!" : "Marked done!");
+      }
+    });
+  }
+
+  function moveTasksToTomorrow(taskIds: string[]) {
+    if (pending || taskIds.length === 0) return;
+    const todayLocal = new Date().toISOString().slice(0, 10);
+    const tomorrowLocal = addDaysIso(todayLocal, 1);
+    startTransition(async () => {
+      const res = await rolloverSelectedTasksAction(taskIds, tomorrowLocal);
+      if (res.error) toast.push("error", res.error);
+      else {
+        setMovedIds((prev) => Array.from(new Set([...prev, ...taskIds])));
+        setSelectedIds((prev) => prev.filter((id) => !taskIds.includes(id)));
+        toast.push(
+          "success",
+          isVi
+            ? `Đã chuyển ${taskIds.length} việc sang ngày mai!`
+            : `Moved ${taskIds.length} task${taskIds.length === 1 ? "" : "s"} to tomorrow!`,
+        );
+      }
     });
   }
 
   function rollRemainingToTomorrow() {
-    if (pending || remainingTasks.length === 0) return;
+    if (pending || selectableTasks.length === 0) return;
+    if (activeSelectedIds.length > 0) {
+      moveTasksToTomorrow(activeSelectedIds);
+      return;
+    }
     const todayLocal = new Date().toISOString().slice(0, 10);
     const tomorrowLocal = addDaysIso(todayLocal, 1);
     startTransition(async () => {
       const res = await rolloverTasksAction(todayLocal, tomorrowLocal);
       if (res.error) toast.push("error", res.error);
       else {
+        setMovedIds((prev) =>
+          Array.from(new Set([...prev, ...selectableTasks.map((t) => t.taskId)])),
+        );
+        setSelectedIds([]);
         toast.push(
           "success",
           isVi
-            ? `Đã chuyển ${remainingTasks.length} việc chưa xong sang ngày mai!`
-            : `Rolled ${remainingTasks.length} unfinished tasks to tomorrow!`,
+            ? `Đã chuyển tất cả ${selectableTasks.length} việc chưa xong sang ngày mai!`
+            : `Rolled all ${selectableTasks.length} unfinished tasks to tomorrow!`,
         );
       }
     });
@@ -123,28 +177,97 @@ export function EveningWrapupTrigger({
             <div className="space-y-4 px-6 py-5">
               {remainingTasks.length > 0 ? (
                 <div>
-                  <p className="text-[12px] font-semibold text-ink">
-                    {isVi
-                      ? `Còn ${remainingTasks.length} việc chưa hoàn thành hôm nay:`
-                      : `${remainingTasks.length} unfinished tasks today:`}
-                  </p>
-                  <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto pr-1">
-                    {remainingTasks.slice(0, 6).map((pt) => (
-                      <div
-                        key={pt.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-2/60 px-3 py-2 text-[12.5px]"
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[12px] font-semibold text-ink">
+                      {isVi
+                        ? `Còn ${remainingTasks.length} việc chưa hoàn thành hôm nay:`
+                        : `${remainingTasks.length} unfinished tasks today:`}
+                    </p>
+                    {selectableTasks.length > 1 ? (
+                      <button
+                        type="button"
+                        onClick={toggleSelectAll}
+                        className="text-[11px] font-medium text-accent hover:underline"
                       >
-                        <span className="truncate text-ink">{pt.title}</span>
-                        <button
-                          type="button"
-                          disabled={pending}
-                          onClick={() => finishTask(pt.taskId)}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/40 bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success hover:bg-success hover:text-white"
+                        {activeSelectedIds.length === selectableTasks.length
+                          ? isVi
+                            ? "Bỏ chọn"
+                            : "Clear"
+                          : isVi
+                            ? "Chọn tất cả"
+                            : "Select all"}
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="mt-2 max-h-52 space-y-1.5 overflow-y-auto pr-1">
+                    {remainingTasks.map((pt) => {
+                      const isMoved = movedSet.has(pt.taskId);
+                      const isChecked = selectedSet.has(pt.taskId) && !isMoved;
+                      return (
+                        <div
+                          key={pt.id}
+                          className={cn(
+                            "flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-[12.5px] transition-colors",
+                            isMoved
+                              ? "border-accent/25 bg-accent-soft/35"
+                              : isChecked
+                                ? "border-accent/45 bg-accent-soft/50"
+                                : "border-line bg-surface-2/60",
+                          )}
                         >
-                          <Check className="size-3" /> {isVi ? "Xong" : "Done"}
-                        </button>
-                      </div>
-                    ))}
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              disabled={pending || isMoved}
+                              onChange={() => toggleSelect(pt.taskId)}
+                              aria-label={
+                                isVi
+                                  ? `Chọn "${pt.title}" để chuyển sang ngày mai`
+                                  : `Select "${pt.title}" to move to tomorrow`
+                              }
+                              className="size-3.5 shrink-0 rounded border-line accent-[var(--color-accent)]"
+                            />
+                            <span className={cn("truncate text-ink", isMoved && "text-muted")}>
+                              {pt.title}
+                            </span>
+                          </label>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {isMoved ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-semibold text-accent">
+                                <CalendarArrowUp className="size-3" />
+                                {isVi ? "Đã hẹn mai ✓" : "Moved ✓"}
+                              </span>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={pending}
+                                  onClick={() => moveTasksToTomorrow([pt.taskId])}
+                                  title={
+                                    isVi
+                                      ? "Chuyển riêng việc này sang ngày mai"
+                                      : "Move only this task to tomorrow"
+                                  }
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-ink-soft transition-colors hover:border-accent/40 hover:bg-accent-soft hover:text-accent disabled:opacity-50"
+                                >
+                                  <ArrowRight className="size-3" />
+                                  {isVi ? "Mai" : "Tmrw"}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={pending}
+                                  onClick={() => finishTask(pt.taskId)}
+                                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/40 bg-success-soft px-2.5 py-0.5 text-[11px] font-medium text-success transition-colors hover:bg-success hover:text-white disabled:opacity-50"
+                                >
+                                  <Check className="size-3" /> {isVi ? "Xong" : "Done"}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ) : (
@@ -161,17 +284,21 @@ export function EveningWrapupTrigger({
                     <Award className="size-4" />
                     {isVi ? "Đã đóng dấu hoàn tất ngày hôm nay!" : "Today sealed & archived!"}
                   </span>
-                ) : remainingTasks.length > 0 ? (
+                ) : selectableTasks.length > 0 ? (
                   <Button
                     type="button"
-                    variant="outline"
+                    variant={activeSelectedIds.length > 0 ? "primary" : "outline"}
                     size="sm"
                     disabled={pending}
                     onClick={rollRemainingToTomorrow}
                   >
-                    {isVi
-                      ? `Chuyển ${remainingTasks.length} việc sang ngày mai`
-                      : `Roll ${remainingTasks.length} to tomorrow`}
+                    {activeSelectedIds.length > 0
+                      ? isVi
+                        ? `Chuyển ${activeSelectedIds.length} việc đã chọn sang ngày mai`
+                        : `Move ${activeSelectedIds.length} selected to tomorrow`
+                      : isVi
+                        ? `Chuyển tất cả (${selectableTasks.length}) sang ngày mai`
+                        : `Roll all (${selectableTasks.length}) to tomorrow`}
                     <ArrowRight className="size-3.5" />
                   </Button>
                 ) : (
