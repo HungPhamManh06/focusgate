@@ -69,11 +69,12 @@ export function FloatingFocusPill() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [pipSupported, setPipSupported] = useState(false);
   const [busyAction, setBusyAction] = useState<"pause" | "complete" | null>(null);
-  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [dockCollapsed, setDockCollapsed] = useState(true);
 
   useEffect(() => {
     try {
-      setDockCollapsed(window.localStorage.getItem("focusgate-quick-focus-collapsed") === "1");
+      const saved = window.localStorage.getItem("focusgate-quick-focus-collapsed");
+      if (saved === "0") setDockCollapsed(false);
     } catch {
       // ignore
     }
@@ -148,15 +149,14 @@ export function FloatingFocusPill() {
           onClick={toggleDockCollapsed}
           title={isVi ? "Mở nhanh Focus 15m/25m/45m" : "Expand quick Focus presets"}
           aria-label={isVi ? "Mở thanh Focus nhanh" : "Expand quick Focus dock"}
-          className="fixed bottom-16 right-5 z-30 hidden size-9 items-center justify-center rounded-full border border-line bg-surface/92 text-accent shadow-lift backdrop-blur-md transition-colors hover:border-accent/50 hover:bg-accent-soft/40 lg:inline-flex"
+          className="fixed bottom-5 right-5 z-30 hidden size-10 items-center justify-center rounded-full border border-line bg-surface/94 text-accent shadow-lift backdrop-blur-md transition-colors hover:border-accent/50 hover:bg-accent-soft/40 lg:inline-flex"
         >
-          <ChevronLeft className="size-3.5" />
-          <Timer className="size-3.5" />
+          <Timer className="size-4" />
         </button>
       );
     }
     return (
-      <div className="fixed bottom-16 right-5 z-30 hidden items-center gap-1 rounded-full border border-line bg-surface/92 p-1 shadow-lift backdrop-blur-md lg:inline-flex">
+      <div className="fixed bottom-5 right-5 z-30 hidden items-center gap-1 rounded-full border border-line bg-surface/94 p-1 shadow-lift backdrop-blur-md lg:inline-flex">
         <span className="flex items-center gap-1 pl-2 pr-1 text-[10.5px] font-semibold text-muted">
           <Timer className="size-3 text-accent" />
           {isVi ? "Focus:" : "Focus:"}

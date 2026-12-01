@@ -97,14 +97,14 @@ export default async function TasksPage({
 
       <div className="mt-7 rounded-2xl border border-line bg-surface/90 px-4 py-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-muted">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <span>
               <strong className="font-semibold text-ink tabular-nums">{counts.completed}/{counts.total}</strong>{" "}
               {isVi ? "đã xong" : "completed"}
             </span>
-            <span className="size-1 rounded-full bg-line" aria-hidden />
+            <span className="text-line" aria-hidden>·</span>
             <span>{counts.open} {isVi ? "đang mở" : "open"}</span>
-            <span className="size-1 rounded-full bg-line" aria-hidden />
+            <span className="hidden text-line sm:inline" aria-hidden>·</span>
             <span className={counts.mustDoOpen > 0 ? "font-medium text-accent" : "font-medium text-success"}>
               {counts.mustDoOpen} {isVi ? "việc Bắt buộc còn lại" : "must-do remaining"}
             </span>

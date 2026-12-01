@@ -375,19 +375,6 @@ export function CommandPalette() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={isVi ? "Mở bảng lệnh nhanh (Ctrl+K)" : "Open quick command palette (Ctrl+K)"}
-        className="fixed bottom-5 right-5 z-40 hidden items-center gap-2 rounded-full border border-line bg-surface/90 px-3.5 py-2 text-[11.5px] font-medium text-ink-soft shadow-lift backdrop-blur-md transition-colors hover:border-accent/40 hover:text-ink lg:inline-flex"
-      >
-        <Command className="size-3.5 text-accent" />
-        <span>{isVi ? "Lệnh nhanh" : "Quick command"}</span>
-        <kbd className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[10px] text-muted">
-          Ctrl K
-        </kbd>
-      </button>
-
       {open ? (
         <div
           className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 px-4 pt-[11vh] backdrop-blur-xs"

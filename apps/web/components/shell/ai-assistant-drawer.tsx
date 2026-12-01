@@ -83,15 +83,19 @@ const VOICE_LANG_STORAGE_KEY = "focusgate_ai_voice_lang";
 const FAB_POS_STORAGE_KEY = "focusgate_ai_fab_pos";
 const SPOTLIGHT_MODE_STORAGE_KEY = "focusgate_ai_spotlight_mode";
 
-function clampPosition(x: number, y: number, width = 88, height = 46): FabPosition {
+function clampPosition(x: number, y: number, width = 176, height = 52): FabPosition {
   if (typeof window === "undefined") return { x, y };
-  const margin = 10;
-  const maxX = Math.max(margin, window.innerWidth - width - margin);
-  const maxY = Math.max(margin, window.innerHeight - height - margin);
-  return {
-    x: Math.min(Math.max(margin, x), maxX),
-    y: Math.min(Math.max(margin, y), maxY),
-  };
+  const margin = 12;
+  const effectiveW = window.innerWidth < 640 ? Math.max(width, 152) : Math.max(width, 184);
+  const maxX = Math.max(margin, window.innerWidth - effectiveW - margin);
+  const maxY = Math.max(margin, window.innerHeight - height - (window.innerWidth < 1024 ? 84 : margin));
+  let safeX = Math.min(Math.max(margin, x), maxX);
+  let safeY = Math.min(Math.max(margin, y), maxY);
+  // Prevent resting over the desktop top-left sidebar logo & Ctrl+K search bar
+  if (window.innerWidth >= 1024 && safeX < 252 && safeY < 150) {
+    safeY = Math.max(margin, window.innerHeight - height - 20);
+  }
+  return { x: safeX, y: safeY };
 }
 
 export function AiAssistantDrawer() {
@@ -948,7 +952,7 @@ export function AiAssistantDrawer() {
       {/* Unified Draggable Anchor for GateBot + Proactive Greeting Bubble */}
       <div
         style={fabStyle}
-        className={`fixed z-40 ${fabPos ? "" : "bottom-24 right-4 lg:bottom-28 lg:right-5"}`}
+        className={`fixed z-40 ${fabPos ? "" : "bottom-[82px] right-3 lg:bottom-5 lg:right-[68px]"}`}
       >
         {/* GateBot Proactive Greeting Whisper — always anchored cleanly above/below GateBot */}
         {proactiveGreeting && !open && !dragging && (
@@ -1012,7 +1016,7 @@ export function AiAssistantDrawer() {
               <span className="text-[12px] font-semibold leading-none tracking-tight text-ink">
                 {listening ? (isVi ? "Đang nghe..." : "Listening...") : "GateBuddy"}
               </span>
-              <span className="mt-0.5 flex items-center gap-1 text-[9.5px] font-medium text-muted">
+              <span className="mt-0.5 hidden items-center gap-1 text-[9.5px] font-medium text-muted sm:flex">
                 <span
                   className={`size-1.5 rounded-full ${
                     listening

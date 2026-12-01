@@ -72,6 +72,7 @@ export function TasksWorkspaceClient({
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [inspectTask, setInspectTask] = useState<Task | null>(null);
+  const [showExtras, setShowExtras] = useState(false);
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
@@ -228,87 +229,30 @@ export function TasksWorkspaceClient({
     });
   }
 
+  const activeExtraFilterCount =
+    (categoryFilter !== "all" ? 1 : 0) +
+    (smartFilter !== "all" ? 1 : 0) +
+    (durationFilter !== "all" ? 1 : 0);
+
   return (
     <div>
-      <div className="mb-3 space-y-2.5">
-        {urgentOrOverdue.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-danger/30 bg-danger-soft/45 px-4 py-2.5 text-[12px]">
-            <span className="font-semibold text-danger">
-              {isVi
-                ? `🔥 ${urgentOrOverdue.length} việc khẩn cấp / quá hạn cần xử lý ngay:`
-                : `🔥 ${urgentOrOverdue.length} urgent or overdue tasks need attention:`}{" "}
-              <span className="font-normal text-ink">{urgentOrOverdue[0]?.title}</span>
-            </span>
-            <a
-              href={`/focus?taskId=${urgentOrOverdue[0]?.id ?? ""}`}
-              className="rounded-full bg-danger px-3 py-1 text-[11px] font-semibold text-white hover:opacity-95"
-            >
-              ▶ {isVi ? "Vào Focus ngay" : "Focus now"}
-            </a>
-          </div>
-        ) : null}
-        <HabitStackStrip habits={tasks.filter((t) => Boolean(t.isDailyHabit))} />
-        <TaskTemplatesStrip />
-
-        {/* FocusGate 8.0: Daily Time-Budget Meter & Category Filter Pills */}
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface px-4 py-2.5 text-[11.5px]">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: "all", label: isVi ? "Tất cả" : "All" },
-                { id: "work", label: getCategoryLabel("work", locale) },
-                { id: "study", label: getCategoryLabel("study", locale) },
-                { id: "health", label: getCategoryLabel("health", locale) },
-                { id: "personal", label: getCategoryLabel("personal", locale) },
-                { id: "finance", label: getCategoryLabel("finance", locale) },
-              ] as const
-            ).map((cat) => {
-              const count =
-                cat.id === "all"
-                  ? tasks.length
-                  : tasks.filter((t) => (t.category || "other") === cat.id).length;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setCategoryFilter(cat.id)}
-                  className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
-                    categoryFilter === cat.id
-                      ? "border-accent bg-accent-soft text-accent"
-                      : "border-line bg-surface-2/60 text-muted hover:text-ink",
-                  )}
-                >
-                  {cat.id !== "all" ? (
-                    <span
-                      aria-hidden
-                      className={cn("size-1.5 rounded-full", CATEGORY_DOT_COLORS[cat.id] ?? "bg-muted")}
-                    />
-                  ) : null}
-                  {cat.label}
-                  <span className="opacity-70 tabular-nums">{count}</span>
-                </button>
-              );
-            })}
-          </div>
-          <div className="flex items-center gap-3">
-            {completedCount > 0 ? (
-              <span className="hidden rounded-full border border-success/30 bg-success-soft/60 px-2.5 py-0.5 text-[10.5px] font-semibold text-success tabular-nums sm:inline-flex">
-                ✓ {completedCount} {isVi ? "đã xong" : "done"} · {completedMinutesTotal}m
-              </span>
-            ) : null}
-            <span className={cn("font-medium tabular-nums", overBudget ? "text-warning" : "text-muted")}>
-              {isVi ? "Ngân sách ngày:" : "Time budget:"} {Math.floor(openMinutesBudget / 60)}h{openMinutesBudget % 60}m / 6h
-            </span>
-            <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-2">
-              <div
-                className={cn("h-full rounded-full transition-all", overBudget ? "bg-warning" : "bg-accent")}
-                style={{ width: `${budgetPct}%` }}
-              />
-            </div>
-          </div>
+      {urgentOrOverdue.length > 0 ? (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-danger/30 bg-danger-soft/45 px-4 py-2.5 text-[12px]">
+          <span className="font-semibold text-danger">
+            {isVi
+              ? `🔥 ${urgentOrOverdue.length} việc khẩn cấp / quá hạn cần xử lý ngay:`
+              : `🔥 ${urgentOrOverdue.length} urgent or overdue tasks need attention:`}{" "}
+            <span className="font-normal text-ink">{urgentOrOverdue[0]?.title}</span>
+          </span>
+          <a
+            href={`/focus?taskId=${urgentOrOverdue[0]?.id ?? ""}`}
+            className="rounded-full bg-danger px-3 py-1 text-[11px] font-semibold text-white hover:opacity-95"
+          >
+            ▶ {isVi ? "Vào Focus ngay" : "Focus now"}
+          </a>
         </div>
-      </div>
+      ) : null}
+
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="inline-flex rounded-full border border-line bg-surface p-0.5 text-[11.5px]">
           <button
@@ -345,53 +289,24 @@ export function TasksWorkspaceClient({
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1">
-          {(
-            [
-              { id: "all", label: isVi ? "Tất cả" : "All" },
-              { id: "habit", label: isVi ? "Thói quen" : "Habits" },
-              { id: "due", label: isVi ? "Có hạn" : "Has due" },
-              { id: "high", label: isVi ? "Ưu tiên cao" : "High priority" },
-              { id: "unscheduled", label: isVi ? "Chưa xếp lịch" : "Unscheduled" },
-            ] as const
-          ).map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setSmartFilter(f.id)}
-              className={cn(
-                "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
-                smartFilter === f.id
-                  ? "border-accent bg-accent-soft text-accent"
-                  : "border-line bg-surface text-muted hover:text-ink",
-              )}
-            >
-              {f.label}
-            </button>
-          ))}
-          <span className="mx-0.5 h-3.5 w-px bg-line" aria-hidden />
-          {(
-            [
-              { id: "quick", label: "≤ 15p" },
-              { id: "medium", label: "25–45p" },
-              { id: "deep", label: "≥ 60p" },
-            ] as const
-          ).map((d) => (
-            <button
-              key={d.id}
-              type="button"
-              onClick={() => setDurationFilter((prev) => (prev === d.id ? "all" : d.id))}
-              className={cn(
-                "rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-medium transition-colors tabular-nums",
-                durationFilter === d.id
-                  ? "border-accent bg-accent-soft text-accent"
-                  : "border-line bg-surface text-muted hover:text-ink",
-              )}
-            >
-              ⏱ {d.label}
-            </button>
-          ))}
-        </div>
+        <button
+          type="button"
+          onClick={() => setShowExtras((v) => !v)}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors",
+            showExtras || activeExtraFilterCount > 0
+              ? "border-accent/40 bg-accent-soft text-accent"
+              : "border-line bg-surface text-ink-soft hover:border-accent/30 hover:text-ink",
+          )}
+        >
+          <span>{showExtras ? "▾" : "▸"}</span>
+          <span>{isVi ? "Mẫu, Thói quen & Lọc nâng cao" : "Templates, Habits & Filters"}</span>
+          {activeExtraFilterCount > 0 ? (
+            <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+              {activeExtraFilterCount}
+            </span>
+          ) : null}
+        </button>
 
         <div className="flex flex-wrap items-center gap-2">
           <select
@@ -453,6 +368,119 @@ export function TasksWorkspaceClient({
           </button>
         </div>
       </div>
+
+      {showExtras ? (
+        <div className="fg-animate-in mb-4 space-y-2.5 rounded-2xl border border-line bg-surface-2/40 p-3">
+          <HabitStackStrip habits={tasks.filter((t) => Boolean(t.isDailyHabit))} />
+          <TaskTemplatesStrip />
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-[11.5px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: isVi ? "Tất cả" : "All" },
+                  { id: "work", label: getCategoryLabel("work", locale) },
+                  { id: "study", label: getCategoryLabel("study", locale) },
+                  { id: "health", label: getCategoryLabel("health", locale) },
+                  { id: "personal", label: getCategoryLabel("personal", locale) },
+                  { id: "finance", label: getCategoryLabel("finance", locale) },
+                ] as const
+              ).map((cat) => {
+                const count =
+                  cat.id === "all"
+                    ? tasks.length
+                    : tasks.filter((t) => (t.category || "other") === cat.id).length;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setCategoryFilter(cat.id)}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                      categoryFilter === cat.id
+                        ? "border-accent bg-accent-soft text-accent"
+                        : "border-line bg-surface-2/60 text-muted hover:text-ink",
+                    )}
+                  >
+                    {cat.id !== "all" ? (
+                      <span
+                        aria-hidden
+                        className={cn("size-1.5 rounded-full", CATEGORY_DOT_COLORS[cat.id] ?? "bg-muted")}
+                      />
+                    ) : null}
+                    {cat.label}
+                    <span className="opacity-70 tabular-nums">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-3">
+              {completedCount > 0 ? (
+                <span className="hidden rounded-full border border-success/30 bg-success-soft/60 px-2.5 py-0.5 text-[10.5px] font-semibold text-success tabular-nums sm:inline-flex">
+                  ✓ {completedCount} {isVi ? "đã xong" : "done"} · {completedMinutesTotal}m
+                </span>
+              ) : null}
+              <span className={cn("font-medium tabular-nums", overBudget ? "text-warning" : "text-muted")}>
+                {isVi ? "Ngân sách ngày:" : "Time budget:"} {Math.floor(openMinutesBudget / 60)}h{openMinutesBudget % 60}m / 6h
+              </span>
+              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-surface-2">
+                <div
+                  className={cn("h-full rounded-full transition-all", overBudget ? "bg-warning" : "bg-accent")}
+                  style={{ width: `${budgetPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: "all", label: isVi ? "Tất cả" : "All" },
+                { id: "habit", label: isVi ? "Thói quen" : "Habits" },
+                { id: "due", label: isVi ? "Có hạn" : "Has due" },
+                { id: "high", label: isVi ? "Ưu tiên cao" : "High priority" },
+                { id: "unscheduled", label: isVi ? "Chưa xếp lịch" : "Unscheduled" },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setSmartFilter(f.id)}
+                className={cn(
+                  "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                  smartFilter === f.id
+                    ? "border-accent bg-accent-soft text-accent"
+                    : "border-line bg-surface text-muted hover:text-ink",
+                )}
+              >
+                {f.label}
+              </button>
+            ))}
+            <span className="mx-0.5 h-3.5 w-px bg-line" aria-hidden />
+            {(
+              [
+                { id: "quick", label: "≤ 15p" },
+                { id: "medium", label: "25–45p" },
+                { id: "deep", label: "≥ 60p" },
+              ] as const
+            ).map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setDurationFilter((prev) => (prev === d.id ? "all" : d.id))}
+                className={cn(
+                  "rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-medium transition-colors tabular-nums",
+                  durationFilter === d.id
+                    ? "border-accent bg-accent-soft text-accent"
+                    : "border-line bg-surface text-muted hover:text-ink",
+                )}
+              >
+                ⏱ {d.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {sortedTasks.length === 0 ? (
         <Card className="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center">

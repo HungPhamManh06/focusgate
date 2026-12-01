@@ -11,7 +11,6 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ToastProvider } from "@/components/ui/toast";
 import { LanguageProvider } from "@/components/i18n/language-provider";
 import { MobileNav } from "@/components/shell/mobile-nav";
-import { MobileQuickFab } from "@/components/shell/mobile-quick-fab";
 import { Sidebar } from "@/components/shell/sidebar";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { AmbientVisualShell } from "@/components/shell/ambient-visual-shell";
@@ -92,9 +91,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="flex min-h-screen min-w-0 flex-col">
           <NetworkStatusBanner />
           <StickyScrollHeader />
-          <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-canvas/85 px-5 backdrop-blur-md lg:hidden">
-            <Link href="/" aria-label="FocusGate home">
-              <Logo />
+          <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-canvas/85 px-4 backdrop-blur-md lg:hidden">
+            <Link href="/" aria-label="FocusGate home" className="shrink-0">
+              <Logo hideTagline />
             </Link>
             <div className="flex items-center gap-2">
               <Link
@@ -131,7 +130,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <BrainDumpDrawer />
           <AiAssistantDrawer />
           <FloatingFocusPill />
-          <MobileQuickFab />
           <KeyboardShortcuts />
 
           <MobileNav language={language} />

@@ -1,20 +1,22 @@
 "use client";
 
-import { BarChart3, Crown, Flame } from "lucide-react";
+import { Activity, BarChart3, Crown, Flame } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { cn } from "@/lib/utils";
 
-type StatsTabKey = "overview" | "heatmap" | "quests";
+type StatsTabKey = "overview" | "rhythm" | "passport" | "health";
 
 export function StatisticsTabsShell({
   overviewPanel,
-  heatmapPanel,
-  questsPanel,
+  rhythmPanel,
+  passportPanel,
+  healthPanel,
 }: {
   overviewPanel: ReactNode;
-  heatmapPanel: ReactNode;
-  questsPanel: ReactNode;
+  rhythmPanel: ReactNode;
+  passportPanel: ReactNode;
+  healthPanel: ReactNode;
 }) {
   const isVi = useLocale() === "vi";
   const [tab, setTab] = useState<StatsTabKey>("overview");
@@ -25,8 +27,9 @@ export function StatisticsTabsShell({
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (e.key === "1") setTab("overview");
-      else if (e.key === "2") setTab("heatmap");
-      else if (e.key === "3") setTab("quests");
+      else if (e.key === "2") setTab("rhythm");
+      else if (e.key === "3") setTab("passport");
+      else if (e.key === "4") setTab("health");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -35,23 +38,28 @@ export function StatisticsTabsShell({
   const tabs: Array<{ key: StatsTabKey; label: string; icon: typeof BarChart3 }> = [
     {
       key: "overview",
-      label: isVi ? "Tổng quan & Passport" : "Overview & Passport",
+      label: isVi ? "Tổng quan" : "Overview",
       icon: BarChart3,
     },
     {
-      key: "heatmap",
-      label: isVi ? "Bản đồ nhiệt & Giấc ngủ" : "Heatmap & Sleep",
+      key: "rhythm",
+      label: isVi ? "Nhịp độ & Giờ vàng" : "Rhythm & Peak Hours",
       icon: Flame,
     },
     {
-      key: "quests",
-      label: isVi ? "Cổng Tiến Hóa & Tổng kết tuần" : "Evolving Gate & Review",
+      key: "passport",
+      label: isVi ? "Hộ chiếu & Huy hiệu" : "Passport & Badges",
       icon: Crown,
+    },
+    {
+      key: "health",
+      label: isVi ? "Sức khỏe" : "Health",
+      icon: Activity,
     },
   ];
 
   return (
-    <section className="mt-6">
+    <section className="mt-5">
       <div
         role="tablist"
         aria-label={isVi ? "Phân tích thống kê" : "Statistics views"}
@@ -68,7 +76,7 @@ export function StatisticsTabsShell({
               aria-selected={active}
               onClick={() => setTab(item.key)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-150 active:scale-[0.98]",
+                "inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-150 active:scale-[0.98]",
                 active
                   ? "bg-ink text-canvas shadow-xs"
                   : "text-muted hover:bg-surface-2 hover:text-ink",
@@ -81,10 +89,11 @@ export function StatisticsTabsShell({
         })}
       </div>
 
-      <div key={tab} className="fg-animate-panel mt-4">
+      <div key={tab} className="fg-animate-panel mt-4 space-y-4">
         {tab === "overview" && overviewPanel}
-        {tab === "heatmap" && heatmapPanel}
-        {tab === "quests" && questsPanel}
+        {tab === "rhythm" && rhythmPanel}
+        {tab === "passport" && passportPanel}
+        {tab === "health" && healthPanel}
       </div>
     </section>
   );

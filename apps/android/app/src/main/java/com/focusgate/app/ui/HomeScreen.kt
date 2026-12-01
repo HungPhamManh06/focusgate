@@ -903,45 +903,67 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    val actionPad = PaddingValues(horizontal = 6.dp, vertical = 4.dp)
-                    TextButton(
-                        contentPadding = actionPad,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showQuickStatsSheet = true
-                        },
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(end = 10.dp),
                     ) {
-                        Text(
-                            tr("Stats", "Số liệu"),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    TextButton(
-                        contentPadding = actionPad,
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showThemePickerSheet = true
-                        },
-                    ) {
-                        Text(
-                            tr("Theme", "Màu"),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    }
-                    TextButton(
-                        contentPadding = actionPad,
-                        onClick = onOpenSetup,
-                    ) {
-                        Text(
-                            tr("Setup", "Cài đặt"),
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                        val chipBg = MaterialTheme.colorScheme.surfaceContainerHigh
+                        val chipBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = chipBg,
+                            border = chipBorder,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showQuickStatsSheet = true
+                            },
+                        ) {
+                            Text(
+                                text = tr("Stats", "Số liệu"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = chipBg,
+                            border = chipBorder,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showThemePickerSheet = true
+                            },
+                        ) {
+                            Text(
+                                text = tr("Theme", "Màu"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = chipBg,
+                            border = chipBorder,
+                            onClick = onOpenSetup,
+                        ) {
+                            Text(
+                                text = tr("Setup", "Cài đặt"),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
                     }
                 },
             )
@@ -1106,54 +1128,8 @@ fun HomeScreen(
             }
         },
         floatingActionButton = {
-            if (signedInEmail != null && bottomTab != HomeBottomTab.WEB) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    shadowElevation = 8.dp,
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier
-                        .offset { IntOffset(aiOrbOffsetX.roundToInt(), aiOrbOffsetY.roundToInt()) }
-                        .pointerInput(Unit) {
-                            detectDragGestures { change, dragAmount ->
-                                change.consume()
-                                aiOrbOffsetX = (aiOrbOffsetX + dragAmount.x).coerceIn(-680f, 40f)
-                                aiOrbOffsetY = (aiOrbOffsetY + dragAmount.y).coerceIn(-1100f, 40f)
-                            }
-                        }
-                        .pointerInput(Unit) {
-                            detectTapGestures(
-                                onTap = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    aiSheetAutoVoice = false
-                                    showAiSheet = true
-                                },
-                                onLongPress = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    aiSheetAutoVoice = true
-                                    showAiSheet = true
-                                },
-                            )
-                        },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        AiRobotAvatar(
-                            size = 32.dp,
-                            mood = if (planUnlocked || gateBotCheerText != null) RobotMood.SUCCESS else RobotMood.IDLE,
-                        )
-                        Text(
-                            text = gateBotCheerText ?: "GateBot",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (gateBotCheerText != null) Color(0xFF047857) else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                        )
-                    }
-                }
-            }
+            // FocusGate 29.0: GateBuddy is integrated cleanly inside LivingGateHero & the quick dock,
+            // removing the floating FAB that previously overlapped the 120p goal chip & task cards.
         },
     ) { innerPadding ->
         Crossfade(targetState = bottomTab, label = "home_tab") { activeTab ->
@@ -1261,30 +1237,22 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AiRobotAvatar(
-                            size = 24.dp,
-                            mood = if (planUnlocked) RobotMood.SUCCESS else RobotMood.IDLE,
-                        )
-                        Text(
-                            text = greetingText,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                    }
+                    Text(
+                        text = greetingText,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
                     Text(
                         text = tr("Pull to sync & check updates", "Kéo xuống để đồng bộ"),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                // FocusGate 27.0: Evening Recap Card auto-shown after 20:00
+                // FocusGate 29.0: Compact Collapsible Evening Recap after 20:00 (keeps tasks above the fold)
                 if (currentHour >= 20 && signedInEmail != null) {
                     var eveningNote by remember { mutableStateOf(AgentPreferences.getDailyReflection(context)) }
+                    var recapExpanded by remember { mutableStateOf(false) }
                     val recapPlan = planSnapshot?.plan
                     val recapDone = recapPlan?.allTasksCompleted ?: 0
                     val recapTotal = recapPlan?.allTasksTotal ?: 0
@@ -1292,49 +1260,63 @@ fun HomeScreen(
                     Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clickable { recapExpanded = !recapExpanded },
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = tr("🌙 Evening Recap", "🌙 Tổng kết cuối ngày"),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = tr(
-                                    "Done $recapDone/$recapTotal · Earned ${recapEarned}m · ${if (planUnlocked) "Gate Open" else "Gate Locked"}",
-                                    "Xong $recapDone/$recapTotal việc · Tích lũy ${recapEarned}p · ${if (planUnlocked) "Đã mở cổng" else "Cổng đang khóa"}",
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                            Spacer(Modifier.height(8.dp))
+                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                OutlinedTextField(
-                                    value = eveningNote,
-                                    onValueChange = { eveningNote = it },
-                                    singleLine = true,
-                                    placeholder = {
-                                        Text(
-                                            tr("1-line win today…", "1 dòng thành tựu hôm nay…"),
-                                            style = MaterialTheme.typography.bodySmall,
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f),
+                                Text(
+                                    text = tr(
+                                        "🌙 Evening Recap · $recapDone/$recapTotal · ${recapEarned}m",
+                                        "🌙 Tổng kết cuối ngày · $recapDone/$recapTotal · ${recapEarned}p",
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
                                 )
-                                Button(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        AgentPreferences.setDailyReflection(context, eveningNote.trim())
-                                        banner = tr("Evening reflection saved!", "Đã lưu nhật ký cuối ngày!")
-                                    },
-                                ) {
-                                    Text(tr("Save", "Lưu"))
+                                Text(
+                                    text = if (recapExpanded) "▲" else tr("Write ▾", "Ghi nhanh ▾"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            AnimatedVisibility(visible = recapExpanded) {
+                                Column {
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        OutlinedTextField(
+                                            value = eveningNote,
+                                            onValueChange = { eveningNote = it },
+                                            singleLine = true,
+                                            placeholder = {
+                                                Text(
+                                                    tr("1-line win today…", "1 dòng thành tựu hôm nay…"),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                )
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Button(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                AgentPreferences.setDailyReflection(context, eveningNote.trim())
+                                                recapExpanded = false
+                                                banner = tr("Evening reflection saved!", "Đã lưu nhật ký cuối ngày!")
+                                            },
+                                        ) {
+                                            Text(tr("Save", "Lưu"))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1753,16 +1735,18 @@ fun HomeScreen(
                             }
                         }
                     }
-                    // FocusGate 18.0: Daily Focus Goal Progress Bar + Milestone Selector Chips
+                    // FocusGate 29.0: Compact Collapsible Daily Focus Goal Bar (tap to switch 60p/90p/120p)
                     val estimatedDoneMin = (mustDoDone * 25).coerceAtMost(dailyFocusGoalMin)
                     val goalFraction = (estimatedDoneMin.toFloat() / dailyFocusGoalMin.toFloat()).coerceIn(0f, 1f)
+                    var goalSelectorOpen by remember { mutableStateOf(false) }
                     Spacer(Modifier.height(8.dp))
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .clickable { goalSelectorOpen = !goalSelectorOpen }
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
                     ) {
                         val goalMet = goalFraction >= 1f
                         Row(
@@ -1795,7 +1779,7 @@ fun HomeScreen(
                                 }
                             }
                             Text(
-                                text = "${estimatedDoneMin}m / ${dailyFocusGoalMin}m",
+                                text = "${estimatedDoneMin}m / ${dailyFocusGoalMin}m ${if (goalSelectorOpen) "▲" else "▾"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (goalMet) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
@@ -1810,14 +1794,16 @@ fun HomeScreen(
                                 .clip(RoundedCornerShape(999.dp)),
                             color = if (goalMet) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            listOf(60, 90, 120).forEach { targetMin ->
-                                val selected = dailyFocusGoalMin == targetMin
-                                Surface(
+                        AnimatedVisibility(visible = goalSelectorOpen) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                listOf(60, 90, 120).forEach { targetMin ->
+                                    val selected = dailyFocusGoalMin == targetMin
+                                    Surface(
                                     modifier = Modifier.weight(1f),
                                     shape = RoundedCornerShape(10.dp),
                                     color = if (selected) {
@@ -1829,6 +1815,7 @@ fun HomeScreen(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         dailyFocusGoalMin = targetMin
+                                        goalSelectorOpen = false
                                     },
                                 ) {
                                     Text(
@@ -1845,6 +1832,7 @@ fun HomeScreen(
                                         softWrap = false,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                     )
+                                }
                                 }
                             }
                         }

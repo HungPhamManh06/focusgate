@@ -22,7 +22,7 @@ export const navItems: NavItem[] = [
   { href: "/", label: "Dashboard", labelVi: "Tổng quan", shortLabel: "Today", shortLabelVi: "Hôm nay", icon: LayoutDashboard, exact: true },
   { href: "/tasks", label: "Tasks", labelVi: "Nhiệm vụ", shortLabel: "Tasks", shortLabelVi: "Việc", icon: ListTodo },
   { href: "/planner", label: "Planner", labelVi: "Kế hoạch", shortLabel: "Plan", shortLabelVi: "Kế hoạch", icon: CalendarClock },
-  { href: "/focus", label: "Focus", labelVi: "Tập trung", shortLabel: "Focus", shortLabelVi: "Focus", icon: Timer },
+  { href: "/focus", label: "Focus", labelVi: "Tập trung", shortLabel: "Focus", shortLabelVi: "Tập trung", icon: Timer },
   { href: "/wallet", label: "Wallet", labelVi: "Ví thưởng", shortLabel: "Wallet", shortLabelVi: "Ví", icon: Wallet },
   { href: "/statistics", label: "Statistics", labelVi: "Thống kê", shortLabel: "Stats", shortLabelVi: "Thống kê", icon: BarChart3 },
 ];

@@ -28,14 +28,26 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Logo({ className, compact = false }: { className?: string; compact?: boolean }) {
+export function Logo({
+  className,
+  compact = false,
+  hideTagline = false,
+}: {
+  className?: string;
+  compact?: boolean;
+  hideTagline?: boolean;
+}) {
   return (
     <span className={cn("flex items-center gap-2.5", className)}>
       <LogoMark />
       {!compact ? (
         <span className="flex flex-col leading-none">
-          <span className="text-[15px] font-semibold tracking-[-0.02em]">FocusGate</span>
-          <span className="mt-1 text-[10px] tracking-[0.08em] text-muted">FOCUS · EARN · UNLOCK</span>
+          <span className="whitespace-nowrap text-[15px] font-semibold tracking-[-0.02em]">FocusGate</span>
+          {!hideTagline ? (
+            <span className="mt-1 whitespace-nowrap text-[10px] tracking-[0.08em] text-muted">
+              FOCUS · EARN · UNLOCK
+            </span>
+          ) : null}
         </span>
       ) : null}
     </span>

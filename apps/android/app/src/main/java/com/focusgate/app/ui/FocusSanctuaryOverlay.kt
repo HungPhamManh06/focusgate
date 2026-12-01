@@ -229,13 +229,32 @@ fun FocusSanctuaryOverlay(
                             )
                         }
                         Canvas(modifier = Modifier.fillMaxSize()) {
+                            // Ambient breathing halo behind the progress ring
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        accent.copy(alpha = 0.22f * breathScale.coerceIn(0.75f, 1.0f)),
+                                        accent.copy(alpha = 0.06f),
+                                        Color.Transparent,
+                                    ),
+                                    radius = size.minDimension * 0.62f,
+                                ),
+                            )
                             val stroke = Stroke(width = 12.dp.toPx(), cap = StrokeCap.Round)
+                            val glowStroke = Stroke(width = 20.dp.toPx(), cap = StrokeCap.Round)
                             drawArc(
-                                color = Color.White.copy(alpha = 0.12f),
+                                color = Color.White.copy(alpha = 0.10f),
                                 startAngle = -90f,
                                 sweepAngle = 360f,
                                 useCenter = false,
                                 style = stroke,
+                            )
+                            drawArc(
+                                color = accent.copy(alpha = 0.22f),
+                                startAngle = -90f,
+                                sweepAngle = 360f * progress,
+                                useCenter = false,
+                                style = glowStroke,
                             )
                             drawArc(
                                 color = accent,

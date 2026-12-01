@@ -345,7 +345,7 @@ export default async function DashboardPage() {
 
       {/* 4. Compact 2-Column Bottom Row — Tabbed Activity (Due Soon / Sessions) + AI Focus Coach */}
       <section
-        className="mt-5 grid gap-5 lg:grid-cols-2 lg:items-stretch"
+        className="mt-5 grid gap-5 lg:grid-cols-2 lg:items-start"
         aria-label={isVi ? "Hoạt động và trợ lý tập trung" : "Activity and focus coach"}
       >
         <DashboardActivityTabs

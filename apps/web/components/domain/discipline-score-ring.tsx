@@ -65,7 +65,7 @@ export function DisciplineScoreRing({
             <h2 className="text-[15px] font-semibold text-ink">
               {isVi ? "Điểm Kỷ luật FocusGate" : "FocusGate Discipline Score"}
             </h2>
-            <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${gradeTone}`}>
+            <span className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${gradeTone}`}>
               {isVi ? `Hạng ${grade}` : `Rank ${grade}`}
             </span>
           </div>

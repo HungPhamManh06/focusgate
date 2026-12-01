@@ -23,6 +23,8 @@ function translateNextMoveBadge(label: string, isVi: boolean): string {
 function translateNextMoveReason(reason: string, isVi: boolean): string {
   if (!isVi) return reason;
   const map: Record<string, string> = {
+    "Suggested because this is your highest-priority unfinished commitment.":
+      "Gợi ý vì đây là cam kết chưa hoàn thành có mức ưu tiên cao nhất hôm nay.",
     "Suggested because all Must-dos are clear and this Should-do is in today's plan.":
       "Gợi ý vì mọi việc Bắt buộc đã xong và việc Nên làm này nằm trong kế hoạch hôm nay.",
     "Suggested because your core commitments are complete and this Bonus task earns extra time.":
@@ -136,24 +138,23 @@ export function NextMoveCard({
 
   return (
     <Card>
-      <CardHeader>
-        <div>
+      <CardHeader className="items-start gap-2">
+        <div className="min-w-0">
           <p className="label-xs text-muted">{isVi ? "Bước tiếp theo" : "Your next move"}</p>
-          <CardTitle className="mt-1.5">
+          <CardTitle className="mt-1">
             {inTodayPlan
               ? isVi ? "Nhiệm vụ ưu tiên đã cam kết" : "Committed priority task"
               : isVi ? "Gợi ý từ hàng chờ" : "Suggested from backlog"}
           </CardTitle>
         </div>
-        <Badge tone={badgeTone}>{displayBadge}</Badge>
+        <Badge tone={badgeTone} className="shrink-0 whitespace-nowrap">
+          {displayBadge}
+        </Badge>
       </CardHeader>
 
       <CardContent className="pt-4">
         <div className="rounded-2xl border border-line bg-surface-2/60 p-4">
-          <p className="label-xs text-muted">
-            {displayBadge}
-          </p>
-          <h3 className="mt-1.5 text-[15.5px] font-semibold leading-snug text-ink">
+          <h3 className="text-[15.5px] font-semibold leading-snug text-ink">
             {task.title}
           </h3>
 

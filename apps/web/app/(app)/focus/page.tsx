@@ -131,57 +131,81 @@ export default async function FocusPage({
           </span>
         </div>
       ) : (
-        <section className="mt-8 grid gap-3 sm:grid-cols-3">
-          <StatCard
-            label={isVi ? "Tập trung hôm nay" : "Focus today"}
-            value={formatMinutes(summary.minutes)}
-            hint={
-              summary.sessions > 0
-                ? isVi
-                  ? `${summary.validSessions} phiên hợp lệ / ${summary.sessions} phiên`
-                  : `${summary.validSessions} verified of ${summary.sessions} session${summary.sessions === 1 ? "" : "s"}`
-                : isVi
-                  ? "Chưa có phiên hoàn thành hôm nay"
-                  : "No completed sessions today"
-            }
-            icon={Timer}
-            tone="accent"
-          />
-          <StatCard
-            label={isVi ? "Tỉ lệ hợp lệ" : "Valid rate"}
-            value={metrics.validRateValue}
-            hint={
-              isVi
-                ? summary.sessions > 0
-                  ? `${summary.validSessions} / ${summary.sessions} phiên đạt ngưỡng ${formatMinutes(workspace.settings.minValidFocusMinutes)}`
-                  : "Chưa có phiên nào hôm nay"
-                : metrics.validRateHint
-            }
-            icon={ShieldCheck}
-            tone={metrics.validRateTone}
-          />
-          <StatCard
-            label={isVi ? "Còn lại trong kế hoạch" : "Plan focus left"}
-            value={
-              isVi && metrics.planFocusLeftValue === "No plan"
-                ? "Chưa có"
-                : isVi && metrics.planFocusLeftValue === "Not configured"
-                  ? "Chưa thiết lập"
-                  : metrics.planFocusLeftValue
-            }
-            hint={
-              isVi
-                ? plan
-                  ? metrics.planFocusRemaining > 0
-                    ? `Còn cần ${formatMinutes(metrics.planFocusRemaining)} cho việc Bắt buộc`
-                    : "Đã đạt mục tiêu tập trung của kế hoạch"
-                  : "Tạo kế hoạch hôm nay để đặt mục tiêu"
-                : metrics.planFocusLeftHint
-            }
-            icon={Clock3}
-            tone={metrics.planFocusLeftTone}
-          />
-        </section>
+        <>
+          {/* Compact 3-column mobile KPI strip so Focus Starter stays above the fold */}
+          <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl border border-line bg-surface p-2 sm:hidden">
+            <div className="rounded-xl px-2.5 py-2">
+              <p className="text-[10px] font-medium text-muted">{isVi ? "Hôm nay" : "Today"}</p>
+              <p className="mt-0.5 text-[15px] font-bold text-ink tabular-nums">{formatMinutes(summary.minutes)}</p>
+            </div>
+            <div className="rounded-xl border-x border-line/70 px-2.5 py-2">
+              <p className="text-[10px] font-medium text-muted">{isVi ? "Hợp lệ" : "Valid"}</p>
+              <p className="mt-0.5 text-[15px] font-bold text-ink tabular-nums">{metrics.validRateValue}</p>
+            </div>
+            <div className="rounded-xl px-2.5 py-2">
+              <p className="text-[10px] font-medium text-muted">{isVi ? "Kế hoạch" : "Plan"}</p>
+              <p className="mt-0.5 truncate text-[13.5px] font-bold text-ink tabular-nums">
+                {isVi && metrics.planFocusLeftValue === "No plan"
+                  ? "Chưa có"
+                  : isVi && metrics.planFocusLeftValue === "Not configured"
+                    ? "Tự do"
+                    : metrics.planFocusLeftValue}
+              </p>
+            </div>
+          </div>
+
+          <section className="mt-6 hidden gap-3 sm:grid sm:grid-cols-3">
+            <StatCard
+              label={isVi ? "Tập trung hôm nay" : "Focus today"}
+              value={formatMinutes(summary.minutes)}
+              hint={
+                summary.sessions > 0
+                  ? isVi
+                    ? `${summary.validSessions} phiên hợp lệ / ${summary.sessions} phiên`
+                    : `${summary.validSessions} verified of ${summary.sessions} session${summary.sessions === 1 ? "" : "s"}`
+                  : isVi
+                    ? "Chưa có phiên hoàn thành hôm nay"
+                    : "No completed sessions today"
+              }
+              icon={Timer}
+              tone="accent"
+            />
+            <StatCard
+              label={isVi ? "Tỉ lệ hợp lệ" : "Valid rate"}
+              value={metrics.validRateValue}
+              hint={
+                isVi
+                  ? summary.sessions > 0
+                    ? `${summary.validSessions} / ${summary.sessions} phiên đạt ngưỡng ${formatMinutes(workspace.settings.minValidFocusMinutes)}`
+                    : "Chưa có phiên nào hôm nay"
+                  : metrics.validRateHint
+              }
+              icon={ShieldCheck}
+              tone={metrics.validRateTone}
+            />
+            <StatCard
+              label={isVi ? "Còn lại trong kế hoạch" : "Plan focus left"}
+              value={
+                isVi && metrics.planFocusLeftValue === "No plan"
+                  ? "Chưa có"
+                  : isVi && metrics.planFocusLeftValue === "Not configured"
+                    ? "Tự do"
+                    : metrics.planFocusLeftValue
+              }
+              hint={
+                isVi
+                  ? plan
+                    ? metrics.planFocusRemaining > 0
+                      ? `Còn cần ${formatMinutes(metrics.planFocusRemaining)} cho việc Bắt buộc`
+                      : "Không ràng buộc phút tập trung tối thiểu"
+                    : "Tạo kế hoạch hôm nay để đặt mục tiêu"
+                  : metrics.planFocusLeftHint
+              }
+              icon={Clock3}
+              tone={metrics.planFocusLeftTone}
+            />
+          </section>
+        </>
       )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
@@ -297,16 +321,18 @@ export default async function FocusPage({
             </>
           )}
 
-          <SessionHistoryTimeline
-            sessions={sessions.map((s) => ({
-              id: s.id,
-              taskTitle: s.taskTitle,
-              creditedMinutes: s.creditedMinutes,
-              actualMinutes: s.actualMinutes,
-              isValid: s.isValid,
-              startedAt: s.startedAt,
-            }))}
-          />
+          {sessions.length > 0 ? (
+            <SessionHistoryTimeline
+              sessions={sessions.map((s) => ({
+                id: s.id,
+                taskTitle: s.taskTitle,
+                creditedMinutes: s.creditedMinutes,
+                actualMinutes: s.actualMinutes,
+                isValid: s.isValid,
+                startedAt: s.startedAt,
+              }))}
+            />
+          ) : null}
         </div>
 
         <aside className="space-y-4">

@@ -249,27 +249,29 @@ export function DailyMissionCard({
             </div>
           ) : (
             <>
-              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+              <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                 <div className="max-w-xl">
                   <p className="label-xs text-accent">
                     {isVi ? "Bước" : "Step"} {vm.currentStepNumber} · {vm.currentStepLabel}
                   </p>
-                  <h2 className="mt-2 font-display text-[28px] leading-[1.06] tracking-[-0.015em] sm:text-[32px]">
+                  <h2 className="mt-1.5 font-display text-[26px] leading-[1.1] tracking-[-0.015em] sm:text-[30px]">
                     {vm.headline}
                   </h2>
-                  <p className="mt-2 text-[13.5px] leading-relaxed text-ink-soft">
+                  <p className="mt-1.5 text-[13.5px] leading-relaxed text-ink-soft">
                     {vm.description}
                   </p>
                 </div>
 
-                <div className="shrink-0 rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 sm:text-right">
-                  <p className="text-[10.5px] font-medium uppercase tracking-[0.1em] text-muted">
-                    {isVi ? "Trạng thái hiện tại" : "Current status"}
-                  </p>
-                  <p className="mt-1 text-[12.5px] font-semibold text-ink tabular-nums">
-                    {vm.statusLine}
-                  </p>
-                </div>
+                {!plan || !vm.hasMustDos ? (
+                  <div className="shrink-0 rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 sm:text-right">
+                    <p className="text-[10.5px] font-medium uppercase tracking-[0.1em] text-muted">
+                      {isVi ? "Trạng thái hiện tại" : "Current status"}
+                    </p>
+                    <p className="mt-1 text-[12.5px] font-semibold text-ink tabular-nums">
+                      {vm.statusLine}
+                    </p>
+                  </div>
+                ) : null}
               </div>
 
               {!plan ? (
