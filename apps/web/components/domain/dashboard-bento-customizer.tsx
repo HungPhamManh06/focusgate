@@ -55,11 +55,11 @@ export function DashboardBentoCustomizer() {
   }
 
   return (
-    <div className="relative">
+    <div className="relative flex items-center">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-[11.5px] font-medium text-muted transition-colors hover:border-accent/40 hover:text-ink"
+        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-medium leading-none text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
       >
         <SlidersHorizontal className="size-3.5" />
         {isVi ? "Tùy chỉnh bố cục" : "Customize layout"}

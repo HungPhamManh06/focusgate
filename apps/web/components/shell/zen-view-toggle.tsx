@@ -46,10 +46,10 @@ export function ZenViewToggle() {
             ? "Bật chế độ Zen tối giản — chỉ giữ Cổng & Việc ưu tiên"
             : "Enable Zen view — show only Gate & Next Move"
       }
-      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11.5px] font-medium transition ${
+      className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-medium leading-none transition-colors ${
         zen
-          ? "border-accent bg-accent text-white shadow-sm"
-          : "border-line bg-surface text-ink-soft hover:border-accent/50 hover:text-ink"
+          ? "bg-accent text-white shadow-xs"
+          : "text-ink-soft hover:bg-surface-2 hover:text-ink"
       }`}
     >
       <span>{zen ? "✦" : "○"}</span>

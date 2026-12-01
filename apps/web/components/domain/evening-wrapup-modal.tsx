@@ -40,7 +40,7 @@ export function EveningWrapupTrigger({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1.5 text-[12px] font-medium text-ink-soft transition-colors hover:border-accent/40 hover:text-accent"
+        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-medium leading-none text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
       >
         <MoonStar className="size-3.5 text-accent" />
         {isVi ? "Tổng kết ngày" : "Evening wrap-up"}
