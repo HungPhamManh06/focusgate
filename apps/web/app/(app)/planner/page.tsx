@@ -32,6 +32,7 @@ import { KindBadge, PlanStatusBadge, getKindLabel, kindDescriptions } from "@/co
 import { formatDateLong, formatMinutes, formatTime, todayIso } from "@/lib/data/format";
 import { buildPlannerSummaryViewModel } from "@/lib/domain/tasks-planner-state";
 import { getPlannerBacklog, getTodayPlan } from "@/lib/data/planner";
+import { listTasks } from "@/lib/data/tasks";
 import { getV2Settings } from "@/lib/data/v2-settings";
 import { listGoals, listPlanSchedules } from "@/lib/data/v3-features";
 import { listPlanTemplates, listRecurringRules } from "@/lib/data/v4-ecosystem";
@@ -152,8 +153,9 @@ export default async function PlannerPage() {
   ]);
   const locale = v2Settings?.language ?? "en";
   const isVi = locale === "vi";
-  const [backlog, schedules, planTemplates, recurringRules, busyEvents] = await Promise.all([
+  const [backlog, openTasks, schedules, planTemplates, recurringRules, busyEvents] = await Promise.all([
     getPlannerBacklog(plan?.id ?? null),
+    listTasks({ view: "open" }),
     listPlanSchedules(plan?.id ?? null),
     listPlanTemplates(locale).catch(() => []),
     listRecurringRules().catch(() => []),
@@ -219,11 +221,11 @@ export default async function PlannerPage() {
       />
 
       <PlannerModeSwitcher
-        upcomingCount={backlog.filter((t) => Boolean(t.dueDate)).length}
+        upcomingCount={openTasks.filter((t) => Boolean(t.dueDate)).length}
         upcomingPanel={
           <div className="mt-5">
             <UpcomingPlannerView
-              tasks={backlog}
+              tasks={openTasks}
               todayIso={today}
               todayPlanId={plan?.id ?? null}
               todayPlanTaskIds={(plan?.tasks ?? []).map((t) => t.taskId)}
@@ -670,7 +672,7 @@ export default async function PlannerPage() {
       <PlannerTabsShell
         upcomingPanel={
           <UpcomingPlannerView
-            tasks={backlog}
+            tasks={openTasks}
             todayIso={today}
             todayPlanId={plan?.id ?? null}
             todayPlanTaskIds={(plan?.tasks ?? []).map((t) => t.taskId)}
@@ -697,7 +699,7 @@ export default async function PlannerPage() {
               todayFocusDone={plan?.progress.focusDone ?? 0}
             />
             <DeadlineMiniCalendar
-              items={backlog.map((t) => ({
+              items={openTasks.map((t) => ({
                 id: t.id,
                 title: t.title,
                 dueDate: t.dueDate,
@@ -705,7 +707,7 @@ export default async function PlannerPage() {
               }))}
             />
             <TomorrowPreviewCard
-              tasks={backlog}
+              tasks={openTasks}
               tomorrowDate={new Date(new Date(`${today}T12:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10)}
               locale={locale}
             />

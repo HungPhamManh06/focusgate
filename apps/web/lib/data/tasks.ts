@@ -359,6 +359,30 @@ export async function updateTask(id: string, input: TaskInput): Promise<Task> {
         .single(),
       "Task not found.",
     ) as TaskRow;
+
+    // Sync updated kind & focus target to today's and upcoming unfinished daily_plan_tasks
+    // so Dashboard / Gate / Planner reflect Task edits immediately.
+    const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
+    const today = localDateInTimezone(timezone);
+    const activePlansRes = await ctx.supabase
+      .from("daily_plans")
+      .select("id")
+      .eq("user_id", ctx.userId)
+      .gte("plan_date", today);
+    const activePlanIds = ((activePlansRes.data ?? []) as Array<{ id: string }>).map((p) => p.id);
+    if (activePlanIds.length > 0) {
+      await ctx.supabase
+        .from("daily_plan_tasks")
+        .update({
+          kind: input.kind,
+          required_focus_minutes: input.requiredFocusMinutes,
+        })
+        .eq("user_id", ctx.userId)
+        .eq("task_id", id)
+        .is("completed_at", null)
+        .in("plan_id", activePlanIds);
+    }
+
     return mapTask(row);
   }
 
@@ -387,6 +411,22 @@ export async function updateTask(id: string, input: TaskInput): Promise<Task> {
     );
     const row = result.rows[0];
     if (!row) throw new Error("Task not found.");
+
+    await db.query(
+      `update public.daily_plan_tasks pt
+         set kind = $3::public.task_kind,
+             required_focus_minutes = $4
+       from public.daily_plans dp
+       where pt.plan_id = dp.id
+         and pt.user_id = $2
+         and pt.task_id = $1
+         and pt.completed_at is null
+         and dp.plan_date >= (
+           now() at time zone coalesce((select timezone from public.profiles where id = $2), 'UTC')
+         )::date`,
+      [id, LOCAL_USER_ID, input.kind, input.requiredFocusMinutes],
+    );
+
     return mapTask(row);
   });
 }

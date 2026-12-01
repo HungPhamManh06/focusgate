@@ -4,6 +4,7 @@ import {
   selectRolloverCandidates,
   selectSpecificRolloverTasks,
 } from "../lib/domain/auto-rollover.ts";
+import { buildUpcomingSchedule } from "../lib/domain/upcoming-schedule.ts";
 
 describe("Auto-Rollover domain selector", () => {
   const today = "2026-12-02";
@@ -85,5 +86,32 @@ describe("Auto-Rollover domain selector", () => {
       kind: "should_do",
       requiredFocusMinutes: 0,
     });
+  });
+
+  it("places tasks deferred from today to tomorrow into the Tomorrow upcoming bucket", () => {
+    const schedule = buildUpcomingSchedule(
+      [
+        {
+          id: "t-lau-nha",
+          title: "lau nhà, quét nhà",
+          description: null,
+          category: "personal",
+          kind: "should_do",
+          priority: "medium",
+          estimatedMinutes: 30,
+          requiredFocusMinutes: 0,
+          dueDate: "2026-12-02T12:00:00.000Z",
+          status: "todo",
+          completedAt: null,
+          createdAt: "2026-12-01T10:00:00.000Z",
+        },
+      ],
+      "2026-12-01",
+      14,
+    );
+
+    const tomorrowBucket = schedule.days.find((d) => d.dateIso === "2026-12-02");
+    assert.equal(tomorrowBucket?.tasks.length, 1);
+    assert.equal(tomorrowBucket?.tasks[0]?.id, "t-lau-nha");
   });
 });
