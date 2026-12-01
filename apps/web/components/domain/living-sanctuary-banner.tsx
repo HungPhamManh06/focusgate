@@ -188,32 +188,58 @@ export function LivingSanctuaryBanner({
           </g>
         </g>
 
-        {/* Sculpted outer stone archway */}
+        {/* 3D Sculpted Voussoir Stone Archway (matches 3D Stone Portal aesthetic) */}
         <path
           d="M36 74V40a36 36 0 0 1 72 0v34"
           stroke={`url(#${stoneGradId})`}
-          strokeWidth="6.5"
+          strokeWidth="8.5"
           strokeLinecap="butt"
         />
-        {/* Inner bronze trim bevel */}
+        {/* Carved voussoir mortar grooves along the arch & pillars */}
+        {Array.from({ length: 9 }, (_, i) => {
+          const angleDeg = 172 - (i / 8) * 164;
+          const rad = (angleDeg * Math.PI) / 180;
+          const x1 = 72 + Math.cos(rad) * 31.5;
+          const y1 = 40 - Math.sin(rad) * 31.5;
+          const x2 = 72 + Math.cos(rad) * 40.5;
+          const y2 = 40 - Math.sin(rad) * 40.5;
+          return (
+            <line
+              key={i}
+              x1={x1.toFixed(1)}
+              y1={y1.toFixed(1)}
+              x2={x2.toFixed(1)}
+              y2={y2.toFixed(1)}
+              stroke="rgba(12,8,8,0.68)"
+              strokeWidth="1.2"
+            />
+          );
+        })}
+        {[52, 63].map((py) => (
+          <g key={py}>
+            <line x1="31.5" y1={py} x2="40.5" y2={py} stroke="rgba(12,8,8,0.65)" strokeWidth="1.2" />
+            <line x1="103.5" y1={py} x2="112.5" y2={py} stroke="rgba(12,8,8,0.65)" strokeWidth="1.2" />
+          </g>
+        ))}
+        {/* Illuminated inner arch glow rim */}
         <path
-          d="M39.5 74V40a32.5 32.5 0 0 1 65 0v34"
-          stroke={isUnlocked ? "#6ee7b7" : "#fbbf24"}
-          strokeWidth="1.2"
-          opacity="0.65"
+          d="M40 74V40a32 32 0 0 1 64 0v34"
+          stroke={isUnlocked ? "#6ee7b7" : "#fde68a"}
+          strokeWidth="1.4"
+          opacity={0.45 + progress * 0.45}
         />
 
-        {/* Carved Keystone Crest at Apex */}
+        {/* Carved 3D Keystone Block at Apex */}
         <polygon
-          points="66,3 78,3 75.5,11 68.5,11"
-          fill={isUnlocked ? "#34d399" : "#f59e0b"}
+          points="65,1.5 79,1.5 76.5,11.5 67.5,11.5"
+          fill={isUnlocked ? "#34d399" : "#fbbf24"}
           stroke="#fffbeb"
-          strokeWidth="0.9"
+          strokeWidth="1"
         />
 
-        {/* Column Base Plinths & Stone Threshold Steps */}
-        <rect x="30" y="70" width="12" height="5" rx="1.2" fill={`url(#${stoneGradId})`} />
-        <rect x="102" y="70" width="12" height="5" rx="1.2" fill={`url(#${stoneGradId})`} />
+        {/* 3D Double-Tiered Column Base Plinths & Stone Threshold Steps */}
+        <rect x="29" y="69" width="14" height="5.5" rx="1.3" fill={`url(#${stoneGradId})`} stroke="rgba(255,255,255,0.18)" strokeWidth="0.7" />
+        <rect x="101" y="69" width="14" height="5.5" rx="1.3" fill={`url(#${stoneGradId})`} stroke="rgba(255,255,255,0.18)" strokeWidth="0.7" />
         <rect x="20" y="74" width="104" height="3.5" rx="1.75" fill="rgba(255,255,255,0.38)" />
       </svg>
 

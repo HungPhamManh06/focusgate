@@ -41,6 +41,7 @@ import { RewardWishlistCard } from "./reward-wishlist-card";
 import { SpendForm } from "./spend-form";
 import { WalletInsightsStrip } from "./wallet-insights-strip";
 import { WalletLedgerList } from "./wallet-ledger-list";
+import { WalletTabsShell } from "./wallet-tabs-shell";
 
 export const dynamic = "force-dynamic";
 
@@ -129,116 +130,6 @@ export default async function WalletPage() {
         locale={locale}
       />
 
-      <LeisureBatteryBar
-        availableMinutes={wallet.availableMinutes}
-        dailyCapMinutes={workspace.settings.dailyCapMinutes}
-        expiringSoonCount={expiringSoon.length}
-        isVi={isVi}
-      />
-
-      <DistractionCostCalculator availableMinutes={wallet.availableMinutes} />
-      <FocusBalanceScale
-        earnedMinutes={wallet.earnedMinutes}
-        consumedMinutes={wallet.consumedMinutes}
-      />
-      <RewardTierCard earnedMinutes={wallet.earnedMinutes} />
-
-      <QuickRedeemVault
-        grants={activeGrants}
-        availableMinutes={wallet.availableMinutes}
-        dailyCapMinutes={workspace.settings.dailyCapMinutes}
-        earnedMinutes={wallet.earnedMinutes}
-        spentMinutes={wallet.consumedMinutes}
-      />
-
-      <RewardWishlistCard availableMinutes={wallet.availableMinutes} />
-      <WalletInsightsStrip
-        streakFreezeCount={v2.streakFreezeCount}
-        ledger={wallet.ledger}
-        locale={locale}
-      />
-
-      {plan?.status === "completed" ? (
-        <div className="mt-7 flex flex-col gap-3 rounded-[18px] border border-accent/25 bg-accent-soft/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-accent">
-              <Sparkles className="size-4" />
-            </span>
-            <div>
-              <p className="text-[13px] font-medium">
-                {isVi ? "Cổng hôm nay đã hoàn thành." : "Today's gate is complete."}
-              </p>
-              <p className="mt-0.5 text-[12px] text-muted">
-                {isVi
-                  ? "Nhận thưởng ngày để cộng số phút kiếm được vào ví."
-                  : "Claim the daily reward to add the earned minutes to your wallet."}
-              </p>
-            </div>
-          </div>
-          <ActionButton action={claimRewardAction.bind(null, plan.id)} variant="accent" size="sm">
-            {isVi ? "Nhận thưởng" : "Claim reward"}
-          </ActionButton>
-        </div>
-      ) : plan?.status === "active" ? (
-        <div className="mt-7 flex flex-col gap-3 rounded-[18px] border border-line bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning">
-              <Timer className="size-4" />
-            </span>
-            <div>
-              <p className="text-[13px] font-medium">
-                {isVi ? "Phần thưởng hôm nay vẫn đang khóa." : "Today's reward is still locked."}
-              </p>
-              <p className="mt-0.5 text-[12px] text-muted">
-                {plan.progress.mustDoTotal > 0
-                  ? isVi
-                    ? `Đã xong ${plan.progress.mustDoCompleted}/${plan.progress.mustDoTotal} việc Bắt buộc · ${formatMinutes(plan.progress.focusDone)} / ${formatMinutes(plan.progress.focusRequired)} tập trung.`
-                    : `${plan.progress.mustDoCompleted}/${plan.progress.mustDoTotal} must-dos complete · ${formatMinutes(plan.progress.focusDone)} of ${formatMinutes(plan.progress.focusRequired)} focus verified.`
-                  : isVi
-                    ? "Chưa cấu hình việc Bắt buộc cho cổng hôm nay."
-                    : "No Must-dos configured for today's gate yet."}
-              </p>
-            </div>
-          </div>
-          <Link href="/focus" className={buttonVariants({ variant: "outline", size: "sm" })}>
-            {isVi ? "Vào Tập trung" : "Go to focus"} <ArrowRight className="size-3" />
-          </Link>
-        </div>
-      ) : (
-        <div className="mt-7 flex flex-col gap-3 rounded-[18px] border border-line bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted">
-              <CalendarClock className="size-4" />
-            </span>
-            <div>
-              <p className="text-[12.5px] font-medium">
-                {plan
-                  ? isVi ? "Kế hoạch hôm nay đang chờ bắt đầu." : "Today's plan is waiting to start."
-                  : isVi ? "Chưa có kế hoạch cho hôm nay." : "No plan for today yet."}
-              </p>
-              <p className="mt-0.5 text-[11px] text-muted">
-                {plan
-                  ? isVi
-                    ? "Xác nhận và kích hoạt kế hoạch để bắt đầu kiếm thưởng hôm nay."
-                    : "Confirm and activate the plan to begin earning today's reward."
-                  : isVi
-                    ? "Lên kế hoạch các việc Bắt buộc trước; ví được nạp từ công việc đã hoàn thành."
-                    : "Plan the must-dos first; the wallet is funded by finished work."}
-              </p>
-            </div>
-          </div>
-          <Link href="/planner" className={buttonVariants({ variant: "outline", size: "sm" })}>
-            {isVi ? "Mở Kế hoạch" : "Open planner"} <ArrowRight className="size-3" />
-          </Link>
-        </div>
-      )}
-
-      <EarnedTimeCard
-        earnedMinutesBalance={v2.earnedMinutesBalance}
-        streakFreezeCount={v2.streakFreezeCount}
-        unlockPassUntil={v2.unlockPassUntil}
-      />
-
       <section className="mt-4 grid gap-3 sm:grid-cols-3">
         <StatCard
           label={isVi ? "Khả dụng ngay" : "Available now"}
@@ -268,219 +159,337 @@ export default async function WalletPage() {
         />
       </section>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle>{isVi ? "Gói thưởng đang hiệu lực" : "Active grants"}</CardTitle>
-                <p className="mt-1 text-[12px] text-muted">
-                  {isVi
-                    ? "Mỗi gói thưởng có thời hạn riêng. Hãy dùng trước khi hết hạn."
-                    : "Each grant expires on its own clock. Use it before it disappears."}
-                </p>
+      <WalletTabsShell
+        passPanel={
+          <>
+            <LeisureBatteryBar
+              availableMinutes={wallet.availableMinutes}
+              dailyCapMinutes={workspace.settings.dailyCapMinutes}
+              expiringSoonCount={expiringSoon.length}
+              isVi={isVi}
+            />
+
+            {plan?.status === "completed" ? (
+              <div className="flex flex-col gap-3 rounded-[18px] border border-accent/25 bg-accent-soft/60 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface text-accent">
+                    <Sparkles className="size-4" />
+                  </span>
+                  <div>
+                    <p className="text-[13px] font-medium">
+                      {isVi ? "Cổng hôm nay đã hoàn thành." : "Today's gate is complete."}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-muted">
+                      {isVi
+                        ? "Nhận thưởng ngày để cộng số phút kiếm được vào ví."
+                        : "Claim the daily reward to add the earned minutes to your wallet."}
+                    </p>
+                  </div>
+                </div>
+                <ActionButton action={claimRewardAction.bind(null, plan.id)} variant="accent" size="sm">
+                  {isVi ? "Nhận thưởng" : "Claim reward"}
+                </ActionButton>
               </div>
-              <Badge tone="success">
-                {activeGrants.length} {isVi ? "đang mở" : "open"}
-              </Badge>
-            </CardHeader>
-            <CardContent className="pt-4">
-              {activeGrants.length === 0 ? (
-                <EmptyState
-                  icon={WalletIcon}
-                  title={isVi ? "Không có gói thưởng nào" : "No active grants"}
-                  description={
-                    isVi
-                      ? "Hoàn thành một kế hoạch ngày và nhận thưởng để mở khóa thời gian giải trí."
-                      : "Complete a daily plan and claim its reward to open your next block of earned time."
-                  }
-                  action={
-                    <Link href="/planner" className={buttonVariants({ variant: "outline", size: "sm" })}>
-                      {isVi ? "Lập kế hoạch" : "Plan today"} <ArrowRight className="size-3" />
-                    </Link>
-                  }
-                  className="px-5 py-7"
-                />
-              ) : (
-                <ul className="space-y-4">
-                  {activeGrants.map((grant) => {
-                    const usedPercent =
-                      grant.grantedMinutes > 0
-                        ? Math.round((grant.consumedMinutes / grant.grantedMinutes) * 100)
-                        : 0;
-                    return (
-                      <li key={grant.id} className="rounded-xl border border-line px-4 py-3.5">
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <div>
-                            <p className="text-[12.5px] font-medium">
-                              {isVi
-                                ? (sourceLabelsVi[grant.source] ?? humanizeLocalized(grant.source))
-                                : (sourceLabels[grant.source] ?? humanize(grant.source))}
-                            </p>
+            ) : plan?.status === "active" ? (
+              <div className="flex flex-col gap-3 rounded-[18px] border border-line bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-warning-soft text-warning">
+                    <Timer className="size-4" />
+                  </span>
+                  <div>
+                    <p className="text-[13px] font-medium">
+                      {isVi ? "Phần thưởng hôm nay vẫn đang khóa." : "Today's reward is still locked."}
+                    </p>
+                    <p className="mt-0.5 text-[12px] text-muted">
+                      {plan.progress.mustDoTotal > 0
+                        ? isVi
+                          ? `Đã xong ${plan.progress.mustDoCompleted}/${plan.progress.mustDoTotal} việc Bắt buộc · ${formatMinutes(plan.progress.focusDone)} / ${formatMinutes(plan.progress.focusRequired)} tập trung.`
+                          : `${plan.progress.mustDoCompleted}/${plan.progress.mustDoTotal} must-dos complete · ${formatMinutes(plan.progress.focusDone)} of ${formatMinutes(plan.progress.focusRequired)} focus verified.`
+                        : isVi
+                          ? "Chưa cấu hình việc Bắt buộc cho cổng hôm nay."
+                          : "No Must-dos configured for today's gate yet."}
+                    </p>
+                  </div>
+                </div>
+                <Link href="/focus" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  {isVi ? "Vào Tập trung" : "Go to focus"} <ArrowRight className="size-3" />
+                </Link>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3 rounded-[18px] border border-line bg-surface px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex items-start gap-3">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-muted">
+                    <CalendarClock className="size-4" />
+                  </span>
+                  <div>
+                    <p className="text-[12.5px] font-medium">
+                      {plan
+                        ? isVi ? "Kế hoạch hôm nay đang chờ bắt đầu." : "Today's plan is waiting to start."
+                        : isVi ? "Chưa có kế hoạch cho hôm nay." : "No plan for today yet."}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {plan
+                        ? isVi
+                          ? "Xác nhận và kích hoạt kế hoạch để bắt đầu kiếm thưởng hôm nay."
+                          : "Confirm and activate the plan to begin earning today's reward."
+                        : isVi
+                          ? "Lên kế hoạch các việc Bắt buộc trước; ví được nạp từ công việc đã hoàn thành."
+                          : "Plan the must-dos first; the wallet is funded by finished work."}
+                    </p>
+                  </div>
+                </div>
+                <Link href="/planner" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                  {isVi ? "Mở Kế hoạch" : "Open planner"} <ArrowRight className="size-3" />
+                </Link>
+              </div>
+            )}
+
+            <EarnedTimeCard
+              earnedMinutesBalance={v2.earnedMinutesBalance}
+              streakFreezeCount={v2.streakFreezeCount}
+              unlockPassUntil={v2.unlockPassUntil}
+            />
+
+            <QuickRedeemVault
+              grants={activeGrants}
+              availableMinutes={wallet.availableMinutes}
+              dailyCapMinutes={workspace.settings.dailyCapMinutes}
+              earnedMinutes={wallet.earnedMinutes}
+              spentMinutes={wallet.consumedMinutes}
+            />
+
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+              <Card>
+                <CardHeader>
+                  <div>
+                    <CardTitle>{isVi ? "Gói thưởng đang hiệu lực" : "Active grants"}</CardTitle>
+                    <p className="mt-1 text-[12px] text-muted">
+                      {isVi
+                        ? "Mỗi gói thưởng có thời hạn riêng. Hãy dùng trước khi hết hạn."
+                        : "Each grant expires on its own clock. Use it before it disappears."}
+                    </p>
+                  </div>
+                  <Badge tone="success">
+                    {activeGrants.length} {isVi ? "đang mở" : "open"}
+                  </Badge>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  {activeGrants.length === 0 ? (
+                    <EmptyState
+                      icon={WalletIcon}
+                      title={isVi ? "Không có gói thưởng nào" : "No active grants"}
+                      description={
+                        isVi
+                          ? "Hoàn thành một kế hoạch ngày và nhận thưởng để mở khóa thời gian giải trí."
+                          : "Complete a daily plan and claim its reward to open your next block of earned time."
+                      }
+                      action={
+                        <Link href="/planner" className={buttonVariants({ variant: "outline", size: "sm" })}>
+                          {isVi ? "Lập kế hoạch" : "Plan today"} <ArrowRight className="size-3" />
+                        </Link>
+                      }
+                      className="px-5 py-7"
+                    />
+                  ) : (
+                    <ul className="space-y-4">
+                      {activeGrants.map((grant) => {
+                        const usedPercent =
+                          grant.grantedMinutes > 0
+                            ? Math.round((grant.consumedMinutes / grant.grantedMinutes) * 100)
+                            : 0;
+                        return (
+                          <li key={grant.id} className="rounded-xl border border-line px-4 py-3.5">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div>
+                                <p className="text-[12.5px] font-medium">
+                                  {isVi
+                                    ? (sourceLabelsVi[grant.source] ?? humanizeLocalized(grant.source))
+                                    : (sourceLabels[grant.source] ?? humanize(grant.source))}
+                                </p>
+                                <p className="mt-0.5 text-[10.5px] text-muted">
+                                  {isVi ? "Hết hạn " : "Expires "}
+                                  {formatDate(
+                                    grant.expiresAt,
+                                    { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
+                                    timezone,
+                                    locale,
+                                  )}
+                                </p>
+                              </div>
+                              <p className="font-display text-[24px] leading-none">
+                                {formatMinutes(grant.remainingMinutes)}
+                                <span className="ml-1 font-sans text-[10px] text-muted">
+                                  {isVi ? "còn lại" : "left"}
+                                </span>
+                              </p>
+                            </div>
+                            <Progress
+                              value={100 - usedPercent}
+                              tone={usedPercent > 70 ? "warning" : "accent"}
+                              className="mt-3"
+                            />
+                            <div className="mt-1.5 flex justify-between text-[10px] text-muted">
+                              <span>
+                                {formatMinutes(grant.consumedMinutes)} {isVi ? "đã dùng" : "spent"}
+                              </span>
+                              <span>
+                                {formatMinutes(grant.grantedMinutes)} {isVi ? "được cấp" : "granted"}
+                              </span>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <div>
+                    <CardTitle>{isVi ? "Dùng thời gian" : "Spend time"}</CardTitle>
+                    <p className="mt-1 text-[12px] text-muted">
+                      {isVi
+                        ? "Quy đổi số phút kiếm được thành giờ nghỉ ngơi."
+                        : "Turn earned minutes into a real break."}
+                    </p>
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  <SpendForm grants={activeGrants} timezone={timezone} />
+                </CardContent>
+              </Card>
+            </div>
+          </>
+        }
+        goalsPanel={
+          <>
+            <FocusBalanceScale
+              earnedMinutes={wallet.earnedMinutes}
+              consumedMinutes={wallet.consumedMinutes}
+            />
+            <RewardTierCard earnedMinutes={wallet.earnedMinutes} />
+            <RewardWishlistCard availableMinutes={wallet.availableMinutes} />
+            <DistractionCostCalculator availableMinutes={wallet.availableMinutes} />
+            <Card>
+              <CardContent className="pt-5">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="size-4 text-success" />
+                  <p className="text-[12.5px] font-medium">
+                    {isVi ? "Nguyên tắc của cổng" : "The rule of the gate"}
+                  </p>
+                </div>
+                <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
+                  {isVi
+                    ? "Phút thưởng chỉ có được khi hoàn thành kế hoạch ngày với các phiên tập trung hợp lệ."
+                    : "Minutes are only earned by completed plans with verified focus. Spending is logged against the grant — no hidden math, no infinite scroll."}
+                </p>
+                <p className="mt-3 text-[10.5px] text-muted">
+                  {isVi
+                    ? `Múi giờ: ${timezone} · Phần thưởng hết hạn lúc 04:00 sáng.`
+                    : `Time zone: ${timezone} · Grants expire at 04:00 local time.`}
+                </p>
+              </CardContent>
+            </Card>
+          </>
+        }
+        ledgerPanel={
+          <>
+            <WalletInsightsStrip
+              streakFreezeCount={v2.streakFreezeCount}
+              ledger={wallet.ledger}
+              locale={locale}
+            />
+            <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+              <Card>
+                <CardHeader>
+                  <div>
+                    <CardTitle>{isVi ? "Sổ cái giao dịch" : "Ledger"}</CardTitle>
+                    <p className="mt-1 text-[12px] text-muted">
+                      {isVi
+                        ? "Mọi thay đổi số dư của bạn theo thứ tự thời gian."
+                        : "Every change to your balance, in order."}
+                    </p>
+                  </div>
+                </CardHeader>
+                <CardContent className="pt-4">
+                  {wallet.ledger.length === 0 ? (
+                    <EmptyState
+                      icon={History}
+                      title={isVi ? "Chưa có giao dịch" : "No ledger entries"}
+                      description={
+                        isVi
+                          ? "Các lần nhận hoặc dùng phút thưởng sẽ hiển thị tại đây."
+                          : "Earning or spending minutes will show here with an audit trail."
+                      }
+                      className="px-5 py-7"
+                    />
+                  ) : (
+                    <WalletLedgerList
+                      isVi={isVi}
+                      items={wallet.ledger.map((entry) => ({
+                        id: entry.id,
+                        deltaMinutes: entry.deltaMinutes,
+                        reasonLabel: humanizeLocalized(entry.reason),
+                        formattedDate: formatDate(
+                          entry.createdAt,
+                          { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
+                          timezone,
+                          locale,
+                        ),
+                        note: entry.note,
+                        formattedMinutes: formatMinutes(Math.abs(entry.deltaMinutes)),
+                      }))}
+                    />
+                  )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>{isVi ? "Sử dụng gần đây" : "Recent usage"}</CardTitle>
+                  <Clock3 className="size-4 text-muted" strokeWidth={1.8} />
+                </CardHeader>
+                <CardContent className="pt-4">
+                  {wallet.usage.length === 0 ? (
+                    <EmptyState
+                      icon={Clock3}
+                      title={isVi ? "Chưa dùng phút nào" : "Nothing spent yet"}
+                      description={
+                        isVi
+                          ? "Thời gian giải trí đã ghi nhận sẽ hiện ở đây."
+                          : "Logged entertainment time will appear here."
+                      }
+                      className="px-5 py-7"
+                    />
+                  ) : (
+                    <ul className="space-y-3">
+                      {wallet.usage.map((event) => (
+                        <li key={event.id} className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-[12px] font-medium">{event.displayName}</p>
                             <p className="mt-0.5 text-[10.5px] text-muted">
-                              {isVi ? "Hết hạn " : "Expires "}
                               {formatDate(
-                                grant.expiresAt,
-                                { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
+                                event.startedAt,
+                                { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
                                 timezone,
                                 locale,
                               )}
                             </p>
                           </div>
-                          <p className="font-display text-[24px] leading-none">
-                            {formatMinutes(grant.remainingMinutes)}
-                            <span className="ml-1 font-sans text-[10px] text-muted">
-                              {isVi ? "còn lại" : "left"}
-                            </span>
-                          </p>
-                        </div>
-                        <Progress
-                          value={100 - usedPercent}
-                          tone={usedPercent > 70 ? "warning" : "accent"}
-                          className="mt-3"
-                        />
-                        <div className="mt-1.5 flex justify-between text-[10px] text-muted">
-                          <span>
-                            {formatMinutes(grant.consumedMinutes)} {isVi ? "đã dùng" : "spent"}
+                          <span className="shrink-0 text-[11px] font-medium">
+                            {formatDurationSeconds(event.durationSeconds)}
                           </span>
-                          <span>
-                            {formatMinutes(grant.grantedMinutes)} {isVi ? "được cấp" : "granted"}
-                          </span>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle>{isVi ? "Sổ cái giao dịch" : "Ledger"}</CardTitle>
-                <p className="mt-1 text-[12px] text-muted">
-                  {isVi
-                    ? "Mọi thay đổi số dư của bạn theo thứ tự thời gian."
-                    : "Every change to your balance, in order."}
-                </p>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-4">
-              {wallet.ledger.length === 0 ? (
-                <EmptyState
-                  icon={History}
-                  title={isVi ? "Chưa có giao dịch" : "No ledger entries"}
-                  description={
-                    isVi
-                      ? "Các lần nhận hoặc dùng phút thưởng sẽ hiển thị tại đây."
-                      : "Earning or spending minutes will show here with an audit trail."
-                  }
-                  className="px-5 py-7"
-                />
-              ) : (
-                <WalletLedgerList
-                  isVi={isVi}
-                  items={wallet.ledger.map((entry) => ({
-                    id: entry.id,
-                    deltaMinutes: entry.deltaMinutes,
-                    reasonLabel: humanizeLocalized(entry.reason),
-                    formattedDate: formatDate(
-                      entry.createdAt,
-                      { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
-                      timezone,
-                      locale,
-                    ),
-                    note: entry.note,
-                    formattedMinutes: formatMinutes(Math.abs(entry.deltaMinutes)),
-                  }))}
-                />
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <aside className="space-y-4">
-          <Card>
-            <CardHeader>
-              <div>
-                <CardTitle>{isVi ? "Dùng thời gian" : "Spend time"}</CardTitle>
-                <p className="mt-1 text-[12px] text-muted">
-                  {isVi
-                    ? "Quy đổi số phút kiếm được thành giờ nghỉ ngơi."
-                    : "Turn earned minutes into a real break."}
-                </p>
-              </div>
-            </CardHeader>
-            <CardContent className="pt-4">
-              <SpendForm grants={activeGrants} timezone={timezone} />
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>{isVi ? "Sử dụng gần đây" : "Recent usage"}</CardTitle>
-              <Clock3 className="size-4 text-muted" strokeWidth={1.8} />
-            </CardHeader>
-            <CardContent className="pt-4">
-              {wallet.usage.length === 0 ? (
-                <EmptyState
-                  icon={Clock3}
-                  title={isVi ? "Chưa dùng phút nào" : "Nothing spent yet"}
-                  description={
-                    isVi
-                      ? "Thời gian giải trí đã ghi nhận sẽ hiện ở đây."
-                      : "Logged entertainment time will appear here."
-                  }
-                  className="px-5 py-7"
-                />
-              ) : (
-                <ul className="space-y-3">
-                  {wallet.usage.map((event) => (
-                    <li key={event.id} className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate text-[12px] font-medium">{event.displayName}</p>
-                        <p className="mt-0.5 text-[10.5px] text-muted">
-                          {formatDate(
-                            event.startedAt,
-                            { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
-                            timezone,
-                            locale,
-                          )}
-                        </p>
-                      </div>
-                      <span className="shrink-0 text-[11px] font-medium">
-                        {formatDurationSeconds(event.durationSeconds)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-5">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="size-4 text-success" />
-                <p className="text-[12.5px] font-medium">
-                  {isVi ? "Nguyên tắc của cổng" : "The rule of the gate"}
-                </p>
-              </div>
-              <p className="mt-2 text-[11.5px] leading-relaxed text-muted">
-                {isVi
-                  ? "Phút thưởng chỉ có được khi hoàn thành kế hoạch ngày với các phiên tập trung hợp lệ."
-                  : "Minutes are only earned by completed plans with verified focus. Spending is logged against the grant — no hidden math, no infinite scroll."}
-              </p>
-              <p className="mt-3 text-[10.5px] text-muted">
-                {isVi
-                  ? `Múi giờ: ${timezone} · Phần thưởng hết hạn lúc 04:00 sáng.`
-                  : `Time zone: ${timezone} · Grants expire at 04:00 local time.`}
-              </p>
-            </CardContent>
-          </Card>
-        </aside>
-      </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </>
+        }
+      />
 
       <p className="mt-6 flex items-center gap-1.5 text-[10.5px] text-muted">
         <Timer className="size-3" />{" "}

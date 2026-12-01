@@ -3,6 +3,8 @@ package com.focusgate.app.ui
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -1083,7 +1085,12 @@ fun HomeScreen(
                         }
                     }
                 }
-                // FocusGate 7.0: Floating Pill Bottom Navigation Dock
+                // FocusGate 33.0: Floating Glass Bottom Navigation Dock 2.0
+                val mustDoRemaining = remember(planSnapshot) {
+                    planSnapshot?.plan?.tasks?.count {
+                        it.kind == "must_do" && it.status != "completed"
+                    } ?: 0
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1091,45 +1098,49 @@ fun HomeScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(28.dp),
-                        tonalElevation = 8.dp,
-                        shadowElevation = 10.dp,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
+                        shape = RoundedCornerShape(30.dp),
+                        tonalElevation = 10.dp,
+                        shadowElevation = 12.dp,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .padding(horizontal = 7.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.SpaceEvenly,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val navTabs = listOf(
-                                Triple(HomeBottomTab.TODAY, tr("Today", "Hôm nay"), "today"),
-                                Triple(HomeBottomTab.WEB, tr("Web", "Web"), "web"),
-                                Triple(
-                                    HomeBottomTab.GUARD,
-                                    if (pendingBlocked.isNotEmpty()) {
-                                        "${tr("Guard", "Bảo vệ")} (${pendingBlocked.size})"
-                                    } else {
-                                        tr("Guard", "Bảo vệ")
-                                    },
-                                    "guard",
-                                ),
+                                Triple(HomeBottomTab.TODAY, tr("Today", "Hôm nay"), mustDoRemaining),
+                                Triple(HomeBottomTab.WEB, tr("Web", "Web"), 0),
+                                Triple(HomeBottomTab.GUARD, tr("Guard", "Bảo vệ"), pendingBlocked.size),
                             )
-                            navTabs.forEach { (itemTab, itemLabel, _) ->
+                            navTabs.forEach { (itemTab, itemLabel, badgeCount) ->
                                 val selected = bottomTab == itemTab
+                                val pillBg by animateColorAsState(
+                                    targetValue = if (selected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    animationSpec = tween(durationMillis = 220),
+                                    label = "dock_pill_bg",
+                                )
+                                val contentColor by animateColorAsState(
+                                    targetValue = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    animationSpec = tween(durationMillis = 220),
+                                    label = "dock_pill_fg",
+                                )
                                 Row(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(22.dp))
-                                        .background(
-                                            if (selected) {
-                                                MaterialTheme.colorScheme.primaryContainer
-                                            } else {
-                                                Color.Transparent
-                                            },
-                                        )
+                                        .background(pillBg)
                                         .clickable {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             if (itemTab == HomeBottomTab.TODAY && bottomTab != HomeBottomTab.TODAY) {
@@ -1139,7 +1150,7 @@ fun HomeScreen(
                                                 bottomTab = itemTab
                                             }
                                         }
-                                        .padding(horizontal = 16.dp, vertical = 9.dp),
+                                        .padding(horizontal = 14.dp, vertical = 9.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
@@ -1152,12 +1163,33 @@ fun HomeScreen(
                                         text = itemLabel,
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
+                                        color = contentColor,
+                                        maxLines = 1,
                                     )
+                                    if (badgeCount > 0) {
+                                        val isUrgentToday = itemTab == HomeBottomTab.TODAY
+                                        Surface(
+                                            shape = RoundedCornerShape(99.dp),
+                                            color = when {
+                                                selected -> MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.16f)
+                                                isUrgentToday -> MaterialTheme.colorScheme.primary
+                                                else -> MaterialTheme.colorScheme.surfaceVariant
+                                            },
+                                        ) {
+                                            Text(
+                                                text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = when {
+                                                    selected -> MaterialTheme.colorScheme.onPrimaryContainer
+                                                    isUrgentToday -> MaterialTheme.colorScheme.onPrimary
+                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -2560,34 +2592,49 @@ fun HomeScreen(
                                                 backgroundContent = {
                                                     val swipingRight = swipeState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
                                                     val swipingLeft = swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart
+                                                    val swipeBg by animateColorAsState(
+                                                        targetValue = when {
+                                                            swipingRight -> Color(0xFF10B981).copy(alpha = 0.22f)
+                                                            swipingLeft -> MaterialTheme.colorScheme.primaryContainer
+                                                            else -> Color.Transparent
+                                                        },
+                                                        animationSpec = tween(durationMillis = 160),
+                                                        label = "task_swipe_bg",
+                                                    )
                                                     Box(
                                                         modifier = Modifier
                                                             .fillMaxSize()
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .background(
-                                                                when {
-                                                                    swipingRight -> Color(0x2E34D399)
-                                                                    swipingLeft -> MaterialTheme.colorScheme.primaryContainer
-                                                                    else -> Color.Transparent
-                                                                },
-                                                            )
-                                                            .padding(horizontal = 14.dp),
+                                                            .clip(RoundedCornerShape(14.dp))
+                                                            .background(swipeBg)
+                                                            .padding(horizontal = 16.dp),
                                                         contentAlignment = if (swipingLeft) Alignment.CenterEnd else Alignment.CenterStart,
                                                     ) {
                                                         if (swipingRight) {
-                                                            Text(
-                                                                tr("✓ Swipe to complete", "✓ Vuốt để hoàn thành"),
-                                                                style = MaterialTheme.typography.labelMedium,
-                                                                color = Color(0xFF0D7A58),
-                                                                fontWeight = FontWeight.SemiBold,
-                                                            )
+                                                            Surface(
+                                                                shape = RoundedCornerShape(99.dp),
+                                                                color = Color(0xFF10B981),
+                                                            ) {
+                                                                Text(
+                                                                    tr("✓ Complete", "✓ Hoàn thành"),
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    color = Color.White,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                                                )
+                                                            }
                                                         } else if (swipingLeft) {
-                                                            Text(
-                                                                tr("⚡ Focus 25m", "⚡ Tập trung 25p"),
-                                                                style = MaterialTheme.typography.labelMedium,
-                                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                                fontWeight = FontWeight.SemiBold,
-                                                            )
+                                                            Surface(
+                                                                shape = RoundedCornerShape(99.dp),
+                                                                color = MaterialTheme.colorScheme.primary,
+                                                            ) {
+                                                                Text(
+                                                                    tr("⚡ Focus 25m", "⚡ Tập trung 25p"),
+                                                                    style = MaterialTheme.typography.labelMedium,
+                                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 },

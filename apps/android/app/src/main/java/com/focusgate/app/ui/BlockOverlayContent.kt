@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -42,9 +43,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -141,40 +149,52 @@ fun BlockOverlayContent(
             horizontalAlignment = Alignment.Start,
         ) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
-                    modifier = Modifier.size(54.dp),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .scale(breathScale)
-                            .clip(CircleShape)
-                            .background(overlayAccent.copy(alpha = 0.2f))
-                            .border(1.5.dp, overlayAccent, CircleShape),
-                    )
-                    AiRobotAvatar(
-                        size = 42.dp,
-                        mood = RobotMood.IDLE,
-                    )
+                        modifier = Modifier.size(54.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(52.dp)
+                                .scale(breathScale)
+                                .clip(CircleShape)
+                                .background(overlayAccent.copy(alpha = 0.2f))
+                                .border(1.5.dp, overlayAccent, CircleShape),
+                        )
+                        AiRobotAvatar(
+                            size = 42.dp,
+                            mood = RobotMood.IDLE,
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "GATEBOT · FOCUSGATE",
+                            color = overlayAccent,
+                            fontSize = 12.sp,
+                            letterSpacing = 1.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = if (isVi) "Hít thở chậm 4 giây, quay lại làm nốt nhé…" else "Take a 4-second breath, let's finish strong…",
+                            color = Color(0xFFB4A3A6),
+                            fontSize = 12.sp,
+                        )
+                    }
                 }
-                Column {
-                    Text(
-                        text = if (isVi) "GATEBOT · FOCUSGATE" else "GATEBOT · FOCUSGATE",
-                        color = Color(0xFFF87171),
-                        fontSize = 12.sp,
-                        letterSpacing = 1.5.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = if (isVi) "Hít thở chậm 4 giây, quay lại làm nốt nhé…" else "Take a 4-second breath, let's finish strong…",
-                        color = Color(0xFFB4A3A6),
-                        fontSize = 12.sp,
-                    )
-                }
+                MiniStoneArchwayEmblem(
+                    accentColor = overlayAccent,
+                    breathScale = breathScale,
+                    modifier = Modifier.size(width = 56.dp, height = 58.dp),
+                )
             }
 
             Text(
@@ -478,5 +498,109 @@ fun BlockOverlayContent(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MiniStoneArchwayEmblem(
+    accentColor: Color,
+    breathScale: Float,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val archCy = h * 0.44f
+        val rOut = w * 0.43f
+        val rIn = w * 0.25f
+        val baseY = h * 0.88f
+
+        // Breathing ambient aura inside archway
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    accentColor.copy(alpha = 0.42f * breathScale.coerceIn(0.75f, 1.1f)),
+                    accentColor.copy(alpha = 0.08f),
+                    Color.Transparent,
+                ),
+                center = Offset(cx, archCy + h * 0.06f),
+                radius = rOut * 1.15f,
+            ),
+            radius = rOut * 1.15f,
+            center = Offset(cx, archCy + h * 0.06f),
+        )
+
+        // Left & right stone pillars
+        val pillarW = rOut - rIn
+        val pillarH = baseY - archCy
+        val stoneFill = Color(0xFF473A38)
+        val stoneEdge = Color(0xFF1F1616)
+        val stoneHighlight = Color(0xFF6B5854)
+
+        drawRoundRect(
+            color = stoneFill,
+            topLeft = Offset(cx - rOut, archCy),
+            size = Size(pillarW, pillarH),
+            cornerRadius = CornerRadius(2f, 2f),
+        )
+        drawRoundRect(
+            color = stoneFill,
+            topLeft = Offset(cx + rIn, archCy),
+            size = Size(pillarW, pillarH),
+            cornerRadius = CornerRadius(2f, 2f),
+        )
+
+        // 7 sculpted voussoir arch stones
+        val segments = 7
+        val stepRad = Math.PI / segments
+        for (i in 0 until segments) {
+            val a0 = Math.PI + i * stepRad
+            val a1 = Math.PI + (i + 1) * stepRad
+            val isKeystone = i == 3
+            val ro = if (isKeystone) rOut * 1.08f else rOut
+            val ri = if (isKeystone) rIn * 0.96f else rIn
+            val path = Path().apply {
+                moveTo(cx + (ro * cos(a0)).toFloat(), archCy + (ro * sin(a0)).toFloat())
+                lineTo(cx + (ro * cos(a1)).toFloat(), archCy + (ro * sin(a1)).toFloat())
+                lineTo(cx + (ri * cos(a1)).toFloat(), archCy + (ri * sin(a1)).toFloat())
+                lineTo(cx + (ri * cos(a0)).toFloat(), archCy + (ri * sin(a0)).toFloat())
+                close()
+            }
+            drawPath(
+                path = path,
+                color = if (isKeystone) stoneHighlight else stoneFill,
+            )
+            drawPath(
+                path = path,
+                color = stoneEdge,
+                style = Stroke(width = 1.1f),
+            )
+        }
+
+        // Glowing inner arch rim
+        drawArc(
+            color = accentColor.copy(alpha = 0.85f),
+            startAngle = 180f,
+            sweepAngle = 180f,
+            useCenter = false,
+            topLeft = Offset(cx - rIn, archCy - rIn),
+            size = Size(rIn * 2f, rIn * 2f),
+            style = Stroke(width = 2.2f),
+        )
+
+        // Base plinths
+        drawRoundRect(
+            color = stoneHighlight,
+            topLeft = Offset(cx - rOut - 3f, baseY),
+            size = Size(pillarW + 6f, h * 0.08f),
+            cornerRadius = CornerRadius(2.5f, 2.5f),
+        )
+        drawRoundRect(
+            color = stoneHighlight,
+            topLeft = Offset(cx + rIn - 3f, baseY),
+            size = Size(pillarW + 6f, h * 0.08f),
+            cornerRadius = CornerRadius(2.5f, 2.5f),
+        )
     }
 }

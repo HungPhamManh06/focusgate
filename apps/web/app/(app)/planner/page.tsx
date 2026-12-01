@@ -47,6 +47,7 @@ import { DayEndCountdownPill } from "./day-end-countdown-pill";
 import { DeadlineMiniCalendar } from "./deadline-mini-calendar";
 import { PlanTaskRow } from "./plan-task-row";
 import { PlannerCapacityBar } from "./planner-capacity-bar";
+import { PlannerModeSwitcher } from "./planner-mode-switcher";
 import { PlannerTabsShell } from "./planner-tabs-shell";
 import { TemplatesRoutinesCard } from "./templates-routines-card";
 import { TomorrowPreviewCard } from "./tomorrow-preview-card";
@@ -217,6 +218,20 @@ export default async function PlannerPage() {
         }
       />
 
+      <PlannerModeSwitcher
+        upcomingCount={backlog.filter((t) => Boolean(t.dueDate)).length}
+        upcomingPanel={
+          <div className="mt-5">
+            <UpcomingPlannerView
+              tasks={backlog}
+              todayIso={today}
+              todayPlanId={plan?.id ?? null}
+              todayPlanTaskIds={(plan?.tasks ?? []).map((t) => t.taskId)}
+            />
+          </div>
+        }
+        todayPanel={
+          <>
       {!plan ? (
         <div className="mt-7 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <Card className="overflow-hidden">
@@ -711,6 +726,9 @@ export default async function PlannerPage() {
             completedTasks={plan?.tasks.filter((t) => Boolean(t.completedAt)).length ?? 0}
             focusMinutes={plan?.progress.focusDone ?? 0}
           />
+        }
+      />
+          </>
         }
       />
     </div>

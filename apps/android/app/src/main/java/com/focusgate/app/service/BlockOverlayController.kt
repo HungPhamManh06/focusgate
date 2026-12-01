@@ -45,14 +45,22 @@ class BlockOverlayController(private val context: Context) {
             setViewTreeLifecycleOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
             setContent {
-                FocusGateTheme {
+                val preset = AgentPreferences.getAppThemePreset(context)
+                val topPriorityTask = AgentPreferences.getWidgetTasksPreview(context)
+                    .lineSequence()
+                    .map { it.trim().removePrefix("•").removePrefix("☐").trim() }
+                    .firstOrNull { it.isNotBlank() && !it.startsWith("✓") }
+                    .orEmpty()
+                FocusGateTheme(preset = preset) {
                     BlockOverlayContent(
                         appLabel = appLabel,
                         allowEmergency = AgentPreferences.canUseEmergencyToday(context),
                         isVi = AgentPreferences.getLanguage(context) == "vi",
                         planSummary = AgentPreferences.getPlanSummaryText(context),
+                        topPriorityTask = topPriorityTask,
                         strictFrictionMode = AgentPreferences.isStrictFrictionMode(context),
                         isBedtimeMode = AgentPreferences.isCurrentlyBedtime(context),
+                        themePreset = preset,
                         onBackHome = onBackHome,
                         onOpenFocusGate = onOpenFocusGate,
                         onEmergency = {
