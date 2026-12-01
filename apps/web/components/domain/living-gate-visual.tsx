@@ -1,11 +1,13 @@
+import { useId } from "react";
 import type { PlanStatus } from "@/lib/data/types";
-import { getGateThemeSpec, type GateThemeId } from "@/lib/domain/gate-themes";
+import { type GateThemeId } from "@/lib/domain/gate-themes";
 import { cn } from "@/lib/utils";
 
 /**
- * FocusGate 29.0: Monumental Sculpted FocusGate Portal.
- * Layered stone/bronze pillars, volumetric inner sanctuary glow,
- * faceted crystal progress gems, engraved keystone crest, and crisp typography.
+ * FocusGate 30.0: 3D Illuminated Voussoir Stone Archway Portal.
+ * 13 sculpted 3D beveled stone blocks (3 left pillar + 7 arch voussoirs with keystone + 3 right pillar),
+ * warm internal stone illumination proportional to Must-do completion, volumetric inner portal glow,
+ * pedestal plinths, and soft floor light reflection.
  */
 export function LivingGateVisual({
   status,
@@ -13,7 +15,6 @@ export function LivingGateVisual({
   mustDoTotal,
   isUnlocked,
   locale = "en",
-  themeId = "stone",
 }: {
   status: PlanStatus | null;
   mustDoCompleted: number;
@@ -22,27 +23,72 @@ export function LivingGateVisual({
   locale?: "en" | "vi";
   themeId?: GateThemeId;
 }) {
+  const uid = useId().replace(/:/g, "");
   const isVi = locale === "vi";
-  const theme = getGateThemeSpec(themeId);
   const isDraft = status === "draft" || status === null;
   const open = isUnlocked || status === "completed";
-  const percent = mustDoTotal > 0 ? Math.min(100, Math.round((mustDoCompleted / mustDoTotal) * 100)) : 0;
+  const percent =
+    mustDoTotal > 0 ? Math.min(100, Math.round((mustDoCompleted / mustDoTotal) * 100)) : 0;
 
-  // Faceted gemstone crystals evenly spaced along the upper stone arch
-  const pinCount = Math.min(Math.max(mustDoTotal, 0), 10);
-  const completedPins =
-    mustDoTotal > 0 ? Math.round((mustDoCompleted / mustDoTotal) * pinCount) : 0;
-  const pins = Array.from({ length: pinCount }, (_, idx) => {
-    const t = pinCount === 1 ? 0.5 : idx / (pinCount - 1);
-    const angleDeg = 175 - t * 170;
+  // 13 architectural stone blocks arranged from bottom-left -> arch keystone -> bottom-right
+  const totalBlocks = 13;
+  const litBlocks = open
+    ? totalBlocks
+    : isDraft
+      ? 0
+      : mustDoTotal > 0
+        ? Math.min(totalBlocks, Math.round((mustDoCompleted / mustDoTotal) * totalBlocks))
+        : 0;
+
+  // Geometry constants in 176x168 viewBox
+  const cx = 88;
+  const archCy = 78;
+  const archR = 49;
+
+  // 3 left pillar blocks (bottom to top: idx 0, 1, 2)
+  const leftPillarBlocks = [
+    { idx: 0, x: cx - archR, y: 128, w: 22, h: 17, rot: 0, isKeystone: false },
+    { idx: 1, x: cx - archR, y: 109, w: 22, h: 17, rot: 0, isKeystone: false },
+    { idx: 2, x: cx - archR, y: 90, w: 22, h: 17, rot: 0, isKeystone: false },
+  ];
+
+  // 7 arch voussoir blocks (left to right: idx 3..9, with idx 6 as apex keystone)
+  const archBlocks = Array.from({ length: 7 }, (_, i) => {
+    const idx = 3 + i;
+    const t = i / 6; // 0 -> 1
+    const angleDeg = 166 - t * 152; // 166° (left) -> 90° (apex) -> 14° (right)
     const rad = (angleDeg * Math.PI) / 180;
-    const cx = 80 + Math.cos(rad) * 53;
-    const cy = 76 - Math.sin(rad) * 53;
-    return { cx, cy, lit: open || idx < completedPins };
+    const bx = cx + Math.cos(rad) * archR;
+    const by = archCy - Math.sin(rad) * archR;
+    const isKeystone = i === 3;
+    // Rotate block so its height points radially along the arch
+    const rot = 90 - angleDeg;
+    return {
+      idx,
+      x: bx,
+      y: by,
+      w: isKeystone ? 22 : 19,
+      h: isKeystone ? 24 : 21,
+      rot,
+      isKeystone,
+    };
   });
 
-  const archLength = 294;
-  const dashOffset = archLength * (1 - (open ? 1 : percent / 100));
+  // 3 right pillar blocks (top to bottom: idx 10, 11, 12)
+  const rightPillarBlocks = [
+    { idx: 10, x: cx + archR, y: 90, w: 22, h: 17, rot: 0, isKeystone: false },
+    { idx: 11, x: cx + archR, y: 109, w: 22, h: 17, rot: 0, isKeystone: false },
+    { idx: 12, x: cx + archR, y: 128, w: 22, h: 17, rot: 0, isKeystone: false },
+  ];
+
+  const allBlocks = [...leftPillarBlocks, ...archBlocks, ...rightPillarBlocks];
+
+  const litGradId = `fg-stone-lit-${uid}`;
+  const darkGradId = `fg-stone-dark-${uid}`;
+  const plinthGradId = `fg-plinth-${uid}`;
+  const portalGlowId = `fg-portal-glow-${uid}`;
+  const floorGlowId = `fg-floor-glow-${uid}`;
+  const glowFilterId = `fg-stone-bloom-${uid}`;
 
   return (
     <div
@@ -60,167 +106,203 @@ export function LivingGateVisual({
     >
       <div
         className={cn(
-          "relative flex items-center justify-center rounded-2xl border px-4 py-3.5 transition-colors",
+          "relative flex items-center justify-center rounded-2xl border px-3.5 py-3 transition-all",
           open
-            ? "border-success/40 bg-gradient-to-b from-[#0b231b] via-[#0e1b17] to-[#0a1412] text-[#faf7f5] shadow-[0_14px_36px_-14px_rgba(16,185,129,0.5)]"
+            ? "border-success/45 bg-gradient-to-b from-[#0b231b] via-[#0d1915] to-[#08110e] text-[#faf7f5] shadow-[0_16px_40px_-14px_rgba(16,185,129,0.5)]"
             : isDraft
-              ? "border-dashed border-line bg-surface-2/60"
-              : "border-white/10 bg-gradient-to-b from-[#1f1215] via-[#150d0f] to-[#0f090a] text-[#faf7f5] shadow-[0_14px_36px_-16px_rgba(185,28,28,0.45)]",
+              ? "border-dashed border-line bg-surface-2/70"
+              : "border-white/10 bg-gradient-to-b from-[#211516] via-[#150e0f] to-[#0d090a] text-[#faf7f5] shadow-[0_16px_40px_-16px_rgba(0,0,0,0.65)]",
         )}
       >
-        <svg viewBox="0 0 160 156" className="h-[144px] w-[150px] overflow-visible" fill="none">
+        <svg viewBox="0 0 176 164" className="h-[154px] w-[166px] overflow-visible" fill="none">
           <defs>
-            <radialGradient id="fg-portal-sanctuary" cx="80" cy="78" r="56" gradientUnits="userSpaceOnUse">
+            {/* Lit 3D stone face gradient: warm ivory-gold (or luminous emerald when unlocked) */}
+            <linearGradient id={litGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={open ? "#ecfdf5" : "#fffbeb"} />
+              <stop offset="48%" stopColor={open ? "#6ee7b7" : "#fde68a"} />
+              <stop offset="100%" stopColor={open ? "#10b981" : "#d99b52"} />
+            </linearGradient>
+
+            {/* Unlit 3D sandstone/basalt face gradient */}
+            <linearGradient id={darkGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={isDraft ? "#9ca3af" : "#73635d"} stopOpacity={isDraft ? "0.45" : "1"} />
+              <stop offset="55%" stopColor={isDraft ? "#6b7280" : "#4a3e3a"} stopOpacity={isDraft ? "0.35" : "1"} />
+              <stop offset="100%" stopColor={isDraft ? "#4b5563" : "#2c2422"} stopOpacity={isDraft ? "0.4" : "1"} />
+            </linearGradient>
+
+            {/* Pedestal plinth 3D gradient */}
+            <linearGradient id={plinthGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={open ? "#6ee7b7" : isDraft ? "#9ca3af" : "#8a7870"} />
+              <stop offset="50%" stopColor={open ? "#10b981" : isDraft ? "#6b7280" : "#544742"} />
+              <stop offset="100%" stopColor={open ? "#064e3b" : isDraft ? "#4b5563" : "#2b2321"} />
+            </linearGradient>
+
+            {/* Volumetric inner sanctuary glow */}
+            <radialGradient id={portalGlowId} cx="88" cy="86" r="56" gradientUnits="userSpaceOnUse">
               <stop
                 offset="0%"
-                stopColor={open ? "#34d399" : theme.accentHex}
-                stopOpacity={open ? "0.42" : isDraft ? "0.08" : "0.34"}
+                stopColor={open ? "#34d399" : "#fbbf24"}
+                stopOpacity={open ? "0.45" : litBlocks > 0 ? "0.26" : "0.08"}
               />
               <stop
                 offset="65%"
-                stopColor={open ? "#065f46" : "#450a0a"}
-                stopOpacity={isDraft ? "0" : "0.18"}
+                stopColor={open ? "#065f46" : "#92400e"}
+                stopOpacity={open ? "0.18" : "0.10"}
               />
               <stop offset="100%" stopColor="#000000" stopOpacity="0" />
             </radialGradient>
-            <linearGradient id="fg-stone-arch" x1="26" y1="18" x2="134" y2="138" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor={open ? "#a7f3d0" : "#e5d5cf"} stopOpacity={isDraft ? "0.4" : "0.75"} />
-              <stop offset="50%" stopColor={open ? "#10b981" : "#9c827b"} stopOpacity={isDraft ? "0.25" : "0.45"} />
-              <stop offset="100%" stopColor={open ? "#064e3b" : "#473432"} stopOpacity="0.65" />
-            </linearGradient>
-            <linearGradient id="fg-progress-beam" x1="26" y1="136" x2="134" y2="24" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor={open ? "#10b981" : "#f59e0b"} />
-              <stop offset="50%" stopColor={open ? "#34d399" : "#ef4444"} />
-              <stop offset="100%" stopColor={open ? "#6ee7b7" : "#fb7185"} />
-            </linearGradient>
+
+            {/* Warm floor light spill under archway */}
+            <radialGradient id={floorGlowId} cx="88" cy="147" r="68" gradientUnits="userSpaceOnUse">
+              <stop
+                offset="0%"
+                stopColor={open ? "#34d399" : "#fde68a"}
+                stopOpacity={open ? "0.42" : litBlocks > 0 ? "0.28" : "0.1"}
+              />
+              <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+            </radialGradient>
+
+            {/* Soft bloom filter for illuminated stones */}
+            <filter id={glowFilterId} x="-35%" y="-35%" width="170%" height="170%">
+              <feGaussianBlur stdDeviation="3.2" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
           </defs>
 
-          {/* Deep Sanctuary Inner Arch Backdrop */}
+          {/* Soft floor shadow & warm light reflection */}
+          <ellipse cx="88" cy="147" rx="70" ry="10" fill={`url(#${floorGlowId})`} />
+          <ellipse cx="88" cy="146" rx="54" ry="4.5" fill="rgba(0,0,0,0.45)" />
+
+          {/* Deep dark portal chamber */}
           <path
-            d="M32 136V76a48 48 0 0 1 96 0v60H32Z"
-            fill={isDraft ? "transparent" : "rgba(0,0,0,0.34)"}
+            d="M44 142V78a44 44 0 0 1 88 0v64H44Z"
+            fill={isDraft ? "rgba(0,0,0,0.08)" : "#0b0708"}
           />
           <path
-            d="M32 136V76a48 48 0 0 1 96 0v60H32Z"
-            fill="url(#fg-portal-sanctuary)"
+            d="M44 142V78a44 44 0 0 1 88 0v64H44Z"
+            fill={`url(#${portalGlowId})`}
             className={open ? "fg-animate-gate" : undefined}
           />
 
-          {/* Subtle carved outer stone molding */}
+          {/* Inner carved stone arch shadow rim */}
           <path
-            d="M27 136V76a53 53 0 0 1 106 0v60"
-            stroke="url(#fg-stone-arch)"
-            strokeWidth="10"
-            strokeLinecap="butt"
-            strokeDasharray={isDraft ? "6 6" : undefined}
+            d="M46 142V78a42 42 0 0 1 84 0v64"
+            stroke={open ? "rgba(110,231,183,0.4)" : "rgba(253,230,138,0.18)"}
+            strokeWidth="2.5"
           />
 
-          {/* Metallic inner trim line */}
-          <path
-            d="M32.5 136V76a47.5 47.5 0 0 1 95 0v60"
-            stroke={open ? "rgba(110,231,183,0.45)" : isDraft ? "var(--line)" : "rgba(255,255,255,0.14)"}
-            strokeWidth="1.2"
-          />
-
-          {/* Glowing Progress Energy Arc */}
-          {!isDraft ? (
-            <path
-              d="M27 136V76a53 53 0 0 1 106 0v60"
-              stroke="url(#fg-progress-beam)"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-              strokeDasharray={archLength}
-              strokeDashoffset={dashOffset}
-              style={{ transition: "stroke-dashoffset 700ms cubic-bezier(0.22, 1, 0.36, 1)" }}
-            />
-          ) : null}
-
-          {/* Sculpted Stone Plinths & Ground Threshold */}
-          <rect
-            x="20"
-            y="131"
-            width="14"
-            height="6"
-            rx="1.5"
-            fill={open ? "#10b981" : isDraft ? "var(--line)" : "#5c4542"}
-          />
-          <rect
-            x="126"
-            y="131"
-            width="14"
-            height="6"
-            rx="1.5"
-            fill={open ? "#10b981" : isDraft ? "var(--line)" : "#5c4542"}
-          />
-          <rect
-            x="14"
-            y="136"
-            width="132"
-            height="3.2"
-            rx="1.6"
-            fill={open ? "#34d399" : isDraft ? "var(--line)" : "rgba(255,255,255,0.28)"}
-          />
-
-          {/* Engraved Diamond Keystone Seal at Apex */}
-          <polygon
-            points="80,15 86,23 80,31 74,23"
-            fill={open ? "#34d399" : isDraft ? "var(--muted)" : "#fbbf24"}
-            stroke="#fffbeb"
-            strokeWidth="1.1"
-          />
-
-          {/* Faceted Gemstone Progress Crystals */}
-          {pins.map((pin, idx) => (
-            <g key={idx}>
-              {pin.lit ? (
-                <circle
-                  cx={pin.cx}
-                  cy={pin.cy}
-                  r="6.5"
-                  fill={open ? "#34d399" : "#fbbf24"}
-                  opacity="0.22"
+          {/* 3D Sculpted Voussoir Stone Blocks */}
+          {allBlocks.map((b) => {
+            const lit = b.idx < litBlocks;
+            return (
+              <g
+                key={b.idx}
+                transform={`translate(${b.x.toFixed(1)}, ${b.y.toFixed(1)}) rotate(${b.rot.toFixed(1)})`}
+                filter={lit ? `url(#${glowFilterId})` : undefined}
+              >
+                {/* 3D Extruded shadow bevel underneath */}
+                <rect
+                  x={-b.w / 2 - 1.2}
+                  y={-b.h / 2 + 1.8}
+                  width={b.w + 2.4}
+                  height={b.h + 1}
+                  rx={3.2}
+                  fill={lit ? (open ? "#047857" : "#92400e") : "#161110"}
+                  opacity={lit ? "0.75" : "0.85"}
                 />
-              ) : null}
-              <circle
-                cx={pin.cx}
-                cy={pin.cy}
-                r={pin.lit ? 3.8 : 2.8}
-                fill={
-                  pin.lit
-                    ? open
-                      ? "#34d399"
-                      : "#fbbf24"
-                    : isDraft
-                      ? "var(--surface)"
-                      : "#2a191b"
-                }
-                stroke={pin.lit ? "#fffbeb" : isDraft ? "var(--muted)" : "rgba(255,255,255,0.3)"}
-                strokeWidth="1.1"
+                {/* Main sculpted stone block face */}
+                <rect
+                  x={-b.w / 2}
+                  y={-b.h / 2}
+                  width={b.w}
+                  height={b.h}
+                  rx={2.8}
+                  fill={`url(#${lit ? litGradId : darkGradId})`}
+                  stroke={
+                    lit
+                      ? open
+                        ? "rgba(236,253,245,0.85)"
+                        : "rgba(255,251,235,0.88)"
+                      : "rgba(255,244,235,0.18)"
+                  }
+                  strokeWidth={b.isKeystone ? "1.2" : "0.9"}
+                />
+                {/* Top specular chisel highlight */}
+                <line
+                  x1={-b.w / 2 + 2.5}
+                  y1={-b.h / 2 + 1.8}
+                  x2={b.w / 2 - 2.5}
+                  y2={-b.h / 2 + 1.8}
+                  stroke="#ffffff"
+                  strokeOpacity={lit ? "0.65" : "0.18"}
+                  strokeWidth="1.1"
+                  strokeLinecap="round"
+                />
+                {/* Subtle inner core gleam on lit stones */}
+                {lit ? (
+                  <rect
+                    x={-b.w / 2 + 3.5}
+                    y={-b.h / 2 + 3.5}
+                    width={b.w - 7}
+                    height={b.h - 7}
+                    rx={1.5}
+                    fill="#ffffff"
+                    opacity="0.24"
+                  />
+                ) : null}
+              </g>
+            );
+          })}
+
+          {/* 3D Stone Pedestal Plinths (Left & Right Bases) */}
+          {[cx - archR, cx + archR].map((px, i) => (
+            <g key={i}>
+              {/* Upper plinth molding */}
+              <rect
+                x={px - 14}
+                y={136}
+                width={28}
+                height={5.5}
+                rx={1.6}
+                fill={`url(#${plinthGradId})`}
+                stroke="rgba(255,255,255,0.22)"
+                strokeWidth="0.7"
               />
-              {pin.lit ? (
-                <circle cx={pin.cx - 1.1} cy={pin.cy - 1.1} r="1" fill="#ffffff" opacity="0.85" />
-              ) : null}
+              {/* Lower heavy stone base */}
+              <rect
+                x={px - 16.5}
+                y={141}
+                width={33}
+                height={6}
+                rx={1.8}
+                fill={`url(#${plinthGradId})`}
+                stroke="rgba(255,255,255,0.18)"
+                strokeWidth="0.7"
+              />
             </g>
           ))}
 
-          {/* Clean Center Readout (no colliding lines behind text!) */}
+          {/* Clean Center Readout inside deep portal chamber */}
           <text
-            x="80"
-            y="92"
+            x="88"
+            y="95"
             textAnchor="middle"
             className="font-display tabular-nums"
             fill={isDraft ? "var(--ink)" : "#faf7f5"}
-            fontSize="29"
+            fontSize="28"
             fontWeight="600"
           >
             {mustDoCompleted}/{mustDoTotal}
           </text>
           <text
-            x="80"
-            y="112"
+            x="88"
+            y="114"
             textAnchor="middle"
-            fill={open ? "#6ee7b7" : isDraft ? "var(--muted)" : "rgba(250,247,245,0.72)"}
-            fontSize="9.5"
+            fill={open ? "#6ee7b7" : isDraft ? "var(--muted)" : "rgba(253,230,138,0.85)"}
+            fontSize="9"
             fontWeight="700"
             letterSpacing="1.8"
           >
