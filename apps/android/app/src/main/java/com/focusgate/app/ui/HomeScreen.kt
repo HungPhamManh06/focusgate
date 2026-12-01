@@ -256,6 +256,7 @@ fun HomeScreen(
     var newTaskKind by remember { mutableStateOf("must_do") }
     var newTaskFocusMinutes by remember { mutableIntStateOf(0) }
     var newTaskAddToToday by remember { mutableStateOf(true) }
+    var newTaskDayOffset by remember { mutableIntStateOf(0) }
     var addTaskBusy by remember { mutableStateOf(false) }
     var passwordInput by remember { mutableStateOf("") }
     var planSnapshot by remember { mutableStateOf<RemotePlanSnapshot?>(null) }
@@ -652,6 +653,24 @@ fun HomeScreen(
                         )
                     }
                 }
+                // FocusGate 31.0: Todoist-style Quick Future Date Selector
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        0 to tr("Today", "Hôm nay"),
+                        1 to tr("Tomorrow", "Ngày mai"),
+                        2 to tr("+2d", "Ngày kia"),
+                        7 to tr("Next wk", "Tuần sau"),
+                    ).forEach { (offset, label) ->
+                        FilterChip(
+                            selected = newTaskDayOffset == offset,
+                            onClick = {
+                                newTaskDayOffset = offset
+                                newTaskAddToToday = (offset == 0)
+                            },
+                            label = { Text(label, maxLines = 1, softWrap = false) },
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -664,7 +683,10 @@ fun HomeScreen(
                     )
                     Switch(
                         checked = newTaskAddToToday,
-                        onCheckedChange = { newTaskAddToToday = it },
+                        onCheckedChange = {
+                            newTaskAddToToday = it
+                            if (it) newTaskDayOffset = 0
+                        },
                     )
                 }
                 Row(
@@ -686,6 +708,11 @@ fun HomeScreen(
                             if (title.isEmpty()) return@Button
                             addTaskBusy = true
                             syncError = null
+                            val scheduledDateIso = run {
+                                val cal = java.util.Calendar.getInstance()
+                                cal.add(java.util.Calendar.DAY_OF_YEAR, newTaskDayOffset)
+                                java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(cal.time)
+                            }
                             scope.launch {
                                 try {
                                     val snap = withContext(Dispatchers.IO) {
@@ -695,17 +722,28 @@ fun HomeScreen(
                                             kind = newTaskKind,
                                             requiredFocusMinutes = newTaskFocusMinutes,
                                             addToTodayPlan = newTaskAddToToday,
+                                            dueDate = scheduledDateIso,
                                         )
                                     }
                                     planSnapshot = snap
                                     planUnlocked = snap.unlocked
                                     language = AgentPreferences.getLanguage(context)
+                                    val isFutureTask = newTaskDayOffset > 0
                                     newTaskTitle = ""
+                                    newTaskDayOffset = 0
+                                    newTaskAddToToday = true
                                     showAddTaskDialog = false
-                                    banner = tr(
-                                        "Task saved and synced to FocusGate Web.",
-                                        "Đã thêm nhiệm vụ và đồng bộ lên FocusGate Web.",
-                                    )
+                                    banner = if (isFutureTask) {
+                                        tr(
+                                            "Scheduled for $scheduledDateIso & synced to Web.",
+                                            "Đã lên lịch cho ngày $scheduledDateIso & đồng bộ lên Web.",
+                                        )
+                                    } else {
+                                        tr(
+                                            "Task saved and synced to FocusGate Web.",
+                                            "Đã thêm nhiệm vụ và đồng bộ lên FocusGate Web.",
+                                        )
+                                    }
                                 } catch (t: Throwable) {
                                     syncError = t.message ?: tr("Could not add task", "Không thể thêm nhiệm vụ")
                                     showAddTaskDialog = false

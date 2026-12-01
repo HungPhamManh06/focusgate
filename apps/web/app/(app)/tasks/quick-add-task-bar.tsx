@@ -4,6 +4,7 @@ import { CornerDownLeft, Loader2, Plus, Sparkles } from "lucide-react";
 import { useState, useTransition } from "react";
 import { createTaskAction } from "@/lib/actions/tasks";
 import { EMPTY_ACTION_STATE } from "@/lib/actions/types";
+import { parseNaturalDateFromTitle } from "@/lib/domain/upcoming-schedule";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
 
@@ -13,6 +14,7 @@ function parseQuickTask(raw: string): {
   category: "work" | "study" | "health" | "personal" | "other";
   estimatedMinutes: number;
   requiredFocusMinutes: number;
+  dueDate: string | null;
 } {
   let text = raw.trim();
   let kind: "must_do" | "should_do" | "bonus" = "should_do";
@@ -46,12 +48,16 @@ function parseQuickTask(raw: string): {
     }
   }
 
+  const todayLocal = new Date().toISOString().slice(0, 10);
+  const natural = parseNaturalDateFromTitle(text, todayLocal);
+
   return {
-    title: text.replace(/\s+/g, " ").trim(),
+    title: natural.cleanTitle.replace(/\s+/g, " ").trim(),
     kind,
     category,
     estimatedMinutes,
     requiredFocusMinutes: 0,
+    dueDate: natural.dueDate,
   };
 }
 
@@ -75,7 +81,7 @@ export function QuickAddTaskBar() {
       fd.set("priority", parsed.kind === "must_do" ? "high" : "medium");
       fd.set("estimatedMinutes", String(parsed.estimatedMinutes));
       fd.set("requiredFocusMinutes", String(parsed.requiredFocusMinutes));
-      fd.set("dueDate", "");
+      fd.set("dueDate", parsed.dueDate ?? "");
       const res = await createTaskAction(EMPTY_ACTION_STATE, fd);
       if (res.error) {
         toast.push("error", res.error);
@@ -83,7 +89,13 @@ export function QuickAddTaskBar() {
         setInput("");
         toast.push(
           "success",
-          isVi ? `Đã thêm "${parsed.title}" (${parsed.estimatedMinutes}p).` : `Added "${parsed.title}" (${parsed.estimatedMinutes}m).`,
+          parsed.dueDate
+            ? isVi
+              ? `Đã lên lịch "${parsed.title}" cho ${parsed.dueDate.slice(8, 10)}/${parsed.dueDate.slice(5, 7)}.`
+              : `Scheduled "${parsed.title}" for ${parsed.dueDate}.`
+            : isVi
+              ? `Đã thêm "${parsed.title}" (${parsed.estimatedMinutes}p).`
+              : `Added "${parsed.title}" (${parsed.estimatedMinutes}m).`,
         );
       }
     });

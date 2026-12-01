@@ -50,6 +50,7 @@ import { PlannerCapacityBar } from "./planner-capacity-bar";
 import { PlannerTabsShell } from "./planner-tabs-shell";
 import { TemplatesRoutinesCard } from "./templates-routines-card";
 import { TomorrowPreviewCard } from "./tomorrow-preview-card";
+import { UpcomingPlannerView } from "./upcoming-planner-view";
 import { V2PlannerTools } from "./v2-planner-tools";
 import { V3GoalsTimeline } from "./v3-goals-timeline";
 import { WeeklyTimeGrid } from "./weekly-time-grid";
@@ -652,6 +653,14 @@ export default async function PlannerPage() {
       )}
 
       <PlannerTabsShell
+        upcomingPanel={
+          <UpcomingPlannerView
+            tasks={backlog}
+            todayIso={today}
+            todayPlanId={plan?.id ?? null}
+            todayPlanTaskIds={(plan?.tasks ?? []).map((t) => t.taskId)}
+          />
+        }
         timelinePanel={
           <>
             <div className="mt-4 flex justify-end">

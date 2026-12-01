@@ -1,38 +1,46 @@
 "use client";
 
-import { CalendarClock, Layers, Wand2 } from "lucide-react";
+import { CalendarClock, CalendarRange, Layers, Wand2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { cn } from "@/lib/utils";
 
-type PlannerTabKey = "timeline" | "templates" | "tools";
+type PlannerTabKey = "upcoming" | "timeline" | "templates" | "tools";
 
 export function PlannerTabsShell({
+  upcomingPanel,
   timelinePanel,
   templatesPanel,
   toolsPanel,
 }: {
+  upcomingPanel: ReactNode;
   timelinePanel: ReactNode;
   templatesPanel: ReactNode;
   toolsPanel: ReactNode;
 }) {
   const isVi = useLocale() === "vi";
-  const [tab, setTab] = useState<PlannerTabKey>("timeline");
+  const [tab, setTab] = useState<PlannerTabKey>("upcoming");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (e.key === "1") setTab("timeline");
-      else if (e.key === "2") setTab("templates");
-      else if (e.key === "3") setTab("tools");
+      if (e.key === "1") setTab("upcoming");
+      else if (e.key === "2") setTab("timeline");
+      else if (e.key === "3") setTab("templates");
+      else if (e.key === "4") setTab("tools");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const tabs: Array<{ key: PlannerTabKey; label: string; icon: typeof CalendarClock }> = [
+    {
+      key: "upcoming",
+      label: isVi ? "Sắp tới (Lên lịch trước)" : "Upcoming (Schedule ahead)",
+      icon: CalendarRange,
+    },
     {
       key: "timeline",
       label: isVi ? "Trục thời gian & Mục tiêu" : "Timeline & Goals",
@@ -84,6 +92,7 @@ export function PlannerTabsShell({
       </div>
 
       <div key={tab} className="fg-animate-panel">
+        {tab === "upcoming" && upcomingPanel}
         {tab === "timeline" && timelinePanel}
         {tab === "templates" && templatesPanel}
         {tab === "tools" && toolsPanel}

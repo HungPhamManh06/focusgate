@@ -641,6 +641,7 @@ class RemoteAgentSyncClient(
         kind: String,
         requiredFocusMinutes: Int,
         addToTodayPlan: Boolean,
+        dueDate: String? = null,
     ): RemotePlanSnapshot {
         val base = apiBaseUrl.trimEnd('/')
         val conn = (URL("$base/api/agent/tasks").openConnection() as HttpURLConnection).apply {
@@ -651,7 +652,8 @@ class RemoteAgentSyncClient(
             setRequestProperty("Authorization", "Bearer $accessToken")
             setRequestProperty("Content-Type", "application/json")
         }
-        val payload = """{"title":${quoteJson(title.trim())},"kind":${quoteJson(kind)},"requiredFocusMinutes":${requiredFocusMinutes.coerceIn(0, 240)},"addToTodayPlan":$addToTodayPlan}"""
+        val dueJson = if (!dueDate.isNullOrBlank()) ""","dueDate":${quoteJson(dueDate)}""" else ""
+        val payload = """{"title":${quoteJson(title.trim())},"kind":${quoteJson(kind)},"requiredFocusMinutes":${requiredFocusMinutes.coerceIn(0, 240)},"addToTodayPlan":$addToTodayPlan$dueJson}"""
         try {
             conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode

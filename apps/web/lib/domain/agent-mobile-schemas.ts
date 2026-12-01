@@ -8,6 +8,7 @@ export const agentCreateTaskSchema = z.object({
   requiredFocusMinutes: z.number().int().min(0).max(240).default(0),
   estimatedMinutes: z.number().int().min(1).max(480).optional(),
   addToTodayPlan: z.boolean().default(true),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
 });
 
 export const agentPlanLifecycleSchema = z.object({

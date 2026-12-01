@@ -4,10 +4,13 @@ import {
   completeTask,
   createTask,
   deleteTask,
+  listTasks,
   reopenTask,
   updateTask,
   type TaskInput,
 } from "@/lib/data/tasks";
+import type { TaskKind } from "@/lib/data/types";
+import { extractDateIso, parseNaturalDateFromTitle } from "@/lib/domain/upcoming-schedule";
 import { friendlyDbError } from "@/lib/data/errors";
 import { grantEarnedTime } from "@/lib/data/v2-settings";
 import {
@@ -115,6 +118,95 @@ export async function deleteTaskAction(taskId: string): Promise<ActionState> {
     await deleteTask(taskId);
     revalidateWorkspace();
     return { success: "Task deleted." };
+  } catch (error) {
+    return { error: friendlyDbError(error) };
+  }
+}
+
+export async function rescheduleTaskDateAction(
+  taskId: string,
+  dueDateIso: string | null,
+): Promise<ActionState> {
+  if (!taskId) return { error: "Task id is missing." };
+  try {
+    const all = await listTasks({ view: "all" });
+    const existing = all.find((t) => t.id === taskId);
+    if (!existing) return { error: "Task not found." };
+    await updateTask(taskId, {
+      title: existing.title,
+      description: existing.description,
+      category: existing.category,
+      kind: existing.kind,
+      priority: existing.priority,
+      estimatedMinutes: existing.estimatedMinutes,
+      requiredFocusMinutes: existing.requiredFocusMinutes,
+      dueDate: dueDateIso ? dateInputToIso(dueDateIso) : null,
+      isDailyHabit: Boolean(existing.isDailyHabit),
+    });
+    revalidateWorkspace();
+    return { success: dueDateIso ? `Scheduled for ${dueDateIso}.` : "Cleared scheduled date." };
+  } catch (error) {
+    return { error: friendlyDbError(error) };
+  }
+}
+
+export async function rescheduleOverdueToTodayAction(todayIsoStr: string): Promise<ActionState> {
+  try {
+    const open = await listTasks({ view: "open" });
+    const overdue = open.filter((t) => {
+      const d = extractDateIso(t.dueDate);
+      return Boolean(d && d < todayIsoStr);
+    });
+    if (overdue.length === 0) return { success: "No overdue tasks." };
+    const targetIso = dateInputToIso(todayIsoStr);
+    for (const task of overdue) {
+      await updateTask(task.id, {
+        title: task.title,
+        description: task.description,
+        category: task.category,
+        kind: task.kind,
+        priority: task.priority,
+        estimatedMinutes: task.estimatedMinutes,
+        requiredFocusMinutes: task.requiredFocusMinutes,
+        dueDate: targetIso,
+        isDailyHabit: Boolean(task.isDailyHabit),
+      });
+    }
+    revalidateWorkspace();
+    return { success: `Moved ${overdue.length} overdue tasks to today.` };
+  } catch (error) {
+    return { error: friendlyDbError(error) };
+  }
+}
+
+export async function quickAddScheduledTaskAction(input: {
+  title: string;
+  kind?: TaskKind;
+  dueDate?: string | null;
+  todayIso?: string;
+}): Promise<ActionState> {
+  const raw = input.title.trim();
+  if (!raw) return { error: "Task title is required." };
+  const parsedNatural = input.todayIso
+    ? parseNaturalDateFromTitle(raw, input.todayIso)
+    : { cleanTitle: raw, dueDate: null };
+  const finalTitle = parsedNatural.cleanTitle || raw;
+  const finalDue = input.dueDate ?? parsedNatural.dueDate;
+
+  try {
+    await createTask({
+      title: finalTitle.slice(0, 140),
+      description: null,
+      category: "work",
+      kind: input.kind ?? "must_do",
+      priority: "medium",
+      estimatedMinutes: 25,
+      requiredFocusMinutes: 0,
+      dueDate: finalDue ? dateInputToIso(finalDue) : null,
+      isDailyHabit: false,
+    });
+    revalidateWorkspace();
+    return { success: finalDue ? `Scheduled "${finalTitle}" for ${finalDue}.` : `Created "${finalTitle}".` };
   } catch (error) {
     return { error: friendlyDbError(error) };
   }

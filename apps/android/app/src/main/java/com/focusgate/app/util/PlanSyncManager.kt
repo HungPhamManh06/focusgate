@@ -104,6 +104,7 @@ object PlanSyncManager {
         kind: String,
         requiredFocusMinutes: Int,
         addToTodayPlan: Boolean,
+        dueDate: String? = null,
     ): RemotePlanSnapshot {
         return withValidToken(context) { token ->
             val snap = client.createTaskAndOptionallyPlan(
@@ -113,6 +114,7 @@ object PlanSyncManager {
                 kind = kind,
                 requiredFocusMinutes = requiredFocusMinutes,
                 addToTodayPlan = addToTodayPlan,
+                dueDate = dueDate,
             )
             AgentPreferences.setPlanUnlocked(context, snap.unlocked)
             AgentPreferences.setLastSyncAt(context, System.currentTimeMillis())

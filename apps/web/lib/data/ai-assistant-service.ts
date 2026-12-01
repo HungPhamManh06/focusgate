@@ -327,13 +327,20 @@ export async function runFocusGateAi(
   }
 
   if (intent.type === "create_task") {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const { parseNaturalDateFromTitle } = await import("@/lib/domain/upcoming-schedule");
+    const parsedSchedule = parseNaturalDateFromTitle(intent.title, todayStr);
+    const finalTitle = parsedSchedule.cleanTitle || intent.title;
+    const isFuture = Boolean(parsedSchedule.dueDate && parsedSchedule.dueDate > todayStr);
+
     await createAgentTask(
       {
-        title: intent.title,
+        title: finalTitle,
         kind: intent.kind,
         estimatedMinutes: intent.estimatedMinutes,
         requiredFocusMinutes: 0,
-        addToTodayPlan: true,
+        addToTodayPlan: !isFuture,
+        dueDate: parsedSchedule.dueDate,
       },
       request,
     );

@@ -32,6 +32,7 @@ export async function createAgentTask(
     input.requiredFocusMinutes,
     1,
   );
+  const dueIso = input.dueDate ? `${input.dueDate}T12:00:00.000Z` : null;
   const ctx = await getSupabaseContext(request);
 
   if (ctx) {
@@ -47,7 +48,7 @@ export async function createAgentTask(
           priority: "medium",
           estimated_minutes: estimatedMinutes,
           required_focus_minutes: input.requiredFocusMinutes,
-          due_date: null,
+          due_date: dueIso,
           is_daily_habit: false,
         })
         .select("id")
@@ -93,9 +94,9 @@ export async function createAgentTask(
         (user_id, title, description, category, kind, priority,
          estimated_minutes, required_focus_minutes, due_date, is_daily_habit)
        values ($1, $2, null, 'other'::public.task_category, $3::public.task_kind,
-               'medium'::public.task_priority, $4, $5, null, false)
+               'medium'::public.task_priority, $4, $5, $6, false)
        returning id`,
-      [LOCAL_USER_ID, input.title, input.kind, estimatedMinutes, input.requiredFocusMinutes],
+      [LOCAL_USER_ID, input.title, input.kind, estimatedMinutes, input.requiredFocusMinutes, dueIso],
     );
     taskId = inserted.rows[0]?.id ?? "";
     if (!taskId) throw new Error("Task was not created.");
