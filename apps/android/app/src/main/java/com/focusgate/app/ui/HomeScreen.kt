@@ -2339,6 +2339,7 @@ fun HomeScreen(
                                         pendingTasks
                                     }
                                     orderedTasks.forEachIndexed { idx, task ->
+                                        androidx.compose.runtime.key(task.planTaskId) {
                                         val isDone = task.status == "completed"
                                         val dotColor = when (task.kind) {
                                             "must_do" -> MaterialTheme.colorScheme.primary
@@ -2465,20 +2466,22 @@ fun HomeScreen(
                                             }
                                         }
                                         if (!isDone) {
+                                            val currentTask by androidx.compose.runtime.rememberUpdatedState(task)
+                                            val currentCompletingId by androidx.compose.runtime.rememberUpdatedState(completingTaskId)
                                             val swipeState = rememberSwipeToDismissBoxState(
                                                 confirmValueChange = { value ->
-                                                    if (value == SwipeToDismissBoxValue.StartToEnd && completingTaskId == null) {
+                                                    if (value == SwipeToDismissBoxValue.StartToEnd && currentCompletingId == null) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        completeTaskFromPhone(task.planTaskId)
+                                                        completeTaskFromPhone(currentTask.planTaskId)
                                                     } else if (value == SwipeToDismissBoxValue.EndToStart) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         val endsAt = System.currentTimeMillis() + 25 * 60_000L
                                                         AgentPreferences.setActiveFocusRunning(context, true)
                                                         AgentPreferences.setActiveFocusEndsAt(context, endsAt)
-                                                        AgentPreferences.setActiveFocusTitle(context, task.title)
+                                                        AgentPreferences.setActiveFocusTitle(context, currentTask.title)
                                                         Notifications.showLiveFocusNotification(
                                                             context = context,
-                                                            taskTitle = task.title,
+                                                            taskTitle = currentTask.title,
                                                             endsAtEpochMs = endsAt,
                                                             isPaused = false,
                                                         )
@@ -2550,6 +2553,7 @@ fun HomeScreen(
                                                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
                                             )
                                         }
+                                        } // end key(task.planTaskId)
                                     }
 
                                     if (completedTasks.isNotEmpty()) {
