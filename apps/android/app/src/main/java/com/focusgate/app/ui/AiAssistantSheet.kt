@@ -243,6 +243,7 @@ fun AiAssistantSheetContent(
         listOf(
             "✨ Hôm nay còn gì?" to "Hôm nay còn gì?",
             "⏱️ Tập trung 25p" to "Bắt đầu tập trung 25 phút",
+            "📅 Việc ngày mai" to "Thêm việc ngày mai: ",
             "🧭 Việc tiếp theo" to "Làm gì tiếp theo?",
             "🔓 Mở khóa 10p" to "Mở khóa 10 phút giải trí",
         )
@@ -250,6 +251,7 @@ fun AiAssistantSheetContent(
         listOf(
             "✨ Today's status" to "Today's status",
             "⏱️ Focus 25m" to "Start focus 25 minutes",
+            "📅 Plan tomorrow" to "Add task tomorrow: ",
             "🧭 Next move" to "What's next?",
             "🔓 Unlock 10m" to "Unlock 10 minutes pass",
         )
@@ -417,8 +419,15 @@ fun AiAssistantSheetContent(
         ) {
             quickPrompts.forEach { (label, prompt) ->
                 FilledTonalButton(
-                    onClick = { sendToAi(prompt, viaVoice = false) },
+                    onClick = {
+                        if (prompt.endsWith(": ")) {
+                            input = prompt
+                        } else {
+                            sendToAi(prompt, viaVoice = false)
+                        }
+                    },
                     enabled = !busy,
+                    shape = RoundedCornerShape(999.dp),
                 ) {
                     Text(label, style = MaterialTheme.typography.labelSmall)
                 }
@@ -445,6 +454,7 @@ fun AiAssistantSheetContent(
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 enabled = !busy,
+                shape = RoundedCornerShape(16.dp),
                 placeholder = {
                     Text(
                         if (isVi) "Nhập hoặc bấm 🎙️ để nói..." else "Type or tap 🎙️ to speak...",

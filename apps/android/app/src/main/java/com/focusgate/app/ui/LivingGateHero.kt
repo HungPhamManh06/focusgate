@@ -480,6 +480,19 @@ fun LivingGateHero(
                     fontWeight = FontWeight.Medium,
                 )
                 Spacer(Modifier.height(4.dp))
+                if (isOpen) {
+                    Text(
+                        text = if (isVi) "✨ Cổng đã mở · Tự do giải trí" else "✨ Gate Open · Free Leisure",
+                        color = Color(0xFF34D399),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xFF10B981).copy(alpha = 0.18f))
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
                 Text(
                     text = if (isVi) "Tích lũy: ${earnedMinutes}p" else "Earned time: ${earnedMinutes}m",
                     color = Color(0xFFB4A3A6),

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
 import {
@@ -375,18 +376,19 @@ export function CommandPalette() {
 
   return (
     <>
-      {open ? (
-        <div
-          className="fixed inset-0 z-[70] flex items-start justify-center bg-black/50 px-4 pt-[11vh] backdrop-blur-xs"
-          onClick={() => setOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={isVi ? "Bảng lệnh nhanh FocusGate" : "FocusGate command palette"}
-            className="w-full max-w-lg overflow-hidden rounded-2xl border border-line bg-surface shadow-lift"
-            onClick={(e) => e.stopPropagation()}
-          >
+      {open && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              className="fixed inset-0 z-[110] flex items-start justify-center bg-black/55 px-4 pt-[11vh] backdrop-blur-sm"
+              onClick={() => setOpen(false)}
+            >
+              <div
+                role="dialog"
+                aria-modal="true"
+                aria-label={isVi ? "Bảng lệnh nhanh FocusGate" : "FocusGate command palette"}
+                className="fg-animate-in w-full max-w-lg overflow-hidden rounded-2xl border border-line/90 bg-surface/95 shadow-2xl ring-1 ring-white/15 backdrop-blur-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -562,9 +564,30 @@ export function CommandPalette() {
                 </button>
               </div>
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/80 bg-surface-2/60 px-4 py-2 text-[10.5px] text-muted">
+              <div className="flex items-center gap-3">
+                <span>
+                  <kbd className="rounded border border-line bg-surface px-1 py-0.5 font-mono text-[9.5px] text-ink">↑↓</kbd>{" "}
+                  {isVi ? "Di chuyển" : "Navigate"}
+                </span>
+                <span>
+                  <kbd className="rounded border border-line bg-surface px-1 py-0.5 font-mono text-[9.5px] text-ink">↵</kbd>{" "}
+                  {isVi ? "Chọn" : "Select"}
+                </span>
+                <span>
+                  <kbd className="rounded border border-line bg-surface px-1 py-0.5 font-mono text-[9.5px] text-ink">Esc</kbd>{" "}
+                  {isVi ? "Đóng" : "Close"}
+                </span>
+              </div>
+              <span className="font-medium text-accent">
+                {isVi ? "Gõ + để tạo việc nhanh" : "Type + for quick task"}
+              </span>
+            </div>
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </>
   );
 }

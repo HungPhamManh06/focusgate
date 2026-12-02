@@ -47,10 +47,10 @@ import { StatisticsTabsShell } from "./statistics-tabs-shell";
 export const dynamic = "force-dynamic";
 
 const periods = [
-  { value: 7, label: "7 days" },
-  { value: 30, label: "30 days" },
-  { value: 90, label: "90 days" },
-  { value: 365, label: "365 days" },
+  { value: 7, label: "7 days", labelVi: "7 ngày" },
+  { value: 30, label: "30 days", labelVi: "30 ngày" },
+  { value: 90, label: "90 days", labelVi: "90 ngày" },
+  { value: 365, label: "365 days", labelVi: "365 ngày" },
 ] as const;
 
 export default async function StatisticsPage({
@@ -108,20 +108,20 @@ export default async function StatisticsPage({
       />
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1 rounded-full border border-line bg-surface p-1 sm:w-fit">
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-line/90 bg-surface p-1 shadow-xs sm:w-fit">
           {periods.map((option) => (
             <Link
               key={option.value}
               href={`/statistics?period=${option.value}`}
               aria-current={period === option.value ? "page" : undefined}
               className={cn(
-                "rounded-full px-4 py-1.5 text-[12px] font-medium transition-colors",
+                "inline-flex h-8 items-center rounded-xl px-3.5 text-[12px] font-semibold transition-all",
                 period === option.value
-                  ? "bg-ink text-canvas"
+                  ? "bg-ink text-canvas shadow-xs"
                   : "text-muted hover:bg-surface-2 hover:text-ink",
               )}
             >
-              {isVi ? `${option.value} ngày` : option.label}
+              {isVi ? option.labelVi : option.label}
             </Link>
           ))}
         </div>

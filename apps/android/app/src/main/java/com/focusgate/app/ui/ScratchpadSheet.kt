@@ -1,5 +1,6 @@
 package com.focusgate.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,7 +8,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -17,12 +21,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
- * FocusGate 9.0: Quick Scratchpad Sheet for capturing stray thoughts without leaving Focus.
+ * FocusGate 38.0: Quick Scratchpad Sheet 2.0 with live line/char counter & 1-tap snippet chips.
  */
 @Composable
 fun ScratchpadSheetContent(
@@ -32,19 +40,52 @@ fun ScratchpadSheetContent(
     onDismiss: () -> Unit,
     onPromoteToTask: ((String) -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
     var draft by remember(initialText) { mutableStateOf(initialText) }
-    val firstLine = draft.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }
+    val nonEmptyLines = draft.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+    val firstLine = nonEmptyLines.firstOrNull()
+
+    fun appendSnippet(prefix: String) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        draft = if (draft.isBlank()) {
+            "$prefix "
+        } else if (draft.endsWith("\n")) {
+            "$draft$prefix "
+        } else {
+            "$draft\n$prefix "
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        Text(
-            text = if (isVi) "Sổ nháp nhanh (Scratchpad)" else "Quick Focus Scratchpad",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (isVi) "Sổ nháp nhanh (Scratchpad)" else "Quick Focus Scratchpad",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = if (isVi) {
+                    "${nonEmptyLines.size} dòng · ${draft.length} ký tự"
+                } else {
+                    "${nonEmptyLines.size} lines · ${draft.length} chars"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+            )
+        }
         Text(
             text = if (isVi) {
                 "Ghi nhanh ý tưởng lóe lên trong đầu để không bị phân tâm rời phiên tập trung."
@@ -56,13 +97,30 @@ fun ScratchpadSheetContent(
             modifier = Modifier.padding(top = 2.dp),
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "☐" to if (isVi) "☐ Việc mới" else "☐ Task",
+                "💡" to if (isVi) "💡 Ý tưởng" else "💡 Idea",
+                "📌" to if (isVi) "📌 Ghi chú" else "📌 Note",
+            ).forEach { (prefix, label) ->
+                FilterChip(
+                    selected = false,
+                    onClick = { appendSnippet(prefix) },
+                    label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
 
         OutlinedTextField(
             value = draft,
             onValueChange = { draft = it },
             minLines = 4,
             maxLines = 8,
+            shape = RoundedCornerShape(16.dp),
             placeholder = {
                 Text(
                     if (isVi) "Ghi chú nhanh…" else "Jot down a quick note…",
@@ -74,20 +132,24 @@ fun ScratchpadSheetContent(
         Spacer(Modifier.height(10.dp))
 
         if (onPromoteToTask != null && !firstLine.isNullOrBlank()) {
-            androidx.compose.material3.OutlinedButton(
+            val cleanLine = firstLine.removePrefix("☐").removePrefix("💡").removePrefix("📌").trim()
+            FilledTonalButton(
                 onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onSave(draft)
-                    onPromoteToTask(firstLine)
+                    onPromoteToTask(cleanLine.ifBlank { firstLine })
                     onDismiss()
                 },
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = if (isVi) {
-                        "+ Tạo nhiệm vụ từ dòng 1: \"${firstLine.take(26)}\""
+                        "⚡ Tạo nhiệm vụ từ dòng 1: \"${cleanLine.take(24)}\""
                     } else {
-                        "+ Turn line 1 into task: \"${firstLine.take(26)}\""
+                        "⚡ Turn line 1 into task: \"${cleanLine.take(24)}\""
                     },
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                 )
             }
