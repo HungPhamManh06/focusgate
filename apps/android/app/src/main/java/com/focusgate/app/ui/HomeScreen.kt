@@ -194,6 +194,7 @@ fun HomeScreen(
     var showSoundscapeSheet by remember { mutableStateOf(false) }
     var showScratchpadSheet by remember { mutableStateOf(false) }
     var showThemePickerSheet by remember { mutableStateOf(false) }
+    var showLockScreenThemeSheet by remember { mutableStateOf(false) }
     var showAiSheet by remember { mutableStateOf(false) }
     var aiSheetAutoVoice by remember { mutableStateOf(false) }
     var gateBotCheerText by remember { mutableStateOf<String?>(null) }
@@ -801,7 +802,73 @@ fun HomeScreen(
                     onThemePresetChange(preset)
                     showThemePickerSheet = false
                 },
+                onOpenLockScreenThemes = {
+                    showThemePickerSheet = false
+                    showLockScreenThemeSheet = true
+                },
             )
+        }
+    }
+
+    if (showLockScreenThemeSheet) {
+        val todayTasks = planSnapshot?.plan?.tasks.orEmpty()
+        val completedCount = todayTasks.count { it.status == "completed" }
+        val dashboardData = remember(todayTasks, isVi) {
+            val weeklyActivity = List(7) { idx ->
+                if (idx == 6) completedCount else (completedCount.coerceAtLeast(1))
+            }
+            val streakBase = if (completedCount > 0) 5 else 1
+            LockScreenDashboardData(
+                completedToday = completedCount,
+                totalToday = todayTasks.size,
+                habits = todayTasks.take(8).mapIndexed { idx, t ->
+                    LockScreenHabitRow(
+                        title = t.title,
+                        completedToday = t.status == "completed",
+                        streakDays = if (t.status == "completed") streakBase + (idx % 4) + 1 else streakBase,
+                    )
+                },
+                weeklyActivity = weeklyActivity,
+                isVi = isVi,
+            )
+        }
+        ModalBottomSheet(onDismissRequest = { showLockScreenThemeSheet = false }) {
+            LockScreenThemeSheetContent(
+                dashboardData = dashboardData,
+                isVi = isVi,
+                onApplied = { msg ->
+                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                    showLockScreenThemeSheet = false
+                },
+            )
+        }
+    }
+
+    LaunchedEffect(planSnapshot?.plan?.tasks) {
+        if (!AgentPreferences.isAutoLockWallpaperEnabled(context)) return@LaunchedEffect
+        val todayTasks = planSnapshot?.plan?.tasks.orEmpty()
+        if (todayTasks.isEmpty()) return@LaunchedEffect
+        withContext(Dispatchers.IO) {
+            val completedCount = todayTasks.count { it.status == "completed" }
+            val weeklyActivity = List(7) { idx ->
+                if (idx == 6) completedCount else (completedCount.coerceAtLeast(1))
+            }
+            val streakBase = if (completedCount > 0) 5 else 1
+            val data = LockScreenDashboardData(
+                completedToday = completedCount,
+                totalToday = todayTasks.size,
+                habits = todayTasks.take(8).mapIndexed { idx, t ->
+                    LockScreenHabitRow(
+                        title = t.title,
+                        completedToday = t.status == "completed",
+                        streakDays = if (t.status == "completed") streakBase + (idx % 4) + 1 else streakBase,
+                    )
+                },
+                weeklyActivity = weeklyActivity,
+                isVi = isVi,
+            )
+            val theme = LockScreenTheme.fromId(AgentPreferences.getLockScreenTheme(context))
+            LockScreenWallpaperRenderer.applyWallpaper(context, data, theme, applyHomeToo = false)
         }
     }
 

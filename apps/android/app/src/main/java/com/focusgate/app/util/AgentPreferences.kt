@@ -312,6 +312,25 @@ object AgentPreferences {
     fun isAutoNightOledEnabled(context: Context): Boolean =
         prefs(context).getBoolean("auto_night_oled", false)
 
+    // FocusGate 36.0: Lock Screen Dashboard Wallpaper Theme
+    fun getLockScreenTheme(context: Context): String =
+        prefs(context).getString("lock_screen_theme", "midnight_glass") ?: "midnight_glass"
+
+    fun setLockScreenTheme(context: Context, themeId: String) {
+        val normalized = when (themeId) {
+            "midnight_glass", "aurora", "obsidian", "matcha" -> themeId
+            else -> "midnight_glass"
+        }
+        prefs(context).edit().putString("lock_screen_theme", normalized).apply()
+    }
+
+    fun isAutoLockWallpaperEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("auto_lock_wallpaper", false)
+
+    fun setAutoLockWallpaperEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("auto_lock_wallpaper", enabled).apply()
+    }
+
     fun setAutoNightOledEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean("auto_night_oled", enabled).apply()
     }

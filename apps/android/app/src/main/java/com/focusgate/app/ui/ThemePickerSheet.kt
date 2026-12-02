@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ fun ThemePickerSheetContent(
     currentPreset: String,
     isVi: Boolean,
     onSelect: (String) -> Unit,
+    onOpenLockScreenThemes: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier
@@ -131,6 +133,18 @@ fun ThemePickerSheetContent(
                         )
                     }
                 }
+            }
+        }
+        if (onOpenLockScreenThemes != null) {
+            Spacer(Modifier.height(14.dp))
+            Button(
+                onClick = onOpenLockScreenThemes,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = if (isVi) "✨ Theme Màn hình khóa (Lịch & Chuỗi)" else "✨ Lock Screen Dashboard Themes",
+                    fontWeight = FontWeight.Bold,
+                )
             }
         }
         Spacer(Modifier.height(18.dp))
