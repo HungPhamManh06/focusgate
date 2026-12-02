@@ -3,15 +3,21 @@ package com.focusgate.app.ui
 import android.app.WallpaperManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import android.net.Uri
 import android.os.Build
+import java.io.File
+import java.io.FileOutputStream
 import java.util.Calendar
 
 enum class LockScreenTheme(
@@ -122,6 +128,76 @@ data class LockScreenDashboardData(
 
 object LockScreenWallpaperRenderer {
 
+    private const val BASE_WALLPAPER_FILENAME = "focusgate_lockscreen_base.jpg"
+
+    fun baseWallpaperFile(context: Context): File =
+        File(context.filesDir, BASE_WALLPAPER_FILENAME)
+
+    fun hasCustomBaseWallpaper(context: Context): Boolean =
+        baseWallpaperFile(context).let { it.exists() && it.length() > 0L }
+
+    fun saveBaseWallpaperFromUri(context: Context, uri: Uri): Boolean {
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                val raw = BitmapFactory.decodeStream(input) ?: return false
+                // Downscale very large gallery photos safely to max 2400px to avoid OOM
+                val maxDim = 2400
+                val scale = minOf(1f, maxDim.toFloat() / maxOf(raw.width, raw.height).toFloat())
+                val target = if (scale < 1f) {
+                    Bitmap.createScaledBitmap(
+                        raw,
+                        (raw.width * scale).toInt().coerceAtLeast(1),
+                        (raw.height * scale).toInt().coerceAtLeast(1),
+                        true,
+                    ).also { if (it !== raw) raw.recycle() }
+                } else {
+                    raw
+                }
+                FileOutputStream(baseWallpaperFile(context)).use { out ->
+                    target.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                }
+                target.recycle()
+                true
+            } ?: false
+        }.getOrDefault(false)
+    }
+
+    fun clearCustomBaseWallpaper(context: Context) {
+        runCatching { baseWallpaperFile(context).delete() }
+    }
+
+    fun loadBaseWallpaperBitmap(context: Context): Bitmap? {
+        // 1. Prefer user's saved photo (works 100% on Android 11-16 with zero storage permissions)
+        val saved = baseWallpaperFile(context)
+        if (saved.exists() && saved.length() > 0L) {
+            runCatching { BitmapFactory.decodeFile(saved.absolutePath) }
+                .getOrNull()
+                ?.let { return it }
+        }
+        // 2. Best-effort fallback: try reading current system wallpaper (works on Android <=12 or OEMs that allow it)
+        return runCatching {
+            val drawable = WallpaperManager.getInstance(context).drawable
+            (drawable as? BitmapDrawable)?.bitmap
+        }.getOrNull()
+    }
+
+    private fun drawCenterCropBitmap(canvas: Canvas, src: Bitmap, destW: Int, destH: Int) {
+        val srcRatio = src.width.toFloat() / src.height.toFloat().coerceAtLeast(1f)
+        val dstRatio = destW.toFloat() / destH.toFloat().coerceAtLeast(1f)
+        val srcRect = if (srcRatio > dstRatio) {
+            val cropW = (src.height * dstRatio).toInt().coerceAtLeast(1)
+            val left = ((src.width - cropW) / 2).coerceAtLeast(0)
+            Rect(left, 0, (left + cropW).coerceAtMost(src.width), src.height)
+        } else {
+            val cropH = (src.width / dstRatio).toInt().coerceAtLeast(1)
+            val top = ((src.height - cropH) / 2).coerceAtLeast(0)
+            Rect(0, top, src.width, (top + cropH).coerceAtMost(src.height))
+        }
+        val dstRect = Rect(0, 0, destW, destH)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(src, srcRect, dstRect, paint)
+    }
+
     private val ROW_PALETTE = intArrayOf(
         Color.parseColor("#5EC2C6"), // cyan
         Color.parseColor("#7BC97F"), // green
@@ -154,37 +230,47 @@ object LockScreenWallpaperRenderer {
         theme: LockScreenTheme,
         width: Int = 1080,
         height: Int = 2400,
+        basePhoto: Bitmap? = null,
     ): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         val s = width / 1080f
 
-        // 1. Atmospheric gradient backdrop
-        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, 0f, height.toFloat(),
-                intArrayOf(theme.bgTop, theme.bgMid, theme.bgBottom),
-                floatArrayOf(0f, 0.52f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
+        // 1. User's own wallpaper photo (center-cropped) or atmospheric gradient fallback
+        if (basePhoto != null && !basePhoto.isRecycled) {
+            drawCenterCropBitmap(canvas, basePhoto, width, height)
+            // Subtle dark scrim so frosted glass cards remain crisp over bright photos
+            val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(42, 8, 10, 14)
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
+        } else {
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, height.toFloat(),
+                    intArrayOf(theme.bgTop, theme.bgMid, theme.bgBottom),
+                    floatArrayOf(0f, 0.52f, 1f),
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
 
-        // Soft ambient glow behind top & mid cards
-        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                width * 0.5f,
-                height * 0.30f,
-                width * 0.72f,
-                intArrayOf(
-                    Color.argb(52, Color.red(theme.glowColor), Color.green(theme.glowColor), Color.blue(theme.glowColor)),
-                    Color.TRANSPARENT,
-                ),
-                null,
-                Shader.TileMode.CLAMP,
-            )
+            // Soft ambient glow behind top & mid cards
+            val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    width * 0.5f,
+                    height * 0.30f,
+                    width * 0.72f,
+                    intArrayOf(
+                        Color.argb(52, Color.red(theme.glowColor), Color.green(theme.glowColor), Color.blue(theme.glowColor)),
+                        Color.TRANSPARENT,
+                    ),
+                    null,
+                    Shader.TileMode.CLAMP,
+                )
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
         }
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowPaint)
 
         val padX = 56f * s
         val cardRadius = 44f * s
@@ -475,7 +561,14 @@ object LockScreenWallpaperRenderer {
             val dm = context.resources.displayMetrics
             val w = dm.widthPixels.coerceAtLeast(1080)
             val h = dm.heightPixels.coerceAtLeast(2200)
-            val bitmap = renderBitmap(data = data, theme = theme, width = w, height = h)
+            val basePhoto = loadBaseWallpaperBitmap(context)
+            val bitmap = renderBitmap(
+                data = data,
+                theme = theme,
+                width = w,
+                height = h,
+                basePhoto = basePhoto,
+            )
             val wm = WallpaperManager.getInstance(context)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
                 val flags = if (applyHomeToo) {

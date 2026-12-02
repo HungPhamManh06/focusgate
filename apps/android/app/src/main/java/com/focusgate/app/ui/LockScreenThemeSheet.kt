@@ -1,5 +1,8 @@
 package com.focusgate.app.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,8 +28,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -65,13 +70,34 @@ fun LockScreenThemeSheetContent(
         mutableStateOf(AgentPreferences.isAutoLockWallpaperEnabled(context))
     }
     var applying by remember { mutableStateOf(false) }
+    var photoVersion by remember { mutableIntStateOf(0) }
+    val hasCustomPhoto = remember(photoVersion) {
+        LockScreenWallpaperRenderer.hasCustomBaseWallpaper(context)
+    }
 
-    val previewBitmap = remember(selectedTheme, dashboardData) {
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val saved = withContext(Dispatchers.IO) {
+                    LockScreenWallpaperRenderer.saveBaseWallpaperFromUri(context, uri)
+                }
+                if (saved) {
+                    photoVersion += 1
+                }
+            }
+        }
+    }
+
+    val previewBitmap = remember(selectedTheme, dashboardData, photoVersion) {
+        val basePhoto = LockScreenWallpaperRenderer.loadBaseWallpaperBitmap(context)
         LockScreenWallpaperRenderer.renderBitmap(
             data = dashboardData,
             theme = selectedTheme,
             width = 540,
             height = 1160,
+            basePhoto = basePhoto,
         )
     }
 
@@ -142,10 +168,63 @@ fun LockScreenThemeSheetContent(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
+
+        // Background Photo Picker (overlays theme cards on the user's own wallpaper photo!)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(
+                    text = if (isVi) "Ảnh nền màn hình khóa của bạn" else "Your Lock Screen Background",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = if (hasCustomPhoto) {
+                        if (isVi) "Đang phủ thẻ kính lên ảnh nền bạn đã chọn." else "Overlaying glass cards on your chosen photo."
+                    } else {
+                        if (isVi) "Chọn ảnh nền từ máy để phủ các thẻ kính lên trên." else "Pick your wallpaper photo so cards float over it."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hasCustomPhoto) {
+                    TextButton(
+                        onClick = {
+                            LockScreenWallpaperRenderer.clearCustomBaseWallpaper(context)
+                            photoVersion += 1
+                        },
+                    ) {
+                        Text(if (isVi) "Xóa" else "Reset")
+                    }
+                }
+                OutlinedButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        photoPickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        )
+                    },
+                ) {
+                    Text(if (isVi) "🖼️ Chọn ảnh" else "🖼️ Photo")
+                }
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         Text(
-            text = if (isVi) "Chọn phong cách" else "Choose style",
+            text = if (isVi) "Chọn phong cách thẻ kính" else "Choose glass card style",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
         )
