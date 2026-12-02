@@ -17,7 +17,12 @@ export function PageHeader({
   return (
     <header className={cn("flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between", className)}>
       <div>
-        {eyebrow ? <p className="label-xs text-muted">{eyebrow}</p> : null}
+        {eyebrow ? (
+          <p className="label-xs inline-flex items-center gap-2 text-muted">
+            <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+            {eyebrow}
+          </p>
+        ) : null}
         <h1 className="mt-2.5 font-display text-[38px] leading-[1.02] tracking-[-0.015em] sm:text-[46px]">
           {title}
         </h1>

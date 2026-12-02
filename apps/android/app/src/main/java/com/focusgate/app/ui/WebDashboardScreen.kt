@@ -7,6 +7,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,11 +16,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,29 +53,104 @@ fun WebDashboardScreen(
         webViewRef?.goBack()
     }
 
+    val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
+    val quickRoutes = if (isVi) {
+        listOf(
+            "Tổng quan" to "$baseUrl/",
+            "Kế hoạch" to "$baseUrl/planner",
+            "Nhiệm vụ" to "$baseUrl/tasks",
+            "Tập trung" to "$baseUrl/focus",
+            "Ví thưởng" to "$baseUrl/wallet",
+        )
+    } else {
+        listOf(
+            "Home" to "$baseUrl/",
+            "Planner" to "$baseUrl/planner",
+            "Tasks" to "$baseUrl/tasks",
+            "Focus" to "$baseUrl/focus",
+            "Wallet" to "$baseUrl/wallet",
+        )
+    }
+
     Column(modifier = modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(
-                    onClick = { webViewRef?.goBack() },
-                    enabled = canGoBack,
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    onClick = { if (canGoBack) webViewRef?.goBack() },
                 ) {
-                    Text(if (isVi) "← Quay lại" else "← Back")
+                    Text(
+                        text = if (isVi) "← Lùi" else "← Back",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (canGoBack) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
                 }
-                TextButton(
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     onClick = { webViewRef?.reload() },
                 ) {
-                    Text(if (isVi) "Tải lại" else "Reload")
+                    Text(
+                        text = if (isVi) "↻ Tải lại" else "↻ Reload",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
                 }
             }
-            TextButton(onClick = onSyncToNative) {
-                Text(if (isVi) "Đồng bộ sang App" else "Sync to App")
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                onClick = onSyncToNative,
+            ) {
+                Text(
+                    text = if (isVi) "Đồng bộ sang App" else "Sync to App",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            quickRoutes.forEach { (label, targetUrl) ->
+                val isCurrent = currentUrl.trimEnd('/') == targetUrl.trimEnd('/')
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    onClick = {
+                        currentUrl = targetUrl
+                        webViewRef?.loadUrl(targetUrl)
+                    },
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                    )
+                }
             }
         }
         if (progress in 1..99) {

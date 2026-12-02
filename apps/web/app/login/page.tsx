@@ -62,14 +62,14 @@ export default async function LoginPage({
           </div>
         </div>
 
-        <div className="relative z-10 flex flex-wrap gap-4 border-t border-white/10 pt-5 text-[12px] text-[#b4a3a6]">
-          <span className="inline-flex items-center gap-1.5">
+        <div className="relative z-10 flex flex-wrap gap-2.5 border-t border-white/10 pt-5 text-[11.5px] text-[#d9cbcd]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/5 px-3 py-1 backdrop-blur-sm">
             <Smartphone className="size-3.5 text-[#f87171]" /> Android Guard
           </span>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/5 px-3 py-1 backdrop-blur-sm">
             <Laptop className="size-3.5 text-[#f87171]" /> Windows Agent
           </span>
-          <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/5 px-3 py-1 backdrop-blur-sm">
             <Chrome className="size-3.5 text-[#f87171]" /> YouTube Study Mode
           </span>
         </div>
