@@ -37,6 +37,9 @@ export function computeAgentPolicySnapshot(input: {
   rules: ReadonlyArray<BlockRuleSummary>;
   nowIso?: string;
   unlockPassUntil?: string | null;
+  todayPlanCompleted?: boolean;
+  allMustDosCompleted?: boolean;
+  weekendRelaxedMode?: boolean;
   whitelistFocusMode?: boolean;
   allowedApps?: ReadonlyArray<string>;
   allowedDomains?: ReadonlyArray<string>;
@@ -72,9 +75,16 @@ export function computeAgentPolicySnapshot(input: {
     Boolean(input.unlockPassUntil) &&
     new Date(input.unlockPassUntil!).getTime() > nowMs;
 
+  const isUnlocked =
+    hasActiveUnlockPass ||
+    Boolean(input.weekendRelaxedMode) ||
+    Boolean(input.todayPlanCompleted) ||
+    Boolean(input.allMustDosCompleted) ||
+    activeGrantMinutes > 0;
+
   return {
     pulledAtUtc: nowIso,
-    lockActive: hasActiveUnlockPass ? false : activeGrantMinutes <= 0,
+    lockActive: !isUnlocked,
     blockedProcesses,
     allowedProcesses: Array.from(allowedSet),
     ...(input.unlockPassUntil !== undefined ? { unlockPassUntil: input.unlockPassUntil } : {}),

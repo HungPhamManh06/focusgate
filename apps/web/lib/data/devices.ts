@@ -318,7 +318,7 @@ export async function getAgentPolicyForDevice(
         .order("identifier", { ascending: true }),
       ctx.supabase
         .from("daily_plans")
-        .select("id")
+        .select("id, status")
         .eq("user_id", ctx.userId)
         .eq("plan_date", today)
         .maybeSingle(),
@@ -340,23 +340,26 @@ export async function getAgentPolicyForDevice(
       is_enabled: boolean;
     }>;
 
-    let hasPlannedTasks = false;
-    let allPlanTasksCompleted = false;
-    const planId = (todayPlanRes.data as { id?: string } | null)?.id;
-    if (planId) {
+    const todayPlanRow = todayPlanRes.data as { id?: string; status?: string } | null;
+    const todayPlanCompleted = todayPlanRow?.status === "completed";
+    let allMustDosCompleted = false;
+    const planId = todayPlanRow?.id;
+    if (planId && !todayPlanCompleted) {
       const planTasksRes = await ctx.supabase
         .from("daily_plan_tasks")
-        .select("tasks!inner(status)")
+        .select("kind, completed_at, tasks!inner(status)")
         .eq("plan_id", planId)
         .eq("user_id", ctx.userId);
       const planTaskRows = unwrapSupabase(planTasksRes) as Array<{
+        kind: "must_do" | "should_do" | "bonus";
+        completed_at: string | null;
         tasks: { status: string } | Array<{ status: string }>;
       }>;
-      if (planTaskRows.length > 0) {
-        hasPlannedTasks = true;
-        allPlanTasksCompleted = planTaskRows.every((row) => {
+      const mustDoRows = planTaskRows.filter((row) => row.kind === "must_do");
+      if (mustDoRows.length > 0) {
+        allMustDosCompleted = mustDoRows.every((row) => {
           const t = Array.isArray(row.tasks) ? row.tasks[0] : row.tasks;
-          return t?.status === "completed";
+          return Boolean(row.completed_at) || t?.status === "completed";
         });
       }
     }
@@ -381,6 +384,9 @@ export async function getAgentPolicyForDevice(
         isEnabled: row.is_enabled,
       })),
       unlockPassUntil: v2.unlockPassUntil,
+      todayPlanCompleted,
+      allMustDosCompleted,
+      weekendRelaxedMode: isWeekend && v2.weekendRelaxedMode,
       whitelistFocusMode: v2.whitelistFocusMode,
       allowedApps: v2.allowedApps,
       allowedDomains: v2.allowedDomains,
@@ -401,12 +407,6 @@ export async function getAgentPolicyForDevice(
       earnedMinutesBalance: v2.earnedMinutesBalance,
       language: v2.language,
     });
-
-    const hasUnlockPass =
-      Boolean(v2.unlockPassUntil) && new Date(v2.unlockPassUntil!).getTime() > Date.now();
-    if (hasPlannedTasks && !hasUnlockPass && !(isWeekend && v2.weekendRelaxedMode)) {
-      policy.lockActive = !allPlanTasksCompleted;
-    }
 
     return { status: "ok", policy };
   }

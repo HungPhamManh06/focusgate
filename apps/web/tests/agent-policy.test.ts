@@ -32,6 +32,22 @@ describe("computeAgentPolicySnapshot", () => {
     assert.deepEqual(policy.blockedProcesses, ["discord.exe"]);
     assert.equal(policy.language, "vi");
   });
+
+  it("unlocks immediately when today's plan is completed or all Must-dos are done", () => {
+    const completedDay = computeAgentPolicySnapshot({
+      activeGrantMinutes: 0,
+      todayPlanCompleted: true,
+      rules: [{ ruleType: "block", identifier: "com.zhiliaoapp.musically", isEnabled: true }],
+    });
+    assert.equal(completedDay.lockActive, false);
+
+    const allMustDosDone = computeAgentPolicySnapshot({
+      activeGrantMinutes: 0,
+      allMustDosCompleted: true,
+      rules: [{ ruleType: "block", identifier: "com.instagram.android", isEnabled: true }],
+    });
+    assert.equal(allMustDosDone.lockActive, false);
+  });
 });
 
 describe("blockRuleSchema", () => {
