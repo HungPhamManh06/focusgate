@@ -994,10 +994,10 @@ fun HomeScreen(
                                 } else {
                                     0f
                                 }
-                                val ringPrimary = MaterialTheme.colorScheme.primary
+                                val ringPrimary = if (topProgress >= 1f) Color(0xFF10B981) else MaterialTheme.colorScheme.primary
                                 val ringTrack = MaterialTheme.colorScheme.surfaceVariant
                                 Canvas(modifier = Modifier.size(16.dp)) {
-                                    val st = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                                    val st = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
                                     drawArc(ringTrack, -90f, 360f, false, style = st)
                                     drawArc(ringPrimary, -90f, 360f * topProgress, false, style = st)
                                 }

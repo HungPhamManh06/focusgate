@@ -164,13 +164,23 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                     }
                 }
             }
-            LinearProgressIndicator(
-                progress = { (step + 1).toFloat() / STEP_COUNT.toFloat() },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(999.dp)),
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                for (i in 0 until STEP_COUNT) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (i <= step) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant,
+                            ),
+                    )
+                }
+            }
 
             when (step) {
                 0 -> IntroStep(

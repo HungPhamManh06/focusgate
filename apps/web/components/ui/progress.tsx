@@ -13,9 +13,9 @@ export function Progress({
 }) {
   const safe = Math.min(100, Math.max(0, value));
   const tones = {
-    accent: "bg-accent",
-    success: "bg-success",
-    warning: "bg-warning",
+    accent: "bg-accent shadow-[0_0_8px_var(--accent)]",
+    success: "bg-success shadow-[0_0_8px_rgba(16,185,129,0.55)]",
+    warning: "bg-warning shadow-[0_0_8px_rgba(217,119,6,0.45)]",
     ink: "bg-ink",
   } as const;
 
@@ -85,7 +85,7 @@ export function ProgressRing({
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          className="transition-[stroke-dashoffset] duration-700 ease-out"
+          className="transition-[stroke-dashoffset] duration-700 ease-out drop-shadow-[0_0_4px_var(--accent)]"
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">{children}</div>
