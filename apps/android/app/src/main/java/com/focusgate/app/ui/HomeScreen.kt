@@ -1922,9 +1922,10 @@ fun HomeScreen(
                             if (!focusRunning) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
                                     listOf(
+                                        15 to tr("Warm-up", "Khởi động"),
                                         25 to tr("Pomodoro", "Nhịp chuẩn"),
                                         50 to tr("Deep Work", "Tập trung sâu"),
                                     ).forEach { (mins, subtitle) ->
@@ -1932,7 +1933,7 @@ fun HomeScreen(
                                             modifier = Modifier.weight(1f),
                                             enabled = !focusBusy,
                                             shape = RoundedCornerShape(14.dp),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
                                             onClick = {
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 focusBusy = true
@@ -2770,6 +2771,82 @@ fun HomeScreen(
             } // end HomeBottomTab.TODAY
 
             if (bottomTab == HomeBottomTab.GUARD) {
+            item {
+                // FocusGate 37.0: Guard Shield Status Hero Card
+                val gateOpenNow = planSnapshot?.plan?.status == "completed" ||
+                    (planSnapshot?.plan?.tasks?.filter { it.kind == "must_do" }?.let { m ->
+                        m.isNotEmpty() && m.all { it.status == "completed" }
+                    } == true)
+                val shieldAccent = if (gateOpenNow) Color(0xFF10B981) else MaterialTheme.colorScheme.primary
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    border = BorderStroke(1.dp, shieldAccent.copy(alpha = 0.35f)),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (gateOpenNow) {
+                                        tr("🔓 Gate Open · Free Leisure", "🔓 Cổng đang mở · Tự do giải trí")
+                                    } else {
+                                        tr("🛡️ Shield Active (${pendingBlocked.size} apps)", "🛡️ Khiên đang bật (${pendingBlocked.size} app)")
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = shieldAccent,
+                                )
+                                Text(
+                                    text = if (gateOpenNow) {
+                                        tr("Today's commitment is complete. Enjoy your earned time.", "Bạn đã hoàn thành cam kết hôm nay. Hãy tận hưởng thời gian thưởng.")
+                                    } else {
+                                        tr("Distracting apps stay paused until today's Must-dos finish.", "Các ứng dụng gây xao nhãng đang tạm khóa đến khi xong việc Bắt buộc.")
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(top = 2.dp),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val usageOk = PermissionChecks.hasUsageAccess(context)
+                            val overlayOk = PermissionChecks.hasOverlayAccess(context)
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = (if (usageOk) Color(0xFF10B981) else Color(0xFFEF4444)).copy(alpha = 0.14f),
+                            ) {
+                                Text(
+                                    text = if (usageOk) tr("✓ Usage Access", "✓ Quyền sử dụng") else tr("✕ Usage Access", "✕ Thiếu Quyền SD"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (usageOk) Color(0xFF10B981) else Color(0xFFEF4444),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = (if (overlayOk) Color(0xFF10B981) else Color(0xFFEF4444)).copy(alpha = 0.14f),
+                            ) {
+                                Text(
+                                    text = if (overlayOk) tr("✓ Overlay", "✓ Hiển thị trên app") else tr("✕ Overlay", "✕ Thiếu Overlay"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (overlayOk) Color(0xFF10B981) else Color(0xFFEF4444),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 Row(
                     modifier = Modifier

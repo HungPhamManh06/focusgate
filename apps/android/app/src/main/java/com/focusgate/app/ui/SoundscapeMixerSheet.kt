@@ -1,14 +1,23 @@
 package com.focusgate.app.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -20,18 +29,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.focusgate.app.util.SoundscapeMode
+import kotlinx.coroutines.delay
 
 /**
- * FocusGate 8.0: Ambient Soundscape Mini-Mixer Sheet for Android.
+ * FocusGate 37.0: Ambient Soundscape Mixer 2.0 with 2-col cards & animated 5-bar equalizer.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SoundscapeMixerSheetContent(
     isPlaying: Boolean,
@@ -51,42 +62,126 @@ fun SoundscapeMixerSheetContent(
         }
     }
 
+    val eqTransition = rememberInfiniteTransition(label = "eq_bars")
+    val barFactors = listOf(420, 560, 390, 620, 480).mapIndexed { idx, dur ->
+        val f by eqTransition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = dur),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "eq_bar_$idx",
+        )
+        f
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        Text(
-            text = if (isVi) "Bộ trộn Âm thanh Tập trung" else "Ambient Soundscape Mixer",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            text = if (isVi) {
-                "Chọn âm thanh nền giúp giữ nhịp tập trung sâu không gián đoạn."
-            } else {
-                "Choose a calm acoustic backdrop to sustain deep focus."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isVi) "Bộ trộn Âm thanh Tập trung" else "Ambient Soundscape Mixer",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = if (isVi) {
+                        "Chọn âm thanh nền giữ nhịp tập trung sâu không gián đoạn."
+                    } else {
+                        "Choose a calm acoustic backdrop to sustain deep focus."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            // Live 5-bar equalizer indicator
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        if (isPlaying) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    )
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                barFactors.forEach { factor ->
+                    val hDp = if (isPlaying) (6f + 16f * factor).dp else 5.dp
+                    Box(
+                        modifier = Modifier
+                            .width(3.5.dp)
+                            .height(hDp)
+                            .clip(RoundedCornerShape(99.dp))
+                            .background(
+                                if (isPlaying) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                            ),
+                    )
+                }
+            }
+        }
 
         Spacer(Modifier.height(14.dp))
 
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SoundscapeMode.entries.forEach { mode ->
-                FilterChip(
-                    selected = activeMode == mode,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectMode(mode)
-                    },
-                    label = { Text(if (isVi) mode.labelVi else mode.labelEn) },
-                )
+        // 2-column soundscape cards
+        val modes = SoundscapeMode.entries
+        val emojis = listOf("🌧️", "🌊", "🔥", "🌲", "☕", "🎧")
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            modes.chunked(2).forEachIndexed { rowIdx, pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    pair.forEachIndexed { colIdx, mode ->
+                        val selected = activeMode == mode
+                        val icon = emojis[(rowIdx * 2 + colIdx) % emojis.size]
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                )
+                                .border(
+                                    width = if (selected) 1.6.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = RoundedCornerShape(16.dp),
+                                )
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectMode(mode)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(text = icon, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = if (isVi) mode.labelVi else mode.labelEn,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                    if (pair.size == 1) {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
             }
         }
 
@@ -123,20 +218,19 @@ fun SoundscapeMixerSheetContent(
         Spacer(Modifier.height(16.dp))
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 16.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (isPlaying) {
                 OutlinedButton(
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onTogglePlay()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Text(if (isVi) "Dừng phát âm thanh" else "Stop Soundscape")
+                    Text(if (isVi) "⏹ Dừng âm thanh" else "⏹ Stop audio", fontWeight = FontWeight.SemiBold)
                 }
             } else {
                 Button(
@@ -144,14 +238,14 @@ fun SoundscapeMixerSheetContent(
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onTogglePlay()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.weight(1f),
                 ) {
-                    Text(
-                        if (isVi) "▶ Phát ${activeMode.labelVi}" else "▶ Play ${activeMode.labelEn}",
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    Text(if (isVi) "▶ Phát âm thanh nền" else "▶ Play soundscape", fontWeight = FontWeight.Bold)
                 }
             }
         }
+
+        Spacer(Modifier.height(18.dp))
     }
 }
