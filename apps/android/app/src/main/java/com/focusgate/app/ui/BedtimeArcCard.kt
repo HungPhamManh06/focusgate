@@ -19,8 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -97,15 +102,51 @@ fun BedtimeArcCard(
                         size = arcSize,
                         style = stroke,
                     )
-                    drawArc(
-                        color = if (enabled) activeColor else trackColor,
-                        startAngle = 192f,
-                        sweepAngle = 156f,
-                        useCenter = false,
-                        topLeft = Offset(left, top),
-                        size = arcSize,
-                        style = stroke,
-                    )
+                    if (enabled) {
+                        val nightBrush = Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF6366F1), Color(0xFFA855F7), activeColor),
+                            startX = left,
+                            endX = left + diameter,
+                        )
+                        drawArc(
+                            color = Color(0xFF818CF8).copy(alpha = 0.22f),
+                            startAngle = 192f,
+                            sweepAngle = 156f,
+                            useCenter = false,
+                            topLeft = Offset(left, top),
+                            size = arcSize,
+                            style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round),
+                        )
+                        drawArc(
+                            brush = nightBrush,
+                            startAngle = 192f,
+                            sweepAngle = 156f,
+                            useCenter = false,
+                            topLeft = Offset(left, top),
+                            size = arcSize,
+                            style = stroke,
+                        )
+                        val cx = left + maxRadius
+                        val cy = top + maxRadius
+                        listOf(192.0, 348.0).forEach { deg ->
+                            val rad = deg * (PI / 180.0)
+                            val dot = Offset(
+                                cx + (maxRadius * cos(rad)).toFloat(),
+                                cy + (maxRadius * sin(rad)).toFloat(),
+                            )
+                            drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = dot)
+                        }
+                    } else {
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 192f,
+                            sweepAngle = 156f,
+                            useCenter = false,
+                            topLeft = Offset(left, top),
+                            size = arcSize,
+                            style = stroke,
+                        )
+                    }
                 }
 
                 val statusSubtitle = remember(enabled, isVi) {

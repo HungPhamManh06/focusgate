@@ -1,6 +1,7 @@
 package com.focusgate.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -122,11 +123,18 @@ fun PermissionHealthCard(
                                 text = if (ok) {
                                     if (isVi) "✓ Đã cấp" else "✓ Ready"
                                 } else {
-                                    if (isVi) "Chưa cấp" else "Missing"
+                                    if (isVi) "⚠ Cần cấp" else "⚠ Missing"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (ok) Color(0xFF047857) else MaterialTheme.colorScheme.error,
+                                color = if (ok) Color(0xFF10B981) else MaterialTheme.colorScheme.error,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        if (ok) Color(0xFF10B981).copy(alpha = 0.14f)
+                                        else MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
+                                    )
+                                    .padding(horizontal = 9.dp, vertical = 3.dp),
                             )
                         }
                     }

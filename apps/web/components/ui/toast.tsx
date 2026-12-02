@@ -62,21 +62,23 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div
               key={toast.id}
               className={cn(
-                "pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-2xl border bg-surface px-4 py-3 shadow-lift",
-                toast.kind === "success" && "border-success/25",
-                toast.kind === "error" && "border-danger/25",
-                toast.kind === "info" && "border-line",
+                "fg-animate-in pointer-events-auto flex w-full max-w-sm items-center gap-3 rounded-2xl border border-l-[3px] bg-surface/90 px-4 py-3 shadow-2xl ring-1 ring-black/5 backdrop-blur-xl dark:ring-white/10",
+                toast.kind === "success" && "border-success/25 border-l-success",
+                toast.kind === "error" && "border-danger/25 border-l-danger",
+                toast.kind === "info" && "border-line border-l-accent",
               )}
             >
-              <Icon
+              <span
                 className={cn(
-                  "size-4 shrink-0",
-                  toast.kind === "success" && "text-success",
-                  toast.kind === "error" && "text-danger",
-                  toast.kind === "info" && "text-accent",
+                  "flex size-7 shrink-0 items-center justify-center rounded-full",
+                  toast.kind === "success" && "bg-success-soft text-success",
+                  toast.kind === "error" && "bg-danger-soft text-danger",
+                  toast.kind === "info" && "bg-accent-soft text-accent",
                 )}
-              />
-              <p className="flex-1 text-[12.5px] leading-relaxed text-ink-soft">{toast.message}</p>
+              >
+                <Icon className="size-3.5" strokeWidth={2.2} />
+              </span>
+              <p className="flex-1 text-[12.5px] font-medium leading-relaxed text-ink">{toast.message}</p>
               {toast.action ? (
                 <button
                   type="button"

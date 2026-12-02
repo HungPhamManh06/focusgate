@@ -47,7 +47,7 @@ export function EmptyState({
         <circle cx="118" cy="46" r="3.5" fill="currentColor" />
       </svg>
 
-      <span className="relative z-10 flex size-11 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+      <span className="relative z-10 flex size-11 items-center justify-center rounded-2xl bg-accent-soft text-accent shadow-xs ring-1 ring-accent/15">
         <Icon className="size-5" strokeWidth={1.8} />
       </span>
       <div className="relative z-10 max-w-md">
