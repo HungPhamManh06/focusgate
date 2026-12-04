@@ -273,12 +273,14 @@ npm install
 npm run db:verify
 ```
 
-Verification result on this workspace: **174/174 checks passed** — every migration
+Verification result on this workspace: **197/197 checks passed** — every migration
 applies in order, profile/auth bootstrap, RLS isolation, cross-account denial,
 RPC-only plan and focus writes, server-derived focus time, one-open-session rule,
 completed-plan reward gating, grant/consume idempotency, key-conflict detection,
 odraft, expiry, device revocation, composite tenant constraints, full RLS
-coverage, and the LIFE RANK suite described in §14.
+coverage, the LIFE RANK suite described in §14 (including a profile timezone
+change between seasons, a rollover that inherits a boundary from another zone,
+and a 30-day season crossing a real DST transition), and the read API in §15.
 
 The hosted Supabase project, `supabase db reset` and `seed.sql` have **not** been
 executed in this environment: Docker Desktop is installed but WSL is not
@@ -391,6 +393,18 @@ advisory lock, re-checks the event under the lock, sums the day's positive XP an
 stores `least(requested, remaining)`. A partial award stores the XP actually
 granted; when nothing remains, no row is written.
 
+`earned_on` is a *local* date in the row's `timezone_snapshot`, so the cap only
+sums rows written under the same snapshot (migration 0023). A date from another
+zone describes a different 24-hour window and must not consume this one. The sum
+is deliberately not scoped to a season: a rollover during the same local day
+still shares one allowance. Signed adjustments (`xp < 0`) never reduce the used
+amount, so a correction cannot unlock extra earnings.
+
+The `pg_advisory_xact_lock` is what makes two concurrent devices safe. PGlite
+runs the verification suite on a single connection, so those checks prove the
+re-check happens per award - **not** real parallel execution. Genuine
+concurrency still needs a PostgreSQL server with independent sessions.
+
 ### 14.6 Season XP vs lifetime XP
 
 ```
@@ -416,3 +430,52 @@ explicitly (`seasonXp`, `lifetimeXp`) and has no ambiguous `totalXp`.
 - A verified event awarded exactly once, cross-user reads blocked, cross-tenant
   season references rejected by the composite foreign key.
 - Reward wallet tables (`unlock_grants`, `reward_ledger`) are untouched.
+
+## 15. LIFE RANK read API (migration 0023)
+
+Phase 3 adds read-only access. Migration 0022 is untouched; `0023` recreates
+`fn_rank_award_xp` with the timezone-scoped cap (§14.5), adds the pagination
+index and adds the overview RPC.
+
+### 15.1 `rpc_get_rank_overview()`
+
+`security definer`, `search_path = public, pg_temp`, no parameters. It derives
+`auth.uid()`, materialises the current season through `fn_rank_ensure_season`
+(the same entry point the award engine uses), then aggregates in SQL:
+
+| Field | Source |
+|---|---|
+| `season` | the active `rank_seasons` row: id, number, label, window, timezone, status, length |
+| `seasonXp` | `coalesce(sum(xp), 0)` filtered by `season_id` |
+| `lifetimeXp` | `coalesce(sum(xp), 0)` for the user |
+| `domains` | `sum(xp)` and `count(*) filter (where xp > 0)` per domain, current season only |
+| `recentEvents` | the ten newest rows by `(created_at DESC, id DESC)`, all seasons |
+| `updatedAt` | `max(created_at)` of the user's ledger, or the season start when empty |
+
+`domains` is built from a `values` list of the five canonical domains, so it
+always has five entries in order even when a domain has no XP. The response
+carries no `idempotency_key` and no `metadata`; only the user-facing `note` is
+projected out of the metadata blob.
+
+Privileges: `EXECUTE` is granted to `authenticated` and revoked from `public`
+and `anon`. The function is read-only - it never inserts, updates or deletes XP
+and never touches the reward wallet.
+
+### 15.2 Pagination
+
+`ix_rank_xp_ledger_user_created_id` on `(user_id, created_at DESC, id DESC)`
+backs history paging. The server data layer (`apps/web/lib/data/rank.ts`) pages
+with a keyset comparison on `(created_at, id)` and reads `limit + 1` rows so it
+knows whether another page exists. The cursor carries the full-precision
+timestamp plus the row id; truncating to milliseconds could skip or repeat rows
+that share a millisecond. The overview never loads the whole ledger.
+
+### 15.3 Contract mapping
+
+`apps/web/lib/data/rank-local.ts` maps the payload onto `RankOverview`: numeric
+values are accepted as numbers or numeric strings and rejected when they are
+NaN, infinite, fractional or garbage; an unknown domain or source, a malformed
+timestamp or a non-array `domains`/`recentEvents` throws. A failed read
+therefore throws instead of rendering invented XP. Domain totals are rebuilt
+through `buildRankDomainStats`, the same aggregate helper the in-memory engine
+uses, so the SQL and event-list paths cannot drift apart.

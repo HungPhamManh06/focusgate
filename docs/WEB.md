@@ -5,7 +5,7 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 ## 1. Architecture & Data Layer
 
 - **Server-First Data Access (`apps/web/lib/data/*`):** All reads run in Server Components via `withUser()` (`apps/web/lib/db/index.ts`), which executes queries inside a transaction with `role = authenticated` and `request.jwt.claim.sub` bound to the active user so RLS policies and `SECURITY DEFINER` RPCs behave identically to Supabase PostgREST.
-- **Local PGlite Persistence:** In local development, `.data/postgres` runs embedded PostgreSQL (PGlite) initialized from every migration in `supabase/migrations/`, applied in lexical order (currently `0001` through `0022`, including the LIFE RANK tables and XP triggers). `applyLocalMigrations()` (`apps/web/lib/db/migrations.ts`) tracks applied migrations (`migration:<filename>`), durable supersession intent (`pending_supersede:<filename>`), and completed supersession (`"superseded_by_0007"`) in `auth.local_meta`:
+- **Local PGlite Persistence:** In local development, `.data/postgres` runs embedded PostgreSQL (PGlite) initialized from every migration in `supabase/migrations/`, applied in lexical order (currently `0001` through `0023`, including the LIFE RANK tables, XP triggers and the overview read RPC). `applyLocalMigrations()` (`apps/web/lib/db/migrations.ts`) tracks applied migrations (`migration:<filename>`), durable supersession intent (`pending_supersede:<filename>`), and completed supersession (`"superseded_by_0007"`) in `auth.local_meta`:
   - **Applied (`"1"`):** Migration SQL executed on this workspace.
   - **Pending Supersession (`pending_supersede:0006`):** Written before running `0007` on a `0005` workspace so an interruption or failed `0007` never causes `0006` to be misclassified as `"1"` or prematurely marked `"superseded_by_0007"`.
   - **Superseded (`"superseded_by_0007"`):** Recorded only after `0007` completes successfully; `0008` ensures identical trigger/constraint parity.
@@ -34,8 +34,31 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 ## 3. Verification Commands
 
 ```bash
-npm run db:verify                 # Runs every migration + 174 PGlite security/integrity checks
-npm run test                      # Runs Node.js unit test suites in apps/web/tests/*.test.ts (101 tests)
+npm run db:verify                 # Runs every migration + 197 PGlite security/integrity checks
+npm run test                      # Runs Node.js unit test suites in apps/web/tests/*.test.ts (117 tests)
 npm run typecheck                 # Runs tsc --noEmit across all workspaces
 npm run web:build                 # Builds production Next.js bundle
 ```
+
+## 4. LIFE RANK read layer (Phase 3)
+
+`apps/web/lib/data/rank.ts` is the only entry point for rank reads. It is
+`server-only`, read-only and never accepts a user id: Supabase reads use the
+session client (anon key + user JWT, never service-role) and call
+`rpc_get_rank_overview` / `rpc_ensure_current_rank_season`; local development
+calls the same RPCs through `withUser()`.
+
+| Function | Returns |
+|---|---|
+| `getCurrentRankSeason()` | `RankSeason` of the active window |
+| `getRankOverview()` | season, `seasonXp`, `lifetimeXp`, `rank`, five `domains`, ten `recentEvents`, `updatedAt` |
+| `getSeasonXp()` | current-season XP (the ladder input) |
+| `getLifetimeXp()` | XP across every season |
+| `getRankDomainStats()` | the five domain stats of the current season |
+| `getRankXpHistory(limit, cursor)` | one history page, `1..50` rows, keyset cursor |
+
+Rank is derived from `seasonXp` with the shared engine (`getRankProgress`,
+`getSeasonProgress`, `buildRankDomainStats`); the data layer contains no rank
+maths of its own. A query error throws - it never returns a fabricated 0.
+Phase 3 ships no rank UI: no dashboard, page, sidebar entry or quest view is
+rendered.

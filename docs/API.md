@@ -229,10 +229,62 @@ session running after revocation.
 
 There is no client-callable XP RPC. Completing the verified event is the only
 way to earn XP; the amount, domain and daily cap are decided by the backend.
-Maximum 120 XP per user per local day (season timezone). Replays, cancelled
+Maximum 120 XP per user per local day (season timezone); only rows carrying
+the same `timezone_snapshot` count towards that day, so changing timezone
+between seasons cannot consume a new day's allowance. Replays, cancelled
 sessions and invalid sessions award nothing. Clients read `rank_seasons` and
 `rank_xp_ledger` (own rows only); season XP is `SUM(xp)` for the active
 `season_id`, lifetime XP is `SUM(xp)` for the user.
+
+### `rpc_get_rank_overview() → jsonb`
+
+```json
+{
+  "season": {
+    "id": "uuid",
+    "seasonNumber": 2,
+    "label": "Season 2",
+    "startsAt": "2026-12-04T17:00:00Z",
+    "endsAt": "2027-01-03T17:00:00Z",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "status": "active",
+    "lengthDays": 30
+  },
+  "seasonXp": 1250,
+  "lifetimeXp": 2850,
+  "domains": [
+    { "domain": "knowledge", "xp": 600, "eventCount": 20 }
+  ],
+  "recentEvents": [
+    {
+      "id": "uuid",
+      "domain": "english",
+      "xp": 10,
+      "source": "task_completion",
+      "sourceId": "uuid",
+      "occurredAt": "2026-12-04T10:00:00Z",
+      "note": null
+    }
+  ],
+  "updatedAt": "2026-12-04T10:00:00Z"
+}
+```
+
+- Takes no parameters: `auth.uid()` is the only identity, so there is no user id
+  to pass or spoof.
+- `seasonXp` is `SUM(xp)` of the active season; `lifetimeXp` is `SUM(xp)` of every
+  row. The competitive rank is always computed from `seasonXp`.
+- `domains` always contains all five canonical domains in order
+  (`knowledge`, `english`, `career`, `health`, `personal`) and aggregates the
+  current season only. `eventCount` counts positive events; a negative total is
+  reported as 0 XP.
+- `recentEvents` holds at most ten events ordered by `created_at DESC, id DESC`,
+  across all seasons. Internal columns (`idempotency_key`, `metadata`) are never
+  returned.
+- Read-only: the call never writes XP and never touches `unlock_grants` or
+  `reward_ledger`.
+- The full history is paged by the server data layer
+  (`getRankXpHistory(limit, cursor)`, at most 50 rows per page), not by this RPC.
 
 ## 5. Error codes
 
