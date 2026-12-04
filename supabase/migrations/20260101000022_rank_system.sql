@@ -482,4 +482,141 @@ revoke all on function public.fn_rank_award_xp(uuid, text, integer, text, uuid, 
 revoke all on function public.rpc_ensure_current_rank_season() from public, anon;
 grant execute on function public.rpc_ensure_current_rank_season() to authenticated;
 
+-- ---------------------------------------------------------------------------
+-- 9. Verified event triggers
+-- ---------------------------------------------------------------------------
+-- XP is awarded from state transitions that only the audited RPCs can perform:
+--   * a daily plan task going from not-completed to completed;
+--   * a focus session going to completed with is_valid = true and credited time.
+-- The triggers read the kind/domain/credited minutes from the stored row, so a
+-- client cannot choose an XP amount. Cancellation, replays and invalid sessions
+-- never fire the award path.
+
+create or replace function public.fn_rank_award_task_completion()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    v_task public.tasks%rowtype;
+    v_domain text;
+    v_xp integer;
+begin
+    select * into v_task from public.tasks
+    where id = new.task_id and user_id = new.user_id;
+
+    if not found then
+        return new;
+    end if;
+
+    v_domain := public.fn_rank_effective_domain(v_task.rank_domain, v_task.category);
+    v_xp := case new.kind
+        when 'must_do' then 15
+        when 'should_do' then 10
+        when 'bonus' then 5
+        else 0
+    end;
+
+    if v_xp <= 0 then
+        return new;
+    end if;
+
+    perform public.fn_rank_award_xp(
+        new.user_id,
+        v_domain,
+        v_xp,
+        'task_completion',
+        new.id,
+        'task_completion:' || new.id::text,
+        jsonb_build_object(
+            'planTaskId', new.id,
+            'taskId', new.task_id,
+            'planId', new.plan_id,
+            'kind', new.kind,
+            'domainOverride', v_task.rank_domain
+        )
+    );
+
+    return new;
+end;
+$$;
+
+drop trigger if exists trg_rank_task_completion on public.daily_plan_tasks;
+create trigger trg_rank_task_completion
+    after update on public.daily_plan_tasks
+    for each row
+    when (old.completed_at is null and new.completed_at is not null)
+    execute function public.fn_rank_award_task_completion();
+
+create or replace function public.fn_rank_award_focus_completion()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    v_task public.tasks%rowtype;
+    v_domain text;
+    v_xp integer;
+begin
+    -- Focus XP requires a linked task: it is the only verified domain source.
+    if new.task_id is null then
+        return new;
+    end if;
+
+    select * into v_task from public.tasks
+    where id = new.task_id and user_id = new.user_id;
+
+    if not found then
+        return new;
+    end if;
+
+    -- One 5 XP block per started 25 credited minutes: floor(credited / 25) * 5.
+    v_xp := (new.credited_minutes / 25) * 5;
+
+    if v_xp <= 0 then
+        return new;
+    end if;
+
+    v_domain := public.fn_rank_effective_domain(v_task.rank_domain, v_task.category);
+
+    perform public.fn_rank_award_xp(
+        new.user_id,
+        v_domain,
+        v_xp,
+        'focus_session',
+        new.id,
+        'focus_session:' || new.id::text,
+        jsonb_build_object(
+            'sessionId', new.id,
+            'taskId', new.task_id,
+            'planId', new.daily_plan_id,
+            'creditedMinutes', new.credited_minutes,
+            'domainOverride', v_task.rank_domain
+        )
+    );
+
+    return new;
+end;
+$$;
+
+drop trigger if exists trg_rank_focus_completion on public.focus_sessions;
+create trigger trg_rank_focus_completion
+    after update on public.focus_sessions
+    for each row
+    when (
+        old.status is distinct from 'completed'
+        and new.status = 'completed'
+        and new.is_valid
+        and new.credited_minutes > 0
+        and new.task_id is not null
+    )
+    execute function public.fn_rank_award_focus_completion();
+
+-- Trigger functions are invoked by the trigger manager, never by a client.
+revoke all on function public.fn_rank_award_task_completion() from public, anon, authenticated;
+revoke all on function public.fn_rank_award_focus_completion() from public, anon, authenticated;
+revoke all on function public.fn_rank_write_guard() from public, anon, authenticated;
+
 commit;
