@@ -3,6 +3,18 @@ import { z } from "zod";
 export const taskKinds = ["must_do", "should_do", "bonus"] as const;
 export const taskPriorities = ["low", "medium", "high", "urgent"] as const;
 export const taskCategories = ["work", "study", "health", "personal", "finance", "other"] as const;
+/**
+ * LIFE RANK domains a task can feed. `auto` is the absence of an override: the
+ * task category decides, exactly as the database trigger does.
+ */
+export const taskRankDomainValues = [
+  "auto",
+  "knowledge",
+  "english",
+  "career",
+  "health",
+  "personal",
+] as const;
 export const focusModes = ["pomodoro_25_5", "pomodoro_50_10", "custom", "open_ended"] as const;
 export const devicePlatforms = ["windows", "android", "web"] as const;
 
@@ -64,6 +76,7 @@ export const taskFormSchema = z
     title: z.string().trim().min(1, "Give the task a title.").max(160, "Keep the title under 160 characters."),
     description: z.string().trim().max(2000, "Keep the description under 2000 characters."),
     category: z.enum(taskCategories),
+    rankDomain: z.enum(taskRankDomainValues).optional().default("auto"),
     kind: z.enum(taskKinds),
     priority: z.enum(taskPriorities),
     estimatedMinutes: z.coerce.number().int().min(5, "Estimate at least 5 minutes.").max(480),

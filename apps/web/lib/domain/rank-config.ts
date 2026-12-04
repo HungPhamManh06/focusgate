@@ -31,6 +31,11 @@ export const RANK_TIERS: readonly RankTierConfig[] = [
   { tier: "grandmaster", label: "Grandmaster", minXp: 4300, maxXp: null },
 ];
 
+/** The configured entry for a tier (also the single source of tier labels). */
+export function getRankTierConfig(tier: RankTier): RankTierConfig {
+  return RANK_TIERS.find((entry) => entry.tier === tier) ?? (RANK_TIERS[0] as RankTierConfig);
+}
+
 /** Canonical domain order used by every aggregate so output is stable. */
 export const RANK_DOMAINS: readonly RankDomain[] = [
   "knowledge",

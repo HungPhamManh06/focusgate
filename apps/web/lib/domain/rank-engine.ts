@@ -28,6 +28,41 @@ import {
 const MS_PER_DAY = 86_400_000;
 
 /**
+ * Local calendar day index (days since 1970-01-01 in `timeZone`).
+ *
+ * `Date.UTC` is used only as calendar arithmetic on the *local* wall-clock
+ * date reported by `Intl`; the result is a day number, never an instant. This
+ * is what makes a 30-day season mean 30 local dates even when the window
+ * contains a 23- or 25-hour DST day. Returns null for an unknown zone.
+ */
+function localDayIndex(ms: number, timeZone: string): number | null {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date(ms));
+    const read = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+    const year = read("year");
+    const month = read("month");
+    const day = read("day");
+    if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) {
+      return null;
+    }
+    return Math.round(Date.UTC(year, month - 1, day) / MS_PER_DAY);
+  } catch {
+    return null;
+  }
+}
+
+/** Validates a season zone; an unknown zone degrades to UTC instead of throwing. */
+function resolveSeasonZone(timeZone: string | undefined): string {
+  if (!timeZone) return "UTC";
+  return localDayIndex(0, timeZone) === null ? "UTC" : timeZone;
+}
+
+/**
  * Hard ceiling for any single XP amount produced by this engine.
  *
  * It is far above anything a real season can reach (the top tier starts at
@@ -274,10 +309,25 @@ export function calculateDomainStats(
 }
 
 /**
- * Progress through a season window. `endsAt` is exclusive: at exactly `endsAt`
- * the season is complete and no longer active. Malformed season dates degrade
- * to an inactive, zero-length season; a malformed `currentDate` is treated as
- * the season start.
+ * Progress through a season window, counted in **local calendar days** of the
+ * season's own timezone.
+ *
+ * A season is 30 local dates, not 30 × 24 hours. Across a DST transition the
+ * wall clock is 719 or 721 hours, so counting `ms / 86_400_000` would drift by
+ * a day and report the wrong "days remaining". Instead `totalDays`, `elapsedDays`
+ * and `remainingDays` come from local date indices:
+ *
+ *   - `totalDays`  – local dates the half-open window `[startsAt, endsAt)` touches;
+ *   - `elapsedDays` – local dates that have already begun since `startsAt`;
+ *   - `remainingDays` – the rest, including the date currently in progress.
+ *
+ * `endsAt` stays exclusive, so the local midnight that closes the season is not
+ * counted as one more active day. `percentElapsed` keeps tracking elapsed wall
+ * time (it is a clock, not a counter) and stays monotonic. Nothing here touches
+ * rank thresholds or XP.
+ *
+ * Malformed season dates degrade to an inactive, zero-length season; a malformed
+ * `currentDate` is treated as the season start.
  */
 export function getSeasonProgress(
   season: RankSeason,
@@ -294,6 +344,7 @@ export function getSeasonProgress(
     percentElapsed: 0,
     isActive: false,
     isComplete: false,
+    ...(season?.timezone ? { timezone: season.timezone } : {}),
   };
 
   const startMs = parseTimestamp(season?.startsAt);
@@ -304,9 +355,18 @@ export function getSeasonProgress(
   const duration = endMs - startMs;
   if (duration <= 0) return fallback;
 
-  const totalDays = Math.max(0, Math.round(duration / MS_PER_DAY));
+  const zone = resolveSeasonZone(season?.timezone);
+  const dayIndex = (ms: number) => localDayIndex(ms, zone) ?? Math.floor(ms / MS_PER_DAY);
+
+  const startDay = dayIndex(startMs);
+  // `endsAt` is exclusive, so the last active date is the one containing
+  // `endsAt - 1ms`; a local-midnight boundary therefore adds no extra day.
+  const lastDay = dayIndex(endMs - 1);
+  const todayDay = dayIndex(nowMs);
+
+  const totalDays = Math.max(0, lastDay - startDay + 1);
+  const elapsedDays = Math.min(totalDays, Math.max(0, todayDay - startDay));
   const elapsedMs = Math.min(Math.max(nowMs - startMs, 0), duration);
-  const elapsedDays = Math.min(totalDays, Math.floor(elapsedMs / MS_PER_DAY));
 
   return {
     ...fallback,

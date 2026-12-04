@@ -76,6 +76,7 @@ export function TaskRow({
       fd.set("title", displayTitle);
       fd.set("description", task.description ?? "");
       fd.set("category", task.category);
+      fd.set("rankDomain", task.rankDomain ?? "auto");
       fd.set("kind", task.kind);
       fd.set("priority", next);
       fd.set("estimatedMinutes", String(task.estimatedMinutes));
@@ -105,6 +106,7 @@ export function TaskRow({
       fd.set("title", trimmed);
       fd.set("description", task.description ?? "");
       fd.set("category", task.category);
+      fd.set("rankDomain", task.rankDomain ?? "auto");
       fd.set("kind", task.kind);
       fd.set("priority", task.priority);
       fd.set("estimatedMinutes", String(task.estimatedMinutes));
@@ -209,6 +211,7 @@ export function TaskRow({
       fd.set("title", task.title);
       fd.set("description", task.description ?? "");
       fd.set("category", task.category);
+      fd.set("rankDomain", task.rankDomain ?? "auto");
       fd.set("kind", task.kind);
       fd.set("priority", task.priority);
       fd.set("estimatedMinutes", String(nextMins));

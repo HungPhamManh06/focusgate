@@ -9,7 +9,7 @@ import { isoToDateInput } from "@/lib/validation";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDialogAccessibility } from "@/components/ui/confirm-dialog";
-import { Input, Label, Select, Textarea } from "@/components/ui/input";
+import { FieldHint, Input, Label, Select, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
@@ -192,7 +192,9 @@ export function TaskFormDialog({
 
               <details
                 className="rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5"
-                open={Boolean(task?.description || task?.dueDate || (task && task.category !== "work"))}
+                open={Boolean(
+                  task?.description || task?.dueDate || task?.rankDomain || (task && task.category !== "work")
+                )}
               >
                 <summary className="cursor-pointer select-none text-[12px] font-medium text-ink">
                   {isVi
@@ -236,6 +238,31 @@ export function TaskFormDialog({
                         defaultValue={isoToDateInput(task?.dueDate ?? null)}
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="rankDomain">
+                      {isVi ? "Lĩnh vực LIFE RANK" : "LIFE RANK domain"}
+                    </Label>
+                    <Select
+                      id="rankDomain"
+                      name="rankDomain"
+                      defaultValue={task?.rankDomain ?? "auto"}
+                    >
+                      <option value="auto">
+                        {isVi ? "Tự động (theo danh mục)" : "Automatic (from category)"}
+                      </option>
+                      <option value="knowledge">{isVi ? "Kiến thức" : "Knowledge"}</option>
+                      <option value="english">{isVi ? "Tiếng Anh" : "English"}</option>
+                      <option value="career">{isVi ? "Sự nghiệp" : "Career"}</option>
+                      <option value="health">{isVi ? "Sức khỏe" : "Health"}</option>
+                      <option value="personal">{isVi ? "Cá nhân" : "Personal"}</option>
+                    </Select>
+                    <FieldHint>
+                      {isVi
+                        ? "Tự động: học tập → Kiến thức, công việc → Sự nghiệp, sức khỏe → Sức khỏe, còn lại → Cá nhân. Chọn Tiếng Anh để một nhiệm vụ học tập vẫn cộng XP vào Tiếng Anh."
+                        : "Automatic: study → Knowledge, work → Career, health → Health, everything else → Personal. Pick English so a study task still feeds English XP."}
+                    </FieldHint>
                   </div>
                 </div>
               </details>

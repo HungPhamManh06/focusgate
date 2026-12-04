@@ -46,6 +46,12 @@ export interface RankSeason {
   startsAt: string;
   endsAt: string;
   lengthDays: number;
+  /**
+   * IANA zone the window was created in. Season days are local dates of this
+   * zone, so progress must be counted here - not in the viewer's zone and not
+   * in fixed 24-hour blocks.
+   */
+  timezone?: string;
 }
 
 /** Progression of a single XP balance inside the rank ladder. */

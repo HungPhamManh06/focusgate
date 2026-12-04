@@ -286,6 +286,22 @@ sessions and invalid sessions award nothing. Clients read `rank_seasons` and
 - The full history is paged by the server data layer
   (`getRankXpHistory(limit, cursor)`, at most 50 rows per page), not by this RPC.
 
+### Rank domain on tasks (`tasks.rank_domain`)
+
+`tasks.rank_domain` is a nullable `knowledge | english | career | health |
+personal` override. It is written through the normal task insert/update payload
+(no XP amount, no award call):
+
+| `rank_domain` | Effect on the next award |
+|---|---|
+| `NULL` (Automatic) | category mapping: `study → knowledge`, `work → career`, `health → health`, `personal / finance / other → personal` |
+| `english` on a `study` task | XP goes to `english` |
+| any other domain | that domain, whatever the category |
+
+Changing it never rewrites history: ledger rows already written keep the domain
+and XP they were awarded with. The check constraint rejects unknown values with
+`23514`, and the web form validates the same list first.
+
 ## 5. Error codes
 
 | Code in message | Meaning | Client behaviour |

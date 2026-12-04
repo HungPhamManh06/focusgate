@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   ListTodo,
   Timer,
+  Trophy,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
@@ -24,6 +25,7 @@ export const navItems: NavItem[] = [
   { href: "/planner", label: "Planner", labelVi: "Kế hoạch", shortLabel: "Plan", shortLabelVi: "Kế hoạch", icon: CalendarClock },
   { href: "/focus", label: "Focus", labelVi: "Tập trung", shortLabel: "Focus", shortLabelVi: "Tập trung", icon: Timer },
   { href: "/wallet", label: "Wallet", labelVi: "Ví thưởng", shortLabel: "Wallet", shortLabelVi: "Ví", icon: Wallet },
+  { href: "/rank", label: "Rank", labelVi: "Xếp hạng", shortLabel: "Rank", shortLabelVi: "Hạng", icon: Trophy },
   { href: "/statistics", label: "Statistics", labelVi: "Thống kê", shortLabel: "Stats", shortLabelVi: "Thống kê", icon: BarChart3 },
 ];
 

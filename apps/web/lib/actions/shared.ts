@@ -9,5 +9,6 @@ export function revalidateWorkspace(): void {
   revalidatePath("/planner");
   revalidatePath("/focus");
   revalidatePath("/wallet");
+  revalidatePath("/rank");
   revalidatePath("/statistics");
 }

@@ -31,6 +31,8 @@ export interface TaskInput {
   title: string;
   description: string | null;
   category: TaskCategory;
+  /** `null` = Automatic: the category mapping decides the LIFE RANK domain. */
+  rankDomain?: RankDomain | null;
   kind: TaskKind;
   priority: TaskPriority;
   estimatedMinutes: number;
@@ -298,6 +300,7 @@ export async function createTask(input: TaskInput): Promise<Task> {
           title: input.title,
           description: input.description,
           category: input.category,
+          rank_domain: input.rankDomain ?? null,
           kind: input.kind,
           priority: input.priority,
           estimated_minutes: input.estimatedMinutes,
@@ -315,16 +318,17 @@ export async function createTask(input: TaskInput): Promise<Task> {
   return withUser(async (db) => {
     const result = await db.query<TaskRow>(
       `insert into public.tasks
-        (user_id, title, description, category, kind, priority,
+        (user_id, title, description, category, rank_domain, kind, priority,
          estimated_minutes, required_focus_minutes, due_date, is_daily_habit)
-       values ($1, $2, $3, $4::public.task_category, $5::public.task_kind,
-               $6::public.task_priority, $7, $8, $9, $10)
+       values ($1, $2, $3, $4::public.task_category, $5, $6::public.task_kind,
+               $7::public.task_priority, $8, $9, $10, $11)
        returning ${TASK_COLUMNS}`,
       [
         LOCAL_USER_ID,
         input.title,
         input.description,
         input.category,
+        input.rankDomain ?? null,
         input.kind,
         input.priority,
         input.estimatedMinutes,
@@ -349,6 +353,7 @@ export async function updateTask(id: string, input: TaskInput): Promise<Task> {
           title: input.title,
           description: input.description,
           category: input.category,
+          rank_domain: input.rankDomain ?? null,
           kind: input.kind,
           priority: input.priority,
           estimated_minutes: input.estimatedMinutes,
@@ -393,9 +398,10 @@ export async function updateTask(id: string, input: TaskInput): Promise<Task> {
     const result = await db.query<TaskRow>(
       `update public.tasks set
          title = $3, description = $4, category = $5::public.task_category,
-         kind = $6::public.task_kind, priority = $7::public.task_priority,
-         estimated_minutes = $8, required_focus_minutes = $9, due_date = $10,
-         is_daily_habit = $11
+         rank_domain = $6, kind = $7::public.task_kind,
+         priority = $8::public.task_priority,
+         estimated_minutes = $9, required_focus_minutes = $10, due_date = $11,
+         is_daily_habit = $12
        where id = $1 and user_id = $2
        returning ${TASK_COLUMNS}`,
       [
@@ -404,6 +410,7 @@ export async function updateTask(id: string, input: TaskInput): Promise<Task> {
         input.title,
         input.description,
         input.category,
+        input.rankDomain ?? null,
         input.kind,
         input.priority,
         input.estimatedMinutes,

@@ -153,6 +153,25 @@ export function TaskInspectorDrawer({
               </div>
             </div>
 
+            <div>
+              <label className="mb-1 block text-[11.5px] font-medium text-muted">
+                {isVi ? "Lĩnh vực LIFE RANK" : "LIFE RANK domain"}
+              </label>
+              <Select name="rankDomain" defaultValue={task.rankDomain ?? "auto"}>
+                <option value="auto">{isVi ? "Tự động (theo danh mục)" : "Automatic (from category)"}</option>
+                <option value="knowledge">{isVi ? "Kiến thức" : "Knowledge"}</option>
+                <option value="english">{isVi ? "Tiếng Anh" : "English"}</option>
+                <option value="career">{isVi ? "Sự nghiệp" : "Career"}</option>
+                <option value="health">{isVi ? "Sức khỏe" : "Health"}</option>
+                <option value="personal">{isVi ? "Cá nhân" : "Personal"}</option>
+              </Select>
+              <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
+                {isVi
+                  ? "XP đã cấp trước đó không thay đổi; lựa chọn này áp dụng cho các lần hoàn thành tiếp theo."
+                  : "XP already awarded does not change; this choice applies to the next completions."}
+              </p>
+            </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-[11.5px] font-medium text-muted">
@@ -301,6 +320,7 @@ export function TaskInspectorDrawer({
                   fd.set("title", `${task.title} (${isVi ? "bản sao" : "copy"})`);
                   fd.set("description", task.description ?? "");
                   fd.set("category", task.category);
+                  fd.set("rankDomain", task.rankDomain ?? "auto");
                   fd.set("kind", task.kind);
                   fd.set("priority", task.priority);
                   fd.set("estimatedMinutes", String(task.estimatedMinutes));

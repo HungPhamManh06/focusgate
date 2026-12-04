@@ -368,6 +368,131 @@ describe("getSeasonProgress", () => {
   });
 });
 
+describe("getSeasonProgress — 30 local calendar days", () => {
+  // Windows as the SQL creates them: local midnight, `lengthDays` local dates
+  // later, with the creating zone stored on the season.
+  const hcm: RankSeason = {
+    id: "season-hcm",
+    label: "Season HCM",
+    startsAt: "2026-11-30T17:00:00.000Z", // 2026-12-01 00:00 +07
+    endsAt: "2026-12-30T17:00:00.000Z", // 2026-12-31 00:00 +07
+    lengthDays: 30,
+    timezone: "Asia/Ho_Chi_Minh",
+  };
+
+  it("counts 30 local dates and treats the closing midnight as exclusive", () => {
+    const atStart = getSeasonProgress(hcm, hcm.startsAt);
+    assert.equal(atStart.totalDays, 30);
+    assert.equal(atStart.elapsedDays, 0);
+    assert.equal(atStart.remainingDays, 30);
+    assert.equal(atStart.percentElapsed, 0);
+    assert.equal(atStart.isActive, true);
+    assert.equal(atStart.isComplete, false);
+    assert.equal(atStart.timezone, "Asia/Ho_Chi_Minh");
+
+    const atEnd = getSeasonProgress(hcm, hcm.endsAt);
+    assert.equal(atEnd.elapsedDays, 30);
+    assert.equal(atEnd.remainingDays, 0);
+    assert.equal(atEnd.percentElapsed, 100);
+    assert.equal(atEnd.isActive, false);
+    assert.equal(atEnd.isComplete, true);
+  });
+
+  it("keeps the last local date active until the season actually ends", () => {
+    const lastDayStart = getSeasonProgress(hcm, "2026-12-29T17:00:00.000Z"); // Dec 30 00:00 local
+    assert.equal(lastDayStart.elapsedDays, 29);
+    assert.equal(lastDayStart.remainingDays, 1);
+    assert.equal(lastDayStart.isActive, true);
+
+    const lastInstant = getSeasonProgress(hcm, "2026-12-30T16:59:59.999Z");
+    assert.equal(lastInstant.elapsedDays, 29);
+    assert.equal(lastInstant.remainingDays, 1);
+    assert.equal(lastInstant.isComplete, false);
+
+    // A date inside the first day is still day 0, not day 1.
+    const middayFirstDay = getSeasonProgress(hcm, "2026-12-01T05:00:00.000Z"); // Dec 1 12:00 local
+    assert.equal(middayFirstDay.elapsedDays, 0);
+    assert.equal(middayFirstDay.remainingDays, 30);
+  });
+
+  it("counts local dates across a DST spring-forward window", () => {
+    const newYork: RankSeason = {
+      id: "season-ny-spring",
+      label: "March 2026",
+      startsAt: "2026-03-01T05:00:00.000Z", // 2026-03-01 00:00 EST
+      endsAt: "2026-03-31T04:00:00.000Z", // 2026-03-31 00:00 EDT
+      lengthDays: 30,
+      timezone: "America/New_York",
+    };
+    // The window is 719 wall hours: a millisecond-based day count drifts.
+    assert.equal((Date.parse(newYork.endsAt) - Date.parse(newYork.startsAt)) / 3_600_000, 719);
+
+    const start = getSeasonProgress(newYork, newYork.startsAt);
+    assert.equal(start.totalDays, 30);
+    assert.equal(start.elapsedDays, 0);
+
+    const day29 = getSeasonProgress(newYork, "2026-03-30T04:00:00.000Z"); // Mar 30 00:00 EDT
+    assert.equal(day29.elapsedDays, 29);
+    assert.equal(day29.remainingDays, 1);
+
+    const end = getSeasonProgress(newYork, newYork.endsAt);
+    assert.equal(end.elapsedDays, 30);
+    assert.equal(end.remainingDays, 0);
+    assert.equal(end.isComplete, true);
+  });
+
+  it("counts local dates across a DST fall-back window", () => {
+    const newYork: RankSeason = {
+      id: "season-ny-fall",
+      label: "November 2026",
+      startsAt: "2026-10-20T04:00:00.000Z", // 2026-10-20 00:00 EDT
+      endsAt: "2026-11-19T05:00:00.000Z", // 2026-11-19 00:00 EST
+      lengthDays: 30,
+      timezone: "America/New_York",
+    };
+    // 721 wall hours, still exactly 30 local dates.
+    assert.equal((Date.parse(newYork.endsAt) - Date.parse(newYork.startsAt)) / 3_600_000, 721);
+
+    const start = getSeasonProgress(newYork, newYork.startsAt);
+    assert.equal(start.totalDays, 30);
+    assert.equal(start.elapsedDays, 0);
+
+    const day29 = getSeasonProgress(newYork, "2026-11-18T05:00:00.000Z"); // Nov 18 00:00 EST
+    assert.equal(day29.elapsedDays, 29);
+    assert.equal(day29.remainingDays, 1);
+
+    const end = getSeasonProgress(newYork, newYork.endsAt);
+    assert.equal(end.elapsedDays, 30);
+    assert.equal(end.remainingDays, 0);
+    assert.equal(end.elapsedDays + end.remainingDays, end.totalDays);
+  });
+
+  it("falls back to UTC for an unknown zone instead of throwing", () => {
+    const unknownZone: RankSeason = {
+      id: "season-unknown-zone",
+      label: "Unknown zone",
+      startsAt: "2026-12-01T00:00:00.000Z",
+      endsAt: "2026-12-31T00:00:00.000Z",
+      lengthDays: 30,
+      timezone: "Mars/Olympus",
+    };
+
+    const progress = getSeasonProgress(unknownZone, "2026-12-16T00:00:00.000Z");
+    assert.equal(progress.totalDays, 30);
+    assert.equal(progress.elapsedDays, 15);
+    assert.equal(progress.remainingDays, 15);
+    assert.equal(progress.timezone, "Mars/Olympus");
+  });
+
+  it("clamps a date before the season to zero elapsed days", () => {
+    const before = getSeasonProgress(hcm, "2026-11-15T00:00:00.000Z");
+    assert.equal(before.elapsedDays, 0);
+    assert.equal(before.remainingDays, 30);
+    assert.equal(before.isActive, false);
+    assert.equal(before.isComplete, false);
+  });
+});
+
 describe("numeric safety at extreme magnitudes", () => {
   it("clamps a quest reward whose multiplication overflows to Infinity", () => {
     const xp = calculateQuestXp({

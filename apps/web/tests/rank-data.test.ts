@@ -40,6 +40,8 @@ const USER_ORDER = "10000000-0000-4000-8000-000000000005";
 const USER_PAGING = "10000000-0000-4000-8000-000000000006";
 const USER_OTHER = "10000000-0000-4000-8000-000000000007";
 const USER_ROLLOVER = "10000000-0000-4000-8000-000000000008";
+const USER_GRANDMASTER = "10000000-0000-4000-8000-000000000009";
+const USER_TIES = "10000000-0000-4000-8000-00000000000a";
 
 const ALL_USERS = [
   USER_EMPTY,
@@ -50,6 +52,8 @@ const ALL_USERS = [
   USER_PAGING,
   USER_OTHER,
   USER_ROLLOVER,
+  USER_GRANDMASTER,
+  USER_TIES,
 ];
 
 let db: PGlite;
@@ -273,6 +277,29 @@ test("local: the five domains aggregate the current season with consistent share
   assert.equal(byDomain.get("knowledge")?.tier, "iron");
 });
 
+test("local: a Grandmaster overview has no next tier and keeps empty domains at zero", async () => {
+  const seasonId = await ensureSeason(USER_GRANDMASTER);
+  await seedRankXp(USER_GRANDMASTER, seasonId, [{ domain: "knowledge", xp: 4300 }]);
+
+  const overview = await readOverview(USER_GRANDMASTER);
+
+  assert.equal(overview.rank.tier, "grandmaster");
+  assert.equal(overview.rank.isMaxTier, true);
+  assert.equal(overview.rank.nextTier, null);
+  assert.equal(overview.rank.nextTierXp, null);
+  assert.equal(overview.rank.xpToNextTier, null);
+  assert.equal(overview.rank.tierSpanXp, null);
+  assert.equal(overview.rank.percentToNextTier, 100);
+
+  // Domains without XP keep an honest empty stat instead of borrowing numbers.
+  const empty = overview.domains.filter((domain) => domain.domain !== "knowledge");
+  assert.equal(empty.length, 4);
+  assert.ok(empty.every((domain) => domain.xp === 0));
+  assert.ok(empty.every((domain) => domain.eventCount === 0));
+  assert.ok(empty.every((domain) => domain.sharePercent === 0));
+  assert.ok(empty.every((domain) => domain.percentToNextTier === 0));
+});
+
 // ---------------------------------------------------------------------------
 // 6. Signed adjustments
 // ---------------------------------------------------------------------------
@@ -397,6 +424,29 @@ test("local: history limit is clamped to the allowed range", async () => {
   assert.equal(largest.nextCursor, null);
 });
 
+test("local: pages stay stable when several events share one timestamp", async () => {
+  const seasonId = await ensureSeason(USER_TIES);
+  const at = "2026-03-01T08:00:00.000Z";
+  await seedRankXp(USER_TIES, seasonId, [
+    { domain: "career", xp: 1, at, id: "00000000-0000-4000-8000-0000000000c1" },
+    { domain: "career", xp: 2, at, id: "00000000-0000-4000-8000-0000000000c2" },
+    { domain: "career", xp: 3, at, id: "00000000-0000-4000-8000-0000000000c3" },
+  ]);
+
+  const seen: number[] = [];
+  let cursor: string | null = null;
+  for (let page = 0; page < 5; page += 1) {
+    const result = await readHistory(USER_TIES, 1, cursor);
+    seen.push(...result.events.map((event) => event.xp));
+    cursor = result.nextCursor;
+    if (!cursor) break;
+  }
+
+  // Same instant, so the id tiebreak must carry the whole ordering: exactly
+  // three rows, no repeats and none skipped.
+  assert.deepEqual(seen, [3, 2, 1]);
+});
+
 test("cursor: round-trips exactly and rejects malformed values", () => {
   const cursor = { createdAt: "2026-12-04T11:58:00.337456Z", id: USER_PAGING };
   const encoded = encodeRankHistoryCursor(cursor);
@@ -424,6 +474,8 @@ test("cursor: round-trips exactly and rejects malformed values", () => {
 
 test("numeric parsing accepts integers as numbers or numeric strings and rejects the rest", () => {
   assert.equal(toRankInteger(1250, "xp"), 1250);
+  assert.equal(toRankInteger(12, "xp"), 12);
+  assert.equal(toRankInteger(12.0, "xp"), 12);
   assert.equal(toRankInteger("1250", "xp"), 1250);
   assert.equal(toRankInteger(" 42 ", "xp"), 42);
   assert.equal(toRankInteger("-20", "xp"), -20);
@@ -431,6 +483,10 @@ test("numeric parsing accepts integers as numbers or numeric strings and rejects
   assert.equal(toRankInteger(null, "xp"), 0);
   assert.equal(toRankInteger(undefined, "xp"), 0);
 
+  // A fraction is rejected, never truncated: 12.9 must not become 12.
+  assert.throws(() => toRankInteger(12.9, "xp"), /is not an integer/);
+  assert.throws(() => toRankInteger(-1.2, "xp"), /is not an integer/);
+  assert.throws(() => toRankInteger("12.0", "xp"), /is not an integer/);
   assert.throws(() => toRankInteger("12.9", "xp"), /is not an integer/);
   assert.throws(() => toRankInteger("abc", "xp"), /is not an integer/);
   assert.throws(() => toRankInteger(Number.NaN, "xp"), /not a finite number/);
@@ -511,8 +567,10 @@ test("supabase: the RPC payload maps onto the shared contracts", () => {
       id: "99999999-9999-4999-8999-999999999999",
       seasonNumber: 2,
       label: "Season 2",
-      startsAt: "2026-12-01T00:00:00+00:00",
-      endsAt: "2026-12-31T00:00:00+00:00",
+      // Local midnights in Ho Chi Minh City: 2026-12-02 00:00 → 2027-01-01 00:00,
+      // i.e. exactly 30 local dates, the shape `fn_rank_ensure_season` stores.
+      startsAt: "2026-12-01T17:00:00+00:00",
+      endsAt: "2026-12-31T17:00:00+00:00",
       timezone: "Asia/Ho_Chi_Minh",
       status: "active",
       lengthDays: 30,
@@ -577,6 +635,39 @@ test("supabase: the RPC payload maps onto the shared contracts", () => {
   assert.equal(overview.recentEvents[0]?.userId, USER_EMPTY);
   assert.equal(overview.recentEvents[0]?.sourceId, "77777777-7777-4777-8777-777777777777");
   assert.equal(overview.recentEvents[0]?.note, "Plan task");
+});
+
+test("supabase: season progress is counted in the season's own timezone", () => {
+  // 2026-12-04 00:00 +07 → 2027-01-03 00:00 +07: exactly 30 local dates.
+  const payload = {
+    season: {
+      id: "99999999-9999-4999-8999-999999999998",
+      seasonNumber: 1,
+      label: "Season 1",
+      startsAt: "2026-12-03T17:00:00+00:00",
+      endsAt: "2027-01-02T17:00:00+00:00",
+      timezone: "Asia/Ho_Chi_Minh",
+      status: "active",
+      lengthDays: 30,
+    },
+    seasonXp: 0,
+    lifetimeXp: 0,
+    domains: [],
+    recentEvents: [],
+    updatedAt: null,
+  };
+
+  const overview = mapRankOverviewPayload(
+    payload,
+    USER_EMPTY,
+    new Date("2026-12-04T13:39:00Z"), // 2026-12-04 20:39 in Ho Chi Minh City
+  );
+
+  // Counting in UTC would report 31 days and one day elapsed.
+  assert.equal(overview.season?.totalDays, 30);
+  assert.equal(overview.season?.elapsedDays, 0);
+  assert.equal(overview.season?.remainingDays, 30);
+  assert.equal(overview.season?.timezone, "Asia/Ho_Chi_Minh");
 });
 
 test("supabase: an overview without a season still maps without inventing XP", () => {

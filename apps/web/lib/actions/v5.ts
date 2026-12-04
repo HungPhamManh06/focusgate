@@ -76,6 +76,7 @@ export async function quickAddTodayTaskAction(titleRaw: string): Promise<ActionS
       title,
       description: null,
       category: "work",
+      rankDomain: null,
       priority: "high",
       kind: "must_do",
       estimatedMinutes: 30,

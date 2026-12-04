@@ -69,16 +69,19 @@ export function noteFromMetadata(metadata: unknown): string | null {
 /**
  * Parses a value that may arrive as a JSON number or as a numeric string
  * (`bigint`/`numeric` columns and jsonb casts both show up as strings).
+ *
  * Returns 0 for a missing value; rejects NaN, Infinity, fractions and garbage
- * instead of leaking them into a rank calculation.
+ * instead of leaking them into a rank calculation. A fraction is rejected, not
+ * truncated: `12.9` is a broken payload, and silently turning it into `12`
+ * would hide a data bug behind a plausible-looking balance.
  */
 export function toRankInteger(value: unknown, field: string): number {
   if (value === null || value === undefined) return 0;
   if (typeof value === "number") {
     if (!Number.isFinite(value)) throw invalidRankData(`${field} is not a finite number`);
-    const truncated = Math.trunc(value);
-    if (!Number.isSafeInteger(truncated)) throw invalidRankData(`${field} is out of range`);
-    return truncated;
+    if (!Number.isInteger(value)) throw invalidRankData(`${field} is not an integer`);
+    if (!Number.isSafeInteger(value)) throw invalidRankData(`${field} is out of range`);
+    return value;
   }
   if (typeof value === "string") {
     const trimmed = value.trim();
@@ -121,15 +124,23 @@ function toRankXpSource(value: unknown): RankXpSource {
   throw invalidRankData("unknown XP source");
 }
 
-/** Maps the `rpc_ensure_current_rank_season()` payload to the shared contract. */
+/**
+ * Maps the `rpc_ensure_current_rank_season()` payload to the shared contract.
+ *
+ * `timezone` is carried through deliberately: season days are local dates of
+ * that zone, so dropping it here would make `getSeasonProgress()` fall back to
+ * UTC and count a different number of days than the season really has.
+ */
 export function mapRankSeasonPayload(payload: unknown): RankSeason {
   if (!isJsonObject(payload)) throw invalidRankData("season payload is not an object");
+  const timezone = toNullableString(payload.timezone);
   return {
     id: readIdentifier(payload, ["seasonId", "id"], "season.id"),
     label: requireString(payload, "label", "season"),
     startsAt: toRankTimestamp(payload.startsAt, "season.startsAt"),
     endsAt: toRankTimestamp(payload.endsAt, "season.endsAt"),
     lengthDays: toXpBalance(payload.lengthDays, "season.lengthDays"),
+    ...(timezone === null ? {} : { timezone }),
   };
 }
 

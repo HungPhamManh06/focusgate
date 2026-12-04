@@ -1,0 +1,46 @@
+import type { RankTier } from "@focusgate/shared-contracts";
+import { Progress } from "@/components/ui/progress";
+import { rankTierLabel } from "./rank-labels";
+
+/**
+ * Progress bar towards the next tier. Percent and the missing XP both come from
+ * the engine (`RankProgress` / `RankDomainStat`), never from a local formula.
+ * `nextTier === null` is Grandmaster: the bar is full and the caption says why.
+ */
+export function RankTierProgress({
+  percent,
+  xpToNextTier,
+  nextTier,
+  isVi,
+  label,
+}: {
+  percent: number;
+  xpToNextTier: number | null;
+  nextTier: RankTier | null;
+  isVi: boolean;
+  label?: string;
+}) {
+  const safePercent = Math.min(100, Math.max(0, Math.round(percent)));
+
+  return (
+    <div>
+      <Progress
+        value={safePercent}
+        label={label ?? (isVi ? "Tiến độ hạng" : "Rank progress")}
+        className="h-2"
+      />
+      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] text-muted">
+        <span className="tabular-nums">{safePercent}%</span>
+        <span className="tabular-nums">
+          {nextTier === null || xpToNextTier === null
+            ? isVi
+              ? "Đỉnh bảng — không còn hạng cao hơn"
+              : "Peak tier — no rank above"
+            : isVi
+              ? `Còn ${xpToNextTier.toLocaleString("vi-VN")} XP → ${rankTierLabel(nextTier)}`
+              : `${xpToNextTier.toLocaleString("en-US")} XP → ${rankTierLabel(nextTier)}`}
+        </span>
+      </div>
+    </div>
+  );
+}

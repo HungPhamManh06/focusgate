@@ -60,5 +60,84 @@ calls the same RPCs through `withUser()`.
 Rank is derived from `seasonXp` with the shared engine (`getRankProgress`,
 `getSeasonProgress`, `buildRankDomainStats`); the data layer contains no rank
 maths of its own. A query error throws - it never returns a fabricated 0.
-Phase 3 ships no rank UI: no dashboard, page, sidebar entry or quest view is
-rendered.
+
+### 4.1. Season progress counts local dates
+
+A season is 30 **local calendar dates**, not 30 × 24 hours. `getSeasonProgress()`
+reads the IANA zone the window was created in (`RankSeason.timezone`, persisted
+as `rank_seasons.timezone_snapshot`) and derives `totalDays`, `elapsedDays` and
+`remainingDays` from local date indices. A window across a DST transition is 719
+or 721 wall hours and still reports `totalDays: 30`; the millisecond arithmetic
+that used to undercount by one day on the last spring-forward date is gone.
+
+- `endsAt` stays exclusive: the local midnight that closes the season is not an
+  extra active day. On the last local date `remainingDays` is still 1.
+- `percentElapsed` keeps tracking elapsed wall time, so it stays monotonic and
+  reaches 100 only at the exclusive end.
+- An unknown zone falls back to UTC instead of throwing. Rank thresholds and XP
+  are not involved.
+
+`toRankInteger()` (payload → contract) now accepts only safe integers: `12` and
+`12.0` pass, `12.9`, `-1.2`, `NaN`, `Infinity` and the numeric string `"12.0"`
+throw. A fractional payload is rejected rather than truncated to a
+plausible-looking balance.
+
+## 5. LIFE RANK dashboard (`/rank`, Phase 4)
+
+`apps/web/app/(app)/rank/page.tsx` is a server component that calls
+`getRankOverview()` once and passes the snapshot down. The browser never fetches
+rank XP, and no action in the app can award it.
+
+| Component (`components/domain/rank/`) | Renders |
+|---|---|
+| `rank-hero-card.tsx` | current tier, emblem, season XP, tier XP, grade progress, XP to the next rank |
+| `rank-season-card.tsx` | season number/label, start/end in the season zone, timezone, days elapsed/remaining |
+| `rank-xp-split-card.tsx` | season XP vs lifetime XP, plus the last XP timestamp |
+| `rank-domain-grid.tsx` | all five domains: XP, domain tier, share, event count, progress |
+| `rank-activity-feed.tsx` | the ten newest events (`RankEventRow` is reused by the history page) |
+| `rank-ladder.tsx` | the eight tiers read from `rank-config.ts` |
+| `rank-visuals.tsx` / `rank-labels.ts` | tier colours + emblem, localized labels |
+| `rank-tier-progress.tsx` | shared bar + "N XP → next tier" caption |
+
+Rules the UI follows:
+
+- Tier names and thresholds come from `rank-config.ts`. No XP number is repeated
+  in a component, so retuning the ladder needs no UI change.
+- All five domains always render (the SQL aggregate returns five rows). A domain
+  with 0 XP shows an explicit empty progress state, never borrowed numbers.
+- Grandmaster (`isMaxTier`) has no next tier: 100% bar, "peak tier" copy.
+- Season XP and lifetime XP are displayed separately and labelled; only season
+  XP drives the rank.
+- A failed read throws to `app/(app)/error.tsx`; a missing season renders an
+  empty season card. No screen shows an invented 0 XP.
+- Copy follows `getV2Settings().language` (`en` / `vi`); season dates are
+  formatted in the season timezone with `Intl`.
+
+## 6. XP history (`/rank/history`)
+
+A server component calling `getRankXpHistory(20, cursor)`. The cursor is the
+opaque `?cursor=` value returned by the previous page; paging stays keyset on
+`(created_at DESC, id DESC)`, so events sharing a timestamp cannot repeat or
+skip. At most 50 rows per page, never OFFSET, never the whole ledger.
+
+A malformed cursor renders an explicit "this page link is not valid" panel with
+a link to the newest page — it is never silently replaced with page one. An
+empty first page shows the empty state; when `nextCursor` is null the footer
+says the history has ended.
+
+## 7. Task → Rank domain selector
+
+`tasks.rank_domain` is an optional override. The task form (`task-form-dialog`)
+and the Task Inspector expose `Automatic | Knowledge | English | Career |
+Health | Personal`; `Automatic` submits `rankDomain=auto`, which the server maps
+to `NULL`, so the category mapping decides. This is how a `study` task can feed
+**English** XP.
+
+- `taskFormSchema` accepts only `auto` + the five canonical domains; anything
+  else is rejected before it reaches the database (which also has a check
+  constraint).
+- The override is a plain column write: no XP amount is sent, and no award
+  trigger changed. Already-awarded ledger rows keep their original domain.
+- Inline rename, priority cycling, duplication and the reschedule actions all
+  send the current value back, so editing another field never clears an
+  override. Tasks created before Phase 4 keep `rank_domain = NULL`.

@@ -119,6 +119,7 @@ export async function smartBreakdownAction(
         title: sub.title,
         description: `Auto-generated from goal: ${goal.trim()}`,
         category: sub.category,
+        rankDomain: null,
         kind: sub.kind,
         priority: sub.kind === "must_do" ? "high" : "medium",
         estimatedMinutes: sub.estimatedMinutes,

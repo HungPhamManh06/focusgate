@@ -7,7 +7,7 @@ do verified focus work, and only then earn time in the entertainment apps you
 chose to restrict.
 
 > **Status: Phase 0 stabilized and hardened locally (Milestone 1.2.3), plus
-> LIFE RANK Phase 3 (database, XP engine and read API).**
+> LIFE RANK Phase 4 (database, XP engine, read API and competitive dashboard).**
 > The database, RLS, plan lifecycle, server-owned focus sessions, reward engine
 > and the rank seasons/XP ledger plus the rank read API are implemented across
 > 23 migrations and 197 automated checks on PGlite PostgreSQL. The Next.js dashboard runs locally against the same schema
@@ -23,7 +23,7 @@ chose to restrict.
 |---|---|---|
 | Windows agent PoC (.NET 10) | Working (PoC) | `dotnet build` 0 warnings / 0 errors; `--selftest` 5 pass / 0 fail / 3 skip (headless) |
 | Database schema + RLS + RPCs | Working locally | 23 migrations; 197/197 automated checks on PGlite PostgreSQL (incl. multi-device and LIFE RANK) |
-| Web dashboard (Next.js) | Working locally | 6 screens (HTTP 200); `typecheck` + `next build` pass; local PGlite backend |
+| Web dashboard (Next.js) | Working locally | app screens incl. `/rank` (HTTP 200); `typecheck` + `next build` pass; local PGlite backend |
 | Android module (Kotlin/Compose) | Compiled & unit-tested | `personalDebug` & `managedDebug` APKs built; 103/103 unit tests per flavor; emulator-tested (API 36), **physical device untested** |
 | Hosted Supabase / Vercel | Not deployed | needs a Supabase project, real Auth and credentials |
 
@@ -139,6 +139,11 @@ in the repository.
   and lifetime XP, per-domain season stats and the ten newest events for
   `auth.uid()` only; `apps/web/lib/data/rank.ts` adds a keyset-paged history
   (max 50 per page) and derives rank from season XP with the shared engine.
+- LIFE RANK dashboard (`/rank`, `/rank/history`): server-rendered hero, season
+  window in the season's own timezone, all five domain cards, recent XP and the
+  ladder; history pages with the keyset cursor. Tasks can override their rank
+  domain (`Automatic | Knowledge | English | Career | Health | Personal`) so a
+  study task can feed English XP. No client-side XP write exists.
 - RLS on every table, composite `(id, user_id)` foreign keys across tasks/plans/
   devices/grants/seasons, and SECURITY DEFINER RPCs that re-check ownership.
 - Cross-account denial is covered by automated tests, not just UI assumptions.
@@ -147,6 +152,7 @@ in the repository.
 
 - [Product requirements](docs/PRD.md)
 - [Architecture](docs/ARCHITECTURE.md)
+- [LIFE RANK](docs/RANK.md)
 - [Database](docs/DATABASE.md)
 - [API contracts](docs/API.md)
 - [Android app lock](docs/ANDROID_LOCK.md)

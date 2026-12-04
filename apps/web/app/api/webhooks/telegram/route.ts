@@ -49,6 +49,7 @@ export async function POST(request: Request) {
           title,
           description: "Captured via Telegram Bot",
           category: "work",
+          rankDomain: null,
           priority: "high",
           kind: "must_do",
           estimatedMinutes: minutes,
