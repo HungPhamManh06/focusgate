@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import {
+  MAX_RANK_XP,
   calculateDomainStats,
   calculateQuestXp,
   getNextRankXp,
@@ -364,5 +365,75 @@ describe("getSeasonProgress", () => {
     assert.equal(progress.totalDays, 0);
     assert.equal(progress.percentElapsed, 0);
     assert.equal(progress.isActive, false);
+  });
+});
+
+describe("numeric safety at extreme magnitudes", () => {
+  it("clamps a quest reward whose multiplication overflows to Infinity", () => {
+    const xp = calculateQuestXp({
+      difficulty: "epic",
+      baseXp: Number.MAX_VALUE,
+      multiplier: Number.MAX_VALUE,
+    });
+    assert.equal(Number.isFinite(xp), true);
+    assert.equal(Number.isInteger(xp), true);
+    assert.equal(xp, MAX_RANK_XP);
+  });
+
+  it("clamps a finite but absurdly large quest reward to the XP ceiling", () => {
+    const xp = calculateQuestXp({ difficulty: "easy", baseXp: 1e12 });
+    assert.equal(xp, MAX_RANK_XP);
+    assert.equal(calculateQuestXp({ difficulty: "easy", multiplier: 1e9 }), MAX_RANK_XP);
+  });
+
+  it("keeps negative and non-finite quest inputs at a whole, non-negative XP", () => {
+    for (const value of [
+      Number.NEGATIVE_INFINITY,
+      -Number.MAX_VALUE,
+      Number.NaN,
+      -1e12,
+    ]) {
+      const xp = calculateQuestXp({ difficulty: "medium", baseXp: value });
+      assert.equal(Number.isFinite(xp), true);
+      assert.equal(Number.isInteger(xp), true);
+      assert.ok(xp >= 0);
+    }
+  });
+
+  it("keeps an XP balance at a whole, finite, non-negative value", () => {
+    for (const value of [Number.MAX_VALUE, Number.MAX_SAFE_INTEGER, 1e12]) {
+      const progress = getRankProgress(value);
+      assert.equal(Number.isFinite(progress.xp), true);
+      assert.equal(Number.isInteger(progress.xp), true);
+      assert.ok(progress.xp <= MAX_RANK_XP);
+      assert.equal(progress.tier, "grandmaster");
+      assert.equal(progress.percentToNextTier, 100);
+    }
+  });
+
+  it("never produces NaN or Infinity in domain aggregates fed with extreme events", () => {
+    const stats = calculateDomainStats([
+      xpEvent("knowledge", Number.MAX_VALUE),
+      xpEvent("knowledge", Number.MAX_VALUE),
+      xpEvent("english", -Number.MAX_VALUE),
+      xpEvent("english", 25),
+      xpEvent("career", Number.MAX_SAFE_INTEGER),
+      xpEvent("health", Number.POSITIVE_INFINITY),
+      xpEvent("personal", Number.NaN),
+    ]);
+
+    for (const stat of stats) {
+      assert.equal(Number.isFinite(stat.xp), true, `${stat.domain} xp is not finite`);
+      assert.equal(Number.isInteger(stat.xp), true, `${stat.domain} xp is not whole`);
+      assert.ok(stat.xp >= 0, `${stat.domain} xp is negative`);
+      assert.ok(stat.xp <= MAX_RANK_XP, `${stat.domain} xp exceeds the ceiling`);
+      assert.equal(Number.isFinite(stat.sharePercent), true);
+      assert.equal(Number.isFinite(stat.percentToNextTier), true);
+    }
+
+    const knowledge = stats.find((stat) => stat.domain === "knowledge");
+    assert.equal(knowledge?.xp, MAX_RANK_XP);
+    const health = stats.find((stat) => stat.domain === "health");
+    assert.equal(health?.xp, 0);
   });
 });

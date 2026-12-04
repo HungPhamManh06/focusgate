@@ -114,11 +114,23 @@ export interface RankDomainStat {
   percentToNextTier: number;
 }
 
-/** Everything a rank screen needs for one user. */
+/**
+ * Everything a rank screen needs for one user.
+ *
+ * Season XP and lifetime XP are deliberately separate: the competitive ladder
+ * resets every season, while lifetime XP is the permanent record of everything
+ * ever earned and is never reset. `rank` is always derived from `seasonXp`;
+ * there is intentionally no ambiguous `totalXp` field.
+ */
 export interface RankOverview {
   userId: string;
-  totalXp: number;
+  /** XP earned inside the current season (the competitive ladder input). */
+  seasonXp: number;
+  /** XP earned across every season; never resets. */
+  lifetimeXp: number;
+  /** Progression derived from `seasonXp`. */
   rank: RankProgress;
+  /** Per-domain XP for the current season. */
   domains: RankDomainStat[];
   season: RankSeasonProgress | null;
   updatedAt: string;

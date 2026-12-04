@@ -26,15 +26,26 @@ import {
 
 const MS_PER_DAY = 86_400_000;
 
+/**
+ * Hard ceiling for any single XP amount produced by this engine.
+ *
+ * It is far above anything a real season can reach (the top tier starts at
+ * 4300 XP and a day is capped at 120 XP), and it keeps arithmetic safe: a
+ * malicious or corrupted payload such as `Number.MAX_VALUE` cannot turn an
+ * aggregate into `Infinity`/`NaN`. The database enforces the same idea with a
+ * per-row magnitude check.
+ */
+export const MAX_RANK_XP = 1_000_000;
+
 interface TierDefinition {
   tier: RankTier;
   minXp: number;
 }
 
-/** Truncates to a whole, non-negative XP amount; invalid input becomes 0. */
+/** Clamps to a whole, non-negative, finite XP amount; invalid input becomes 0. */
 function toSafeXp(xp: number): number {
   if (typeof xp !== "number" || !Number.isFinite(xp)) return 0;
-  return Math.max(0, Math.trunc(xp));
+  return Math.min(MAX_RANK_XP, Math.max(0, Math.trunc(xp)));
 }
 
 /** Finds the highest tier whose minimum is reached. Never returns -1. */
@@ -130,7 +141,7 @@ export function calculateQuestXp(input: RankQuestXpInput): number {
     typeof input.baseXp === "number" && Number.isFinite(input.baseXp)
       ? input.baseXp
       : null;
-  const baseXp = override ?? (typeof configured === "number" ? configured : 0);
+  const baseXp = Math.max(0, override ?? (typeof configured === "number" ? configured : 0));
   const multiplier =
     typeof input.multiplier === "number" &&
     Number.isFinite(input.multiplier) &&
@@ -138,7 +149,12 @@ export function calculateQuestXp(input: RankQuestXpInput): number {
       ? input.multiplier
       : 1;
 
-  return Math.max(0, Math.round(Math.max(0, baseXp) * multiplier));
+  const product = baseXp * multiplier;
+  // A product that overflows to Infinity is clamped instead of leaking a
+  // non-finite XP value into the ledger.
+  if (!Number.isFinite(product)) return MAX_RANK_XP;
+
+  return Math.min(MAX_RANK_XP, Math.max(0, Math.round(product)));
 }
 
 /**
@@ -169,6 +185,12 @@ export function calculateDomainStats(
         ? Math.trunc(event.xp)
         : 0;
     bucket.xp += eventXp;
+    // Keep a sum of extreme events from reaching Infinity (or staying NaN).
+    if (!Number.isFinite(bucket.xp)) {
+      bucket.xp = bucket.xp > 0 ? MAX_RANK_XP : -MAX_RANK_XP;
+    } else {
+      bucket.xp = Math.max(-MAX_RANK_XP, Math.min(MAX_RANK_XP, bucket.xp));
+    }
     if (eventXp > 0) bucket.eventCount += 1;
   }
 
