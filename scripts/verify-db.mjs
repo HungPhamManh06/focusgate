@@ -2541,6 +2541,209 @@ check(
   JSON.stringify(duplicateAward),
 );
 
+// ---------------------------------------------------------------------------
+// Phase 3 – rpc_get_rank_overview: payload, ordering, RLS and read-only-ness
+// ---------------------------------------------------------------------------
+const USER_RANK_READ = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+await asSuperuser(async () => {
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data)
+     values ($1, 'rank-read@example.com', '{"display_name":"Rank Read"}'::jsonb)`,
+    [USER_RANK_READ],
+  );
+  await db.query("update public.profiles set timezone = 'UTC' where id = $1", [USER_RANK_READ]);
+});
+
+async function rankOverview(userId) {
+  return asUser(userId, async () => {
+    const res = await db.query("select public.rpc_get_rank_overview() as res");
+    return res.rows[0].res;
+  });
+}
+
+const emptyOverview = await rankOverview(USER_RANK_READ);
+check(
+  "rank overview: a new account gets the active season with zero XP",
+  emptyOverview.seasonXp === 0 &&
+    emptyOverview.lifetimeXp === 0 &&
+    emptyOverview.season?.status === "active" &&
+    emptyOverview.season?.seasonNumber === 1 &&
+    typeof emptyOverview.season?.id === "string" &&
+    typeof emptyOverview.updatedAt === "string",
+  JSON.stringify(emptyOverview).slice(0, 320),
+);
+check(
+  "rank overview: all five domains are always present, in canonical order, with zero XP",
+  Array.isArray(emptyOverview.domains) &&
+    emptyOverview.domains.length === 5 &&
+    emptyOverview.domains.map((d) => d.domain).join(",") ===
+      "knowledge,english,career,health,personal" &&
+    emptyOverview.domains.every((d) => d.xp === 0 && d.eventCount === 0),
+  JSON.stringify(emptyOverview.domains),
+);
+check(
+  "rank overview: an empty ledger returns no recent events",
+  Array.isArray(emptyOverview.recentEvents) && emptyOverview.recentEvents.length === 0,
+  JSON.stringify(emptyOverview.recentEvents),
+);
+
+const READ_SEED = [
+  ["knowledge", 15],
+  ["english", 10],
+  ["career", 15],
+  ["health", 10],
+  ["personal", 5],
+  ["knowledge", 15],
+  ["english", 10],
+  ["career", 5],
+  ["health", 15],
+  ["personal", 10],
+  ["knowledge", -20],
+  ["english", 5],
+  ["career", 15],
+];
+const readSeedTotal = READ_SEED.reduce((sum, [, xp]) => sum + xp, 0);
+const readSeedByDomain = new Map();
+const readSeedCount = new Map();
+for (const [domain, xp] of READ_SEED) {
+  readSeedByDomain.set(domain, (readSeedByDomain.get(domain) ?? 0) + xp);
+  if (xp > 0) readSeedCount.set(domain, (readSeedCount.get(domain) ?? 0) + 1);
+}
+
+await asRankWriter(async () => {
+  for (let i = 0; i < READ_SEED.length; i += 1) {
+    const [domain, xp] = READ_SEED[i];
+    await db.query(
+      `insert into public.rank_xp_ledger
+         (user_id, season_id, domain, xp, source, source_id, idempotency_key,
+          earned_on, timezone_snapshot, metadata, created_at)
+       values ($1, $2, $3, $4, 'adjustment', null, $5,
+               (now() at time zone 'UTC')::date, 'UTC', $6::jsonb,
+               now() - make_interval(hours => $7))`,
+      [
+        USER_RANK_READ,
+        emptyOverview.season.id,
+        domain,
+        xp,
+        `read-seed-key-${String(i).padStart(4, "0")}`,
+        i === 0 ? JSON.stringify({ note: "first seeded event" }) : "{}",
+        i + 1,
+      ],
+    );
+  }
+});
+
+const seededOverview = await rankOverview(USER_RANK_READ);
+check(
+  "rank overview: season XP is the ledger SUM and equals lifetime XP in a single season",
+  seededOverview.seasonXp === readSeedTotal && seededOverview.lifetimeXp === readSeedTotal,
+  `seasonXp=${seededOverview.seasonXp}, lifetimeXp=${seededOverview.lifetimeXp}, expected=${readSeedTotal}`,
+);
+check(
+  "rank overview: domain stats aggregate the current season in canonical order",
+  seededOverview.domains.length === 5 &&
+    seededOverview.domains.every(
+      (d) =>
+        d.xp === (readSeedByDomain.get(d.domain) ?? 0) &&
+        d.eventCount === (readSeedCount.get(d.domain) ?? 0),
+    ),
+  JSON.stringify(seededOverview.domains),
+);
+check(
+  "rank overview: signed adjustments reduce the domain total instead of being ignored",
+  seededOverview.domains.find((d) => d.domain === "knowledge")?.xp === 10 &&
+    seededOverview.domains.find((d) => d.domain === "knowledge")?.eventCount === 2,
+  JSON.stringify(seededOverview.domains.find((d) => d.domain === "knowledge")),
+);
+check(
+  "rank overview: at most ten recent events, newest first and stable",
+  seededOverview.recentEvents.length === 10 &&
+    seededOverview.recentEvents.every(
+      (event, index) =>
+        event.domain === READ_SEED[index][0] && event.xp === READ_SEED[index][1],
+    ),
+  JSON.stringify(seededOverview.recentEvents.map((e) => `${e.domain}:${e.xp}`)),
+);
+check(
+  "rank overview: recent events expose only public fields (no idempotency key)",
+  !Object.prototype.hasOwnProperty.call(seededOverview.recentEvents[0], "idempotency_key") &&
+    typeof seededOverview.recentEvents[0].id === "string" &&
+    seededOverview.recentEvents[0].source === "adjustment" &&
+    seededOverview.recentEvents[0].sourceId === null &&
+    seededOverview.recentEvents[0].note === "first seeded event" &&
+    typeof seededOverview.recentEvents[0].occurredAt === "string",
+  JSON.stringify(seededOverview.recentEvents[0]),
+);
+
+const seasonOnly = await rankOverview(USER_RANK);
+check(
+  "rank overview: season XP and lifetime XP differ after a rollover",
+  seasonOnly.seasonXp === 15 && seasonOnly.lifetimeXp === 65 && seasonOnly.season.seasonNumber === 2,
+  JSON.stringify({ seasonXp: seasonOnly.seasonXp, lifetimeXp: seasonOnly.lifetimeXp }),
+);
+check(
+  "rank overview: domain stats are scoped to the current season, not lifetime",
+  seasonOnly.domains.reduce((sum, d) => sum + d.xp, 0) === 15,
+  JSON.stringify(seasonOnly.domains),
+);
+
+const otherOverview = await rankOverview(USER_RANK_OTHER);
+check(
+  "rank overview: a user never sees another user's XP",
+  otherOverview.lifetimeXp === 7 &&
+    otherOverview.seasonXp === 7 &&
+    otherOverview.recentEvents.length === 1 &&
+    otherOverview.domains.reduce((sum, d) => sum + d.xp, 0) === 7,
+  JSON.stringify({ lifetimeXp: otherOverview.lifetimeXp, events: otherOverview.recentEvents.length }),
+);
+
+const ledgerCountBefore = await asSuperuser(async () => {
+  const res = await db.query("select count(*)::int as n from public.rank_xp_ledger");
+  return res.rows[0].n;
+});
+const rewardBefore = await asSuperuser(async () => {
+  const res = await db.query("select count(*)::int as n from public.reward_ledger");
+  return res.rows[0].n;
+});
+await rankOverview(USER_RANK_READ);
+await rankOverview(USER_RANK_READ);
+const readOnlyState = await asSuperuser(async () => {
+  const ledger = await db.query("select count(*)::int as n from public.rank_xp_ledger");
+  const reward = await db.query("select count(*)::int as n from public.reward_ledger");
+  return { ledger: ledger.rows[0].n, reward: reward.rows[0].n };
+});
+check(
+  "rank overview: the read RPC never writes XP and never touches the reward wallet",
+  readOnlyState.ledger === ledgerCountBefore && readOnlyState.reward === rewardBefore,
+  JSON.stringify({ before: { ledgerCountBefore, rewardBefore }, after: readOnlyState }),
+);
+
+await expectError(
+  "rank overview: the RPC takes no user id (no cross-user argument surface)",
+  () => asUser(USER_RANK_READ, () => db.query("select public.rpc_get_rank_overview($1)", [USER_RANK])),
+  "does not exist",
+);
+
+await db.exec("reset role; set role anon;");
+await expectError(
+  "rank overview: anon cannot read the overview",
+  () => db.query("select public.rpc_get_rank_overview()"),
+  "permission denied",
+);
+await db.exec("reset role");
+
+await asUser(USER_RANK_OTHER, async () => {
+  const res = await db.query(
+    `select count(*)::int as n from public.rank_xp_ledger where user_id = $1`,
+    [USER_RANK_READ],
+  );
+  check(
+    "rank overview: RLS hides another user's ledger rows from history paging",
+    res.rows[0].n === 0,
+    `rows=${res.rows[0].n}`,
+  );
+});
+
 // --- RLS, privileges and constraints -------------------------------------
 await asUser(USER_RANK_OTHER, async () => {
   const seasons = await db.query("select count(*)::int as n from public.rank_seasons");

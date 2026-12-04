@@ -229,6 +229,7 @@ export function mapRankOverviewPayload(
     lifetimeXp,
     rank: getRankProgress(seasonXp),
     domains: buildRankDomainStats(domainTotals),
+    recentEvents: events,
     season,
     updatedAt:
       payload.updatedAt === null || payload.updatedAt === undefined

@@ -140,6 +140,8 @@ export interface RankOverview {
   rank: RankProgress;
   /** Per-domain XP for the current season. */
   domains: RankDomainStat[];
+  /** The ten newest XP events (any season), newest first. */
+  recentEvents: RankXpEvent[];
   season: RankSeasonProgress | null;
   updatedAt: string;
 }
