@@ -172,4 +172,154 @@ begin
 end;
 $$;
 
+-- ---------------------------------------------------------------------------
+-- 2. Index for stable keyset pagination of the XP history
+-- ---------------------------------------------------------------------------
+-- `(created_at DESC, id DESC)` is the exact order the read API pages through,
+-- so the cursor never needs a full sort of the user's ledger.
+create index if not exists ix_rank_xp_ledger_user_created_id
+    on public.rank_xp_ledger (user_id, created_at desc, id desc);
+
+-- ---------------------------------------------------------------------------
+-- 3. rpc_get_rank_overview – one read-only snapshot for the current user
+-- ---------------------------------------------------------------------------
+-- Returns everything a rank screen needs, aggregated in SQL:
+--   * `season`        – the active season (materialised if none exists yet);
+--   * `seasonXp`      – SUM(xp) of the ledger rows of that season;
+--   * `lifetimeXp`    – SUM(xp) of every row the user ever wrote;
+--   * `domains`       – per-domain SUM(xp) of the current season, always the
+--                       five canonical domains in canonical order;
+--   * `recentEvents`  – at most ten events, newest first, ordered by
+--                       (created_at DESC, id DESC) so the order is stable;
+--   * `updatedAt`     – when the latest XP was written (season start when the
+--                       ledger is still empty).
+--
+-- Deliberate constraints:
+--   * no parameters: the user comes from auth.uid(), never from the caller;
+--   * read-only: it never inserts or updates XP and never touches the reward
+--     wallet (`unlock_grants`, `reward_ledger`);
+--   * `idempotency_key`, `metadata` blobs and other internal columns are not
+--     exposed; only the note, which is user-facing;
+--   * full history is paged by `getRankXpHistory` (SELECT with RLS), not here.
+create or replace function public.rpc_get_rank_overview()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    c_recent_limit constant integer := 10;
+    v_uid uuid := auth.uid();
+    v_season public.rank_seasons;
+    v_season_xp integer;
+    v_lifetime_xp integer;
+    v_last_created timestamptz;
+    v_domains jsonb;
+    v_events jsonb;
+begin
+    if v_uid is null then
+        raise exception 'not_authenticated' using errcode = '42501';
+    end if;
+
+    -- Same entry point as the award engine: an overview always has a window,
+    -- even for an account that never earned XP.
+    v_season := public.fn_rank_ensure_season(v_uid);
+
+    select coalesce(sum(xp), 0)::integer
+      into v_season_xp
+      from public.rank_xp_ledger
+     where user_id = v_uid
+       and season_id = v_season.id;
+
+    select coalesce(sum(xp), 0)::integer, max(created_at)
+      into v_lifetime_xp, v_last_created
+      from public.rank_xp_ledger
+     where user_id = v_uid;
+
+    -- Five rows always, including domains with no XP, so the client never has
+    -- to invent the missing ones.
+    select coalesce(
+               jsonb_agg(
+                   jsonb_build_object(
+                       'domain', d.domain,
+                       'xp', coalesce(a.xp, 0),
+                       'eventCount', coalesce(a.event_count, 0)
+                   )
+                   order by d.ord
+               ),
+               '[]'::jsonb
+           )
+      into v_domains
+      from (values
+                ('knowledge', 0), ('english', 1), ('career', 2),
+                ('health', 3), ('personal', 4)
+           ) as d(domain, ord)
+      left join (
+          select domain,
+                 sum(xp)::integer as xp,
+                 count(*) filter (where xp > 0)::integer as event_count
+            from public.rank_xp_ledger
+           where user_id = v_uid
+             and season_id = v_season.id
+           group by domain
+      ) a on a.domain = d.domain;
+
+    -- Recent events span every season: this is the history feed, not a season
+    -- aggregate. The inner ORDER BY makes the ten rows deterministic; the
+    -- aggregate re-applies the same order to the serialized array.
+    select coalesce(
+               jsonb_agg(
+                   jsonb_build_object(
+                       'id', e.id,
+                       'domain', e.domain,
+                       'xp', e.xp,
+                       'source', e.source,
+                       'sourceId', e.source_id,
+                       'occurredAt', e.created_at,
+                       'note', e.metadata ->> 'note'
+                   )
+                   order by e.created_at desc, e.id desc
+               ),
+               '[]'::jsonb
+           )
+      into v_events
+      from (
+          select id, domain, xp, source, source_id, created_at, metadata
+            from public.rank_xp_ledger
+           where user_id = v_uid
+           order by created_at desc, id desc
+           limit c_recent_limit
+      ) e;
+
+    return jsonb_build_object(
+        'season', jsonb_build_object(
+            'id', v_season.id,
+            'seasonNumber', v_season.season_number,
+            'label', v_season.label,
+            'startsAt', v_season.starts_at,
+            'endsAt', v_season.ends_at,
+            'timezone', v_season.timezone_snapshot,
+            'status', v_season.status,
+            'lengthDays', (
+                (v_season.ends_at at time zone v_season.timezone_snapshot)::date
+                - (v_season.starts_at at time zone v_season.timezone_snapshot)::date
+            )
+        ),
+        'seasonXp', v_season_xp,
+        'lifetimeXp', v_lifetime_xp,
+        'domains', v_domains,
+        'recentEvents', v_events,
+        'updatedAt', coalesce(v_last_created, v_season.starts_at, now())
+    );
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 4. Function privileges
+-- ---------------------------------------------------------------------------
+-- The overview only reads. It is available to signed-in users and to nobody
+-- else; the award helper and the season factory stay internal.
+revoke all on function public.rpc_get_rank_overview() from public, anon;
+grant execute on function public.rpc_get_rank_overview() to authenticated;
+
 commit;
