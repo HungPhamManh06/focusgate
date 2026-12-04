@@ -27,7 +27,19 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000007_focus_snapshot_backfill_safety.sql",
   "supabase/migrations/20260101000008_focus_migration_compatibility.sql",
   "supabase/migrations/20260101000009_focus_pause_resume.sql",
+  "supabase/migrations/20260101000010_optional_task_focus_requirement.sql",
+  "supabase/migrations/20260101000011_daily_habits_and_sleep.sql",
+  "supabase/migrations/20260101000012_v2_expansion.sql",
+  "supabase/migrations/20260101000013_health_metrics.sql",
+  "supabase/migrations/20260101000014_health_weight.sql",
+  "supabase/migrations/20260101000015_web_v3_features.sql",
+  "supabase/migrations/20260101000016_rpc_update_user_preferences.sql",
   "supabase/migrations/20260101000017_allow_add_tasks_to_active_plan.sql",
+  "supabase/migrations/20260101000018_v4_ecosystem_expansion.sql",
+  "supabase/migrations/20260101000019_v5_expansion.sql",
+  "supabase/migrations/20260101000020_auto_repeat_daily_habits.sql",
+  "supabase/migrations/20260101000021_device_commands.sql",
+  "supabase/migrations/20260101000022_rank_system.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
