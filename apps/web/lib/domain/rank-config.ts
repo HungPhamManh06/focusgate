@@ -1,0 +1,59 @@
+import type {
+  RankDomain,
+  RankQuestDifficulty,
+  RankTier,
+} from "@focusgate/shared-contracts";
+
+/**
+ * Central LIFE RANK configuration.
+ *
+ * The engine reads every threshold from this file. To retune the ladder, edit
+ * `RANK_TIERS` only — no XP number should be repeated in components, tests or
+ * the engine. Tiers must stay ordered by ascending `minXp`; the last entry is
+ * open-ended (`maxXp: null`).
+ */
+export interface RankTierConfig {
+  tier: RankTier;
+  label: string;
+  minXp: number;
+  maxXp: number | null;
+}
+
+export const RANK_TIERS: readonly RankTierConfig[] = [
+  { tier: "iron", label: "Iron", minXp: 0, maxXp: 299 },
+  { tier: "bronze", label: "Bronze", minXp: 300, maxXp: 699 },
+  { tier: "silver", label: "Silver", minXp: 700, maxXp: 1199 },
+  { tier: "gold", label: "Gold", minXp: 1200, maxXp: 1799 },
+  { tier: "platinum", label: "Platinum", minXp: 1800, maxXp: 2499 },
+  { tier: "diamond", label: "Diamond", minXp: 2500, maxXp: 3299 },
+  { tier: "master", label: "Master", minXp: 3300, maxXp: 4299 },
+  { tier: "grandmaster", label: "Grandmaster", minXp: 4300, maxXp: null },
+];
+
+/** Canonical domain order used by every aggregate so output is stable. */
+export const RANK_DOMAINS: readonly RankDomain[] = [
+  "knowledge",
+  "english",
+  "career",
+  "health",
+  "personal",
+];
+
+export const RANK_DOMAIN_LABELS: Record<RankDomain, string> = {
+  knowledge: "Knowledge",
+  english: "English",
+  career: "Career",
+  health: "Health",
+  personal: "Personal",
+};
+
+/** Default competitive season length. */
+export const DEFAULT_RANK_SEASON_DAYS = 30;
+
+/** Base XP per quest difficulty, before any seasonal multiplier. */
+export const RANK_QUEST_BASE_XP: Record<RankQuestDifficulty, number> = {
+  easy: 20,
+  medium: 40,
+  hard: 70,
+  epic: 120,
+};

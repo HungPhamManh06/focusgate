@@ -1,0 +1,160 @@
+/**
+ * FocusGate LIFE RANK contracts (Phase 1 – Rank Core Engine).
+ *
+ * These types describe the competitive ranking domain: five life domains, the
+ * Iron → Grandmaster ladder, seasons, XP events and read-only progression
+ * snapshots. They contain no thresholds and no XP rules – those live in the
+ * centralized rank configuration (`apps/web/lib/domain/rank-config.ts`).
+ *
+ * Everything here is platform-neutral. A client renders progression; it never
+ * decides how much XP an action is worth.
+ */
+
+export type RankDomain = "knowledge" | "english" | "career" | "health" | "personal";
+
+export type RankTier =
+  | "iron"
+  | "bronze"
+  | "silver"
+  | "gold"
+  | "platinum"
+  | "diamond"
+  | "master"
+  | "grandmaster";
+
+export type RankQuestDifficulty = "easy" | "medium" | "hard" | "epic";
+
+export type RankQuestMetric = "focus_minutes" | "tasks_completed" | "sessions" | "days";
+
+/**
+ * Where an XP event came from. Phase 1 only defines the vocabulary; awarding
+ * XP is a Phase 2+ server responsibility.
+ */
+export type RankXpSource =
+  | "quest"
+  | "focus_session"
+  | "task_completion"
+  | "streak"
+  | "achievement"
+  | "season"
+  | "adjustment";
+
+/** A 30-day competitive window. `endsAt` is exclusive. */
+export interface RankSeason {
+  id: string;
+  label: string;
+  startsAt: string;
+  endsAt: string;
+  lengthDays: number;
+}
+
+/** Progression of a single XP balance inside the rank ladder. */
+export interface RankProgress {
+  /** Sanitized total XP (never negative, never fractional). */
+  xp: number;
+  tier: RankTier;
+  /** 0-based position in the ladder (iron = 0, grandmaster = 7). */
+  tierIndex: number;
+  /** Absolute XP at which the current tier starts. */
+  tierMinXp: number;
+  /** XP earned inside the current tier. */
+  tierXp: number;
+  /** Width of the current tier, or null for the open-ended top tier. */
+  tierSpanXp: number | null;
+  nextTier: RankTier | null;
+  /** Absolute XP required for the next tier, or null at Grandmaster. */
+  nextTierXp: number | null;
+  /** XP still missing before promotion, or null at Grandmaster. */
+  xpToNextTier: number | null;
+  /** 0–100, floored so only a real promotion reaches 100 (Grandmaster = 100). */
+  percentToNextTier: number;
+  isMaxTier: boolean;
+}
+
+/** Progress through a season window. */
+export interface RankSeasonProgress {
+  seasonId: string;
+  label: string;
+  startsAt: string;
+  endsAt: string;
+  totalDays: number;
+  elapsedDays: number;
+  remainingDays: number;
+  /** 0–100 of the window already elapsed. */
+  percentElapsed: number;
+  isActive: boolean;
+  isComplete: boolean;
+}
+
+/**
+ * Immutable record of XP awarded or corrected for one domain. The server owns
+ * writes; clients only read aggregates derived from these events.
+ */
+export interface RankXpEvent {
+  id: string;
+  userId: string;
+  domain: RankDomain;
+  xp: number;
+  source: RankXpSource;
+  sourceId: string | null;
+  occurredAt: string;
+  note: string | null;
+}
+
+/** Aggregated XP for one domain, plus that domain's own rank progression. */
+export interface RankDomainStat {
+  domain: RankDomain;
+  xp: number;
+  eventCount: number;
+  /** This domain's rounded share of the user's total positive XP (0–100). */
+  sharePercent: number;
+  tier: RankTier;
+  nextTier: RankTier | null;
+  xpToNextTier: number | null;
+  percentToNextTier: number;
+}
+
+/** Everything a rank screen needs for one user. */
+export interface RankOverview {
+  userId: string;
+  totalXp: number;
+  rank: RankProgress;
+  domains: RankDomainStat[];
+  season: RankSeasonProgress | null;
+  updatedAt: string;
+}
+
+export interface RankQuest {
+  id: string;
+  title: string;
+  description: string | null;
+  domain: RankDomain;
+  difficulty: RankQuestDifficulty;
+  metric: RankQuestMetric;
+  /** How much of `metric` the quest requires. */
+  target: number;
+  xpReward: number;
+  seasonId: string | null;
+  expiresAt: string | null;
+}
+
+export interface RankAchievement {
+  id: string;
+  title: string;
+  description: string | null;
+  /** null means the achievement is not tied to a single domain. */
+  domain: RankDomain | null;
+  tier: RankTier;
+  xpReward: number;
+  unlockedAt: string | null;
+}
+
+/**
+ * Input for `calculateQuestXp`. `baseXp` overrides the configured difficulty
+ * reward; `multiplier` applies a season/bonus factor (defaults to 1).
+ */
+export interface RankQuestXpInput {
+  difficulty: RankQuestDifficulty;
+  baseXp?: number;
+  multiplier?: number;
+}

@@ -8,6 +8,8 @@
  * client, decides rewards.
  */
 
+export * from "./rank.ts";
+
 export type TaskKind = "must_do" | "should_do" | "bonus";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type TaskStatus = "todo" | "in_progress" | "completed" | "cancelled";

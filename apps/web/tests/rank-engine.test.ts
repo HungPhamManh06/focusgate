@@ -1,0 +1,368 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+
+import {
+  calculateDomainStats,
+  calculateQuestXp,
+  getNextRankXp,
+  getRankFromXp,
+  getRankProgress,
+  getSeasonProgress,
+} from "../lib/domain/rank-engine.ts";
+import { DEFAULT_RANK_SEASON_DAYS } from "../lib/domain/rank-config.ts";
+import type { RankDomain, RankSeason, RankXpEvent } from "@focusgate/shared-contracts";
+
+const TIER_THRESHOLDS: Array<[number, string]> = [
+  [0, "iron"],
+  [300, "bronze"],
+  [700, "silver"],
+  [1200, "gold"],
+  [1800, "platinum"],
+  [2500, "diamond"],
+  [3300, "master"],
+  [4300, "grandmaster"],
+];
+
+function xpEvent(
+  domain: RankDomain,
+  xp: number,
+  overrides: Partial<RankXpEvent> = {},
+): RankXpEvent {
+  return {
+    id: `event-${domain}-${xp}`,
+    userId: "user-1",
+    domain,
+    xp,
+    source: "quest",
+    sourceId: null,
+    occurredAt: "2026-12-01T09:00:00.000Z",
+    note: null,
+    ...overrides,
+  };
+}
+
+function season(startsAt: string, days = DEFAULT_RANK_SEASON_DAYS): RankSeason {
+  const start = new Date(startsAt);
+  const end = new Date(start.getTime() + days * 86_400_000);
+  return {
+    id: "season-2026-12",
+    label: "December 2026",
+    startsAt: start.toISOString(),
+    endsAt: end.toISOString(),
+    lengthDays: days,
+  };
+}
+
+describe("getRankFromXp", () => {
+  it("resolves 0 XP to Iron", () => {
+    assert.equal(getRankFromXp(0), "iron");
+  });
+
+  it("resolves every exact tier threshold", () => {
+    for (const [xp, tier] of TIER_THRESHOLDS) {
+      assert.equal(getRankFromXp(xp), tier, `expected ${xp} XP to be ${tier}`);
+    }
+  });
+
+  it("stays in the lower tier one XP before a promotion and promotes one XP after", () => {
+    const boundaries: Array<[number, number, string, string]> = [
+      [300, 299, "iron", "bronze"],
+      [700, 699, "bronze", "silver"],
+      [1200, 1199, "silver", "gold"],
+      [1800, 1799, "gold", "platinum"],
+      [2500, 2499, "platinum", "diamond"],
+      [3300, 3299, "diamond", "master"],
+      [4300, 4299, "master", "grandmaster"],
+    ];
+
+    for (const [promotionXp, beforeXp, beforeTier, afterTier] of boundaries) {
+      assert.equal(getRankFromXp(beforeXp), beforeTier);
+      assert.equal(getRankFromXp(promotionXp), afterTier);
+      assert.equal(getRankFromXp(promotionXp + 1), afterTier);
+    }
+  });
+
+  it("stays Grandmaster above the top threshold", () => {
+    assert.equal(getRankFromXp(4300), "grandmaster");
+    assert.equal(getRankFromXp(10_000), "grandmaster");
+    assert.equal(getRankFromXp(Number.MAX_SAFE_INTEGER), "grandmaster");
+  });
+
+  it("treats negative and invalid XP as 0", () => {
+    assert.equal(getRankFromXp(-1), "iron");
+    assert.equal(getRankFromXp(-500), "iron");
+    assert.equal(getRankFromXp(Number.NaN), "iron");
+    assert.equal(getRankFromXp(Number.POSITIVE_INFINITY), "iron");
+    assert.equal(getRankProgress(-250).xp, 0);
+    assert.equal(getRankProgress(Number.NaN).xp, 0);
+  });
+
+  it("truncates fractional XP without jumping tiers", () => {
+    assert.equal(getRankFromXp(299.9), "iron");
+    assert.equal(getRankFromXp(300.4), "bronze");
+    assert.equal(getRankProgress(150.9).xp, 150);
+  });
+});
+
+describe("getRankProgress", () => {
+  it("reports 0% at the start of Iron", () => {
+    const progress = getRankProgress(0);
+    assert.equal(progress.tier, "iron");
+    assert.equal(progress.tierIndex, 0);
+    assert.equal(progress.tierXp, 0);
+    assert.equal(progress.tierSpanXp, 300);
+    assert.equal(progress.nextTier, "bronze");
+    assert.equal(progress.nextTierXp, 300);
+    assert.equal(progress.xpToNextTier, 300);
+    assert.equal(progress.percentToNextTier, 0);
+    assert.equal(progress.isMaxTier, false);
+  });
+
+  it("computes percentage inside a tier", () => {
+    assert.equal(getRankProgress(150).percentToNextTier, 50);
+    assert.equal(getRankProgress(299).percentToNextTier, 99);
+    assert.equal(getRankProgress(75).percentToNextTier, 25);
+  });
+
+  it("restarts percentage at 0 right after a promotion", () => {
+    const bronze = getRankProgress(300);
+    assert.equal(bronze.tier, "bronze");
+    assert.equal(bronze.tierIndex, 1);
+    assert.equal(bronze.tierXp, 0);
+    assert.equal(bronze.percentToNextTier, 0);
+    assert.equal(bronze.xpToNextTier, 400);
+
+    const gold = getRankProgress(1200);
+    assert.equal(gold.tier, "gold");
+    assert.equal(gold.tierSpanXp, 600);
+    assert.equal(gold.nextTierXp, 1800);
+    assert.equal(gold.percentToNextTier, 0);
+  });
+
+  it("keeps the last XP of a tier at 99%, not 100%", () => {
+    assert.equal(getRankProgress(699).percentToNextTier, 99);
+    assert.equal(getRankProgress(699).xpToNextTier, 1);
+    assert.equal(getRankProgress(1199).percentToNextTier, 99);
+  });
+
+  it("caps progress at 100% and exposes no next tier at Grandmaster", () => {
+    const max = getRankProgress(4300);
+    assert.equal(max.tier, "grandmaster");
+    assert.equal(max.tierIndex, 7);
+    assert.equal(max.nextTier, null);
+    assert.equal(max.nextTierXp, null);
+    assert.equal(max.xpToNextTier, null);
+    assert.equal(max.tierSpanXp, null);
+    assert.equal(max.percentToNextTier, 100);
+    assert.equal(max.isMaxTier, true);
+
+    assert.equal(getRankProgress(99_999).tier, "grandmaster");
+    assert.equal(getRankProgress(99_999).xpToNextTier, null);
+    assert.equal(getRankProgress(99_999).percentToNextTier, 100);
+  });
+});
+
+describe("getNextRankXp", () => {
+  it("returns each promotion threshold", () => {
+    assert.equal(getNextRankXp(0), 300);
+    assert.equal(getNextRankXp(299), 300);
+    assert.equal(getNextRankXp(300), 700);
+    assert.equal(getNextRankXp(1200), 1800);
+    assert.equal(getNextRankXp(2500), 3300);
+    assert.equal(getNextRankXp(4299), 4300);
+  });
+
+  it("returns null at Grandmaster", () => {
+    assert.equal(getNextRankXp(4300), null);
+    assert.equal(getNextRankXp(5000), null);
+    assert.equal(getNextRankXp(-100), 300);
+  });
+});
+
+describe("calculateQuestXp", () => {
+  it("awards the configured base XP per difficulty", () => {
+    assert.equal(calculateQuestXp({ difficulty: "easy" }), 20);
+    assert.equal(calculateQuestXp({ difficulty: "medium" }), 40);
+    assert.equal(calculateQuestXp({ difficulty: "hard" }), 70);
+    assert.equal(calculateQuestXp({ difficulty: "epic" }), 120);
+  });
+
+  it("honours an explicit base XP override and a multiplier", () => {
+    assert.equal(calculateQuestXp({ difficulty: "easy", baseXp: 100 }), 100);
+    assert.equal(calculateQuestXp({ difficulty: "medium", multiplier: 1.5 }), 60);
+    assert.equal(
+      calculateQuestXp({ difficulty: "hard", baseXp: 55, multiplier: 2 }),
+      110,
+    );
+  });
+
+  it("never awards negative or invalid XP", () => {
+    assert.equal(calculateQuestXp({ difficulty: "easy", baseXp: -50 }), 0);
+    assert.equal(calculateQuestXp({ difficulty: "easy", multiplier: -2 }), 20);
+    assert.equal(calculateQuestXp({ difficulty: "easy", baseXp: Number.NaN }), 20);
+    assert.equal(
+      calculateQuestXp({ difficulty: "easy", multiplier: Number.POSITIVE_INFINITY }),
+      20,
+    );
+  });
+});
+
+describe("calculateDomainStats", () => {
+  it("returns all five domains in canonical order", () => {
+    const stats = calculateDomainStats([]);
+    assert.deepEqual(
+      stats.map((stat) => stat.domain),
+      ["knowledge", "english", "career", "health", "personal"],
+    );
+    for (const stat of stats) {
+      assert.equal(stat.xp, 0);
+      assert.equal(stat.eventCount, 0);
+      assert.equal(stat.sharePercent, 0);
+      assert.equal(stat.tier, "iron");
+    }
+  });
+
+  it("aggregates XP per domain across events", () => {
+    const stats = calculateDomainStats([
+      xpEvent("knowledge", 200),
+      xpEvent("knowledge", 100),
+      xpEvent("english", 400),
+      xpEvent("career", 300),
+      xpEvent("health", 700),
+      xpEvent("personal", 50),
+    ]);
+
+    const byDomain = new Map(stats.map((stat) => [stat.domain, stat]));
+    assert.equal(byDomain.get("knowledge")?.xp, 300);
+    assert.equal(byDomain.get("knowledge")?.eventCount, 2);
+    assert.equal(byDomain.get("english")?.xp, 400);
+    assert.equal(byDomain.get("career")?.xp, 300);
+    assert.equal(byDomain.get("health")?.xp, 700);
+    assert.equal(byDomain.get("personal")?.xp, 50);
+
+    const total = stats.reduce((sum, stat) => sum + stat.xp, 0);
+    assert.equal(total, 1750);
+  });
+
+  it("derives each domain's own tier from its XP", () => {
+    const stats = calculateDomainStats([
+      xpEvent("knowledge", 4300),
+      xpEvent("english", 300),
+      xpEvent("career", 700),
+      xpEvent("health", 1200),
+      xpEvent("personal", 0),
+    ]);
+    const byDomain = new Map(stats.map((stat) => [stat.domain, stat]));
+
+    assert.equal(byDomain.get("knowledge")?.tier, "grandmaster");
+    assert.equal(byDomain.get("knowledge")?.nextTier, null);
+    assert.equal(byDomain.get("english")?.tier, "bronze");
+    assert.equal(byDomain.get("career")?.tier, "silver");
+    assert.equal(byDomain.get("health")?.tier, "gold");
+    assert.equal(byDomain.get("personal")?.tier, "iron");
+  });
+
+  it("computes rounded share percentages", () => {
+    const stats = calculateDomainStats([
+      xpEvent("knowledge", 100),
+      xpEvent("english", 100),
+      xpEvent("career", 100),
+      xpEvent("health", 100),
+    ]);
+    const knowledge = stats.find((stat) => stat.domain === "knowledge");
+    assert.equal(knowledge?.sharePercent, 25);
+    const personal = stats.find((stat) => stat.domain === "personal");
+    assert.equal(personal?.sharePercent, 0);
+  });
+
+  it("ignores invalid XP, unknown domains and malformed events", () => {
+    const stats = calculateDomainStats([
+      xpEvent("knowledge", Number.NaN),
+      xpEvent("knowledge", 100),
+      xpEvent("english", -40),
+      { ...xpEvent("career", 50), domain: "unknown" as RankDomain },
+      null as unknown as RankXpEvent,
+    ]);
+
+    const byDomain = new Map(stats.map((stat) => [stat.domain, stat]));
+    assert.equal(byDomain.get("knowledge")?.xp, 100);
+    assert.equal(byDomain.get("knowledge")?.eventCount, 1);
+    assert.equal(byDomain.get("english")?.xp, 0);
+    assert.equal(byDomain.get("english")?.eventCount, 0);
+    assert.equal(byDomain.get("career")?.xp, 0);
+    assert.equal(stats.length, 5);
+  });
+
+  it("clamps a negative domain total to 0", () => {
+    const stats = calculateDomainStats([
+      xpEvent("health", 50),
+      xpEvent("health", -120),
+    ]);
+    const health = stats.find((stat) => stat.domain === "health");
+    assert.equal(health?.xp, 0);
+    assert.equal(health?.tier, "iron");
+    assert.equal(health?.eventCount, 1);
+  });
+
+  it("never mutates the events it receives", () => {
+    const events = [xpEvent("knowledge", 100)];
+    const snapshot = JSON.parse(JSON.stringify(events));
+    calculateDomainStats(events);
+    assert.deepEqual(events, snapshot);
+  });
+});
+
+describe("getSeasonProgress", () => {
+  const start = "2026-12-01T00:00:00.000Z";
+  const current = season(start);
+
+  it("reports a fresh 30-day season at its start", () => {
+    const progress = getSeasonProgress(current, new Date(start));
+    assert.equal(progress.totalDays, DEFAULT_RANK_SEASON_DAYS);
+    assert.equal(progress.elapsedDays, 0);
+    assert.equal(progress.remainingDays, 30);
+    assert.equal(progress.percentElapsed, 0);
+    assert.equal(progress.isActive, true);
+    assert.equal(progress.isComplete, false);
+  });
+
+  it("reports halfway progress", () => {
+    const progress = getSeasonProgress(current, "2026-12-16T00:00:00.000Z");
+    assert.equal(progress.elapsedDays, 15);
+    assert.equal(progress.remainingDays, 15);
+    assert.equal(progress.percentElapsed, 50);
+    assert.equal(progress.isActive, true);
+    assert.equal(progress.isComplete, false);
+  });
+
+  it("reports completion at the exclusive end", () => {
+    const progress = getSeasonProgress(current, new Date(current.endsAt));
+    assert.equal(progress.elapsedDays, 30);
+    assert.equal(progress.remainingDays, 0);
+    assert.equal(progress.percentElapsed, 100);
+    assert.equal(progress.isActive, false);
+    assert.equal(progress.isComplete, true);
+  });
+
+  it("clamps dates before the start and after the end", () => {
+    const before = getSeasonProgress(current, "2026-11-01T00:00:00.000Z");
+    assert.equal(before.elapsedDays, 0);
+    assert.equal(before.percentElapsed, 0);
+    assert.equal(before.isActive, false);
+    assert.equal(before.isComplete, false);
+
+    const after = getSeasonProgress(current, "2027-03-01T00:00:00.000Z");
+    assert.equal(after.elapsedDays, 30);
+    assert.equal(after.remainingDays, 0);
+    assert.equal(after.percentElapsed, 100);
+    assert.equal(after.isComplete, true);
+  });
+
+  it("degrades safely on malformed dates", () => {
+    const bad = { ...current, startsAt: "not-a-date" };
+    const progress = getSeasonProgress(bad, new Date(start));
+    assert.equal(progress.totalDays, 0);
+    assert.equal(progress.percentElapsed, 0);
+    assert.equal(progress.isActive, false);
+  });
+});
