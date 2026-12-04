@@ -1801,6 +1801,693 @@ await asUser(USER_A11, async () => {
   );
 });
 
+// ---------------------------------------------------------------------------
+// Phase 2 – LIFE RANK: seasons, XP awards, cap, idempotency and RLS
+// ---------------------------------------------------------------------------
+const USER_RANK = "77777777-7777-4777-8777-777777777777";
+const USER_RANK_DST = "88888888-8888-4888-8888-888888888888";
+const USER_RANK_CAP = "99999999-9999-4999-8999-999999999999";
+const USER_RANK_OTHER = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+await asSuperuser(async () => {
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data) values
+       ($1, 'rank@example.com', '{"display_name":"Rank Tester"}'::jsonb),
+       ($2, 'rank-dst@example.com', '{"display_name":"Rank DST"}'::jsonb),
+       ($3, 'rank-cap@example.com', '{"display_name":"Rank Cap"}'::jsonb),
+       ($4, 'rank-other@example.com', '{"display_name":"Rank Other"}'::jsonb)`,
+    [USER_RANK, USER_RANK_DST, USER_RANK_CAP, USER_RANK_OTHER],
+  );
+  await db.query("update public.profiles set timezone = 'Asia/Ho_Chi_Minh' where id = $1", [USER_RANK]);
+  await db.query("update public.profiles set timezone = 'America/New_York' where id = $1", [USER_RANK_DST]);
+  await db.query("update public.profiles set timezone = 'UTC' where id = $1", [USER_RANK_CAP]);
+});
+
+async function asRankWriter(fn) {
+  await db.exec("reset role");
+  await db.query("select set_config('focusgate.rank', 'on', false)");
+  try {
+    return await fn();
+  } finally {
+    await db.query("select set_config('focusgate.rank', '', false)");
+    await db.exec("reset role");
+  }
+}
+
+async function rankSeason(userId) {
+  return asUser(userId, async () => {
+    const res = await db.query("select public.rpc_ensure_current_rank_season() as res");
+    return res.rows[0].res;
+  });
+}
+
+async function rankLedger(userId) {
+  return asUser(userId, async () => {
+    const res = await db.query(
+      `select domain, xp, source, source_id, season_id, earned_on
+       from public.rank_xp_ledger order by created_at asc`,
+    );
+    return res.rows;
+  });
+}
+
+// --- Season initialisation, reuse and timezone boundaries ------------------
+const rankSeason1 = await rankSeason(USER_RANK);
+check(
+  "rank: first season is created active with a 30-day length",
+  rankSeason1.status === "active" && rankSeason1.seasonNumber === 1 && rankSeason1.lengthDays === 30,
+  JSON.stringify(rankSeason1),
+);
+
+const rankSeason1Again = await rankSeason(USER_RANK);
+check(
+  "rank: an active season is reused instead of duplicated",
+  rankSeason1Again.seasonId === rankSeason1.seasonId,
+  JSON.stringify(rankSeason1Again),
+);
+
+const oneActiveSeason = await asSuperuser(async () => {
+  const res = await db.query(
+    "select count(*)::int as n from public.rank_seasons where user_id = $1 and status = 'active'",
+    [USER_RANK],
+  );
+  return res.rows[0].n;
+});
+check("rank: exactly one active season per user", oneActiveSeason === 1, `active=${oneActiveSeason}`);
+
+const rankBoundary = await asSuperuser(async () => {
+  const res = await db.query(
+    `select (starts_at at time zone 'Asia/Ho_Chi_Minh')::time::text as local_start,
+            (ends_at at time zone 'Asia/Ho_Chi_Minh')::time::text as local_end,
+            ((ends_at at time zone 'Asia/Ho_Chi_Minh')::date
+              - (starts_at at time zone 'Asia/Ho_Chi_Minh')::date) as local_days
+     from public.rank_seasons where id = $1`,
+    [rankSeason1.seasonId],
+  );
+  return res.rows[0];
+});
+check(
+  "rank: season starts and ends at local midnight and spans 30 calendar days",
+  rankBoundary?.local_start === "00:00:00" &&
+    rankBoundary?.local_end === "00:00:00" &&
+    rankBoundary?.local_days === 30,
+  JSON.stringify(rankBoundary),
+);
+
+const dstSeason = await rankSeason(USER_RANK_DST);
+const dstBoundary = await asSuperuser(async () => {
+  const res = await db.query(
+    `select (starts_at at time zone 'America/New_York')::time::text as local_start,
+            ((ends_at at time zone 'America/New_York')::date
+              - (starts_at at time zone 'America/New_York')::date) as local_days
+     from public.rank_seasons where id = $1`,
+    [dstSeason.seasonId],
+  );
+  return res.rows[0];
+});
+check(
+  "rank: a DST timezone still yields 30 local calendar days starting at local midnight",
+  dstBoundary?.local_start === "00:00:00" && dstBoundary?.local_days === 30,
+  JSON.stringify(dstBoundary),
+);
+
+// --- Task XP per kind, category mapping and explicit domain override -------
+let rankDevice;
+let rankPlan;
+const rankPlanTasks = {};
+
+await asUser(USER_RANK, async () => {
+  const dev = await db.query(
+    "insert into public.devices (user_id, name, platform) values ($1, 'Rank PC', 'windows') returning id",
+    [USER_RANK],
+  );
+  rankDevice = dev.rows[0].id;
+
+  const created = await db.query("select public.rpc_create_daily_plan(current_date) as res");
+  rankPlan = created.rows[0].res.planId;
+
+  const specs = [
+    ["studyTask", "Study chapter", "study", "must_do", null, 15, "knowledge"],
+    ["workTask", "Ship the report", "work", "should_do", null, 10, "career"],
+    ["bonusTask", "Budget review", "finance", "bonus", null, 5, "personal"],
+    ["englishTask", "English drill", "study", "should_do", "english", 10, "english"],
+  ];
+
+  for (const [key, title, category, kind, domain, expectedXp, expectedDomain] of specs) {
+    const task = await db.query(
+      `insert into public.tasks
+         (user_id, title, category, kind, required_focus_minutes, estimated_minutes, rank_domain)
+       values ($1, $2, $3::public.task_category, $4::public.task_kind, 0, 5, $5)
+       returning id`,
+      [USER_RANK, title, category, kind, domain],
+    );
+    const planTask = await db.query(
+      "select public.rpc_add_plan_task($1, $2, $3::public.task_kind) as res",
+      [rankPlan, task.rows[0].id, kind],
+    );
+    rankPlanTasks[key] = {
+      planTaskId: planTask.rows[0].res.planTaskId,
+      taskId: task.rows[0].id,
+      expectedXp,
+      expectedDomain,
+    };
+  }
+
+  await db.query("select public.rpc_confirm_plan($1)", [rankPlan]);
+  await db.query("select public.rpc_activate_plan($1)", [rankPlan]);
+});
+
+for (const key of Object.keys(rankPlanTasks)) {
+  await asUser(USER_RANK, async () => {
+    await db.query("select public.rpc_complete_plan_task_direct($1)", [rankPlanTasks[key].planTaskId]);
+  });
+}
+
+const taskLedger = await rankLedger(USER_RANK);
+const ledgerByPlanTask = new Map(taskLedger.map((row) => [row.source_id, row]));
+const taskKindsOk = Object.keys(rankPlanTasks).every((key) => {
+  const expected = rankPlanTasks[key];
+  const row = ledgerByPlanTask.get(expected.planTaskId);
+  return row && row.xp === expected.expectedXp && row.domain === expected.expectedDomain;
+});
+check(
+  "rank: completion awards 15/10/5 XP for must-do/should-do/bonus",
+  taskKindsOk && taskLedger.length === 4,
+  JSON.stringify(taskLedger),
+);
+check(
+  "rank: category mapping resolves study→knowledge, work→career and finance→personal",
+  ledgerByPlanTask.get(rankPlanTasks.studyTask.planTaskId)?.domain === "knowledge" &&
+    ledgerByPlanTask.get(rankPlanTasks.workTask.planTaskId)?.domain === "career" &&
+    ledgerByPlanTask.get(rankPlanTasks.bonusTask.planTaskId)?.domain === "personal",
+  JSON.stringify(taskLedger),
+);
+check(
+  "rank: an explicit task rank_domain overrides the category mapping (english)",
+  ledgerByPlanTask.get(rankPlanTasks.englishTask.planTaskId)?.domain === "english",
+  JSON.stringify(ledgerByPlanTask.get(rankPlanTasks.englishTask.planTaskId) ?? {}),
+);
+
+await asUser(USER_RANK, async () => {
+  await db.query("select public.rpc_complete_plan_task_direct($1)", [rankPlanTasks.studyTask.planTaskId]);
+});
+const afterTaskReplay = await rankLedger(USER_RANK);
+check(
+  "rank: replaying a completed task does not award XP twice",
+  afterTaskReplay.length === 4,
+  `rows=${afterTaskReplay.length}`,
+);
+
+// --- Focus XP from credited minutes ---------------------------------------
+let rankFocusTaskId;
+let rankFocusSessionId;
+
+await asUser(USER_RANK, async () => {
+  const task = await db.query(
+    `insert into public.tasks
+       (user_id, title, category, kind, required_focus_minutes, estimated_minutes)
+     values ($1, 'Health walk', 'health', 'must_do', 0, 30) returning id`,
+    [USER_RANK],
+  );
+  rankFocusTaskId = task.rows[0].id;
+  await db.query(
+    "select public.rpc_add_plan_task($1, $2, 'must_do'::public.task_kind)",
+    [rankPlan, rankFocusTaskId],
+  );
+});
+
+await asUser(USER_RANK, async () => {
+  const started = await db.query(
+    `select public.rpc_start_focus_session(
+       $1, 'rank-focus-0001', 25, 'custom'::public.focus_mode, $2, $3
+     ) as res`,
+    [rankDevice, rankFocusTaskId, rankPlan],
+  );
+  rankFocusSessionId = started.rows[0].res.sessionId;
+});
+await asSuperuser(() =>
+  db.query(
+    "update public.focus_sessions set started_at = now() - interval '51 minutes' where id = $1",
+    [rankFocusSessionId],
+  ),
+);
+await asUser(USER_RANK, async () => {
+  const completed = await db.query(
+    "select public.rpc_complete_focus_session($1) as res",
+    [rankFocusSessionId],
+  );
+  check(
+    "rank: a 51-minute session on a 25-minute plan credits 50 minutes",
+    completed.rows[0].res.creditedMinutes === 50 && completed.rows[0].res.isValid === true,
+    JSON.stringify(completed.rows[0].res),
+  );
+});
+
+const focusLedger = await rankLedger(USER_RANK);
+const focusLedgerRow = focusLedger.find((row) => row.source === "focus_session");
+check(
+  "rank: 50 credited minutes award floor(50/25)*5 = 10 XP in the linked task's domain",
+  focusLedgerRow?.xp === 10 &&
+    focusLedgerRow?.domain === "health" &&
+    focusLedgerRow?.source_id === rankFocusSessionId,
+  JSON.stringify(focusLedgerRow ?? {}),
+);
+
+// Invalid and cancelled sessions never award XP.
+await asUser(USER_RANK, async () => {
+  const short = await db.query(
+    `select public.rpc_start_focus_session(
+       $1, 'rank-focus-short', 5, 'custom'::public.focus_mode, $2, $3
+     ) as res`,
+    [rankDevice, rankFocusTaskId, rankPlan],
+  );
+  await db.query("select public.rpc_complete_focus_session($1)", [short.rows[0].res.sessionId]);
+
+  const cancelled = await db.query(
+    `select public.rpc_start_focus_session(
+       $1, 'rank-focus-cancel', 5, 'custom'::public.focus_mode, $2, $3
+     ) as res`,
+    [rankDevice, rankFocusTaskId, rankPlan],
+  );
+  await db.query("select public.rpc_cancel_focus_session($1)", [cancelled.rows[0].res.sessionId]);
+});
+
+const afterInvalidSessions = await rankLedger(USER_RANK);
+check(
+  "rank: invalid and cancelled focus sessions award no XP",
+  afterInvalidSessions.filter((row) => row.source === "focus_session").length === 1,
+  `focusRows=${afterInvalidSessions.filter((row) => row.source === "focus_session").length}`,
+);
+
+// A focus session without a linked task is not rewarded in Phase 2.
+let unlinkedSessionId;
+await asUser(USER_RANK, async () => {
+  const started = await db.query(
+    `select public.rpc_start_focus_session(
+       $1, 'rank-focus-unlinked', 25, 'custom'::public.focus_mode, null, null
+     ) as res`,
+    [rankDevice],
+  );
+  unlinkedSessionId = started.rows[0].res.sessionId;
+});
+await asSuperuser(() =>
+  db.query(
+    "update public.focus_sessions set started_at = now() - interval '30 minutes' where id = $1",
+    [unlinkedSessionId],
+  ),
+);
+await asUser(USER_RANK, async () => {
+  await db.query("select public.rpc_complete_focus_session($1)", [unlinkedSessionId]);
+});
+const afterUnlinked = await rankLedger(USER_RANK);
+check(
+  "rank: a valid focus session without a linked task awards no XP",
+  afterUnlinked.filter((row) => row.source === "focus_session").length === 1,
+  `focusRows=${afterUnlinked.filter((row) => row.source === "focus_session").length}`,
+);
+
+// --- Season XP vs lifetime XP --------------------------------------------
+const seasonTotals = await asUser(USER_RANK, async () => {
+  const res = await db.query(
+    `select coalesce(sum(xp) filter (where season_id = $1), 0)::integer as season_xp,
+            coalesce(sum(xp), 0)::integer as lifetime_xp
+     from public.rank_xp_ledger where user_id = $2`,
+    [rankSeason1.seasonId, USER_RANK],
+  );
+  return res.rows[0];
+});
+check(
+  "rank: season XP (50) and lifetime XP (50) are the same filtered/full SUM before a rollover",
+  seasonTotals.season_xp === 50 && seasonTotals.lifetime_xp === 50,
+  JSON.stringify(seasonTotals),
+);
+
+// --- Rollover: close the expired season, open the next with no gap --------
+await asRankWriter(() =>
+  db.query(
+    `update public.rank_seasons
+     set starts_at = now() - interval '31 days', ends_at = now() - interval '1 day'
+     where id = $1`,
+    [rankSeason1.seasonId],
+  ),
+);
+
+const rankSeason2 = await rankSeason(USER_RANK);
+const closedSeason = await asSuperuser(async () => {
+  const res = await db.query(
+    "select status, completed_at, ends_at from public.rank_seasons where id = $1",
+    [rankSeason1.seasonId],
+  );
+  return res.rows[0];
+});
+check(
+  "rank: an expired season is closed as completed",
+  closedSeason?.status === "completed" && closedSeason?.completed_at !== null,
+  JSON.stringify(closedSeason),
+);
+check(
+  "rank: the next season starts exactly at the previous ends_at (no XP gap)",
+  rankSeason2.seasonNumber === 2 &&
+    new Date(rankSeason2.startsAt).getTime() === new Date(closedSeason?.ends_at).getTime(),
+  `${rankSeason2.startsAt} vs ${closedSeason?.ends_at}`,
+);
+
+const afterRollover = await asUser(USER_RANK, async () => {
+  const res = await db.query(
+    `select coalesce(sum(xp) filter (where season_id = $1), 0)::integer as season_xp,
+            coalesce(sum(xp), 0)::integer as lifetime_xp
+     from public.rank_xp_ledger where user_id = $2`,
+    [rankSeason2.seasonId, USER_RANK],
+  );
+  return res.rows[0];
+});
+check(
+  "rank: a new season resets season XP to 0 while lifetime XP is preserved",
+  afterRollover.season_xp === 0 && afterRollover.lifetime_xp === 50,
+  JSON.stringify(afterRollover),
+);
+
+const postRolloverAward = await asUser(USER_RANK, async () => {
+  const task = await db.query(
+    `insert into public.tasks
+       (user_id, title, category, kind, required_focus_minutes, estimated_minutes)
+     values ($1, 'New season task', 'work', 'must_do', 0, 5) returning id`,
+    [USER_RANK],
+  );
+  const planTask = await db.query(
+    "select public.rpc_add_plan_task($1, $2, 'must_do'::public.task_kind) as res",
+    [rankPlan, task.rows[0].id],
+  );
+  await db.query("select public.rpc_complete_plan_task_direct($1)", [planTask.rows[0].res.planTaskId]);
+
+  const res = await db.query(
+    `select coalesce(sum(xp) filter (where season_id = $1), 0)::integer as season_xp,
+            coalesce(sum(xp), 0)::integer as lifetime_xp
+     from public.rank_xp_ledger where user_id = $2`,
+    [rankSeason2.seasonId, USER_RANK],
+  );
+  return res.rows[0];
+});
+check(
+  "rank: XP earned after a rollover lands in the new season and lifetime grows",
+  postRolloverAward.season_xp === 15 && postRolloverAward.lifetime_xp === 65,
+  JSON.stringify(postRolloverAward),
+);
+
+// --- Daily cap (120 XP per user per local day) ----------------------------
+const capSeason = await rankSeason(USER_RANK_CAP);
+await asRankWriter(() =>
+  db.query(
+    `insert into public.rank_xp_ledger
+       (user_id, season_id, domain, xp, source, source_id, idempotency_key,
+        earned_on, timezone_snapshot)
+     values ($1, $2, 'personal', 110, 'adjustment', null,
+             'cap-seed-adjustment-0001', (now() at time zone 'UTC')::date, 'UTC')`,
+    [USER_RANK_CAP, capSeason.seasonId],
+  ),
+);
+
+let capDevice;
+let capPlan;
+let capMustDoPlanTask;
+let capShouldDoPlanTask;
+
+await asUser(USER_RANK_CAP, async () => {
+  const dev = await db.query(
+    "insert into public.devices (user_id, name, platform) values ($1, 'Cap PC', 'web') returning id",
+    [USER_RANK_CAP],
+  );
+  capDevice = dev.rows[0].id;
+  const plan = await db.query("select public.rpc_create_daily_plan(current_date) as res");
+  capPlan = plan.rows[0].res.planId;
+
+  async function addTask(title, kind) {
+    const task = await db.query(
+      `insert into public.tasks
+         (user_id, title, category, kind, required_focus_minutes, estimated_minutes)
+       values ($1, $2, 'personal', $3::public.task_kind, 0, 5) returning id`,
+      [USER_RANK_CAP, title, kind],
+    );
+    const planTask = await db.query(
+      "select public.rpc_add_plan_task($1, $2, $3::public.task_kind) as res",
+      [capPlan, task.rows[0].id, kind],
+    );
+    return planTask.rows[0].res.planTaskId;
+  }
+
+  capMustDoPlanTask = await addTask("Cap must do", "must_do");
+  capShouldDoPlanTask = await addTask("Cap should do", "should_do");
+
+  await db.query("select public.rpc_confirm_plan($1)", [capPlan]);
+  await db.query("select public.rpc_activate_plan($1)", [capPlan]);
+});
+
+await asUser(USER_RANK_CAP, async () => {
+  await db.query("select public.rpc_complete_plan_task_direct($1)", [capMustDoPlanTask]);
+});
+
+const cappedLedger = await rankLedger(USER_RANK_CAP);
+const cappedRow = cappedLedger.find((row) => row.source_id === capMustDoPlanTask);
+check(
+  "rank: a 15 XP event awards only the 10 XP left in the daily cap",
+  cappedRow?.xp === 10,
+  JSON.stringify(cappedRow ?? {}),
+);
+
+await asUser(USER_RANK_CAP, async () => {
+  await db.query("select public.rpc_complete_plan_task_direct($1)", [capShouldDoPlanTask]);
+});
+const capReachedLedger = await rankLedger(USER_RANK_CAP);
+const capReachedTotal = capReachedLedger.reduce((sum, row) => sum + Math.max(row.xp, 0), 0);
+check(
+  "rank: no XP is awarded once the 120 XP daily cap is reached",
+  capReachedTotal === 120 &&
+    capReachedLedger.filter((row) => row.source === "task_completion").length === 1,
+  `total=${capReachedTotal}, rows=${capReachedLedger.length}`,
+);
+
+// Concurrent-style completion attempts: PGlite serializes statements on one
+// connection, so this proves the cap/idempotency logic is re-checked per award
+// rather than read once and reused.
+await asUser(USER_RANK_CAP, async () => {
+  async function addTask(title) {
+    const task = await db.query(
+      `insert into public.tasks
+         (user_id, title, category, kind, required_focus_minutes, estimated_minutes)
+       values ($1, $2, 'personal', 'must_do', 0, 5) returning id`,
+      [USER_RANK_CAP, title],
+    );
+    const planTask = await db.query(
+      "select public.rpc_add_plan_task($1, $2, 'must_do'::public.task_kind) as res",
+      [capPlan, task.rows[0].id],
+    );
+    return planTask.rows[0].res.planTaskId;
+  }
+
+  const planTaskA = await addTask("Concurrent A");
+  const planTaskB = await addTask("Concurrent B");
+
+  await Promise.all([
+    db.query("select public.rpc_complete_plan_task_direct($1) as res", [planTaskA]),
+    db.query("select public.rpc_complete_plan_task_direct($1) as res", [planTaskB]),
+  ]);
+});
+const afterConcurrent = await rankLedger(USER_RANK_CAP);
+const concurrentTotal = afterConcurrent.reduce((sum, row) => sum + Math.max(row.xp, 0), 0);
+check(
+  "rank: concurrent completion attempts never exceed the cap or double-award an event",
+  concurrentTotal === 120 &&
+    afterConcurrent.filter((row) => row.source === "task_completion").length === 1,
+  `total=${concurrentTotal}, taskRows=${afterConcurrent.filter((row) => row.source === "task_completion").length}`,
+);
+
+// The internal helper itself is idempotent for a repeated source event.
+const DUPLICATE_SOURCE_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const duplicateAward = await asSuperuser(async () => {
+  const first = await db.query(
+    `select public.fn_rank_award_xp(
+       $1, 'knowledge', 7, 'adjustment', $2, 'dup-source-event-key-1', '{}'::jsonb
+     ) as res`,
+    [USER_RANK_OTHER, DUPLICATE_SOURCE_ID],
+  );
+  const second = await db.query(
+    `select public.fn_rank_award_xp(
+       $1, 'knowledge', 7, 'adjustment', $2, 'dup-source-event-key-2', '{}'::jsonb
+     ) as res`,
+    [USER_RANK_OTHER, DUPLICATE_SOURCE_ID],
+  );
+  return { first: first.rows[0].res, second: second.rows[0].res };
+});
+check(
+  "rank: the XP engine refuses to award the same source event twice even with a new key",
+  duplicateAward.first.awarded === true && duplicateAward.second.duplicate === true,
+  JSON.stringify(duplicateAward),
+);
+
+// --- RLS, privileges and constraints -------------------------------------
+await asUser(USER_RANK_OTHER, async () => {
+  const seasons = await db.query("select count(*)::int as n from public.rank_seasons");
+  const ledger = await db.query("select count(*)::int as n from public.rank_xp_ledger");
+  check(
+    "rank RLS: a user sees only their own season and XP rows",
+    seasons.rows[0].n === 1 && ledger.rows[0].n === 1,
+    `seasons=${seasons.rows[0].n}, ledger=${ledger.rows[0].n}`,
+  );
+});
+
+await expectError(
+  "rank RLS: clients cannot insert XP ledger rows",
+  () => asUser(USER_RANK, () => db.query(
+    `insert into public.rank_xp_ledger
+       (user_id, season_id, domain, xp, source, idempotency_key, earned_on, timezone_snapshot)
+     values ($1, $2, 'knowledge', 500, 'adjustment', 'forged-ledger-key-01', current_date, 'UTC')`,
+    [USER_RANK, rankSeason2.seasonId],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank RLS: clients cannot update XP ledger rows",
+  () => asUser(USER_RANK, () => db.query(
+    "update public.rank_xp_ledger set xp = 9999 where user_id = $1",
+    [USER_RANK],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank RLS: clients cannot delete XP ledger rows",
+  () => asUser(USER_RANK, () => db.query(
+    "delete from public.rank_xp_ledger where user_id = $1",
+    [USER_RANK],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank RLS: clients cannot create their own season",
+  () => asUser(USER_RANK, () => db.query(
+    `insert into public.rank_seasons
+       (user_id, season_number, label, starts_at, ends_at, timezone_snapshot)
+     values ($1, 99, 'Forged season', now(), now() + interval '30 days', 'UTC')`,
+    [USER_RANK],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank RLS: clients cannot modify their season",
+  () => asUser(USER_RANK, () => db.query(
+    "update public.rank_seasons set status = 'completed' where user_id = $1",
+    [USER_RANK],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank security: authenticated clients cannot call the internal XP helper",
+  () => asUser(USER_RANK, () => db.query(
+    "select public.fn_rank_award_xp($1, 'knowledge', 500, 'adjustment', null, 'forged-xp-key-0001')",
+    [USER_RANK],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank security: authenticated clients cannot call the season factory directly",
+  () => asUser(USER_RANK, () => db.query(
+    "select public.fn_rank_ensure_season($1)",
+    [USER_RANK],
+  )),
+  "permission denied",
+);
+
+await db.exec("reset role; set role anon;");
+await expectError(
+  "rank security: anon cannot call rpc_ensure_current_rank_season",
+  () => db.query("select public.rpc_ensure_current_rank_season()"),
+  "permission denied",
+);
+await db.exec("reset role");
+
+await expectError(
+  "rank security: even a privileged writer must go through the rank engine",
+  () => asSuperuser(() => db.query(
+    `insert into public.rank_seasons
+       (user_id, season_number, label, starts_at, ends_at, timezone_snapshot)
+     values ($1, 101, 'Bypass season', now(), now() + interval '30 days', 'UTC')`,
+    [USER_RANK],
+  )),
+  "backend only",
+);
+
+await expectError(
+  "rank schema: an unknown rank domain is rejected",
+  () => asRankWriter(() => db.query(
+    `insert into public.rank_xp_ledger
+       (user_id, season_id, domain, xp, source, idempotency_key, earned_on, timezone_snapshot)
+     values ($1, $2, 'gaming', 5, 'adjustment', 'bad-domain-key-0001', current_date, 'UTC')`,
+    [USER_RANK, rankSeason2.seasonId],
+  )),
+  "check constraint",
+);
+
+await expectError(
+  "rank schema: an unknown XP source is rejected",
+  () => asRankWriter(() => db.query(
+    `insert into public.rank_xp_ledger
+       (user_id, season_id, domain, xp, source, idempotency_key, earned_on, timezone_snapshot)
+     values ($1, $2, 'knowledge', 5, 'made_up_source', 'bad-source-key-0001', current_date, 'UTC')`,
+    [USER_RANK, rankSeason2.seasonId],
+  )),
+  "check constraint",
+);
+
+await expectError(
+  "rank schema: a zero XP ledger row is rejected",
+  () => asRankWriter(() => db.query(
+    `insert into public.rank_xp_ledger
+       (user_id, season_id, domain, xp, source, idempotency_key, earned_on, timezone_snapshot)
+     values ($1, $2, 'knowledge', 0, 'adjustment', 'zero-xp-key-000001', current_date, 'UTC')`,
+    [USER_RANK, rankSeason2.seasonId],
+  )),
+  "check constraint",
+);
+
+await expectError(
+  "rank schema: a season must end after it starts",
+  () => asRankWriter(() => db.query(
+    `insert into public.rank_seasons
+       (user_id, season_number, label, starts_at, ends_at, timezone_snapshot, status, completed_at)
+     values ($1, 100, 'Inverted season', now(), now() - interval '1 day', 'UTC', 'completed', now())`,
+    [USER_RANK],
+  )),
+  "check constraint",
+);
+
+await expectError(
+  "rank schema: a ledger row cannot reference another user's season",
+  () => asRankWriter(() => db.query(
+    `insert into public.rank_xp_ledger
+       (user_id, season_id, domain, xp, source, idempotency_key, earned_on, timezone_snapshot)
+     values ($1, $2, 'knowledge', 5, 'adjustment', 'cross-tenant-key-01', current_date, 'UTC')`,
+    [USER_RANK_OTHER, rankSeason2.seasonId],
+  )),
+  "foreign key",
+);
+
+const rankActiveIndex = await asSuperuser(async () => {
+  const res = await db.query(
+    "select 1 from pg_indexes where schemaname = 'public' and indexname = 'ux_rank_seasons_one_active'",
+  );
+  return res.rows.length;
+});
+check(
+  "rank schema: one active season is enforced by a unique index",
+  rankActiveIndex === 1,
+  `indexes=${rankActiveIndex}`,
+);
+
 await db.close();
 
 console.log(`\n${passes} passed, ${failures} failed.`);
