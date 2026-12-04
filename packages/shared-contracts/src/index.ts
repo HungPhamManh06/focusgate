@@ -8,6 +8,8 @@
  * client, decides rewards.
  */
 
+import type { RankDomain } from "./rank.ts";
+
 export * from "./rank.ts";
 
 export type TaskKind = "must_do" | "should_do" | "bonus";
@@ -48,6 +50,12 @@ export interface Task {
   title: string;
   description: string | null;
   category: TaskCategory;
+  /**
+   * Explicit LIFE RANK domain override. `null`/absent means the category mapping
+   * applies (study→knowledge, work→career, health→health, rest→personal).
+   * The backend, not the client, decides which domain an award uses.
+   */
+  rankDomain?: RankDomain | null;
   kind: TaskKind;
   priority: TaskPriority;
   estimatedMinutes: number;

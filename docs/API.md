@@ -43,10 +43,11 @@ Allowed for ordinary CRUD:
 - `daily_plan_events` **select only** (audit history is RPC-written)
 - `focus_sessions` **select only** (start/complete/cancel through RPCs)
 - `unlock_grants`, `reward_ledger` **select only**
+- `rank_seasons`, `rank_xp_ledger` **select only** (XP is awarded by the backend)
 
 Forbidden by privilege, not just by UI: any insert/update/delete on
-`focus_sessions`, `daily_plan_events`, `user_settings`, `unlock_grants` or
-`reward_ledger`.
+`focus_sessions`, `daily_plan_events`, `user_settings`, `unlock_grants`,
+`reward_ledger`, `rank_seasons` or `rank_xp_ledger`.
 
 ## 4. RPC contracts
 
@@ -192,6 +193,46 @@ cannot be modified.
 
 Also cancels the device's open focus sessions so it cannot leave a server-timed
 session running after revocation.
+
+### `rpc_ensure_current_rank_season() → jsonb`
+
+```json
+{
+  "seasonId": "uuid",
+  "seasonNumber": 1,
+  "label": "Season 1",
+  "startsAt": "2026-12-04T17:00:00Z",
+  "endsAt": "2027-01-03T17:00:00Z",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "status": "active",
+  "lengthDays": 30
+}
+```
+
+- Takes no parameters: the user comes from `auth.uid()` and the timezone from
+  `profiles.timezone`, so the browser clock/zone is never trusted.
+- Idempotent while the season is active; an expired season is closed at its own
+  `ends_at` and the next one starts at that exact instant (no XP gap).
+- `endsAt` is exclusive. A season is 30 local calendar days starting at local
+  midnight in the timezone snapshot stored on the season.
+- One active season per user, enforced by a partial unique index and a per-user
+  advisory lock.
+
+### LIFE RANK XP (awarded automatically, never by the client)
+
+| Verified event | XP |
+|---|---:|
+| `rpc_complete_plan_task` / `rpc_complete_plan_task_direct`, kind `must_do` | 15 |
+| … kind `should_do` | 10 |
+| … kind `bonus` | 5 |
+| `rpc_complete_focus_session` with `is_valid` and a linked task | `floor(creditedMinutes / 25) * 5` |
+
+There is no client-callable XP RPC. Completing the verified event is the only
+way to earn XP; the amount, domain and daily cap are decided by the backend.
+Maximum 120 XP per user per local day (season timezone). Replays, cancelled
+sessions and invalid sessions award nothing. Clients read `rank_seasons` and
+`rank_xp_ledger` (own rows only); season XP is `SUM(xp)` for the active
+`season_id`, lifetime XP is `SUM(xp)` for the user.
 
 ## 5. Error codes
 

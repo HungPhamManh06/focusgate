@@ -5,7 +5,7 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 ## 1. Architecture & Data Layer
 
 - **Server-First Data Access (`apps/web/lib/data/*`):** All reads run in Server Components via `withUser()` (`apps/web/lib/db/index.ts`), which executes queries inside a transaction with `role = authenticated` and `request.jwt.claim.sub` bound to the active user so RLS policies and `SECURITY DEFINER` RPCs behave identically to Supabase PostgREST.
-- **Local PGlite Persistence:** In local development, `.data/postgres` runs embedded PostgreSQL (PGlite) initialized from `supabase/migrations/20260101000001_init.sql` through `20260101000008_focus_migration_compatibility.sql`. `applyLocalMigrations()` (`apps/web/lib/db/migrations.ts`) tracks applied migrations (`migration:<filename>`), durable supersession intent (`pending_supersede:<filename>`), and completed supersession (`"superseded_by_0007"`) in `auth.local_meta`:
+- **Local PGlite Persistence:** In local development, `.data/postgres` runs embedded PostgreSQL (PGlite) initialized from every migration in `supabase/migrations/`, applied in lexical order (currently `0001` through `0022`, including the LIFE RANK tables and XP triggers). `applyLocalMigrations()` (`apps/web/lib/db/migrations.ts`) tracks applied migrations (`migration:<filename>`), durable supersession intent (`pending_supersede:<filename>`), and completed supersession (`"superseded_by_0007"`) in `auth.local_meta`:
   - **Applied (`"1"`):** Migration SQL executed on this workspace.
   - **Pending Supersession (`pending_supersede:0006`):** Written before running `0007` on a `0005` workspace so an interruption or failed `0007` never causes `0006` to be misclassified as `"1"` or prematurely marked `"superseded_by_0007"`.
   - **Superseded (`"superseded_by_0007"`):** Recorded only after `0007` completes successfully; `0008` ensures identical trigger/constraint parity.
@@ -34,8 +34,8 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 ## 3. Verification Commands
 
 ```bash
-npm run db:verify                 # Runs migrations 0001..0008 + 116 PGlite security/integrity checks
-npm run test                      # Runs Node.js unit test suites in apps/web/tests/*.test.ts (22 tests)
+npm run db:verify                 # Runs every migration + 174 PGlite security/integrity checks
+npm run test                      # Runs Node.js unit test suites in apps/web/tests/*.test.ts (101 tests)
 npm run typecheck                 # Runs tsc --noEmit across all workspaces
 npm run web:build                 # Builds production Next.js bundle
 ```

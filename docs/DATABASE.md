@@ -1,7 +1,7 @@
 # FocusGate – Database
 
-PostgreSQL 15+ (Supabase). Eight migrations, executed and tested against real
-PostgreSQL semantics.
+PostgreSQL 15+ (Supabase). Twenty-two migrations, executed and tested against
+real PostgreSQL semantics.
 
 ```
 supabase/migrations/20260101000001_init.sql                                    schema, RLS, views
@@ -12,6 +12,10 @@ supabase/migrations/20260101000005_focus_validity_snapshot.sql                 s
 supabase/migrations/20260101000006_legacy_snapshot_and_insert_hardening.sql    immutable historical migration (superseded by 0007 on 0005 upgrades; see docs/SUPABASE_MIGRATION_RUNBOOK.md)
 supabase/migrations/20260101000007_focus_snapshot_backfill_safety.sql          timestamp-guarded safe backfill for active sessions
 supabase/migrations/20260101000008_focus_migration_compatibility.sql           idempotent constraint & trigger sync for 0006-bypassed upgrades
+supabase/migrations/20260101000009_focus_pause_resume.sql                      pause/resume and paused-time exclusion
+supabase/migrations/20260101000010_optional_task_focus_requirement.sql         optional focus requirement + direct completion RPC
+supabase/migrations/20260101000011..00021_*.sql                                habits, v2/v3/v4/v5 tables, settings RPCs, device commands
+supabase/migrations/20260101000022_rank_system.sql                             LIFE RANK seasons, XP ledger, XP engine
 supabase/seed.sql                                                              development data
 ```
 
@@ -34,6 +38,11 @@ supabase/seed.sql                                                              d
 | `reward_ledger` | Append-only minute history | `delta_minutes`, `reason`, unique idempotency key |
 | `usage_events` | Entertainment usage facts | `device_id`, `client_event_id`, `duration_seconds`, `was_blocked` |
 | `device_sync_states` | Offline cursors | `last_pulled_at`, `last_pushed_at`, `pending_changes` |
+| `rank_seasons` | LIFE RANK competitive windows | `season_number`, `starts_at`, `ends_at` (exclusive), `timezone_snapshot`, `status` |
+| `rank_xp_ledger` | Append-only XP history | `season_id`, `domain`, signed `xp`, `source`, `source_id`, unique `idempotency_key`, `earned_on` |
+
+`tasks.rank_domain` (nullable, five LIFE RANK domains) is an explicit domain
+override; when it is NULL the task category is mapped (see §14).
 
 ### Relationships and tenant integrity
 
@@ -47,6 +56,7 @@ profiles 1─* focus_sessions *─1 tasks / daily_plans (nullable)
 devices 1─* focus_sessions / block_rules / usage_events
 daily_plans 1─* unlock_grants 1─* reward_ledger
 unlock_grants 1─* usage_events (nullable)
+profiles 1─* rank_seasons 1─* rank_xp_ledger (composite ownership)
 ```
 
 Migration `0003` adds `(id, user_id)` unique keys and composite foreign keys so
@@ -206,6 +216,8 @@ still fit the 200-character column constraint.
 | reward_ledger | own | **no client path** | **no client path** | **no client path** |
 | usage_events | own | own | — | — |
 | device_sync_states | own | own | own | — |
+| rank_seasons | own | **no client path** | **no client path** | **no client path** |
+| rank_xp_ledger | own | **no client path** | **no client path** | **no client path** |
 
 Plan and reward state can only be changed inside audited RPC transactions. The
 reward guard requires the transaction-local `focusgate.rpc = on` flag, which only
@@ -230,6 +242,7 @@ SECURITY DEFINER functions set after validating every condition.
 | `rpc_consume_unlock_minutes(grant, device, minutes, key)` | authenticated | Row-locked, idempotent spend + ledger. |
 | `rpc_revoke_device(device)` | authenticated | Revokes device, cancels its open sessions and revokes its grants. |
 | `fn_expire_unlock_grants()` | owner/scheduler | Marks expired grants. |
+| `rpc_ensure_current_rank_season()` | authenticated | Returns the active season, closing an expired one and opening the next. |
 
 All `SECURITY DEFINER` functions set `search_path = public, pg_temp`, check
 `auth.uid()`, and filter every query by the caller's user id. Execute is granted
@@ -260,11 +273,12 @@ npm install
 npm run db:verify
 ```
 
-Verification result on this workspace: **70/70 checks passed** — three migrations
-apply, profile/auth bootstrap, RLS isolation, cross-account denial, RPC-only plan
-and focus writes, server-derived focus time, one-open-session rule, completed-plan
-reward gating, grant/consume idempotency, key-conflict detection, overdraft,
-expiry, device revocation, composite tenant constraints and full RLS coverage.
+Verification result on this workspace: **174/174 checks passed** — every migration
+applies in order, profile/auth bootstrap, RLS isolation, cross-account denial,
+RPC-only plan and focus writes, server-derived focus time, one-open-session rule,
+completed-plan reward gating, grant/consume idempotency, key-conflict detection,
+odraft, expiry, device revocation, composite tenant constraints, full RLS
+coverage, and the LIFE RANK suite described in §14.
 
 The hosted Supabase project, `supabase db reset` and `seed.sql` have **not** been
 executed in this environment: Docker Desktop is installed but WSL is not
@@ -272,3 +286,133 @@ registered, the Docker daemon is unavailable, and no Supabase access token or
 project credentials exist. The schema and RPC contracts were verified with
 PGlite, a real PostgreSQL build; they still need `supabase db reset` against a
 real Supabase stack before production.
+
+## 14. LIFE RANK – seasons and XP (migration 0022)
+
+Phase 2 adds the competitive layer. There is no rank dashboard yet: this section
+describes only the storage and the server-side XP engine.
+
+### 14.1 Tables
+
+`rank_seasons`
+
+| Column | Notes |
+|---|---|
+| `id` | uuid PK |
+| `user_id` | owner; composite unique `(id, user_id)` for ownership FKs |
+| `season_number` | 1, 2, 3… unique per user |
+| `label` | `Season <n>` (1–80 chars) |
+| `starts_at`, `ends_at` | `starts_at < ends_at`; `ends_at` is exclusive |
+| `timezone_snapshot` | IANA zone used when the season was created |
+| `status` | `active` or `completed` |
+| `completed_at` | set when the season is closed, never before `starts_at` |
+
+`rank_xp_ledger`
+
+| Column | Notes |
+|---|---|
+| `id` | uuid PK |
+| `user_id` | owner |
+| `season_id` | composite FK `(season_id, user_id)` → `rank_seasons (id, user_id)`, `ON DELETE RESTRICT` |
+| `domain` | one of `knowledge`, `english`, `career`, `health`, `personal` |
+| `xp` | signed integer, `<> 0`, magnitude ≤ 10000 |
+| `source` | `quest`, `focus_session`, `task_completion`, `streak`, `achievement`, `season`, `adjustment` |
+| `source_id` | id of the verified event (nullable for manual adjustments) |
+| `idempotency_key` | 8–200 chars, unique per user |
+| `earned_on` | local date derived from the season timezone snapshot |
+| `timezone_snapshot` | zone used for that local date |
+| `metadata` | jsonb event detail (kind, minutes, ids) |
+
+Unique constraints: `(user_id, idempotency_key)` and
+`(user_id, source, source_id)` — the latter treats NULL `source_id` as distinct,
+so manual adjustments are not blocked while verified events can never repeat.
+
+### 14.2 Season lifecycle
+
+`rpc_ensure_current_rank_season()` is the only season entry point. It derives the
+user from `auth.uid()`, reads `profiles.timezone` (falling back to `UTC` when the
+zone is invalid), and:
+
+1. locks the user (`pg_advisory_xact_lock`) so two awards cannot create two seasons;
+2. returns the active season while `now() < ends_at`;
+3. otherwise closes it with `status = 'completed'`, `completed_at = ends_at`;
+4. creates the next season starting exactly at the previous `ends_at`;
+5. repeats if the user was away long enough for later windows to be over too.
+
+A season is **30 local calendar days**: it starts at local midnight in the
+snapshot timezone, and `ends_at` is the local midnight 30 calendar days later
+(exclusive). A partial unique index `ux_rank_seasons_one_active` enforces one
+active season per user. Changing the profile timezone never rewrites an existing
+season; only the next season uses the new zone.
+
+Because the next season starts at the exact `ends_at` of the previous one, an
+event that happens just after a boundary always has a season to land in.
+
+### 14.3 Task → domain mapping
+
+`tasks.rank_domain` is an optional override. Effective domain:
+
+```
+coalesce(tasks.rank_domain,
+         case category
+           when 'study'   then 'knowledge'
+           when 'work'    then 'career'
+           when 'health'  then 'health'
+           else 'personal'          -- personal, finance, other
+         end)
+```
+
+`TaskCategory` is unchanged; the column is nullable, so existing inserts keep
+working.
+
+### 14.4 XP rules
+
+| Event | XP |
+|---|---:|
+| `daily_plan_tasks` completed, kind `must_do` | 15 |
+| `daily_plan_tasks` completed, kind `should_do` | 10 |
+| `daily_plan_tasks` completed, kind `bonus` | 5 |
+| valid completed focus session | `floor(credited_minutes / 25) * 5` |
+
+Focus XP requires `status = 'completed'`, `is_valid = true`,
+`credited_minutes > 0` and a linked task (the only verified domain source).
+Sessions without a task, invalid sessions and cancelled sessions award nothing.
+
+Awards are `AFTER UPDATE` triggers on the exact verified transition, using the
+source row id as the idempotency key, so a retried RPC, a replayed plan task or a
+second device cannot award the same event twice. The XP amount is never accepted
+from a client: the trigger reads kind, domain and credited minutes from the
+stored rows.
+
+### 14.5 Daily cap and concurrency
+
+120 XP per user per local day. `fn_rank_award_xp` takes a per-user, per-local-day
+advisory lock, re-checks the event under the lock, sums the day's positive XP and
+stores `least(requested, remaining)`. A partial award stores the XP actually
+granted; when nothing remains, no row is written.
+
+### 14.6 Season XP vs lifetime XP
+
+```
+seasonXp   = SUM(xp) WHERE user_id = … AND season_id = <active season>
+lifetimeXp = SUM(xp) WHERE user_id = …
+rank       = rank engine over seasonXp
+```
+
+Starting a new season never deletes or rewrites ledger rows: season XP simply
+starts at 0 while lifetime XP keeps growing. Domain stats for the rank dashboard
+must filter by the active `season_id`; `RankOverview` names both values
+explicitly (`seasonXp`, `lifetimeXp`) and has no ambiguous `totalXp`.
+
+### 14.7 Security
+
+- `rank_seasons` / `rank_xp_ledger`: RLS `SELECT` own rows only; `INSERT`,
+  `UPDATE`, `DELETE` and `TRUNCATE` are revoked from `authenticated` and `anon`.
+- `fn_rank_write_guard` raises unless `focusgate.rank = 'on'`, so even a future
+  policy mistake or a privileged writer must go through the rank engine.
+- `fn_rank_ensure_season`, `fn_rank_award_xp` and both award trigger functions
+  have `EXECUTE` revoked from `public`, `anon` and `authenticated`;
+  `rpc_ensure_current_rank_season` is the only client-callable rank function.
+- A verified event awarded exactly once, cross-user reads blocked, cross-tenant
+  season references rejected by the composite foreign key.
+- Reward wallet tables (`unlock_grants`, `reward_ledger`) are untouched.

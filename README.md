@@ -6,10 +6,11 @@ FocusGate is a task manager with a gate: you commit to the day's Must Do tasks,
 do verified focus work, and only then earn time in the entertainment apps you
 chose to restrict.
 
-> **Status: Phase 0 stabilized and hardened locally (Milestone 1.2.3).**
-> The database, RLS, plan lifecycle, server-owned focus sessions and reward
-> engine are implemented across three migrations and 74 automated checks on
-> PGlite PostgreSQL. The Next.js dashboard runs locally against the same schema
+> **Status: Phase 0 stabilized and hardened locally (Milestone 1.2.3), plus
+> LIFE RANK Phase 2 (database + XP engine).**
+> The database, RLS, plan lifecycle, server-owned focus sessions, reward engine
+> and rank seasons/XP ledger are implemented across 22 migrations and 174
+> automated checks on PGlite PostgreSQL. The Next.js dashboard runs locally against the same schema
 > via PGlite (`LOCAL_USER_ID` is local development only, not production auth).
 > The Windows agent PoC builds and passes `--selftest`; the Android module
 > (`personal` and `managed` flavors) compiles and passes **103/103 unit tests per
@@ -21,7 +22,7 @@ chose to restrict.
 | Component | Status | Evidence |
 |---|---|---|
 | Windows agent PoC (.NET 10) | Working (PoC) | `dotnet build` 0 warnings / 0 errors; `--selftest` 5 pass / 0 fail / 3 skip (headless) |
-| Database schema + RLS + RPCs | Working locally | 3 migrations; 74/74 automated checks on PGlite PostgreSQL (incl. multi-device) |
+| Database schema + RLS + RPCs | Working locally | 22 migrations; 174/174 automated checks on PGlite PostgreSQL (incl. multi-device and LIFE RANK) |
 | Web dashboard (Next.js) | Working locally | 6 screens (HTTP 200); `typecheck` + `next build` pass; local PGlite backend |
 | Android module (Kotlin/Compose) | Compiled & unit-tested | `personalDebug` & `managedDebug` APKs built; 103/103 unit tests per flavor; emulator-tested (API 36), **physical device untested** |
 | Hosted Supabase / Vercel | Not deployed | needs a Supabase project, real Auth and credentials |
@@ -39,7 +40,7 @@ supabase/
   migrations/      schema, RLS, plan lifecycle, focus and reward engine
   seed.sql         development users/tasks/plan/device policy
 scripts/
-  verify-db.mjs    runs 3 migrations + 74 RLS/reward/focus/multi-device assertions without Docker
+  verify-db.mjs    runs all migrations + 174 RLS/reward/focus/rank assertions without Docker
   verify-local-seed.mjs  verifies the web app's local PGlite seed workspace
 docs/              PRD, architecture, database, API, platform analyses, roadmap, audit & test reports
 ```
@@ -50,7 +51,7 @@ docs/              PRD, architecture, database, API, platform analyses, roadmap,
 
 ```bash
 npm ci
-npm run db:verify          # real PostgreSQL semantics via PGlite; 74 assertions
+npm run db:verify          # real PostgreSQL semantics via PGlite; 174 assertions
 npm run typecheck          # strict TypeScript for all workspaces
 npm run build -w @focusgate/web
 ```
@@ -129,8 +130,12 @@ in the repository.
 - Clients cannot insert or update `unlock_grants` / `reward_ledger`; grants are
   idempotent, a reused key with different parameters is rejected, and spending
   is row-locked with an idempotency key.
+- LIFE RANK: task/focus completions award verified XP (15/10/5 per task kind,
+  5 per 25 credited focus minutes), capped at 120 XP per user per local day. The
+  ledger is append-only and client-write-proof; a 30-day season rolls over with
+  no gap, season XP resets, lifetime XP never does.
 - RLS on every table, composite `(id, user_id)` foreign keys across tasks/plans/
-  devices/grants, and SECURITY DEFINER RPCs that re-check ownership.
+  devices/grants/seasons, and SECURITY DEFINER RPCs that re-check ownership.
 - Cross-account denial is covered by automated tests, not just UI assumptions.
 
 ## Documentation
@@ -166,9 +171,11 @@ in the repository.
 - Web Dashboard currently uses PGlite with a hardcoded `LOCAL_USER_ID` for
   local development only; it is **not** production authentication.
 - Supabase hosted deployment was not performed: Docker/WSL and Supabase project
-  credentials are unavailable here. The SQL was verified on PGlite (74
+  credentials are unavailable here. The SQL was verified on PGlite (174
   assertions), but `supabase db reset` against a real Supabase stack is still
-  required before production.
+  required before production. LIFE RANK has not been exercised on hosted
+  Supabase; PGlite serializes statements on one connection, so the daily-cap
+  lock is verified logically rather than with genuinely parallel sessions.
 
 ## Security
 
