@@ -40,6 +40,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000020_auto_repeat_daily_habits.sql",
   "supabase/migrations/20260101000021_device_commands.sql",
   "supabase/migrations/20260101000022_rank_system.sql",
+  "supabase/migrations/20260101000023_rank_read_api.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -2266,9 +2267,16 @@ check(
   `total=${capReachedTotal}, rows=${capReachedLedger.length}`,
 );
 
-// Concurrent-style completion attempts: PGlite serializes statements on one
-// connection, so this proves the cap/idempotency logic is re-checked per award
-// rather than read once and reused.
+// Concurrent-style completion attempts.
+//
+// LIMITATION: PGlite runs this whole script on ONE connection, so these two
+// statements are serialized by the embedded engine. This proves that the cap
+// and idempotency checks are re-evaluated per award (not read once and reused)
+// but it does NOT prove real multi-connection concurrency. The atomicity claim
+// for two devices rests on the `pg_advisory_xact_lock` + re-check inside
+// `fn_rank_award_xp`; verifying it needs a PostgreSQL server with independent
+// sessions (or `supabase db reset` plus parallel HTTP clients), which is not
+// available in this environment.
 await asUser(USER_RANK_CAP, async () => {
   async function addTask(title) {
     const task = await db.query(
@@ -2299,6 +2307,215 @@ check(
   concurrentTotal === 120 &&
     afterConcurrent.filter((row) => row.source === "task_completion").length === 1,
   `total=${concurrentTotal}, taskRows=${afterConcurrent.filter((row) => row.source === "task_completion").length}`,
+);
+
+// --- Timezone changes between seasons, DST and cap scoping (migration 0023) -
+const USER_RANK_TZ = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const USER_RANK_DST_SPAN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const USER_RANK_CAP_TZ = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+
+await asSuperuser(async () => {
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data) values
+       ($1, 'rank-tz@example.com', '{"display_name":"Rank TZ"}'::jsonb),
+       ($2, 'rank-dst-span@example.com', '{"display_name":"Rank DST Span"}'::jsonb),
+       ($3, 'rank-cap-tz@example.com', '{"display_name":"Rank Cap TZ"}'::jsonb)`,
+    [USER_RANK_TZ, USER_RANK_DST_SPAN, USER_RANK_CAP_TZ],
+  );
+  await db.query("update public.profiles set timezone = 'Asia/Ho_Chi_Minh' where id = $1", [USER_RANK_TZ]);
+  await db.query("update public.profiles set timezone = 'America/New_York' where id = $1", [USER_RANK_DST_SPAN]);
+  await db.query("update public.profiles set timezone = 'UTC' where id = $1", [USER_RANK_CAP_TZ]);
+});
+
+const tzSeason1 = await rankSeason(USER_RANK_TZ);
+const tzAward = await asSuperuser(async () => {
+  const award = await db.query(
+    "select public.fn_rank_award_xp($1, 'knowledge', 15, 'adjustment', null, 'tz-change-award-0001') as res",
+    [USER_RANK_TZ],
+  );
+  const row = await db.query(
+    `select l.timezone_snapshot,
+            to_char(l.earned_on, 'YYYY-MM-DD') as earned_on,
+            to_char((now() at time zone 'Asia/Ho_Chi_Minh')::date, 'YYYY-MM-DD') as season_today
+       from public.rank_xp_ledger l
+      where l.user_id = $1
+      order by l.created_at desc, l.id desc
+      limit 1`,
+    [USER_RANK_TZ],
+  );
+  return { award: award.rows[0].res, ...row.rows[0] };
+});
+check(
+  "rank timezone: XP is stamped with the season's timezone snapshot and its local date",
+  tzAward.award.awarded === true &&
+    tzAward.timezone_snapshot === "Asia/Ho_Chi_Minh" &&
+    tzAward.earned_on === tzAward.season_today,
+  JSON.stringify(tzAward),
+);
+
+await asSuperuser(() =>
+  db.query("update public.profiles set timezone = 'America/New_York' where id = $1", [USER_RANK_TZ]),
+);
+const tzSeasonAfterChange = await rankSeason(USER_RANK_TZ);
+check(
+  "rank timezone: changing the profile timezone never rewrites the running season",
+  tzSeasonAfterChange.seasonId === tzSeason1.seasonId &&
+    tzSeasonAfterChange.startsAt === tzSeason1.startsAt &&
+    tzSeasonAfterChange.endsAt === tzSeason1.endsAt &&
+    tzSeasonAfterChange.timezone === "Asia/Ho_Chi_Minh",
+  JSON.stringify(tzSeasonAfterChange),
+);
+
+await asRankWriter(() =>
+  db.query(
+    `update public.rank_seasons
+     set starts_at = now() - interval '31 days', ends_at = now() - interval '1 day'
+     where id = $1`,
+    [tzSeason1.seasonId],
+  ),
+);
+const tzSeason2 = await rankSeason(USER_RANK_TZ);
+const tzClosed = await asSuperuser(async () => {
+  const res = await db.query(
+    `select status, ends_at, (ends_at at time zone 'America/New_York')::time::text as local_end
+     from public.rank_seasons where id = $1`,
+    [tzSeason1.seasonId],
+  );
+  return res.rows[0];
+});
+check(
+  "rank timezone: the next season is built from the new timezone and starts at the previous ends_at",
+  tzSeason2.seasonNumber === 2 &&
+    tzSeason2.timezone === "America/New_York" &&
+    tzClosed?.status === "completed" &&
+    new Date(tzSeason2.startsAt).getTime() === new Date(tzClosed?.ends_at).getTime(),
+  `${JSON.stringify(tzSeason2)} vs ${JSON.stringify(tzClosed)}`,
+);
+
+const tzSeason2Boundary = await asSuperuser(async () => {
+  const res = await db.query(
+    `select (ends_at at time zone 'America/New_York')::time::text as local_end,
+            ((ends_at at time zone 'America/New_York')::date
+              - (starts_at at time zone 'America/New_York')::date) as local_days
+     from public.rank_seasons where id = $1`,
+    [tzSeason2.seasonId],
+  );
+  return res.rows[0];
+});
+check(
+  "rank timezone: an inherited boundary still ends at local midnight 30 local dates later",
+  tzSeason2Boundary?.local_end === "00:00:00" && tzSeason2Boundary?.local_days === 30,
+  JSON.stringify(tzSeason2Boundary),
+);
+
+// A real DST transition inside a 30-day window: US spring-forward is 2026-03-08.
+await asRankWriter(() =>
+  db.query(
+    `insert into public.rank_seasons
+       (user_id, season_number, label, starts_at, ends_at, timezone_snapshot, status, completed_at)
+     values ($1, 1, 'Season 1', '2026-01-30T05:00:00Z'::timestamptz, '2026-03-01T05:00:00Z'::timestamptz,
+             'America/New_York', 'completed', '2026-03-01T05:00:00Z'::timestamptz)`,
+    [USER_RANK_DST_SPAN],
+  ),
+);
+await rankSeason(USER_RANK_DST_SPAN);
+const dstSpan = await asSuperuser(async () => {
+  const res = await db.query(
+    `select season_number,
+            (ends_at at time zone 'America/New_York')::time::text as local_end,
+            ((ends_at at time zone 'America/New_York')::date
+              - (starts_at at time zone 'America/New_York')::date) as local_days,
+            (extract(epoch from (ends_at - starts_at)) / 3600)::int as wall_hours
+       from public.rank_seasons
+      where user_id = $1 and season_number = 2`,
+    [USER_RANK_DST_SPAN],
+  );
+  return res.rows[0];
+});
+check(
+  "rank DST: a season crossing spring-forward spans 30 local dates and 719 wall-clock hours",
+  dstSpan?.local_end === "00:00:00" &&
+    dstSpan?.local_days === 30 &&
+    dstSpan?.wall_hours === 719,
+  JSON.stringify(dstSpan),
+);
+
+// Daily cap scoping: `earned_on` is a local date, so rows written under another
+// timezone snapshot must not consume this day's allowance.
+const capTzSeason = await rankSeason(USER_RANK_CAP_TZ);
+await asRankWriter(() =>
+  db.query(
+    `insert into public.rank_xp_ledger
+       (user_id, season_id, domain, xp, source, idempotency_key, earned_on, timezone_snapshot)
+     values ($1, $2, 'personal', 110, 'adjustment', 'cap-tz-foreign-0001',
+             (now() at time zone 'UTC')::date, 'Asia/Ho_Chi_Minh')`,
+    [USER_RANK_CAP_TZ, capTzSeason.seasonId],
+  ),
+);
+
+let capTzPlan;
+let capTzFirstTask;
+let capTzSecondTask;
+await asUser(USER_RANK_CAP_TZ, async () => {
+  await db.query(
+    "insert into public.devices (user_id, name, platform) values ($1, 'Cap TZ PC', 'web')",
+    [USER_RANK_CAP_TZ],
+  );
+  const plan = await db.query("select public.rpc_create_daily_plan(current_date) as res");
+  capTzPlan = plan.rows[0].res.planId;
+
+  async function addTask(title) {
+    const task = await db.query(
+      `insert into public.tasks
+         (user_id, title, category, kind, required_focus_minutes, estimated_minutes)
+       values ($1, $2, 'personal', 'must_do', 0, 5) returning id`,
+      [USER_RANK_CAP_TZ, title],
+    );
+    const planTask = await db.query(
+      "select public.rpc_add_plan_task($1, $2, 'must_do'::public.task_kind) as res",
+      [capTzPlan, task.rows[0].id],
+    );
+    return planTask.rows[0].res.planTaskId;
+  }
+
+  capTzFirstTask = await addTask("Cap TZ first");
+  capTzSecondTask = await addTask("Cap TZ second");
+  await db.query("select public.rpc_confirm_plan($1)", [capTzPlan]);
+  await db.query("select public.rpc_activate_plan($1)", [capTzPlan]);
+});
+
+await asUser(USER_RANK_CAP_TZ, async () => {
+  await db.query("select public.rpc_complete_plan_task_direct($1)", [capTzFirstTask]);
+});
+const capTzLedger = await rankLedger(USER_RANK_CAP_TZ);
+const capTzFirst = capTzLedger.find((row) => row.source_id === capTzFirstTask);
+check(
+  "rank cap: rows from another timezone snapshot do not consume today's 120 XP cap",
+  capTzFirst?.xp === 15,
+  JSON.stringify(capTzLedger),
+);
+
+await asRankWriter(() =>
+  db.query(
+    `insert into public.rank_xp_ledger
+       (user_id, season_id, domain, xp, source, idempotency_key, earned_on, timezone_snapshot)
+     values ($1, $2, 'personal', 100, 'adjustment', 'cap-tz-same-0001',
+             (now() at time zone 'UTC')::date, 'UTC')`,
+    [USER_RANK_CAP_TZ, capTzSeason.seasonId],
+  ),
+);
+await asUser(USER_RANK_CAP_TZ, async () => {
+  await db.query("select public.rpc_complete_plan_task_direct($1)", [capTzSecondTask]);
+});
+const capTzAfter = await rankLedger(USER_RANK_CAP_TZ);
+const capTzSecond = capTzAfter.find((row) => row.source_id === capTzSecondTask);
+const capTzUtcTotal = capTzAfter
+  .filter((row) => row.source_id === capTzFirstTask || row.source_id === capTzSecondTask)
+  .reduce((sum, row) => sum + row.xp, 0);
+check(
+  "rank cap: rows from the season's snapshot do count and the cap still truncates",
+  capTzSecond?.xp === 5 && capTzUtcTotal === 20,
+  JSON.stringify(capTzAfter),
 );
 
 // The internal helper itself is idempotent for a repeated source event.
