@@ -60,6 +60,12 @@ function toNullableString(value: unknown): string | null {
   return typeof value === "string" && value.length > 0 ? value : null;
 }
 
+/** Reads the user-facing `note` out of an event's metadata blob. */
+export function noteFromMetadata(metadata: unknown): string | null {
+  if (!isJsonObject(metadata)) return null;
+  return toNullableString(metadata.note);
+}
+
 /**
  * Parses a value that may arrive as a JSON number or as a numeric string
  * (`bigint`/`numeric` columns and jsonb casts both show up as strings).
@@ -253,4 +259,128 @@ export async function loadRankSeasonLocal(db: PGlite): Promise<RankSeason> {
   const row = result.rows[0];
   if (!row) throw new Error("Rank season query returned no row.");
   return mapRankSeasonPayload(row.res);
+}
+
+// ---------------------------------------------------------------------------
+// XP history – stable keyset pagination
+// ---------------------------------------------------------------------------
+
+export const RANK_HISTORY_DEFAULT_LIMIT = 20;
+export const RANK_HISTORY_MAX_LIMIT = 50;
+
+/** Position in the `(created_at DESC, id DESC)` order, with microsecond exactness. */
+export interface RankHistoryCursor {
+  createdAt: string;
+  id: string;
+}
+
+export interface RankXpHistoryPage {
+  events: RankXpEvent[];
+  /** Opaque cursor for the next page, or null at the end of the history. */
+  nextCursor: string | null;
+}
+
+/**
+ * Clamps a requested page size into `1..50`. Missing, NaN and infinite values
+ * fall back to the default instead of producing an unbounded query.
+ */
+export function normalizeRankHistoryLimit(limit?: number | null): number {
+  if (typeof limit !== "number" || !Number.isFinite(limit)) {
+    return RANK_HISTORY_DEFAULT_LIMIT;
+  }
+  return Math.min(RANK_HISTORY_MAX_LIMIT, Math.max(1, Math.trunc(limit)));
+}
+
+const UUID_PATTERN = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/**
+ * Cursors carry the full-precision `created_at` string, not a millisecond
+ * Date: truncating microseconds could skip or repeat rows that share a
+ * millisecond.
+ */
+export function encodeRankHistoryCursor(cursor: RankHistoryCursor): string {
+  return Buffer.from(`${cursor.createdAt}|${cursor.id}`, "utf8").toString("base64url");
+}
+
+/**
+ * Decodes a cursor produced by `encodeRankHistoryCursor`. A missing cursor
+ * means "first page"; a malformed one throws rather than silently restarting
+ * the page and duplicating rows for the caller.
+ */
+export function decodeRankHistoryCursor(value?: string | null): RankHistoryCursor | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value !== "string") throw new Error("Invalid rank history cursor.");
+
+  const raw = Buffer.from(value, "base64url").toString("utf8");
+  const separator = raw.lastIndexOf("|");
+  if (separator <= 0) throw new Error("Invalid rank history cursor.");
+
+  const createdAt = raw.slice(0, separator);
+  const id = raw.slice(separator + 1);
+  if (Number.isNaN(Date.parse(createdAt)) || !UUID_PATTERN.test(id)) {
+    throw new Error("Invalid rank history cursor.");
+  }
+
+  return { createdAt, id };
+}
+
+interface RankHistoryRow {
+  id: string;
+  domain: string;
+  xp: number;
+  source: string;
+  source_id: string | null;
+  occurred_at: string;
+  note: string | null;
+}
+
+/**
+ * One page of the local XP history, newest first.
+ *
+ * Reads `limit + 1` rows so `nextCursor` is known without a second query, and
+ * pages with a keyset comparison on `(created_at, id)` instead of OFFSET, so a
+ * new event arriving between pages cannot shift the window.
+ */
+export async function loadRankXpHistoryLocal(
+  db: PGlite,
+  userId: string,
+  limit?: number | null,
+  cursor: RankHistoryCursor | null = null,
+): Promise<RankXpHistoryPage> {
+  const pageSize = normalizeRankHistoryLimit(limit);
+  const params: unknown[] = [userId];
+  let keyset = "";
+
+  if (cursor) {
+    params.push(cursor.createdAt);
+    const timestamp = `$${params.length}::timestamptz`;
+    params.push(cursor.id);
+    const id = `$${params.length}::uuid`;
+    keyset = `and (created_at < ${timestamp}
+                   or (created_at = ${timestamp} and id < ${id}))`;
+  }
+
+  params.push(pageSize + 1);
+  const result = await db.query<RankHistoryRow>(
+    `select id, domain, xp, source, source_id,
+            to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as occurred_at,
+            metadata ->> 'note' as note
+       from public.rank_xp_ledger
+      where user_id = $1 ${keyset}
+      order by created_at desc, id desc
+      limit $${params.length}`,
+    params,
+  );
+
+  const rows = result.rows.slice(0, pageSize);
+  const last = rows[rows.length - 1];
+  const nextCursor =
+    result.rows.length > pageSize && last
+      ? encodeRankHistoryCursor({ createdAt: last.occurred_at, id: last.id })
+      : null;
+
+  return {
+    events: rows.map((row) => mapRankXpEvent(row, userId)),
+    nextCursor,
+  };
 }
