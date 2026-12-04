@@ -194,4 +194,292 @@ grant select on public.rank_seasons, public.rank_xp_ledger to authenticated;
 revoke insert, update, delete, truncate on public.rank_seasons from authenticated, anon;
 revoke insert, update, delete, truncate on public.rank_xp_ledger from authenticated, anon;
 
+-- ---------------------------------------------------------------------------
+-- 6. Season lifecycle
+-- ---------------------------------------------------------------------------
+-- Returns the user's current season, creating it when the previous one ended.
+--
+-- Invariants:
+--   * exactly one active season per user (partial unique index + per-user lock);
+--   * a season lasts 30 local calendar days, starting at local midnight in the
+--     timezone snapshot taken when the season is created;
+--     `ends_at` is exclusive (`now() < ends_at`);
+--   * the next season starts exactly at the previous `ends_at`, so an event that
+--     happens just after a boundary can never fall into a gap;
+--   * changing the profile timezone never rewrites an existing season's
+--     boundaries – only new seasons use the current timezone;
+--   * time spent away from FocusGate is covered by consecutive seasons, which
+--     are completed immediately when they are already over.
+create or replace function public.fn_rank_ensure_season(p_user_id uuid)
+returns public.rank_seasons
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    c_season_days constant integer := 30;
+    c_max_transitions constant integer := 240;
+    v_tz text;
+    v_season public.rank_seasons%rowtype;
+    v_next_number integer;
+    v_start timestamptz;
+    v_end timestamptz;
+    v_transitions integer := 0;
+begin
+    if p_user_id is null then
+        raise exception 'not_authenticated' using errcode = '42501';
+    end if;
+
+    -- Serialize season creation per user so two concurrent awards cannot create
+    -- two active seasons.
+    perform pg_advisory_xact_lock(hashtextextended('rank-season:' || p_user_id::text, 0));
+
+    select pr.timezone into v_tz from public.profiles pr where pr.id = p_user_id;
+    if v_tz is null or not exists (
+        select 1 from pg_timezone_names tz where tz.name = v_tz
+    ) then
+        v_tz := 'UTC';
+    end if;
+
+    loop
+        v_transitions := v_transitions + 1;
+        if v_transitions > c_max_transitions then
+            raise exception 'rank_season_overflow: too many expired seasons to close'
+                using errcode = '55000';
+        end if;
+
+        select * into v_season from public.rank_seasons
+        where user_id = p_user_id and status = 'active'
+        for update;
+
+        if found then
+            if now() < v_season.ends_at then
+                return v_season;
+            end if;
+
+            -- Close the expired season at its own boundary, not at now().
+            perform set_config('focusgate.rank', 'on', true);
+            update public.rank_seasons
+            set status = 'completed', completed_at = v_season.ends_at
+            where id = v_season.id;
+
+            v_next_number := v_season.season_number + 1;
+            v_start := v_season.ends_at;
+        else
+            select max(rs.season_number) into v_next_number
+            from public.rank_seasons rs
+            where rs.user_id = p_user_id;
+
+            if v_next_number is null then
+                v_next_number := 1;
+                -- Local midnight "today" in the user's timezone.
+                v_start := ((date_trunc('day', now() at time zone v_tz))::timestamp)
+                    at time zone v_tz;
+            else
+                select rs.ends_at into v_start
+                from public.rank_seasons rs
+                where rs.user_id = p_user_id and rs.season_number = v_next_number;
+                v_next_number := v_next_number + 1;
+            end if;
+        end if;
+
+        -- 30 local calendar days from the local date of v_start.
+        v_end := ((
+            date_trunc('day', v_start at time zone v_tz)
+                + make_interval(days => c_season_days)
+        )::timestamp) at time zone v_tz;
+
+        perform set_config('focusgate.rank', 'on', true);
+        insert into public.rank_seasons
+            (user_id, season_number, label, starts_at, ends_at, timezone_snapshot, status)
+        values
+            (p_user_id, v_next_number, 'Season ' || v_next_number, v_start, v_end, v_tz, 'active')
+        returning * into v_season;
+
+        if now() < v_season.ends_at then
+            return v_season;
+        end if;
+    end loop;
+end;
+$$;
+
+-- Public, authenticated entry point. It never accepts a user id or a
+-- timezone: both are derived from the session and the stored profile.
+create or replace function public.rpc_ensure_current_rank_season()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    v_uid uuid := auth.uid();
+    v_season public.rank_seasons;
+begin
+    if v_uid is null then
+        raise exception 'not_authenticated' using errcode = '42501';
+    end if;
+
+    v_season := public.fn_rank_ensure_season(v_uid);
+
+    return jsonb_build_object(
+        'seasonId', v_season.id,
+        'seasonNumber', v_season.season_number,
+        'label', v_season.label,
+        'startsAt', v_season.starts_at,
+        'endsAt', v_season.ends_at,
+        'timezone', v_season.timezone_snapshot,
+        'status', v_season.status,
+        'lengthDays', 30
+    );
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 7. XP award engine
+-- ---------------------------------------------------------------------------
+-- Internal helper. It is intentionally not callable by clients: a caller must
+-- supply the XP amount, so exposing it would let an authenticated user mint XP.
+-- Only the verified task/focus triggers below call it.
+create or replace function public.fn_rank_award_xp(
+    p_user_id uuid,
+    p_domain text,
+    p_xp integer,
+    p_source text,
+    p_source_id uuid,
+    p_idempotency_key text,
+    p_metadata jsonb default '{}'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+    c_daily_cap constant integer := 120;
+    v_season public.rank_seasons%rowtype;
+    v_tz text;
+    v_earned_on date;
+    v_existing public.rank_xp_ledger%rowtype;
+    v_used integer;
+    v_award integer;
+    v_ledger public.rank_xp_ledger%rowtype;
+begin
+    if p_user_id is null then
+        raise exception 'not_authenticated' using errcode = '42501';
+    end if;
+    if p_domain is null or p_domain not in (
+        'knowledge', 'english', 'career', 'health', 'personal'
+    ) then
+        raise exception 'invalid_input: unknown rank domain' using errcode = '22023';
+    end if;
+    if p_source is null or p_source not in (
+        'quest', 'focus_session', 'task_completion', 'streak',
+        'achievement', 'season', 'adjustment'
+    ) then
+        raise exception 'invalid_input: unknown XP source' using errcode = '22023';
+    end if;
+    if p_xp is null or p_xp = 0 or p_xp < -10000 or p_xp > 10000 then
+        raise exception 'invalid_input: XP must be a non-zero integer within the ledger range'
+            using errcode = '22023';
+    end if;
+    if p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 200 then
+        raise exception 'invalid_input: idempotency key must be 8–200 characters'
+            using errcode = '22023';
+    end if;
+    if p_metadata is null or jsonb_typeof(p_metadata) <> 'object' then
+        p_metadata := '{}'::jsonb;
+    end if;
+
+    -- Replay detection: the same key, or the same verified source event.
+    select * into v_existing from public.rank_xp_ledger
+    where user_id = p_user_id
+      and (
+          idempotency_key = p_idempotency_key
+          or (p_source_id is not null and source = p_source and source_id = p_source_id)
+      )
+    limit 1;
+
+    if found then
+        return jsonb_build_object(
+            'awarded', false, 'duplicate', true, 'capped', false, 'xp', 0,
+            'ledgerId', v_existing.id, 'seasonId', v_existing.season_id,
+            'earnedOn', v_existing.earned_on
+        );
+    end if;
+
+    -- Resolve (and if needed roll over) the season before computing the local day.
+    v_season := public.fn_rank_ensure_season(p_user_id);
+    v_tz := v_season.timezone_snapshot;
+    v_earned_on := (now() at time zone v_tz)::date;
+
+    -- Atomic daily cap: every award for the same user and local day is serialized,
+    -- so two devices completing events at the same time cannot both pass the check.
+    perform pg_advisory_xact_lock(
+        hashtextextended('rank-xp:' || p_user_id::text || ':' || v_earned_on::text, 0)
+    );
+
+    -- Re-check under the lock: another transaction may have awarded this event.
+    select * into v_existing from public.rank_xp_ledger
+    where user_id = p_user_id
+      and (
+          idempotency_key = p_idempotency_key
+          or (p_source_id is not null and source = p_source and source_id = p_source_id)
+      )
+    limit 1;
+
+    if found then
+        return jsonb_build_object(
+            'awarded', false, 'duplicate', true, 'capped', false, 'xp', 0,
+            'ledgerId', v_existing.id, 'seasonId', v_existing.season_id,
+            'earnedOn', v_existing.earned_on
+        );
+    end if;
+
+    v_award := p_xp;
+
+    if p_xp > 0 then
+        select coalesce(sum(xp), 0)::integer into v_used
+        from public.rank_xp_ledger
+        where user_id = p_user_id and earned_on = v_earned_on and xp > 0;
+
+        v_award := least(p_xp, greatest(c_daily_cap - v_used, 0));
+
+        if v_award <= 0 then
+            return jsonb_build_object(
+                'awarded', false, 'duplicate', false, 'capped', true, 'xp', 0,
+                'requestedXp', p_xp, 'dailyXp', v_used, 'dailyCap', c_daily_cap,
+                'seasonId', v_season.id, 'earnedOn', v_earned_on
+            );
+        end if;
+    end if;
+
+    perform set_config('focusgate.rank', 'on', true);
+
+    insert into public.rank_xp_ledger
+        (user_id, season_id, domain, xp, source, source_id, idempotency_key,
+         earned_on, timezone_snapshot, metadata)
+    values
+        (p_user_id, v_season.id, p_domain, v_award, p_source, p_source_id,
+         p_idempotency_key, v_earned_on, v_tz, p_metadata)
+    returning * into v_ledger;
+
+    return jsonb_build_object(
+        'awarded', true, 'duplicate', false, 'capped', v_award <> p_xp,
+        'xp', v_ledger.xp, 'requestedXp', p_xp,
+        'ledgerId', v_ledger.id, 'seasonId', v_ledger.season_id,
+        'earnedOn', v_ledger.earned_on, 'dailyCap', c_daily_cap
+    );
+end;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 8. Function privileges
+-- ---------------------------------------------------------------------------
+revoke all on function public.fn_rank_ensure_season(uuid) from public, anon, authenticated;
+revoke all on function public.fn_rank_award_xp(uuid, text, integer, text, uuid, text, jsonb)
+    from public, anon, authenticated;
+
+revoke all on function public.rpc_ensure_current_rank_season() from public, anon;
+grant execute on function public.rpc_ensure_current_rank_season() to authenticated;
+
 commit;
