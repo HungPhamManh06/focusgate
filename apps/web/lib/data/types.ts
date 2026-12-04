@@ -1,3 +1,5 @@
+import type { RankDomain } from "@focusgate/shared-contracts";
+
 export type TaskKind = "must_do" | "should_do" | "bonus";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 export type TaskStatus = "todo" | "in_progress" | "completed" | "cancelled";
@@ -33,6 +35,12 @@ export interface Task {
   title: string;
   description: string | null;
   category: TaskCategory;
+  /**
+   * LIFE RANK domain override. `null` means the category mapping decides the
+   * domain (study→knowledge, work→career, health→health, rest→personal).
+   * Read-only here: XP is still awarded by the database triggers.
+   */
+  rankDomain?: RankDomain | null;
   kind: TaskKind;
   priority: TaskPriority;
   estimatedMinutes: number;

@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { RankDomain } from "@focusgate/shared-contracts";
 import { LOCAL_USER_ID, withUser } from "@/lib/db";
 import {
   assertSupabaseOk,
@@ -43,6 +44,7 @@ interface TaskRow {
   title: string;
   description: string | null;
   category: TaskCategory;
+  rank_domain: RankDomain | null;
   kind: TaskKind;
   priority: TaskPriority;
   estimated_minutes: number;
@@ -60,6 +62,7 @@ function mapTask(row: TaskRow): Task {
     title: row.title,
     description: row.description,
     category: row.category,
+    rankDomain: row.rank_domain ?? null,
     kind: row.kind,
     priority: row.priority,
     estimatedMinutes: row.estimated_minutes,
@@ -72,7 +75,7 @@ function mapTask(row: TaskRow): Task {
   };
 }
 
-const TASK_COLUMNS = `id, title, description, category, kind, priority,
+const TASK_COLUMNS = `id, title, description, category, rank_domain, kind, priority,
   estimated_minutes, required_focus_minutes, due_date, is_daily_habit, status, completed_at, created_at`;
 
 const STATUS_ORDER: Record<string, number> = {

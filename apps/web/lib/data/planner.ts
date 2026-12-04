@@ -346,7 +346,7 @@ export async function getPlannerBacklog(planId: string | null): Promise<Task[]> 
       await ctx.supabase
         .from("tasks")
         .select(
-          "id, title, description, category, kind, priority, estimated_minutes, required_focus_minutes, due_date, status, completed_at, created_at",
+          "id, title, description, category, rank_domain, kind, priority, estimated_minutes, required_focus_minutes, due_date, status, completed_at, created_at",
         )
         .eq("user_id", ctx.userId)
         .in("status", ["todo", "in_progress"]),
@@ -355,6 +355,7 @@ export async function getPlannerBacklog(planId: string | null): Promise<Task[]> 
       title: string;
       description: string | null;
       category: Task["category"];
+      rank_domain: Task["rankDomain"] | null;
       kind: TaskKind;
       priority: Task["priority"];
       estimated_minutes: number;
@@ -372,6 +373,7 @@ export async function getPlannerBacklog(planId: string | null): Promise<Task[]> 
         title: task.title,
         description: task.description,
         category: task.category,
+        rankDomain: task.rank_domain ?? null,
         kind: task.kind,
         priority: task.priority,
         estimatedMinutes: task.estimated_minutes,
@@ -413,6 +415,7 @@ export async function getPlannerBacklog(planId: string | null): Promise<Task[]> 
       title: string;
       description: string | null;
       category: Task["category"];
+      rank_domain: Task["rankDomain"] | null;
       kind: TaskKind;
       priority: Task["priority"];
       estimated_minutes: number;
@@ -422,7 +425,7 @@ export async function getPlannerBacklog(planId: string | null): Promise<Task[]> 
       completed_at: string | Date | null;
       created_at: string | Date;
     }>(
-      `select t.id, t.title, t.description, t.category, t.kind, t.priority,
+      `select t.id, t.title, t.description, t.category, t.rank_domain, t.kind, t.priority,
               t.estimated_minutes, t.required_focus_minutes, t.due_date, t.status,
               t.completed_at, t.created_at
        from public.tasks t
@@ -439,6 +442,7 @@ export async function getPlannerBacklog(planId: string | null): Promise<Task[]> 
       title: task.title,
       description: task.description,
       category: task.category,
+      rankDomain: task.rank_domain ?? null,
       kind: task.kind,
       priority: task.priority,
       estimatedMinutes: task.estimated_minutes,

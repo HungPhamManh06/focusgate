@@ -74,6 +74,8 @@ export interface RankProgress {
 /** Progress through a season window. */
 export interface RankSeasonProgress {
   seasonId: string;
+  /** 1-based season index. Optional: a bare window may not know its number. */
+  seasonNumber?: number;
   label: string;
   startsAt: string;
   endsAt: string;
@@ -84,7 +86,13 @@ export interface RankSeasonProgress {
   percentElapsed: number;
   isActive: boolean;
   isComplete: boolean;
+  /** IANA zone the window was created in. Absent on a bare calculated window. */
+  timezone?: string;
+  status?: RankSeasonStatus;
 }
+
+/** Lifecycle of a season row. `endsAt` is exclusive, so `completed` means over. */
+export type RankSeasonStatus = "active" | "completed";
 
 /**
  * Immutable record of XP awarded or corrected for one domain. The server owns

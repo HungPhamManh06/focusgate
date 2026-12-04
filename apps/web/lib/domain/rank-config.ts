@@ -2,6 +2,7 @@ import type {
   RankDomain,
   RankQuestDifficulty,
   RankTier,
+  RankXpSource,
 } from "@focusgate/shared-contracts";
 
 /**
@@ -46,6 +47,17 @@ export const RANK_DOMAIN_LABELS: Record<RankDomain, string> = {
   health: "Health",
   personal: "Personal",
 };
+
+/** Every XP source the ledger accepts, in the same order as the SQL check. */
+export const RANK_XP_SOURCES: readonly RankXpSource[] = [
+  "quest",
+  "focus_session",
+  "task_completion",
+  "streak",
+  "achievement",
+  "season",
+  "adjustment",
+];
 
 /** Default competitive season length. */
 export const DEFAULT_RANK_SEASON_DAYS = 30;

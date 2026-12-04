@@ -1,4 +1,5 @@
 import type {
+  RankDomain,
   RankDomainStat,
   RankProgress,
   RankQuestXpInput,
@@ -157,11 +158,82 @@ export function calculateQuestXp(input: RankQuestXpInput): number {
   return Math.min(MAX_RANK_XP, Math.max(0, Math.round(product)));
 }
 
+/** One already-aggregated domain total, e.g. a SQL `SUM(xp)` per domain. */
+export interface RankDomainTotal {
+  domain: RankDomain;
+  /** Signed aggregate; a negative value is displayed as 0 XP. */
+  xp: number;
+  /** Number of positive XP events behind the total. */
+  eventCount?: number;
+}
+
+/**
+ * Builds the five canonical domain stats from totals that are already summed.
+ *
+ * This is the single place that turns a domain XP balance into a stat, so a SQL
+ * aggregate (`SUM(xp) GROUP BY domain`) and an in-memory event list produce the
+ * same result. The clamping happens once, on the aggregate — never per event,
+ * which would make a signed adjustment depend on event order. Invalid domains
+ * are ignored, missing domains are filled with 0, and `xp` is never negative.
+ */
+export function buildRankDomainStats(
+  totals: readonly RankDomainTotal[],
+): RankDomainStat[] {
+  const buckets = new Map<RankDomain, { xp: number; eventCount: number }>();
+  for (const domain of RANK_DOMAINS) {
+    buckets.set(domain, { xp: 0, eventCount: 0 });
+  }
+
+  for (const entry of Array.isArray(totals) ? totals : []) {
+    if (!entry || typeof entry !== "object") continue;
+    if (!RANK_DOMAINS.includes(entry.domain)) continue;
+
+    const bucket = buckets.get(entry.domain);
+    if (!bucket) continue;
+
+    bucket.xp +=
+      typeof entry.xp === "number" && Number.isFinite(entry.xp) ? Math.trunc(entry.xp) : 0;
+    // Keep a sum of extreme totals from reaching Infinity (or staying NaN).
+    if (!Number.isFinite(bucket.xp)) {
+      bucket.xp = bucket.xp > 0 ? MAX_RANK_XP : -MAX_RANK_XP;
+    }
+    bucket.eventCount +=
+      typeof entry.eventCount === "number" && Number.isFinite(entry.eventCount)
+        ? Math.max(0, Math.trunc(entry.eventCount))
+        : 0;
+  }
+
+  const domainXp = RANK_DOMAINS.map((domain) => {
+    const bucket = buckets.get(domain);
+    const summed = bucket?.xp ?? 0;
+    return {
+      domain,
+      xp: Math.max(0, Math.max(-MAX_RANK_XP, Math.min(MAX_RANK_XP, summed))),
+      eventCount: bucket?.eventCount ?? 0,
+    };
+  });
+  const totalXp = domainXp.reduce((sum, entry) => sum + entry.xp, 0);
+
+  return domainXp.map((entry) => {
+    const progress = getRankProgress(entry.xp);
+    return {
+      domain: entry.domain,
+      xp: entry.xp,
+      eventCount: entry.eventCount,
+      sharePercent: totalXp > 0 ? Math.round((entry.xp / totalXp) * 100) : 0,
+      tier: progress.tier,
+      nextTier: progress.nextTier,
+      xpToNextTier: progress.xpToNextTier,
+      percentToNextTier: progress.percentToNextTier,
+    };
+  });
+}
+
 /**
  * Aggregates XP events into the five canonical domain stats, always in the
  * same order. Invalid domains are ignored, invalid XP counts as 0 and a
- * negative running total is clamped to 0. Events are treated as data only —
- * this function never awards XP.
+ * negative total is clamped to 0. Events are treated as data only — this
+ * function never awards XP.
  */
 export function calculateDomainStats(
   events: readonly RankXpEvent[],
@@ -188,32 +260,17 @@ export function calculateDomainStats(
     // Keep a sum of extreme events from reaching Infinity (or staying NaN).
     if (!Number.isFinite(bucket.xp)) {
       bucket.xp = bucket.xp > 0 ? MAX_RANK_XP : -MAX_RANK_XP;
-    } else {
-      bucket.xp = Math.max(-MAX_RANK_XP, Math.min(MAX_RANK_XP, bucket.xp));
     }
     if (eventXp > 0) bucket.eventCount += 1;
   }
 
-  const domainXp = RANK_DOMAINS.map((domain) => ({
-    domain,
-    xp: Math.max(0, totals.get(domain)?.xp ?? 0),
-    eventCount: totals.get(domain)?.eventCount ?? 0,
-  }));
-  const totalXp = domainXp.reduce((sum, entry) => sum + entry.xp, 0);
-
-  return domainXp.map((entry) => {
-    const progress = getRankProgress(entry.xp);
-    return {
-      domain: entry.domain,
-      xp: entry.xp,
-      eventCount: entry.eventCount,
-      sharePercent: totalXp > 0 ? Math.round((entry.xp / totalXp) * 100) : 0,
-      tier: progress.tier,
-      nextTier: progress.nextTier,
-      xpToNextTier: progress.xpToNextTier,
-      percentToNextTier: progress.percentToNextTier,
-    };
-  });
+  return buildRankDomainStats(
+    RANK_DOMAINS.map((domain) => ({
+      domain,
+      xp: totals.get(domain)?.xp ?? 0,
+      eventCount: totals.get(domain)?.eventCount ?? 0,
+    })),
+  );
 }
 
 /**
