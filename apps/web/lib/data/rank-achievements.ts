@@ -9,6 +9,7 @@ import type {
 import { RANK_CLIENT_MAX_RECENT_ACHIEVEMENTS } from "@focusgate/shared-contracts";
 import { LOCAL_USER_ID, withUser } from "@/lib/db";
 import { getSupabaseContext } from "@/lib/supabase/data-client";
+import { createRankRpcError } from "./rank-diagnostics";
 import {
   loadRankRecentAchievementsLocal,
   mapRankRecentAchievements,
@@ -48,7 +49,7 @@ export async function getRankAchievementOverview(
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_get_rank_achievements");
-    if (error) throw new Error(error.message);
+    if (error) throw createRankRpcError(error);
     if (data === null || data === undefined) {
       throw new Error("Rank achievement query returned no data.");
     }

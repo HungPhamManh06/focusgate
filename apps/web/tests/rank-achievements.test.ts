@@ -17,6 +17,7 @@ import {
   RANK_TIERS,
   getRankTierConfig,
 } from "../lib/domain/rank-config.ts";
+import { createRankRpcError, loadRankWithDiagnostics } from "../lib/data/rank-diagnostics.ts";
 
 /**
  * LIFE RANK achievements, cosmetics and equipped identity (Phase 6, migration
@@ -1148,4 +1149,37 @@ test("net XP: a negative adjustment never revokes an earned achievement", async 
     return res.rows[0]!.n;
   });
   assert.equal(unlocks, 1, "the cosmetic stays owned");
+});
+
+test("diagnostics: getRankAchievementOverview failure logs step attribution without degrading to empty catalog", async () => {
+  const logs: string[] = [];
+  const rpcError = createRankRpcError({
+    message: "relation public.rank_achievement_definitions does not exist",
+    code: "42P01",
+    hint: "Apply Supabase rank migrations 0022-0029",
+  });
+
+  await assert.rejects(
+    () =>
+      loadRankWithDiagnostics(
+        "/rank",
+        "supabase",
+        {
+          getRankOverview: async () => ({ seasonXp: 0 }),
+          getRankChallengeOverview: async () => ({ daily: [] }),
+          getRankAchievementOverview: async () => {
+            throw rpcError;
+          },
+          getV2Settings: async () => ({ language: "vi" }),
+        },
+        (line) => logs.push(line),
+      ),
+    (err: unknown) => err === rpcError,
+  );
+
+  assert.equal(logs.length, 1);
+  const parsed = JSON.parse(logs[0]!) as Record<string, unknown>;
+  assert.equal(parsed.step, "getRankAchievementOverview");
+  assert.equal(parsed.errorCode, "42P01");
+  assert.equal(parsed.errorHint, "Apply Supabase rank migrations 0022-0029");
 });

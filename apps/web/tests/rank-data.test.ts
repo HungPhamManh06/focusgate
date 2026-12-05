@@ -15,6 +15,9 @@ import {
   normalizeRankHistoryLimit,
   toRankInteger,
 } from "../lib/data/rank-local.ts";
+import { formatDate, formatDateLong, formatTime } from "../lib/data/format.ts";
+import { createRankRpcError, loadRankWithDiagnostics } from "../lib/data/rank-diagnostics.ts";
+import { getAppErrorCopy } from "../lib/domain/app-error-copy.ts";
 
 /**
  * Rank data layer (Phase 3).
@@ -720,4 +723,80 @@ test("local: RLS hides another user's ledger rows from a raw select", async () =
   });
 
   assert.equal(visible, 0);
+});
+
+// ---------------------------------------------------------------------------
+// 16. Diagnostics, safe date formatting and localized error boundary copy
+// ---------------------------------------------------------------------------
+
+test("diagnostics: getRankOverview failure logs step, code, redacted secrets and never fakes XP", async () => {
+  const logs: string[] = [];
+  const overviewOk = await readOverview(USER_EMPTY);
+  const rpcError = createRankRpcError({
+    message:
+      "Could not find rpc_get_rank_overview for user@example.com with Bearer secret-token-123 and eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3OCJ9.sig123",
+    code: "PGRST202",
+    details: "postgres://postgres:supersecret@db.example.supabase.co:5432/postgres",
+    hint: "access_token=abc123 cookie=sb-ref-auth-token=xyz",
+  });
+
+  await assert.rejects(
+    () =>
+      loadRankWithDiagnostics(
+        "/rank",
+        "supabase",
+        {
+          getRankOverview: async () => {
+            throw rpcError;
+          },
+          getRankChallengeOverview: async () => ({ ok: true }),
+          getRankAchievementOverview: async () => ({ ok: true }),
+          getV2Settings: async () => ({ language: "vi", overviewOk }),
+        },
+        (line) => logs.push(line),
+      ),
+    (err: unknown) => err === rpcError,
+  );
+
+  assert.equal(logs.length, 1);
+  const parsed = JSON.parse(logs[0]!) as Record<string, unknown>;
+  assert.equal(parsed.tag, "focusgate.rank.error");
+  assert.equal(parsed.route, "/rank");
+  assert.equal(parsed.step, "getRankOverview");
+  assert.equal(parsed.backend, "supabase");
+  assert.equal(parsed.errorCode, "PGRST202");
+  assert.ok(typeof parsed.stack === "string" && parsed.stack.length > 0);
+  assert.doesNotMatch(logs[0]!, /user@example\.com|secret-token-123|supersecret|abc123|sig123/);
+  assert.match(logs[0]!, /\[REDACTED_EMAIL\]/);
+  assert.match(logs[0]!, /\[REDACTED_JWT\]/);
+});
+
+test("format: formatDate helpers degrade safely on invalid timezone or invalid timestamp", () => {
+  assert.equal(formatDate(null, undefined, "Invalid/Zone", "vi"), "—");
+  assert.equal(formatDate("not-a-date", undefined, "Invalid/Zone", "vi"), "—");
+  assert.equal(formatDateLong("not-a-date", "Invalid/Zone", "en"), "—");
+  assert.equal(formatTime("not-a-date", "Invalid/Zone"), "—");
+
+  const valid = formatDate(
+    "2026-12-05T10:00:00Z",
+    { day: "numeric", month: "short", year: "numeric" },
+    "Invalid/Zone",
+    "en",
+  );
+  assert.match(valid, /2026/);
+});
+
+test("error boundary: getAppErrorCopy localizes vi/en and never surfaces raw internal errors", () => {
+  const viCopy = getAppErrorCopy("vi", "3948416280");
+  assert.equal(viCopy.title, "Không thể tải màn hình này.");
+  assert.equal(viCopy.retryLabel, "Thử lại");
+  assert.equal(viCopy.dashboardLabel, "Về Tổng quan");
+  assert.equal(viCopy.digest, "3948416280");
+  assert.doesNotMatch(viCopy.description, /Server Components render|postgres|rpc_/i);
+
+  const enCopy = getAppErrorCopy("en", "3948416280");
+  assert.equal(enCopy.title, "This screen could not load.");
+  assert.equal(enCopy.retryLabel, "Try again");
+  assert.equal(enCopy.dashboardLabel, "Back to dashboard");
+  assert.equal(enCopy.digest, "3948416280");
 });

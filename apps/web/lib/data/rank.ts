@@ -7,6 +7,7 @@ import type {
 } from "@focusgate/shared-contracts";
 import { LOCAL_USER_ID, withUser } from "@/lib/db";
 import { getSupabaseContext, unwrapSupabase } from "@/lib/supabase/data-client";
+import { createRankRpcError } from "./rank-diagnostics";
 import {
   decodeRankHistoryCursor,
   encodeRankHistoryCursor,
@@ -48,7 +49,7 @@ export async function getCurrentRankSeason(): Promise<RankSeason | null> {
   const ctx = await getSupabaseContext();
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_ensure_current_rank_season");
-    if (error) throw new Error(error.message);
+    if (error) throw createRankRpcError(error);
     if (data === null || data === undefined) return null;
     return mapRankSeasonPayload(data);
   }
@@ -65,7 +66,7 @@ export async function getRankOverview(request?: Request): Promise<RankOverview> 
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_get_rank_overview");
-    if (error) throw new Error(error.message);
+    if (error) throw createRankRpcError(error);
     if (data === null || data === undefined) {
       throw new Error("Rank overview query returned no data.");
     }
@@ -83,7 +84,7 @@ export async function getRankOverviewReadOnly(request?: Request): Promise<RankOv
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_get_rank_overview_readonly");
-    if (error) throw new Error(error.message);
+    if (error) throw createRankRpcError(error);
     if (data === null || data === undefined) {
       throw new Error("Rank overview read-only query returned no data.");
     }

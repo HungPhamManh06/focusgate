@@ -6,9 +6,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { RankEventList } from "@/components/domain/rank/rank-activity-feed";
 import { getRankXpHistory } from "@/lib/data/rank";
+import { loadRankWithDiagnostics } from "@/lib/data/rank-diagnostics";
 import { decodeRankHistoryCursor } from "@/lib/data/rank-local";
 import { getV2Settings } from "@/lib/data/v2-settings";
 import { getWorkspace } from "@/lib/data/workspace";
+import { isSupabaseConfigured } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +36,14 @@ export default async function RankHistoryPage({
   const rawCursor = params.cursor;
   const cursor = typeof rawCursor === "string" && rawCursor.length > 0 ? rawCursor : null;
 
-  const [settings, workspace] = await Promise.all([getV2Settings(), getWorkspace()]);
+  const backend = isSupabaseConfigured() ? "supabase" : "local";
+  const {
+    getV2Settings: settings,
+    getWorkspace: workspace,
+  } = await loadRankWithDiagnostics("/rank/history", backend, {
+    getV2Settings: () => getV2Settings(),
+    getWorkspace: () => getWorkspace(),
+  });
   const isVi = settings.language === "vi";
   const timezone = workspace.profile.timezone ?? "UTC";
 
@@ -92,7 +101,9 @@ export default async function RankHistoryPage({
     );
   }
 
-  const page = await getRankXpHistory(PAGE_SIZE, cursor);
+  const { getRankXpHistory: page } = await loadRankWithDiagnostics("/rank/history", backend, {
+    getRankXpHistory: () => getRankXpHistory(PAGE_SIZE, cursor),
+  });
 
   return (
     <div className="mx-auto w-full max-w-[900px] px-5 py-8 sm:px-8 sm:py-10">

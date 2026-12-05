@@ -14,8 +14,10 @@ import { RankSeasonCard } from "@/components/domain/rank/rank-season-card";
 import { RankXpSplitCard } from "@/components/domain/rank/rank-xp-split-card";
 import { getRankAchievementOverview } from "@/lib/data/rank-achievements";
 import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
+import { loadRankWithDiagnostics } from "@/lib/data/rank-diagnostics";
 import { getRankOverview } from "@/lib/data/rank";
 import { getV2Settings } from "@/lib/data/v2-settings";
+import { isSupabaseConfigured } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -28,12 +30,22 @@ export const dynamic = "force-dynamic";
  * A failed read throws to the route error boundary rather than showing 0 XP.
  */
 export default async function RankPage() {
-  const [overview, challenges, achievements, settings] = await Promise.all([
-    getRankOverview(),
-    getRankChallengeOverview(),
-    getRankAchievementOverview(),
-    getV2Settings(),
-  ]);
+  const backend = isSupabaseConfigured() ? "supabase" : "local";
+  const {
+    getRankOverview: overview,
+    getRankChallengeOverview: challenges,
+    getRankAchievementOverview: achievements,
+    getV2Settings: settings,
+  } = await loadRankWithDiagnostics(
+    "/rank",
+    backend,
+    {
+      getRankOverview: () => getRankOverview(),
+      getRankChallengeOverview: () => getRankChallengeOverview(),
+      getRankAchievementOverview: () => getRankAchievementOverview(),
+      getV2Settings: () => getV2Settings(),
+    },
+  );
   const isVi = settings.language === "vi";
   const timezone = overview.season?.timezone ?? "UTC";
 

@@ -7,7 +7,9 @@ import { RankCosmeticPicker } from "@/components/domain/rank/rank-cosmetic-picke
 import { RankEquippedIdentity } from "@/components/domain/rank/rank-equipped-identity";
 import { RankUnlockInventory } from "@/components/domain/rank/rank-unlock-inventory";
 import { getRankAchievementOverview } from "@/lib/data/rank-achievements";
+import { loadRankWithDiagnostics } from "@/lib/data/rank-diagnostics";
 import { getV2Settings } from "@/lib/data/v2-settings";
+import { isSupabaseConfigured } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +22,18 @@ export const dynamic = "force-dynamic";
  * the filter chips and the equip buttons.
  */
 export default async function RankAchievementsPage() {
-  const [overview, settings] = await Promise.all([getRankAchievementOverview(), getV2Settings()]);
+  const backend = isSupabaseConfigured() ? "supabase" : "local";
+  const {
+    getRankAchievementOverview: overview,
+    getV2Settings: settings,
+  } = await loadRankWithDiagnostics(
+    "/rank/achievements",
+    backend,
+    {
+      getRankAchievementOverview: () => getRankAchievementOverview(),
+      getV2Settings: () => getV2Settings(),
+    },
+  );
   const isVi = settings.language === "vi";
   const locale: "en" | "vi" = isVi ? "vi" : "en";
   const badgeCount = overview.unlocks.filter((unlock) => unlock.type === "badge").length;

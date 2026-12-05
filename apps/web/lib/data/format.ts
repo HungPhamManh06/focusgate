@@ -24,6 +24,19 @@ export function formatClock(totalSeconds: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+function formatWithSafeZone(
+  localeTag: string,
+  options: Intl.DateTimeFormatOptions,
+  timeZone: string,
+  date: Date,
+): string {
+  try {
+    return new Intl.DateTimeFormat(localeTag, { ...options, timeZone }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat(localeTag, { ...options, timeZone: "UTC" }).format(date);
+  }
+}
+
 export function formatDate(
   value: string | null,
   options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" },
@@ -31,10 +44,9 @@ export function formatDate(
   locale: "en" | "vi" = "en",
 ): string {
   if (!value) return "—";
-  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
-    ...options,
-    timeZone,
-  }).format(new Date(value));
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return formatWithSafeZone(locale === "vi" ? "vi-VN" : "en-GB", options, timeZone, date);
 }
 
 export function formatDateLong(
@@ -42,20 +54,20 @@ export function formatDateLong(
   timeZone = "Asia/Ho_Chi_Minh",
   locale: "en" | "vi" = "en",
 ): string {
-  return new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return formatWithSafeZone(
+    locale === "vi" ? "vi-VN" : "en-GB",
+    { weekday: "long", day: "numeric", month: "long" },
     timeZone,
-  }).format(new Date(value));
+    date,
+  );
 }
 
 export function formatTime(value: string, timeZone = "Asia/Ho_Chi_Minh"): string {
-  return new Intl.DateTimeFormat("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone,
-  }).format(new Date(value));
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return formatWithSafeZone("en-GB", { hour: "2-digit", minute: "2-digit" }, timeZone, date);
 }
 
 export function todayIso(timeZone = "Asia/Ho_Chi_Minh"): string {
