@@ -39,7 +39,8 @@ public sealed class RankRepository
         string? accessToken,
         string? userId,
         string? deviceId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Func<bool>? canPersistCache = null)
     {
         if (string.IsNullOrWhiteSpace(accessToken))
         {
@@ -61,13 +62,20 @@ public sealed class RankRepository
         }
         catch (HttpRequestException ex)
         {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
             if (ex.StatusCode == HttpStatusCode.Unauthorized)
             {
                 return RankLoadResult.Unauthorized("Unauthorized");
             }
             if (ex.StatusCode == HttpStatusCode.Forbidden)
             {
-                _cache.ClearIfMatches(userId, deviceId);
+                if (canPersistCache is null || canPersistCache())
+                {
+                    _cache.ClearIfMatches(userId, deviceId);
+                }
                 return RankLoadResult.Revoked("Device revoked or unknown");
             }
             return RankLoadResult.Failed($"Rank request failed ({(int?)ex.StatusCode ?? 0}): {ex.Message}");
@@ -76,10 +84,16 @@ public sealed class RankRepository
         {
             return RankLoadResult.Failed("Rank request timed out");
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             return RankLoadResult.Failed(ex.Message);
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         RankClientSummary summary;
         try
@@ -91,8 +105,10 @@ public sealed class RankRepository
             return RankLoadResult.Failed(ex.Message);
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+
         var fetchedAt = _utcNow();
-        if (!string.IsNullOrWhiteSpace(userId))
+        if (!string.IsNullOrWhiteSpace(userId) && (canPersistCache is null || canPersistCache()))
         {
             _cache.Save(userId, deviceId, rawJson, fetchedAt);
         }
