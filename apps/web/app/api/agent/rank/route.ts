@@ -14,6 +14,7 @@ import {
   type RankApiAuthMode,
   resolveRankApiGuard,
 } from "@/lib/domain/rank-native-api";
+import { isRankDeviceId } from "@/lib/data/rank-device-access-local";
 import { getSupabaseContext } from "@/lib/supabase/data-client";
 import {
   isAuthorizedApiRequest,
@@ -66,7 +67,7 @@ export async function GET(request: Request) {
   const deviceId = new URL(request.url).searchParams.get("deviceId");
 
   let deviceAccess = "ok" as Awaited<ReturnType<typeof resolveRankDeviceAccess>>;
-  if (authorized && sessionResolved && deviceId) {
+  if (authorized && sessionResolved && isRankDeviceId(deviceId)) {
     try {
       deviceAccess = await resolveRankDeviceAccess(ctx, deviceId);
     } catch (error) {

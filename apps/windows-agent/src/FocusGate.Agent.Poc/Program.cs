@@ -237,6 +237,7 @@ internal static class Program
                 .GetAwaiter()
                 .GetResult();
 
+            var previous = store.Load();
             var creds = new AgentCredentials(
                 ApiBaseUrl: options.ApiBaseUrl,
                 DeviceId: reg.DeviceId,
@@ -245,6 +246,12 @@ internal static class Program
                 RefreshToken: refreshToken,
                 RegisteredAtUtc: DateTimeOffset.UtcNow,
                 UserId: reg.UserId);
+            if (previous is null ||
+                !string.Equals(previous.UserId, creds.UserId, StringComparison.Ordinal) ||
+                !string.Equals(previous.DeviceId, creds.DeviceId, StringComparison.Ordinal))
+            {
+                new RankCacheStore().Clear();
+            }
             store.Save(creds);
 
             var policy = syncClient

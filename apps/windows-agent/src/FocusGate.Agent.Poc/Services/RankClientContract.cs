@@ -47,7 +47,7 @@ public sealed record RankQuestSummary(
     int Target,
     int XpReward,
     int XpGranted,
-    string? ExpiresAt);
+    string ExpiresAt);
 
 public sealed record RankChallengeSummary(
     RankChallengeBucket Daily,
@@ -261,7 +261,15 @@ public static class RankClientParser
         if (maybeObj is not { } obj) return null;
         var startsAt = RequireNonEmptyIso(obj, "startsAt");
         var endsAt = RequireNonEmptyIso(obj, "endsAt");
-        if (DateTimeOffset.Parse(endsAt, CultureInfo.InvariantCulture) <= DateTimeOffset.Parse(startsAt, CultureInfo.InvariantCulture))
+        var parsedStartsAt = DateTimeOffset.Parse(
+            startsAt,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        var parsedEndsAt = DateTimeOffset.Parse(
+            endsAt,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+        if (parsedEndsAt <= parsedStartsAt)
         {
             throw new RankContractException("season.endsAt must be after season.startsAt.");
         }
@@ -352,7 +360,7 @@ public static class RankClientParser
                 Target: target,
                 XpReward: RequireNonNegativeInt(q, "xpReward"),
                 XpGranted: RequireNonNegativeInt(q, "xpGranted"),
-                ExpiresAt: GetOptionalIso(q, "expiresAt")));
+                ExpiresAt: RequireNonEmptyIso(q, "expiresAt")));
         }
 
         if (active.Count > MaxActiveQuests)
@@ -576,21 +584,6 @@ public static class RankClientParser
     private static string RequireNonEmptyIso(JsonElement parent, string name)
     {
         var value = RequireNonEmptyString(parent, name);
-        if (!DateTimeOffset.TryParse(
-                value,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out _))
-        {
-            throw new RankContractException($"Invalid ISO timestamp '{name}': {value}");
-        }
-        return value;
-    }
-
-    private static string? GetOptionalIso(JsonElement parent, string name)
-    {
-        var value = GetOptionalString(parent, name);
-        if (value is null) return null;
         if (!DateTimeOffset.TryParse(
                 value,
                 CultureInfo.InvariantCulture,

@@ -248,7 +248,8 @@ object RankSnapshotParser {
             if (status !in QUEST_STATUSES) throw RankContractException("$context.status is unknown")
             val domain = map.string("domain", context)
             if (domain !in DOMAINS) throw RankContractException("$context.domain is unknown")
-            map.stringOrNull("expiresAt", context)?.let { parseIsoTimestamp(it, "$context.expiresAt") }
+            map.timestamp("expiresAt", context)
+            map.nonNegativeInt("xpReward", context)
             RankQuestInfo(
                 id = map.string("id", context),
                 title = map.string("title", context),
@@ -273,6 +274,7 @@ object RankSnapshotParser {
             if (status !in BOSS_STATUSES) throw RankContractException("$context.status is unknown")
             val domain = map.string("domain", context)
             if (domain !in DOMAINS) throw RankContractException("$context.domain is unknown")
+            map.nonNegativeInt("xpReward", context)
             RankBossInfo(
                 title = map.string("title", context),
                 titleVi = map.stringOrNull("titleVi", context),
@@ -300,6 +302,8 @@ object RankSnapshotParser {
             val map = entry.asObjectOrThrow(context)
             val unlockedAt = map.string("unlockedAt", context)
             parseIsoTimestamp(unlockedAt, "$context.unlockedAt")
+            map.stringOrNull("cosmeticTitleVi", context)
+            map.stringOrNull("cosmeticColor", context)
             RankActivityInfo(
                 achievementTitle = map.string("achievementTitle", context),
                 achievementTitleVi = map.stringOrNull("achievementTitleVi", context),

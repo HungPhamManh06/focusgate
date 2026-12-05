@@ -264,6 +264,14 @@ test("contract: impossible progress and missing season are handled explicitly", 
   const lifetimeBelowSeason = minimalSummary();
   lifetimeBelowSeason.lifetimeXp = 10;
   assert.equal(parseRankClientSummary(lifetimeBelowSeason).ok, false);
+
+  const negativeXpToNext = minimalSummary();
+  (negativeXpToNext.tier as Record<string, unknown>).xpToNextTier = -5;
+  assert.equal(parseRankClientSummary(negativeXpToNext).ok, false);
+
+  const fractionalXpToNext = minimalSummary();
+  (fractionalXpToNext.tier as Record<string, unknown>).xpToNextTier = 12.5;
+  assert.equal(parseRankClientSummary(fractionalXpToNext).ok, false);
 });
 
 test("contract: malformed payloads never parse into Rank data", () => {
@@ -672,12 +680,137 @@ test("summary read path: native reads write zero seasons, quests, bosses, XP, or
 
   // Pure read-only native reads must create zero rows even for a brand-new account.
   const beforeReads = await counts();
-  buildRankClientSummary(await readSummaryInputs(U_OTHER));
-  const afterFirst = await counts();
-  buildRankClientSummary(await readSummaryInputs(U_OTHER));
-  buildRankClientSummary(await readSummaryInputs(U_NEW));
-  const afterSecond = await counts();
+  for (let i = 0; i < 5; i += 1) {
+    buildRankClientSummary(await readSummaryInputs(U_OTHER));
+    buildRankClientSummary(await readSummaryInputs(U_NEW));
+  }
+  const afterRepeated = await counts();
 
-  assert.deepEqual(afterFirst, beforeReads, "first native read must not materialize rows");
-  assert.deepEqual(afterSecond, beforeReads, "repeated native reads must not write anything");
+  assert.deepEqual(afterRepeated, beforeReads, "repeated native reads must not materialize or mutate any rows");
+});
+
+test("end-to-end HTTP guard + PGlite device ownership matrix blocks revoked devices and bypass attempts", async () => {
+  const activeId = await deviceId("pixel-active");
+  const revokedId = await deviceId("pixel-revoked");
+  const foreignId = await deviceId("other-surface");
+
+  async function simulateGetRank(
+    request: Request,
+    authResolver: {
+      bearerUserId: string | null;
+      cookieUserId: string | null;
+    },
+  ): Promise<{ status: number; body: unknown }> {
+    const auth = parseAuthorizationHeader(request);
+    const authMode = auth.present ? "bearer" : "cookie";
+
+    // Mirror api-auth.ts & data-client.ts: if Authorization header is present,
+    // authenticate ONLY via bearer token — never fall back to session cookie.
+    const authenticatedUserId = auth.present
+      ? auth.token === "valid-u-new"
+        ? authResolver.bearerUserId
+        : null
+      : authResolver.cookieUserId;
+
+    const authorized = Boolean(authenticatedUserId);
+    const sessionResolved = authorized;
+    const reqDeviceId = new URL(request.url).searchParams.get("deviceId");
+
+    let deviceAccess: Awaited<ReturnType<typeof checkRankDeviceAccessLocal>> = "ok";
+    if (authorized && sessionResolved && reqDeviceId) {
+      deviceAccess = await checkRankDeviceAccessLocal(db, authenticatedUserId!, reqDeviceId);
+    }
+
+    const guard = resolveRankApiGuard({
+      authorized,
+      sessionResolved,
+      authMode,
+      deviceId: reqDeviceId,
+      deviceAccess,
+    });
+    if (guard.status !== 200) {
+      return { status: guard.status, body: { error: { code: guard.code } } };
+    }
+
+    const summary = buildRankClientSummary(await readSummaryInputs(authenticatedUserId!));
+    return { status: 200, body: summary };
+  }
+
+  // 1. Bearer valid + active owned device -> 200
+  const okBearer = await simulateGetRank(
+    new Request(`http://localhost/api/agent/rank?deviceId=${activeId}`, {
+      headers: { Authorization: "Bearer valid-u-new" },
+    }),
+    { bearerUserId: U_NEW, cookieUserId: null },
+  );
+  assert.equal(okBearer.status, 200);
+  assert.equal(parseRankClientSummary(okBearer.body).ok, true);
+
+  // 2. Bearer missing deviceId -> 400 (cannot bypass device check by omitting deviceId)
+  const missingDevice = await simulateGetRank(
+    new Request("http://localhost/api/agent/rank", {
+      headers: { Authorization: "Bearer valid-u-new" },
+    }),
+    { bearerUserId: U_NEW, cookieUserId: null },
+  );
+  assert.equal(missingDevice.status, 400);
+
+  // 3. Bearer malformed deviceId -> 400
+  const badDevice = await simulateGetRank(
+    new Request("http://localhost/api/agent/rank?deviceId=not-a-uuid", {
+      headers: { Authorization: "Bearer valid-u-new" },
+    }),
+    { bearerUserId: U_NEW, cookieUserId: null },
+  );
+  assert.equal(badDevice.status, 400);
+
+  // 4. Bearer revoked device -> 403, and omitting deviceId still fails with 400 (never 200)
+  const revokedBearer = await simulateGetRank(
+    new Request(`http://localhost/api/agent/rank?deviceId=${revokedId}`, {
+      headers: { Authorization: "Bearer valid-u-new" },
+    }),
+    { bearerUserId: U_NEW, cookieUserId: null },
+  );
+  assert.equal(revokedBearer.status, 403);
+
+  const revokedBypassAttempt = await simulateGetRank(
+    new Request("http://localhost/api/agent/rank", {
+      headers: { Authorization: "Bearer valid-u-new" },
+    }),
+    { bearerUserId: U_NEW, cookieUserId: null },
+  );
+  assert.equal(revokedBypassAttempt.status, 400);
+
+  // 5. Bearer + foreign device -> 403 (even if attacker passes spoofed ?userId=U_OTHER)
+  const foreignBearer = await simulateGetRank(
+    new Request(`http://localhost/api/agent/rank?deviceId=${foreignId}&userId=${U_OTHER}`, {
+      headers: { Authorization: "Bearer valid-u-new" },
+    }),
+    { bearerUserId: U_NEW, cookieUserId: null },
+  );
+  assert.equal(foreignBearer.status, 403);
+
+  // 6. Invalid Bearer token with valid cookie present -> 401 (no fallback to cookie)
+  const invalidBearerWithCookie = await simulateGetRank(
+    new Request(`http://localhost/api/agent/rank?deviceId=${activeId}`, {
+      headers: { Authorization: "Bearer expired-or-tampered" },
+    }),
+    { bearerUserId: U_NEW, cookieUserId: U_NEW },
+  );
+  assert.equal(invalidBearerWithCookie.status, 401);
+
+  // 7. Valid cookie session without deviceId -> 200
+  const okCookie = await simulateGetRank(
+    new Request("http://localhost/api/agent/rank"),
+    { bearerUserId: null, cookieUserId: U_NEW },
+  );
+  assert.equal(okCookie.status, 200);
+  assert.equal(parseRankClientSummary(okCookie.body).ok, true);
+
+  // 8. Valid cookie session with revoked deviceId -> 403
+  const revokedCookie = await simulateGetRank(
+    new Request(`http://localhost/api/agent/rank?deviceId=${revokedId}`),
+    { bearerUserId: null, cookieUserId: U_NEW },
+  );
+  assert.equal(revokedCookie.status, 403);
 });
