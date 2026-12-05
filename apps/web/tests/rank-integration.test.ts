@@ -16,6 +16,8 @@ import {
   RANK_TIERS,
   getRankTierConfig,
 } from "../lib/domain/rank-config.ts";
+import { formatDate } from "../lib/data/format.ts";
+import { loadRankWithDiagnostics } from "../lib/data/rank-diagnostics.ts";
 import type { RankQuest } from "@focusgate/shared-contracts";
 
 /**
@@ -53,6 +55,7 @@ const U_TIERS = user("07");
 const U_SECURITY_A = user("08");
 const U_SECURITY_B = user("09");
 const U_PERF = user("0a");
+const U_BAD_TZ = user("0b");
 
 const ALL_USERS = [
   U_JOURNEY,
@@ -65,6 +68,7 @@ const ALL_USERS = [
   U_SECURITY_A,
   U_SECURITY_B,
   U_PERF,
+  U_BAD_TZ,
 ];
 
 let db: PGlite;
@@ -1055,4 +1059,40 @@ test("performance: each rank read is one round trip and the dashboard stays with
     await reads.identity(dashboard.proxy);
   });
   assert.equal(dashboard.state.count, 4, "/rank stays within four statements");
+});
+
+test("regression: full /rank page data sequence succeeds in local PGlite with Asia/Ho_Chi_Minh and safe date formatting", async () => {
+  await db.exec("reset role");
+  await db.query("update public.profiles set timezone = 'Asia/Ho_Chi_Minh' where id = $1", [
+    U_BAD_TZ,
+  ]);
+
+  const logs: string[] = [];
+  const { overview, challenges, achievements, identity } = await loadRankWithDiagnostics(
+    "/rank",
+    "local",
+    {
+      overview: () => readOverview(U_BAD_TZ),
+      challenges: () => readChallenges(U_BAD_TZ),
+      achievements: () => readAchievements(U_BAD_TZ),
+      identity: () => asUser(U_BAD_TZ, (tx) => loadRankEquippedIdentityLocal(tx, U_BAD_TZ)),
+    },
+    (line) => logs.push(line),
+  );
+
+  assert.equal(logs.length, 0);
+  assert.equal(overview.season?.timezone, "Asia/Ho_Chi_Minh");
+  assert.equal(challenges.timezone, "Asia/Ho_Chi_Minh");
+  assert.equal(achievements.timezone, "Asia/Ho_Chi_Minh");
+  assert.equal(achievements.totalCount, 16);
+  assert.equal(identity.badge, null);
+  assert.equal(identity.title, null);
+  assert.match(
+    formatDate(overview.updatedAt, { day: "numeric", month: "short" }, "Asia/Ho_Chi_Minh", "vi"),
+    /\d+/,
+  );
+  assert.match(
+    formatDate(overview.updatedAt, { day: "numeric", month: "short" }, "localtime", "vi"),
+    /\d+/,
+  );
 });

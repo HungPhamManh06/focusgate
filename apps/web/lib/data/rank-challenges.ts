@@ -3,6 +3,7 @@ import "server-only";
 import type { RankChallengeOverview } from "@focusgate/shared-contracts";
 import { LOCAL_USER_ID, withUser } from "@/lib/db";
 import { getSupabaseContext } from "@/lib/supabase/data-client";
+import { createRankRpcError } from "./rank-diagnostics";
 import {
   loadRankChallengesLocal,
   loadRankChallengesReadOnlyLocal,
@@ -30,7 +31,7 @@ export async function getRankChallengeOverview(
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_get_rank_challenges");
-    if (error) throw new Error(error.message);
+    if (error) throw createRankRpcError(error);
     if (data === null || data === undefined) {
       throw new Error("Rank challenge query returned no data.");
     }
@@ -50,7 +51,7 @@ export async function getRankChallengeOverviewReadOnly(
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_get_rank_challenges_readonly");
-    if (error) throw new Error(error.message);
+    if (error) throw createRankRpcError(error);
     if (data === null || data === undefined) {
       throw new Error("Rank challenge read-only query returned no data.");
     }

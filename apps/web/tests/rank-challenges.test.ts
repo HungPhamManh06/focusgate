@@ -9,6 +9,7 @@ import {
   mapRankChallengeOverview,
   mapRankQuest,
 } from "../lib/data/rank-challenges-local.ts";
+import { createRankRpcError, loadRankWithDiagnostics } from "../lib/data/rank-diagnostics.ts";
 
 /**
  * LIFE RANK quest and boss challenges (Phase 5, migration 0024).
@@ -1159,4 +1160,37 @@ test("health: quest text describes plan tasks and focus sessions, not synced met
     assert.doesNotMatch(row.description_en, /steps|sleep|calorie/i, row.slug);
     assert.match(row.description_vi, /nhiệm vụ|phiên tập trung/i, row.slug);
   }
+});
+
+test("diagnostics: getRankChallengeOverview failure logs step attribution without degrading to empty quests", async () => {
+  const logs: string[] = [];
+  const rpcError = createRankRpcError({
+    message: "permission denied for function rpc_get_rank_challenges; cookie=secret-session-cookie",
+    code: "42501",
+    details: "refresh_token=secret-refresh-token",
+  });
+
+  await assert.rejects(
+    () =>
+      loadRankWithDiagnostics(
+        "/rank",
+        "supabase",
+        {
+          getRankOverview: async () => ({ seasonXp: 100 }),
+          getRankChallengeOverview: async () => {
+            throw rpcError;
+          },
+          getRankAchievementOverview: async () => ({ unlockedCount: 0 }),
+          getV2Settings: async () => ({ language: "vi" }),
+        },
+        (line) => logs.push(line),
+      ),
+    (err: unknown) => err === rpcError,
+  );
+
+  assert.equal(logs.length, 1);
+  const parsed = JSON.parse(logs[0]!) as Record<string, unknown>;
+  assert.equal(parsed.step, "getRankChallengeOverview");
+  assert.equal(parsed.errorCode, "42501");
+  assert.doesNotMatch(logs[0]!, /secret-session-cookie|secret-refresh-token/);
 });
