@@ -34,22 +34,19 @@ public sealed class TrayAgentContext : ApplicationContext
     private readonly System.Windows.Forms.Timer _enforceTimer;
     private readonly EnforcementEngine _enforcementEngine;
     private readonly RankRepository _rankRepository;
+    private readonly RankSessionCoordinator _rankCoordinator;
+    private readonly SynchronizationContext? _uiSyncContext;
     private BlockOverlayForm? _overlayForm;
     private FloatingTimerForm? _floatingTimer;
     private AiAssistantForm? _aiForm;
 
     private AgentCredentials? _credentials;
     private AgentPolicySnapshot? _lastPolicy;
-    private RankClientSummary? _lastRank;
-    private DateTimeOffset? _lastRankFetchedAtUtc;
-    private bool _rankStale;
-    private string? _rankError;
-    private RankLoadStatus? _lastRankStatus;
-    private bool _rankLoading;
     private DesktopAppForm? _desktopForm;
     private WindowsUpdateInfo? _pendingUpdate;
     private EnforcementAction? _enforcementMode = EnforcementAction.Overlay;
     private string? _lastBlockedKey;
+    private bool _disposed;
 
     public TrayAgentContext(
         AgentOptions options,
@@ -68,6 +65,31 @@ public sealed class TrayAgentContext : ApplicationContext
         _syncClient = syncClient;
         _enforcementEngine = new EnforcementEngine(new BlockPolicy());
         _rankRepository = new RankRepository(syncClient, new RankCacheStore());
+        _uiSyncContext = SynchronizationContext.Current;
+        _rankCoordinator = new RankSessionCoordinator(
+            repository: _rankRepository,
+            saveCredentials: creds =>
+            {
+                _credentials = creds;
+                _credentialStore.Save(creds);
+            },
+            clearCredentials: () =>
+            {
+                _credentials = null;
+                _credentialStore.Clear();
+            },
+            refreshSessionAsync: async (refreshToken, ct) =>
+                await _syncClient.RefreshSessionAsync(
+                    AgentSyncClient.DefaultSupabaseUrl,
+                    AgentSyncClient.DefaultSupabaseAnonKey,
+                    refreshToken,
+                    ct),
+            dispatchToUi: DispatchToUiThread);
+        _rankCoordinator.StateChanged += state =>
+        {
+            _credentials = _rankCoordinator.CurrentCredentials;
+            ApplyRankStateToUi(state);
+        };
 
         _statusItem = new ToolStripMenuItem("Status: Initializing...") { Enabled = false };
         _policyItem = new ToolStripMenuItem("Policy: Not pulled yet") { Enabled = false };
@@ -159,18 +181,12 @@ public sealed class TrayAgentContext : ApplicationContext
         {
             _enforcementEngine.UpdatePolicy(PolicyCacheStore.ToBlockPolicy(_lastPolicy));
         }
-        var cachedRank = _rankRepository.Cached(_credentials?.UserId, _credentials?.DeviceId);
-        if (cachedRank is not null)
-        {
-            _lastRank = cachedRank.Summary;
-            _lastRankFetchedAtUtc = cachedRank.FetchedAtUtc;
-            _rankStale = RankCacheStore.IsStale(cachedRank.FetchedAtUtc);
-        }
+        // Never display cached Rank before verifying the active session & identity.
         UpdateMenuLabels();
         _syncTimer.Start();
         _enforceTimer.Start();
         _ = SyncPolicyAsync();
-        if (_credentials is not null)
+        if (_credentials is not null && !_credentials.SessionInvalidated)
         {
             _ = RefreshRankAsync();
         }
@@ -186,6 +202,7 @@ public sealed class TrayAgentContext : ApplicationContext
         try
         {
             _credentials = _credentialStore.Load();
+            _rankCoordinator.SetCredentials(_credentials, forceReset: true);
             if (_credentials is not null)
             {
                 _logger.Info("agent.credentials_loaded", "Loaded DPAPI credentials on startup.", new Dictionary<string, object?>
@@ -213,7 +230,8 @@ public sealed class TrayAgentContext : ApplicationContext
 
     private async Task SyncPolicyAsync()
     {
-        if (_credentials is null)
+        var creds = _credentials;
+        if (creds is null)
         {
             UpdateMenuLabels();
             return;
@@ -222,15 +240,15 @@ public sealed class TrayAgentContext : ApplicationContext
         try
         {
             var policy = await _syncClient.PullPolicyAsync(
-                _credentials.ApiBaseUrl,
-                _credentials.AccessToken,
-                _credentials.DeviceId);
+                creds.ApiBaseUrl,
+                creds.AccessToken,
+                creds.DeviceId);
             _lastPolicy = policy;
             _policyCache.Save(policy);
             _enforcementEngine.UpdatePolicy(PolicyCacheStore.ToBlockPolicy(policy));
             _logger.Info("agent.policy_pulled", "Pulled policy snapshot from server.", new Dictionary<string, object?>
             {
-                ["deviceId"] = _credentials.DeviceId,
+                ["deviceId"] = creds.DeviceId,
                 ["lockActive"] = policy.LockActive,
                 ["blockedCount"] = policy.BlockedProcesses.Count,
             });
@@ -239,9 +257,9 @@ public sealed class TrayAgentContext : ApplicationContext
             {
                 var uploaded = await _usageQueue.FlushAsync(
                     _syncClient,
-                    _credentials.ApiBaseUrl,
-                    _credentials.AccessToken,
-                    _credentials.DeviceId);
+                    creds.ApiBaseUrl,
+                    creds.AccessToken,
+                    creds.DeviceId);
                 _logger.Info("agent.usage_flushed", "Flushed queued usage events.", new Dictionary<string, object?>
                 {
                     ["accepted"] = uploaded.Accepted,
@@ -259,16 +277,16 @@ public sealed class TrayAgentContext : ApplicationContext
             if (apps.Count > 0)
             {
                 await _syncClient.PushDiscoveredAppsAsync(
-                    _credentials.ApiBaseUrl,
-                    _credentials.AccessToken,
-                    _credentials.DeviceId,
+                    creds.ApiBaseUrl,
+                    creds.AccessToken,
+                    creds.DeviceId,
                     apps);
             }
 
             // Poll & execute remote AI device commands queued from Web or Android
             var remoteCommands = await _syncClient.PollDeviceCommandsAsync(
-                _credentials.ApiBaseUrl,
-                _credentials.AccessToken,
+                creds.ApiBaseUrl,
+                creds.AccessToken,
                 "windows");
             foreach (var remoteCmd in remoteCommands)
             {
@@ -284,8 +302,8 @@ public sealed class TrayAgentContext : ApplicationContext
                         }
                     });
                 await _syncClient.AckDeviceCommandAsync(
-                    _credentials.ApiBaseUrl,
-                    _credentials.AccessToken,
+                    creds.ApiBaseUrl,
+                    creds.AccessToken,
                     remoteCmd.Id,
                     ok,
                     resultMsg);
@@ -309,60 +327,76 @@ public sealed class TrayAgentContext : ApplicationContext
 
     private async Task RefreshRankAsync()
     {
-        if (_rankLoading) return;
         if (_credentials is null)
         {
-            _rankError = null;
             UpdateMenuLabels();
             return;
         }
 
-        _rankLoading = true;
-        UpdateMenuLabels();
-        try
+        await _rankCoordinator.RefreshAsync();
+    }
+
+    private void DispatchToUiThread(Action action)
+    {
+        if (_disposed) return;
+
+        if (_desktopForm is { IsDisposed: false, IsHandleCreated: true })
         {
-            var result = await _rankRepository.LoadAsync(
-                _credentials.ApiBaseUrl,
-                _credentials.AccessToken,
-                _credentials.UserId,
-                _credentials.DeviceId);
-            switch (result.Status)
+            if (_desktopForm.InvokeRequired)
             {
-                case RankLoadStatus.Fresh:
-                    _lastRank = result.Summary;
-                    _lastRankFetchedAtUtc = result.FetchedAtUtc;
-                    _rankStale = false;
-                    _rankError = null;
-                    _lastRankStatus = RankLoadStatus.Fresh;
-                    break;
-                case RankLoadStatus.Unauthorized:
-                    _lastRank = null;
-                    _lastRankFetchedAtUtc = null;
-                    _rankStale = false;
-                    _rankError = result.ErrorMessage;
-                    _lastRankStatus = RankLoadStatus.Unauthorized;
-                    break;
-                case RankLoadStatus.Revoked:
-                    _lastRank = null;
-                    _lastRankFetchedAtUtc = null;
-                    _rankStale = false;
-                    _rankError = result.ErrorMessage;
-                    _lastRankStatus = RankLoadStatus.Revoked;
-                    break;
-                case RankLoadStatus.Failed:
-                    _rankError = result.ErrorMessage;
-                    _lastRankStatus = RankLoadStatus.Failed;
-                    if (_lastRank is not null)
+                try
+                {
+                    _desktopForm.BeginInvoke(() =>
                     {
-                        _rankStale = true;
-                    }
-                    break;
+                        if (!_disposed) action();
+                    });
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+                catch (InvalidOperationException)
+                {
+                }
+                return;
             }
+
+            action();
+            return;
         }
-        finally
+
+        if (_uiSyncContext is not null && SynchronizationContext.Current != _uiSyncContext)
         {
-            _rankLoading = false;
-            UpdateMenuLabels();
+            _uiSyncContext.Post(_ =>
+            {
+                if (!_disposed) action();
+            }, null);
+            return;
+        }
+
+        action();
+    }
+
+    private void ApplyRankStateToUi(RankSessionState state)
+    {
+        if (_disposed) return;
+        _rankItem.Text = RankSummaryPresenter.FormatTrayLine(
+            state.Summary,
+            state.IsStale,
+            state.ErrorMessage,
+            IsVi,
+            state.LastStatus);
+        if (_desktopForm is { IsDisposed: false })
+        {
+            _desktopForm.UpdateRankPresentation(
+                RankSummaryPresenter.Format(
+                    state.Summary,
+                    state.FetchedAtUtc,
+                    state.IsStale,
+                    state.ErrorMessage,
+                    IsVi,
+                    state.IsLoading,
+                    state.LastStatus),
+                IsVi);
         }
     }
 
@@ -374,6 +408,8 @@ public sealed class TrayAgentContext : ApplicationContext
 
     private void UpdateMenuLabels()
     {
+        if (_disposed) return;
+
         _openAppItem.Text = Tr("Open FocusGate App", "Mở ứng dụng FocusGate");
         _openRankWebItem.Text = Tr("Open LIFE RANK (Web)", "Mở LIFE RANK (Web)");
         _syncNowItem.Text = Tr("Sync policy now", "Đồng bộ ngay");
@@ -383,39 +419,34 @@ public sealed class TrayAgentContext : ApplicationContext
         _openLogsItem.Text = Tr("Open logs folder", "Mở thư mục log");
         _exitItem.Text = Tr("Exit", "Thoát");
 
-        _rankItem.Text = RankSummaryPresenter.FormatTrayLine(_lastRank, _rankStale, _rankError, IsVi, _lastRankStatus);
-        _desktopForm?.UpdateRankPresentation(
-            RankSummaryPresenter.Format(
-                _lastRank,
-                _lastRankFetchedAtUtc,
-                _rankStale,
-                _rankError,
-                IsVi,
-                _rankLoading,
-                _lastRankStatus),
-            IsVi);
+        ApplyRankStateToUi(_rankCoordinator.CurrentState);
 
-        if (_credentials is null)
+        var creds = _credentials;
+        if (creds is null)
         {
             _statusItem.Text = Tr(
                 $"Status: Unregistered ({_options.DeviceName ?? Environment.MachineName})",
                 $"Trạng thái: Chưa đăng ký ({_options.DeviceName ?? Environment.MachineName})");
             _policyItem.Text = Tr("Policy: Waiting for registration", "Chính sách: Chờ đăng ký");
             _trayIcon.Text = Tr("FocusGate Agent (Unregistered)", "FocusGate Agent (Chưa đăng ký)");
+            _desktopForm?.UpdateStatusText(
+                Tr(
+                    $"FocusGate PC · Unregistered ({_options.DeviceName ?? Environment.MachineName})",
+                    $"FocusGate PC · Chưa đăng ký ({_options.DeviceName ?? Environment.MachineName})"));
             return;
         }
 
         _statusItem.Text = Tr(
-            $"Device: {_credentials.DeviceName} ({_credentials.DeviceId[..Math.Min(8, _credentials.DeviceId.Length)]})",
-            $"Thiết bị: {_credentials.DeviceName} ({_credentials.DeviceId[..Math.Min(8, _credentials.DeviceId.Length)]})");
+            $"Device: {creds.DeviceName} ({creds.DeviceId[..Math.Min(8, creds.DeviceId.Length)]})",
+            $"Thiết bị: {creds.DeviceName} ({creds.DeviceId[..Math.Min(8, creds.DeviceId.Length)]})");
         _policyItem.Text = _lastPolicy is null
             ? Tr("Policy: Syncing...", "Chính sách: Đang đồng bộ...")
             : Tr(
                 $"Policy: {(_lastPolicy.LockActive ? "Lock Active" : "Unlocked")} ({_lastPolicy.PulledAtUtc.ToLocalTime():HH:mm:ss})",
                 $"Chính sách: {(_lastPolicy.LockActive ? "Đang khóa" : "Đã mở khóa")} ({_lastPolicy.PulledAtUtc.ToLocalTime():HH:mm:ss})");
-        _trayIcon.Text = $"FocusGate Agent — {_credentials.DeviceName}";
+        _trayIcon.Text = $"FocusGate Agent — {creds.DeviceName}";
         _desktopForm?.UpdateStatusText(
-            $"FocusGate PC · {_credentials.DeviceName} · {(_lastPolicy is null ? Tr("Syncing...", "Đang đồng bộ...") : _lastPolicy.LockActive ? Tr($"Lock Active ({_lastPolicy.BlockedProcesses.Count} rules)", $"Đang khóa ({_lastPolicy.BlockedProcesses.Count} quy tắc)") : Tr("Unlocked", "Đã mở khóa"))}");
+            $"FocusGate PC · {creds.DeviceName} · {(_lastPolicy is null ? Tr("Syncing...", "Đang đồng bộ...") : _lastPolicy.LockActive ? Tr($"Lock Active ({_lastPolicy.BlockedProcesses.Count} rules)", $"Đang khóa ({_lastPolicy.BlockedProcesses.Count} quy tắc)") : Tr("Unlocked", "Đã mở khóa"))}");
     }
 
     public void RequestShowFromExternalSignal()
@@ -460,7 +491,13 @@ public sealed class TrayAgentContext : ApplicationContext
                 onRefreshRank: RefreshRankAsync,
                 onSignedOut: OnWebViewSignedOutAsync);
         }
-        if (_credentials is not null && (_lastRank is null || _lastRankFetchedAtUtc is null || RankCacheStore.IsStale(_lastRankFetchedAtUtc.Value)))
+        var rankState = _rankCoordinator.CurrentState;
+        if (_credentials is not null &&
+            !_credentials.SessionInvalidated &&
+            (!rankState.SessionVerified ||
+             rankState.Summary is null ||
+             rankState.FetchedAtUtc is null ||
+             RankCacheStore.IsStale(rankState.FetchedAtUtc.Value)))
         {
             _ = RefreshRankAsync();
         }
@@ -487,41 +524,25 @@ public sealed class TrayAgentContext : ApplicationContext
     {
         try
         {
-            if (_credentials is not null &&
-                _credentials.AccessToken == accessToken &&
-                !string.IsNullOrWhiteSpace(_credentials.UserId))
-            {
-                return;
-            }
             var apiUrl = _credentials?.ApiBaseUrl ?? _options.ApiBaseUrl;
             var deviceName = _credentials?.DeviceName ?? _options.DeviceName ?? Environment.MachineName;
-            var reg = await _syncClient.RegisterDeviceAsync(apiUrl, accessToken, deviceName, "0.1.0");
-            var resolvedUserId = !string.IsNullOrWhiteSpace(reg.UserId) ? reg.UserId : sessionUserId;
-            var userChanged = _credentials is not null &&
-                !string.Equals(_credentials.UserId, resolvedUserId, StringComparison.Ordinal);
-            var deviceChanged = _credentials is not null &&
-                !string.Equals(_credentials.DeviceId, reg.DeviceId, StringComparison.Ordinal);
-            if (userChanged || deviceChanged)
-            {
-                _rankRepository.ClearCache();
-                _lastRank = null;
-                _lastRankFetchedAtUtc = null;
-                _rankStale = false;
-                _rankError = null;
-                _lastRankStatus = null;
-                UpdateMenuLabels();
-            }
-            _credentials = new AgentCredentials(
-                ApiBaseUrl: apiUrl,
-                DeviceId: reg.DeviceId,
-                DeviceName: reg.Name,
-                AccessToken: accessToken,
-                RefreshToken: refreshToken,
-                RegisteredAtUtc: DateTimeOffset.UtcNow,
-                UserId: resolvedUserId);
-            _credentialStore.Save(_credentials);
-            await SyncPolicyAsync();
-            await RefreshRankAsync();
+            await _rankCoordinator.ApplySessionTransitionAsync(
+                accessToken: accessToken,
+                refreshToken: refreshToken,
+                sessionUserId: sessionUserId,
+                apiBaseUrl: apiUrl,
+                deviceName: deviceName,
+                registerDeviceAsync: (url, token, name, ct) =>
+                    _syncClient.RegisterDeviceAsync(url, token, name, "0.1.0", ct),
+                afterRegisteredAsync: async (newCreds, _) =>
+                {
+                    _credentials = newCreds;
+                    await SyncPolicyAsync();
+                });
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer sign-in, account switch, or sign-out.
         }
         catch (Exception ex)
         {
@@ -534,14 +555,15 @@ public sealed class TrayAgentContext : ApplicationContext
 
     private Task OnWebViewSignedOutAsync()
     {
+        if (_rankCoordinator.CurrentCredentials is null &&
+            _rankCoordinator.CurrentState.Summary is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        _rankCoordinator.SignOut();
         _credentials = null;
-        _credentialStore.Clear();
-        _rankRepository.ClearCache();
-        _lastRank = null;
-        _lastRankFetchedAtUtc = null;
-        _rankStale = false;
-        _rankError = null;
-        _lastRankStatus = null;
+        _lastPolicy = null;
         UpdateMenuLabels();
         return Task.CompletedTask;
     }
@@ -799,6 +821,8 @@ public sealed class TrayAgentContext : ApplicationContext
 
     protected override void ExitThreadCore()
     {
+        _disposed = true;
+        _rankCoordinator.Dispose();
         _enforceTimer.Stop();
         _enforceTimer.Dispose();
         _syncTimer.Stop();

@@ -744,6 +744,253 @@
         "recentAchievements": [],
         "updatedAt": "2026-12-05T08:00:00.000Z"
       }
+    },
+    {
+      "name": "valid_iso_offset_timestamp",
+      "valid": true,
+      "payload": {
+        "contractVersion": 1,
+        "seasonXp": 0,
+        "lifetimeXp": 0,
+        "tier": { "tier": "iron", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
+        "season": {
+          "id": "2026-s1",
+          "label": "Season 1",
+          "startsAt": "2026-01-01T00:00:00+07:00",
+          "endsAt": "2026-04-01T00:00:00+07:00",
+          "totalDays": 90,
+          "remainingDays": 18,
+          "timezone": "Asia/Ho_Chi_Minh",
+          "isActive": true
+        },
+        "domains": [
+          { "domain": "knowledge", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "english", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "career", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "health", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "personal", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 }
+        ],
+        "challenges": {
+          "daily": { "total": 1, "completed": 0 },
+          "weekly": { "total": 0, "completed": 0 },
+          "dailyXp": 0,
+          "dailyCap": 120,
+          "active": [
+            { "id": "q-off", "title": "Offset Quest", "titleVi": null, "period": "daily", "domain": "career", "status": "active", "progress": 0, "target": 1, "xpReward": 20, "xpGranted": 0, "expiresAt": "2026-12-05T23:59:59+07:00" }
+          ]
+        },
+        "boss": null,
+        "identity": { "badge": null, "title": null },
+        "recentAchievements": [
+          { "achievementTitle": "First Spark", "unlockedAt": "2026-12-05T14:32:38.917+00:00", "xpGranted": 20 }
+        ],
+        "updatedAt": "2026-12-05T15:00:00+07:00"
+      }
+    },
+    {
+      "name": "timestamp_missing_timezone",
+      "valid": false,
+      "payload": {
+        "contractVersion": 1,
+        "seasonXp": 0,
+        "lifetimeXp": 0,
+        "tier": { "tier": "iron", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
+        "season": null,
+        "domains": [
+          { "domain": "knowledge", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "english", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "career", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "health", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "personal", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 }
+        ],
+        "challenges": { "daily": { "total": 0, "completed": 0 }, "weekly": { "total": 0, "completed": 0 }, "dailyXp": 0, "dailyCap": 120, "active": [] },
+        "boss": null,
+        "identity": { "badge": null, "title": null },
+        "recentAchievements": [],
+        "updatedAt": "2026-12-05T08:00:00"
+      }
+    },
+    {
+      "name": "timestamp_date_only",
+      "valid": false,
+      "payload": {
+        "contractVersion": 1,
+        "seasonXp": 0,
+        "lifetimeXp": 0,
+        "tier": { "tier": "iron", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
+        "season": null,
+        "domains": [
+          { "domain": "knowledge", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "english", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "career", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "health", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "personal", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 }
+        ],
+        "challenges": { "daily": { "total": 0, "completed": 0 }, "weekly": { "total": 0, "completed": 0 }, "dailyXp": 0, "dailyCap": 120, "active": [] },
+        "boss": null,
+        "identity": { "badge": null, "title": null },
+        "recentAchievements": [],
+        "updatedAt": "2026-12-05"
+      }
+    },
+    {
+      "name": "timestamp_nonexistent_date",
+      "valid": false,
+      "payload": {
+        "contractVersion": 1,
+        "seasonXp": 0,
+        "lifetimeXp": 0,
+        "tier": { "tier": "iron", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
+        "season": null,
+        "domains": [
+          { "domain": "knowledge", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "english", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "career", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "health", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "personal", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 }
+        ],
+        "challenges": { "daily": { "total": 0, "completed": 0 }, "weekly": { "total": 0, "completed": 0 }, "dailyXp": 0, "dailyCap": 120, "active": [] },
+        "boss": null,
+        "identity": { "badge": null, "title": null },
+        "recentAchievements": [],
+        "updatedAt": "2026-02-30T08:00:00Z"
+      }
+    },
+    {
+      "name": "timestamp_empty",
+      "valid": false,
+      "payload": {
+        "contractVersion": 1,
+        "seasonXp": 0,
+        "lifetimeXp": 0,
+        "tier": { "tier": "iron", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
+        "season": null,
+        "domains": [
+          { "domain": "knowledge", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "english", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "career", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "health", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "personal", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 }
+        ],
+        "challenges": { "daily": { "total": 0, "completed": 0 }, "weekly": { "total": 0, "completed": 0 }, "dailyXp": 0, "dailyCap": 120, "active": [] },
+        "boss": null,
+        "identity": { "badge": null, "title": null },
+        "recentAchievements": [],
+        "updatedAt": ""
+      }
+    },
+    {
+      "name": "quest_missing_expires_at",
+      "valid": false,
+      "payload": {
+        "contractVersion": 1,
+        "seasonXp": 0,
+        "lifetimeXp": 0,
+        "tier": { "tier": "iron", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
+        "season": null,
+        "domains": [
+          { "domain": "knowledge", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "english", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "career", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "health", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "personal", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 }
+        ],
+        "challenges": {
+          "daily": { "total": 1, "completed": 0 },
+          "weekly": { "total": 0, "completed": 0 },
+          "dailyXp": 0,
+          "dailyCap": 120,
+          "active": [
+            { "id": "q-omit-exp", "title": "Omitted Expiry", "titleVi": null, "period": "daily", "domain": "career", "status": "active", "progress": 0, "target": 1, "xpReward": 20, "xpGranted": 0 }
+          ]
+        },
+        "boss": null,
+        "identity": { "badge": null, "title": null },
+        "recentAchievements": [],
+        "updatedAt": "2026-12-05T08:00:00.000Z"
+      }
+    },
+    {
+      "name": "achievement_invalid_unlocked_at",
+      "valid": false,
+      "payload": {
+        "contractVersion": 1,
+        "seasonXp": 0,
+        "lifetimeXp": 0,
+        "tier": { "tier": "iron", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
+        "season": null,
+        "domains": [
+          { "domain": "knowledge", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "english", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "career", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "health", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "personal", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 }
+        ],
+        "challenges": { "daily": { "total": 0, "completed": 0 }, "weekly": { "total": 0, "completed": 0 }, "dailyXp": 0, "dailyCap": 120, "active": [] },
+        "boss": null,
+        "identity": { "badge": null, "title": null },
+        "recentAchievements": [
+          { "achievementTitle": "Career Builder", "unlockedAt": "2026-12-05T07:30:00", "xpGranted": 25 }
+        ],
+        "updatedAt": "2026-12-05T08:00:00.000Z"
+      }
+    },
+    {
+      "name": "season_invalid_starts_at",
+      "valid": false,
+      "payload": {
+        "contractVersion": 1,
+        "seasonXp": 0,
+        "lifetimeXp": 0,
+        "tier": { "tier": "iron", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
+        "season": {
+          "id": "2026-s1",
+          "label": "Bad Start",
+          "startsAt": "2026-01-01",
+          "endsAt": "2026-04-01T00:00:00.000Z",
+          "totalDays": 90,
+          "remainingDays": 18,
+          "timezone": "UTC",
+          "isActive": true
+        },
+        "domains": [
+          { "domain": "knowledge", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "english", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "career", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "health", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "personal", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 }
+        ],
+        "challenges": { "daily": { "total": 0, "completed": 0 }, "weekly": { "total": 0, "completed": 0 }, "dailyXp": 0, "dailyCap": 120, "active": [] },
+        "boss": null,
+        "identity": { "badge": null, "title": null },
+        "recentAchievements": [],
+        "updatedAt": "2026-12-05T08:00:00.000Z"
+      }
+    },
+    {
+      "name": "invalid_recent_achievement_cosmetic_title_vi",
+      "valid": false,
+      "payload": {
+        "contractVersion": 1,
+        "seasonXp": 0,
+        "lifetimeXp": 0,
+        "tier": { "tier": "iron", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
+        "season": null,
+        "domains": [
+          { "domain": "knowledge", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "english", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "career", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "health", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },
+          { "domain": "personal", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 }
+        ],
+        "challenges": { "daily": { "total": 0, "completed": 0 }, "weekly": { "total": 0, "completed": 0 }, "dailyXp": 0, "dailyCap": 120, "active": [] },
+        "boss": null,
+        "identity": { "badge": null, "title": null },
+        "recentAchievements": [
+          { "achievementTitle": "Good Title", "cosmeticTitleVi": 999, "unlockedAt": "2026-12-05T07:30:00.000Z", "xpGranted": 25 }
+        ],
+        "updatedAt": "2026-12-05T08:00:00.000Z"
+      }
     }
   ]
 }

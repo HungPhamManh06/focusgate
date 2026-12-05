@@ -51,6 +51,7 @@ fun RankSummaryCard(
     onRefresh: () -> Unit,
     onOpenWeb: () -> Unit,
     modifier: Modifier = Modifier,
+    statusKind: RankStatusKind = RankStatusKind.NONE,
 ) {
     val tr = { en: String, vi: String -> if (isVi) vi else en }
 
@@ -101,6 +102,49 @@ fun RankSummaryCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+
+                snapshot == null && statusKind == RankStatusKind.REVOKED -> {
+                    Text(
+                        text = tr(
+                            "This device was revoked.",
+                            "Thiết bị này đã bị thu hồi.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        text = tr(
+                            "Sign in and register this device again to view LIFE RANK.",
+                            "Hãy đăng nhập và đăng ký lại thiết bị để xem LIFE RANK.",
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                snapshot == null && statusKind == RankStatusKind.UNAUTHORIZED -> {
+                    Text(
+                        text = tr(
+                            "Session expired — sign in again.",
+                            "Phiên đăng nhập đã hết hạn — vui lòng đăng nhập lại.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    if (errorMessage != null) {
+                        Text(
+                            text = errorMessage,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
 
                 snapshot == null && errorMessage != null -> {

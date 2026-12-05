@@ -261,9 +261,55 @@ function asBoolean(record: Record<string, unknown>, key: string, context: string
   return value;
 }
 
+const STRICT_ISO_TIMESTAMP_RE =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?(Z|([+-])(\d{2}):(\d{2}))$/;
+
+function daysInGregorianMonth(year: number, month: number): number {
+  switch (month) {
+    case 2:
+      return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
+    case 4:
+    case 6:
+    case 9:
+    case 11:
+      return 30;
+    default:
+      return 31;
+  }
+}
+
+export function isValidRankIsoTimestamp(value: string): boolean {
+  const match = STRICT_ISO_TIMESTAMP_RE.exec(value);
+  if (!match) return false;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = Number(match[6]);
+  const tzSign = match[9];
+  const tzHour = match[10] ? Number(match[10]) : 0;
+  const tzMinute = match[11] ? Number(match[11]) : 0;
+
+  if (month < 1 || month > 12) return false;
+  if (day < 1 || day > daysInGregorianMonth(year, month)) return false;
+  if (hour < 0 || hour > 23) return false;
+  if (minute < 0 || minute > 59) return false;
+  if (second < 0 || second > 59) return false;
+
+  if (tzSign) {
+    if (tzMinute < 0 || tzMinute > 59) return false;
+    const totalOffsetMinutes = tzHour * 60 + tzMinute;
+    if (totalOffsetMinutes > 14 * 60) return false;
+  }
+
+  return !Number.isNaN(Date.parse(value));
+}
+
 function asTimestamp(record: Record<string, unknown>, key: string, context: string): string {
   const value = asString(record, key, context);
-  if (Number.isNaN(Date.parse(value))) fail(`${context}.${key}`, "not a valid date");
+  if (!isValidRankIsoTimestamp(value)) fail(`${context}.${key}`, "not a valid ISO-8601 timestamp");
   return value;
 }
 

@@ -15,6 +15,8 @@ object AgentPreferences {
     private const val KEY_ACCESS_TOKEN = "access_token"
     private const val KEY_REFRESH_TOKEN = "refresh_token"
     private const val KEY_USER_EMAIL = "user_email"
+    private const val KEY_USER_ID = "user_id"
+    private const val KEY_RANK_SESSION_VERIFIED = "rank_session_verified"
     private const val KEY_DEVICE_ID = "device_id"
     private const val KEY_PLAN_UNLOCKED = "plan_unlocked"
     private const val KEY_LAST_SYNC_AT = "last_sync_at"
@@ -74,17 +76,51 @@ object AgentPreferences {
     fun getUserEmail(context: Context): String? =
         prefs(context).getString(KEY_USER_EMAIL, null)?.takeIf { it.isNotBlank() }
 
+    fun getUserId(context: Context): String? =
+        prefs(context).getString(KEY_USER_ID, null)?.takeIf { it.isNotBlank() }
+
+    fun setUserId(context: Context, userId: String?) {
+        val previous = getUserId(context)
+        val normalized = userId?.trim()?.takeIf { it.isNotEmpty() }
+        if (previous != null && normalized != null && previous != normalized) {
+            clearRankPreferences(context)
+        }
+        val editor = prefs(context).edit()
+        if (normalized == null) {
+            editor.remove(KEY_USER_ID)
+        } else {
+            editor.putString(KEY_USER_ID, normalized)
+        }
+        editor.apply()
+    }
+
+    fun isRankSessionVerified(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_RANK_SESSION_VERIFIED, false)
+
+    fun setRankSessionVerified(context: Context, verified: Boolean) {
+        prefs(context).edit().putBoolean(KEY_RANK_SESSION_VERIFIED, verified).apply()
+    }
+
     fun saveAuthSession(
         context: Context,
         accessToken: String,
         refreshToken: String,
         email: String,
+        userId: String? = null,
     ) {
-        prefs(context).edit()
+        val previousUserId = getUserId(context)
+        val normalizedUserId = userId?.trim()?.takeIf { it.isNotEmpty() }
+        if (previousUserId != null && normalizedUserId != null && previousUserId != normalizedUserId) {
+            clearRankPreferences(context)
+        }
+        val editor = prefs(context).edit()
             .putString(KEY_ACCESS_TOKEN, accessToken)
             .putString(KEY_REFRESH_TOKEN, refreshToken)
             .putString(KEY_USER_EMAIL, email)
-            .apply()
+        if (normalizedUserId != null) {
+            editor.putString(KEY_USER_ID, normalizedUserId)
+        }
+        editor.apply()
     }
 
     fun clearAuthSession(context: Context) {
@@ -92,22 +128,32 @@ object AgentPreferences {
             .remove(KEY_ACCESS_TOKEN)
             .remove(KEY_REFRESH_TOKEN)
             .remove(KEY_USER_EMAIL)
+            .remove(KEY_USER_ID)
+            .putBoolean(KEY_RANK_SESSION_VERIFIED, false)
             .remove(KEY_DEVICE_ID)
             .putBoolean(KEY_PLAN_UNLOCKED, false)
             .remove(KEY_LAST_SYNC_AT)
             .apply()
-        context.applicationContext
-            .getSharedPreferences("focusgate_rank", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .apply()
+        clearRankPreferences(context)
     }
 
     fun getDeviceId(context: Context): String? =
         prefs(context).getString(KEY_DEVICE_ID, null)?.takeIf { it.isNotBlank() }
 
     fun setDeviceId(context: Context, deviceId: String) {
+        val previous = getDeviceId(context)
+        if (previous != null && previous != deviceId) {
+            clearRankPreferences(context)
+        }
         prefs(context).edit().putString(KEY_DEVICE_ID, deviceId).apply()
+    }
+
+    private fun clearRankPreferences(context: Context) {
+        context.applicationContext
+            .getSharedPreferences("focusgate_rank", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
     }
 
     fun isPlanUnlocked(context: Context): Boolean =

@@ -368,7 +368,7 @@ public sealed class RankClientTests : IDisposable
 
         using var doc = JsonDocument.Parse(File.ReadAllText(fixturePath!));
         var fixtures = doc.RootElement.GetProperty("fixtures");
-        Assert.True(fixtures.GetArrayLength() >= 16);
+        Assert.True(fixtures.GetArrayLength() >= 30);
 
         foreach (var entry in fixtures.EnumerateArray())
         {
@@ -387,6 +387,329 @@ public sealed class RankClientTests : IDisposable
             }
             Assert.True(expectedValid == actualValid, $"Fixture '{name}' expected valid={expectedValid}, got {actualValid}");
         }
+    }
+
+    [Fact]
+    public void RankClientParser_EnforcesStrictIso8601WithExplicitTimezoneAndValidCalendarDay()
+    {
+        Assert.True(RankClientParser.IsValidIsoTimestamp("2026-12-05T08:00:00.000Z"));
+        Assert.True(RankClientParser.IsValidIsoTimestamp("2026-12-05T15:00:00+07:00"));
+        Assert.True(RankClientParser.IsValidIsoTimestamp("2026-12-05T14:32:38.917+00:00"));
+        Assert.True(RankClientParser.IsValidIsoTimestamp("2024-02-29T08:00:00Z"));
+
+        Assert.False(RankClientParser.IsValidIsoTimestamp("2026-12-05"));
+        Assert.False(RankClientParser.IsValidIsoTimestamp("2026-12-05T08:00:00"));
+        Assert.False(RankClientParser.IsValidIsoTimestamp("2026-02-30T08:00:00Z"));
+        Assert.False(RankClientParser.IsValidIsoTimestamp("2026-02-29T08:00:00Z"));
+        Assert.False(RankClientParser.IsValidIsoTimestamp("not-a-timestamp"));
+        Assert.False(RankClientParser.IsValidIsoTimestamp(""));
+        Assert.False(RankClientParser.IsValidIsoTimestamp("2026-12-05T08:00:00+20:00"));
+    }
+
+    [Fact]
+    public async Task RankSessionCoordinator_DiscardsStaleSlowResponseAfterAccountSwitchAndDoesNotBlockNewSession()
+    {
+        var cache = new RankCacheStore(Path.Combine(_tempDir, "race-switch-cache.json"));
+        var userATcs = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var userARequestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var seenTokens = new List<string>();
+
+        using var http = new HttpClient(new AsyncStubHandler(async (req, ct) =>
+        {
+            var token = req.Headers.Authorization?.Parameter ?? "";
+            seenTokens.Add(token);
+            if (token == "token-A")
+            {
+                userARequestStarted.TrySetResult();
+                // Intentionally wait on TCS without obeying ct to simulate a slow/hung transport
+                // that still resolves later after account switch!
+                return await userATcs.Task;
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(ValidPayload(seasonXp: 120, lifetimeXp: 240), Encoding.UTF8, "application/json"),
+            };
+        }));
+        using var client = new AgentSyncClient(http);
+        var repo = new RankRepository(client, cache);
+        using var coordinator = new RankSessionCoordinator(repo);
+
+        coordinator.SetCredentials(new AgentCredentials(
+            "http://localhost:3000", "dev-A", "PC-A", "token-A", "ref-A", DateTimeOffset.UtcNow, "user-A"));
+
+        var slowTaskA = coordinator.RefreshAsync();
+        await userARequestStarted.Task;
+
+        // Account switch while Account A's request is still hung: must NOT block Account B!
+        coordinator.SetCredentials(new AgentCredentials(
+            "http://localhost:3000", "dev-B", "PC-B", "token-B", "ref-B", DateTimeOffset.UtcNow, "user-B"));
+        await coordinator.RefreshAsync();
+
+        Assert.Equal(RankLoadStatus.Fresh, coordinator.CurrentState.LastStatus);
+        Assert.Equal(120, coordinator.CurrentState.Summary?.SeasonXp);
+        Assert.True(coordinator.CurrentState.SessionVerified);
+        Assert.Equal(120, cache.Load("user-B", "dev-B")?.Summary.SeasonXp);
+
+        // Now Account A's slow request finally returns 640 XP -> must be discarded completely!
+        userATcs.TrySetResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(ValidPayload(seasonXp: 640, lifetimeXp: 1200), Encoding.UTF8, "application/json"),
+        });
+        await slowTaskA;
+
+        Assert.Equal(120, coordinator.CurrentState.Summary?.SeasonXp);
+        Assert.Equal("user-B", coordinator.CurrentCredentials?.UserId);
+        Assert.Equal(120, cache.Load("user-B", "dev-B")?.Summary.SeasonXp);
+        Assert.Null(cache.Load("user-A", "dev-A"));
+        Assert.Equal(["token-A", "token-B"], seenTokens);
+    }
+
+    [Fact]
+    public async Task RankSessionCoordinator_DiscardsSlowResponseAfterSignOut()
+    {
+        var cache = new RankCacheStore(Path.Combine(_tempDir, "race-signout-cache.json"));
+        var userATcs = new TaskCompletionSource<HttpResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var userARequestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var clearedCreds = false;
+
+        using var http = new HttpClient(new AsyncStubHandler(async (_, _) =>
+        {
+            userARequestStarted.TrySetResult();
+            return await userATcs.Task;
+        }));
+        using var client = new AgentSyncClient(http);
+        var repo = new RankRepository(client, cache);
+        using var coordinator = new RankSessionCoordinator(
+            repo,
+            clearCredentials: () => clearedCreds = true);
+
+        coordinator.SetCredentials(new AgentCredentials(
+            "http://localhost:3000", "dev-A", "PC-A", "token-A", "ref-A", DateTimeOffset.UtcNow, "user-A"));
+        var slowTask = coordinator.RefreshAsync();
+        await userARequestStarted.Task;
+
+        coordinator.SignOut();
+        Assert.True(clearedCreds);
+        Assert.Null(coordinator.CurrentCredentials);
+        Assert.Null(coordinator.CurrentState.Summary);
+        Assert.False(coordinator.CurrentState.SessionVerified);
+
+        userATcs.TrySetResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(ValidPayload(seasonXp: 640, lifetimeXp: 1200), Encoding.UTF8, "application/json"),
+        });
+        await slowTask;
+
+        Assert.Null(coordinator.CurrentState.Summary);
+        Assert.False(coordinator.CurrentState.SessionVerified);
+        Assert.Null(cache.Load("user-A", "dev-A"));
+    }
+
+    [Fact]
+    public async Task RankSessionCoordinator_401RefreshesSameAccountAndRetriesOnce()
+    {
+        var cache = new RankCacheStore(Path.Combine(_tempDir, "refresh-ok-cache.json"));
+        AgentCredentials? persisted = null;
+        var seenTokens = new List<string>();
+
+        using var http = new HttpClient(new StubHandler(req =>
+        {
+            var token = req.Headers.Authorization?.Parameter ?? "";
+            seenTokens.Add(token);
+            if (token == "expired-jwt")
+            {
+                return new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    Content = new StringContent("""{"error":"expired"}""", Encoding.UTF8, "application/json"),
+                };
+            }
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(ValidPayload(seasonXp: 777, lifetimeXp: 1400), Encoding.UTF8, "application/json"),
+            };
+        }));
+        using var client = new AgentSyncClient(http);
+        var repo = new RankRepository(client, cache);
+        using var coordinator = new RankSessionCoordinator(
+            repo,
+            saveCredentials: creds => persisted = creds,
+            refreshSessionAsync: (_, _) =>
+                Task.FromResult<SupabaseAuthResult?>(new SupabaseAuthResult("fresh-jwt", "fresh-ref", "user-1")));
+
+        coordinator.SetCredentials(new AgentCredentials(
+            "http://localhost:3000", "dev-1", "PC-1", "expired-jwt", "old-ref", DateTimeOffset.UtcNow, "user-1"));
+
+        await coordinator.RefreshAsync();
+
+        Assert.Equal(["expired-jwt", "fresh-jwt"], seenTokens);
+        Assert.Equal(RankLoadStatus.Fresh, coordinator.CurrentState.LastStatus);
+        Assert.Equal(777, coordinator.CurrentState.Summary?.SeasonXp);
+        Assert.True(coordinator.CurrentState.SessionVerified);
+        Assert.Equal("fresh-jwt", persisted?.AccessToken);
+        Assert.Equal("fresh-ref", persisted?.RefreshToken);
+        Assert.False(persisted?.SessionInvalidated ?? true);
+    }
+
+    [Fact]
+    public async Task RankSessionCoordinator_401RejectsMismatchedRefreshUserAndFailedRefreshNeverShowsCache()
+    {
+        var cache = new RankCacheStore(Path.Combine(_tempDir, "refresh-fail-cache.json"));
+        cache.Save("user-1", "dev-1", ValidPayload(seasonXp: 500, lifetimeXp: 900), DateTimeOffset.UtcNow);
+        AgentCredentials? persisted = null;
+
+        using var http = new HttpClient(new StubHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent("""{"error":"unauthorized"}""", Encoding.UTF8, "application/json"),
+            }));
+        using var client = new AgentSyncClient(http);
+        var repo = new RankRepository(client, cache);
+
+        // Case 1: Refresh returns a DIFFERENT userId -> must NOT retry under old account!
+        using var mismatchCoord = new RankSessionCoordinator(
+            repo,
+            saveCredentials: creds => persisted = creds,
+            refreshSessionAsync: (_, _) =>
+                Task.FromResult<SupabaseAuthResult?>(new SupabaseAuthResult("other-jwt", "other-ref", "user-2")));
+        mismatchCoord.SetCredentials(new AgentCredentials(
+            "http://localhost:3000", "dev-1", "PC-1", "expired-jwt", "old-ref", DateTimeOffset.UtcNow, "user-1"));
+        await mismatchCoord.RefreshAsync();
+
+        Assert.Equal(RankLoadStatus.Unauthorized, mismatchCoord.CurrentState.LastStatus);
+        Assert.Null(mismatchCoord.CurrentState.Summary);
+        Assert.False(mismatchCoord.CurrentState.SessionVerified);
+        Assert.True(persisted?.SessionInvalidated ?? false);
+        Assert.Null(cache.Load("user-1", "dev-1"));
+
+        // Case 2: Restart with invalidated credentials while offline -> NEVER shows cache!
+        using var offlineHttp = new HttpClient(new StubHandler(_ => throw new HttpRequestException("Offline")));
+        using var offlineClient = new AgentSyncClient(offlineHttp);
+        var offlineRepo = new RankRepository(offlineClient, cache);
+        using var restartedCoord = new RankSessionCoordinator(offlineRepo);
+        restartedCoord.SetCredentials(persisted);
+        await restartedCoord.RefreshAsync();
+
+        Assert.Equal(RankLoadStatus.Unauthorized, restartedCoord.CurrentState.LastStatus);
+        Assert.Null(restartedCoord.CurrentState.Summary);
+        Assert.False(restartedCoord.CurrentState.SessionVerified);
+    }
+
+    [Fact]
+    public void RankCacheStore_ClearIfMatchesNeverDeletesNewlySignedInSessionCache()
+    {
+        var cache = new RankCacheStore(Path.Combine(_tempDir, "conditional-clear-cache.json"));
+        var now = DateTimeOffset.UtcNow;
+
+        cache.Save("user-B", "dev-B1", ValidPayload(seasonXp: 320, lifetimeXp: 640), now);
+
+        // Old session cleanup for (user-A, dev-A1) or (user-B, dev-B2) must NOT delete user-B's dev-B1 cache
+        Assert.False(cache.ClearIfMatches("user-A", "dev-A1"));
+        Assert.False(cache.ClearIfMatches("user-B", "dev-B2"));
+        Assert.Equal(320, cache.Load("user-B", "dev-B1")?.Summary.SeasonXp);
+
+        // Exact match (user-B, dev-B1) deletes it
+        Assert.True(cache.ClearIfMatches("user-B", "dev-B1"));
+        Assert.Null(cache.Load("user-B", "dev-B1"));
+    }
+
+    [Fact]
+    public async Task RankSessionCoordinator_403RevokedDeletesCacheAndRestartDoesNotResurfaceIt()
+    {
+        var cachePath = Path.Combine(_tempDir, "revoked-cache.json");
+        var cache = new RankCacheStore(cachePath);
+        cache.Save("user-1", "dev-revoked", ValidPayload(seasonXp: 880, lifetimeXp: 1500), DateTimeOffset.UtcNow);
+        AgentCredentials? persisted = null;
+
+        using var http = new HttpClient(new StubHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.Forbidden)
+            {
+                Content = new StringContent("""{"error":{"code":"device_revoked"}}""", Encoding.UTF8, "application/json"),
+            }));
+        using var client = new AgentSyncClient(http);
+        var repo = new RankRepository(client, cache);
+        using var coordinator = new RankSessionCoordinator(
+            repo,
+            saveCredentials: creds => persisted = creds);
+
+        coordinator.SetCredentials(new AgentCredentials(
+            "http://localhost:3000", "dev-revoked", "PC-1", "jwt-1", "ref-1", DateTimeOffset.UtcNow, "user-1"));
+        await coordinator.RefreshAsync();
+
+        Assert.Equal(RankLoadStatus.Revoked, coordinator.CurrentState.LastStatus);
+        Assert.Null(coordinator.CurrentState.Summary);
+        Assert.False(coordinator.CurrentState.SessionVerified);
+        Assert.False(File.Exists(cachePath));
+        Assert.Null(cache.Load("user-1", "dev-revoked"));
+
+        // Simulated restart with saved invalidated credentials -> never falls back to revoked snapshot
+        using var restarted = new RankSessionCoordinator(repo);
+        restarted.SetCredentials(persisted);
+        await restarted.RefreshAsync();
+        Assert.Null(restarted.CurrentState.Summary);
+    }
+
+    [Fact]
+    public async Task RankSessionCoordinator_NetworkOr5xxPreservesValidSameIdentityCacheAsStale()
+    {
+        var cache = new RankCacheStore(Path.Combine(_tempDir, "offline-cache.json"));
+        var savedAt = new DateTimeOffset(2026, 12, 5, 7, 45, 0, TimeSpan.Zero);
+        cache.Save("user-1", "dev-1", ValidPayload(seasonXp: 640, lifetimeXp: 1200), savedAt);
+
+        using var http503 = new HttpClient(new StubHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            {
+                Content = new StringContent("""{"error":{"code":"rank_read_failed"}}""", Encoding.UTF8, "application/json"),
+            }));
+        using var client503 = new AgentSyncClient(http503);
+        var repo503 = new RankRepository(client503, cache);
+        using var coordinator = new RankSessionCoordinator(repo503);
+
+        coordinator.SetCredentials(new AgentCredentials(
+            "http://localhost:3000", "dev-1", "PC-1", "jwt-1", "ref-1", DateTimeOffset.UtcNow, "user-1"));
+        // Before verification, cache is not exposed
+        Assert.Null(coordinator.CurrentState.Summary);
+
+        await coordinator.RefreshAsync();
+
+        Assert.Equal(RankLoadStatus.Failed, coordinator.CurrentState.LastStatus);
+        Assert.True(coordinator.CurrentState.IsStale);
+        Assert.Equal(640, coordinator.CurrentState.Summary?.SeasonXp);
+        Assert.Equal(savedAt, coordinator.CurrentState.FetchedAtUtc);
+    }
+
+    [Fact]
+    public async Task RankSessionCoordinator_MarshalsStateUpdatesToUiDispatcherAndStopsAfterDispose()
+    {
+        var cache = new RankCacheStore(Path.Combine(_tempDir, "ui-dispatch-cache.json"));
+        var dispatchedCount = 0;
+        var seenStates = new List<RankSessionState>();
+        using var http = new HttpClient(new StubHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(ValidPayload(seasonXp: 420, lifetimeXp: 800), Encoding.UTF8, "application/json"),
+            }));
+        using var client = new AgentSyncClient(http);
+        var repo = new RankRepository(client, cache);
+        using var coordinator = new RankSessionCoordinator(
+            repo,
+            dispatchToUi: action =>
+            {
+                Interlocked.Increment(ref dispatchedCount);
+                action();
+            });
+        coordinator.StateChanged += s => seenStates.Add(s);
+
+        coordinator.SetCredentials(new AgentCredentials(
+            "http://localhost:3000", "dev-1", "PC-1", "jwt-1", null, DateTimeOffset.UtcNow, "user-1"));
+        await coordinator.RefreshAsync();
+
+        Assert.True(dispatchedCount >= 2);
+        Assert.Contains(seenStates, s => s.LastStatus == RankLoadStatus.Fresh && s.Summary?.SeasonXp == 420);
+
+        var countBeforeDispose = seenStates.Count;
+        coordinator.Dispose();
+        coordinator.SignOut();
+        Assert.Equal(countBeforeDispose, seenStates.Count);
     }
 
     [Fact]
@@ -428,9 +751,58 @@ public sealed class RankClientTests : IDisposable
         Assert.Contains("Sign in", unauthEn.Headline);
     }
 
+    [Fact]
+    public async Task RankSessionCoordinator_WebViewTransitionDiscardedWhenSignedOutMidRegistration()
+    {
+        var cache = new RankCacheStore(Path.Combine(_tempDir, "transition-signout-cache.json"));
+        var regTcs = new TaskCompletionSource<DeviceRegistrationResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var regStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var savedCount = 0;
+
+        using var http = new HttpClient(new StubHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(ValidPayload(seasonXp: 999, lifetimeXp: 1500), Encoding.UTF8, "application/json"),
+            }));
+        using var client = new AgentSyncClient(http);
+        var repo = new RankRepository(client, cache);
+        using var coordinator = new RankSessionCoordinator(
+            repo,
+            saveCredentials: _ => Interlocked.Increment(ref savedCount));
+
+        var transitionTask = coordinator.ApplySessionTransitionAsync(
+            accessToken: "token-A",
+            refreshToken: "ref-A",
+            sessionUserId: "user-A",
+            apiBaseUrl: "http://localhost:3000",
+            deviceName: "PC-A",
+            registerDeviceAsync: async (_, _, _, _) =>
+            {
+                regStarted.TrySetResult();
+                return await regTcs.Task;
+            });
+
+        await regStarted.Task;
+        coordinator.SignOut();
+
+        regTcs.TrySetResult(new DeviceRegistrationResult("dev-A", "PC-A", "windows", "active", "user-A"));
+        var applied = await transitionTask;
+
+        Assert.Null(applied);
+        Assert.Equal(0, savedCount);
+        Assert.Null(coordinator.CurrentCredentials);
+        Assert.Null(coordinator.CurrentState.Summary);
+    }
+
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             => Task.FromResult(responder(request));
+    }
+
+    private sealed class AsyncStubHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => responder(request, cancellationToken);
     }
 }

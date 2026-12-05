@@ -2,6 +2,8 @@ package com.focusgate.app.rank
 
 import com.focusgate.app.policy.RemotePolicySync
 import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.YearMonth
 
 /**
  * LIFE RANK summary as Android reads it (Phase 8).
@@ -360,13 +362,53 @@ object RankSnapshotParser {
         )
     }
 
-    private fun parseIsoTimestamp(raw: String, context: String): Instant = try {
-        Instant.parse(raw)
-    } catch (_: Exception) {
-        try {
-            java.time.OffsetDateTime.parse(raw).toInstant()
+    private val STRICT_ISO_TIMESTAMP_RE =
+        Regex("""^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?(Z|([+-])(\d{2}):(\d{2}))$""")
+
+    fun isValidIsoTimestamp(raw: String): Boolean {
+        if (raw.isEmpty()) return false
+        val match = STRICT_ISO_TIMESTAMP_RE.matchEntire(raw) ?: return false
+
+        val year = match.groupValues[1].toIntOrNull() ?: return false
+        val month = match.groupValues[2].toIntOrNull() ?: return false
+        val day = match.groupValues[3].toIntOrNull() ?: return false
+        val hour = match.groupValues[4].toIntOrNull() ?: return false
+        val minute = match.groupValues[5].toIntOrNull() ?: return false
+        val second = match.groupValues[6].toIntOrNull() ?: return false
+
+        if (year < 1 || month !in 1..12) return false
+        val maxDay = try {
+            YearMonth.of(year, month).lengthOfMonth()
         } catch (_: Exception) {
-            throw RankContractException("$context is not a valid timestamp")
+            return false
+        }
+        if (day !in 1..maxDay) return false
+        if (hour !in 0..23 || minute !in 0..59 || second !in 0..59) return false
+
+        val tzSign = match.groupValues[9]
+        if (tzSign.isNotEmpty()) {
+            val tzHour = match.groupValues[10].toIntOrNull() ?: return false
+            val tzMinute = match.groupValues[11].toIntOrNull() ?: return false
+            if (tzMinute !in 0..59) return false
+            if (tzHour * 60 + tzMinute > 14 * 60) return false
+        }
+
+        return try {
+            OffsetDateTime.parse(raw)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun parseIsoTimestamp(raw: String, context: String): Instant {
+        if (!isValidIsoTimestamp(raw)) {
+            throw RankContractException("$context is not a valid ISO-8601 timestamp")
+        }
+        return try {
+            OffsetDateTime.parse(raw).toInstant()
+        } catch (_: Exception) {
+            throw RankContractException("$context is not a valid ISO-8601 timestamp")
         }
     }
 
@@ -389,7 +431,7 @@ object RankSnapshotParser {
     private fun Map<String, Any?>.stringOrNull(key: String, context: String): String? {
         val value = this[key] ?: return null
         if (value !is String) throw RankContractException("$context.$key must be a string or null")
-        return value.takeIf { it.isNotEmpty() }
+        return value.trim().takeIf { it.isNotEmpty() }
     }
 
     private fun Number.toExactInt(context: String): Int {

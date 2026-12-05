@@ -1,6 +1,9 @@
 import type { PGlite } from "@electric-sql/pglite";
 import type { RankClientAchievementActivity } from "@focusgate/shared-contracts";
-import { RANK_CLIENT_MAX_RECENT_ACHIEVEMENTS } from "@focusgate/shared-contracts";
+import {
+  RANK_CLIENT_MAX_RECENT_ACHIEVEMENTS,
+  isValidRankIsoTimestamp,
+} from "@focusgate/shared-contracts";
 
 /**
  * Local PGlite read for the native "recent achievements" band, plus the payload
@@ -46,7 +49,7 @@ function count(record: Record<string, unknown>, key: string, context: string): n
 
 function timestamp(record: Record<string, unknown>, key: string, context: string): string {
   const value = requiredString(record, key, context);
-  if (Number.isNaN(Date.parse(value))) throw invalid(`${context}.${key} is not a valid date`);
+  if (!isValidRankIsoTimestamp(value)) throw invalid(`${context}.${key} is not a valid date`);
   return value;
 }
 

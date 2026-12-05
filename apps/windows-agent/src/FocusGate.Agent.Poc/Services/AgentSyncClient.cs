@@ -47,6 +47,9 @@ public sealed record UsageUploadResult(int Accepted, int Duplicates);
 /// </summary>
 public sealed class AgentSyncClient : IDisposable
 {
+    public const string DefaultSupabaseUrl = "https://dyfdeceiszmxozdqugon.supabase.co";
+    public const string DefaultSupabaseAnonKey = "sb_publishable_TPpxronGIazapp2ylFORIw_ejce1q9C";
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly HttpClient _http;
     private readonly bool _ownsHttp;
@@ -211,18 +214,65 @@ public sealed class AgentSyncClient : IDisposable
         using var doc = await JsonDocument.ParseAsync(
             await response.Content.ReadAsStreamAsync(cancellationToken),
             cancellationToken: cancellationToken);
-        var root = doc.RootElement;
+        return ParseSupabaseAuthResult(doc.RootElement, "Supabase sign-in response missing access_token.");
+    }
+
+    public async Task<SupabaseAuthResult> RefreshSessionAsync(
+        string supabaseUrl,
+        string anonKey,
+        string refreshToken,
+        CancellationToken cancellationToken = default)
+    {
+        var baseUri = NormalizeBaseUrl(supabaseUrl);
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            new Uri(baseUri, "/auth/v1/token?grant_type=refresh_token"));
+        request.Headers.TryAddWithoutValidation("apikey", anonKey);
+        request.Content = JsonContent.Create(new
+        {
+            refresh_token = refreshToken,
+        });
+
+        using var response = await _http.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new HttpRequestException(
+                $"Supabase session refresh failed ({(int)response.StatusCode}): {body}",
+                null,
+                response.StatusCode);
+        }
+
+        using var doc = await JsonDocument.ParseAsync(
+            await response.Content.ReadAsStreamAsync(cancellationToken),
+            cancellationToken: cancellationToken);
+        return ParseSupabaseAuthResult(doc.RootElement, "Supabase refresh response missing access_token.");
+    }
+
+    private static SupabaseAuthResult ParseSupabaseAuthResult(JsonElement root, string missingTokenMessage)
+    {
         if (!root.TryGetProperty("access_token", out var accessTokenEl) ||
             string.IsNullOrWhiteSpace(accessTokenEl.GetString()))
         {
-            throw new InvalidDataException("Supabase sign-in response missing access_token.");
+            throw new InvalidDataException(missingTokenMessage);
         }
 
         var accessToken = accessTokenEl.GetString()!;
         var refreshToken = root.TryGetProperty("refresh_token", out var refreshEl)
             ? refreshEl.GetString()
             : null;
-        return new SupabaseAuthResult(accessToken, refreshToken);
+        string? userId = null;
+        if (root.TryGetProperty("user", out var userEl) &&
+            userEl.ValueKind == JsonValueKind.Object &&
+            userEl.TryGetProperty("id", out var userIdEl))
+        {
+            var rawUserId = userIdEl.GetString();
+            if (!string.IsNullOrWhiteSpace(rawUserId))
+            {
+                userId = rawUserId;
+            }
+        }
+        return new SupabaseAuthResult(accessToken, refreshToken, userId);
     }
 
     public async Task PushDiscoveredAppsAsync(
@@ -391,7 +441,7 @@ public sealed class AgentSyncClient : IDisposable
     }
 }
 
-public sealed record SupabaseAuthResult(string AccessToken, string? RefreshToken);
+public sealed record SupabaseAuthResult(string AccessToken, string? RefreshToken, string? UserId = null);
 
 public sealed record AiChatReply(
     string Reply,

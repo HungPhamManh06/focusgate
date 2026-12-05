@@ -8,27 +8,19 @@ import {
   getRankRecentAchievements,
 } from "@/lib/data/rank-achievements";
 import { resolveRankDeviceAccess } from "@/lib/data/rank-device-access";
-import { buildRankClientSummary } from "@/lib/data/rank-client-summary";
 import {
-  RANK_API_GUARD_MESSAGES,
-  type RankApiAuthMode,
-  resolveRankApiGuard,
+  RANK_NO_STORE_HEADERS,
+  handleRankGetRequest,
 } from "@/lib/domain/rank-native-api";
-import { isRankDeviceId } from "@/lib/data/rank-device-access-local";
 import { getSupabaseContext } from "@/lib/supabase/data-client";
-import {
-  isAuthorizedApiRequest,
-  parseAuthorizationHeader,
-} from "@/lib/supabase/api-auth";
+import { isAuthorizedApiRequest } from "@/lib/supabase/api-auth";
 
 export const dynamic = "force-dynamic";
-
-const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 
 /**
  * `GET /api/agent/rank` — read-only LIFE RANK summary for native clients.
  *
- * Phase 8. Android and the Windows agent render progression; they never decide
+ * Phase 8/9. Android and the Windows agent render progression; they never decide
  * it. This route:
  *   * authenticates the bearer token (or the session cookie for the web shell);
  *   * verifies that a supplied `deviceId` belongs to the caller and is active;
@@ -43,68 +35,39 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
  * code, so a client keeps showing its cached snapshot instead of a fake "0 XP".
  */
 
-function errorResponse(code: string, message: string, status: number) {
-  return NextResponse.json({ error: { code, message } }, { status, headers: NO_STORE_HEADERS });
-}
-
 export async function GET(request: Request) {
-  const auth = parseAuthorizationHeader(request);
-  const authMode: RankApiAuthMode = auth.present ? "bearer" : "cookie";
-  const authorized = await isAuthorizedApiRequest(request);
+  let cachedCtx: SupabaseSessionContext | null = null;
 
-  let ctx: SupabaseSessionContext | null = null;
-  let sessionResolved = authorized;
-  if (authorized) {
-    try {
-      ctx = await getSupabaseContext(request);
-    } catch {
-      // A configured deployment with no resolvable session is an auth failure,
-      // not a backend failure.
-      sessionResolved = false;
-    }
-  }
-
-  const deviceId = new URL(request.url).searchParams.get("deviceId");
-
-  let deviceAccess = "ok" as Awaited<ReturnType<typeof resolveRankDeviceAccess>>;
-  if (authorized && sessionResolved && isRankDeviceId(deviceId)) {
-    try {
-      deviceAccess = await resolveRankDeviceAccess(ctx, deviceId);
-    } catch (error) {
-      return errorResponse("rank_read_failed", friendlyDbError(error), 503);
-    }
-  }
-
-  const guard = resolveRankApiGuard({
-    authorized,
-    sessionResolved,
-    authMode,
-    deviceId,
-    deviceAccess,
+  const response = await handleRankGetRequest(request, {
+    isAuthorized: isAuthorizedApiRequest,
+    resolveSession: async (req) => {
+      try {
+        cachedCtx = await getSupabaseContext(req);
+        return { resolved: true, userId: cachedCtx?.userId ?? null };
+      } catch {
+        // A configured deployment with no resolvable session is an auth failure,
+        // not a backend failure.
+        return { resolved: false, userId: null };
+      }
+    },
+    checkDeviceAccess: (_req, _userId, deviceId) =>
+      resolveRankDeviceAccess(cachedCtx, deviceId),
+    loadSummaryInputs: async (req) => {
+      const [overview, challenges, recentAchievements, identity] = await Promise.all([
+        getRankOverviewReadOnly(req),
+        getRankChallengeOverviewReadOnly(req),
+        getRankRecentAchievements(req),
+        getRankEquippedIdentity(req),
+      ]);
+      return { overview, challenges, recentAchievements, identity };
+    },
+    formatDbError: friendlyDbError,
   });
-  if (guard.status !== 200) {
-    return errorResponse(guard.code, RANK_API_GUARD_MESSAGES[guard.code], guard.status);
-  }
 
-  try {
-    const [overview, challenges, recentAchievements, identity] = await Promise.all([
-      getRankOverviewReadOnly(request),
-      getRankChallengeOverviewReadOnly(request),
-      getRankRecentAchievements(request),
-      getRankEquippedIdentity(request),
-    ]);
-
-    const summary = buildRankClientSummary({
-      overview,
-      challenges,
-      recentAchievements,
-      identity,
-    });
-
-    return NextResponse.json(summary, { headers: NO_STORE_HEADERS });
-  } catch (error) {
-    return errorResponse("rank_read_failed", friendlyDbError(error), 503);
-  }
+  return NextResponse.json(response.body, {
+    status: response.status,
+    headers: response.headers,
+  });
 }
 
 /**
@@ -120,7 +83,7 @@ function methodNotAllowed() {
         message: "LIFE RANK is read-only for native clients.",
       },
     },
-    { status: 405, headers: { ...NO_STORE_HEADERS, Allow: "GET" } },
+    { status: 405, headers: { ...RANK_NO_STORE_HEADERS, Allow: "GET" } },
   );
 }
 

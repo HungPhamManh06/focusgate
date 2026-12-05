@@ -218,9 +218,6 @@ fun HomeScreen(
     val rankState = rememberRankSummaryState(context)
 
     LaunchedEffect(Unit) {
-        if (AgentPreferences.getAccessToken(context) != null) {
-            rankState.primeFromCache()
-        }
         availableUpdate = AppUpdater.checkForUpdate()
         if (AgentPreferences.getAccessToken(context) != null) {
             withContext(Dispatchers.IO) {
@@ -352,6 +349,7 @@ fun HomeScreen(
                 planSnapshot = snapshot
                 planUnlocked = snapshot.unlocked
                 banner = "Synced with FocusGate web."
+                launch { rankState.refresh() }
             } catch (e: Exception) {
                 syncError = e.message ?: "Sign in failed."
             } finally {
@@ -394,6 +392,7 @@ fun HomeScreen(
 
     fun signOutFromWeb() {
         AgentPreferences.clearAuthSession(context)
+        rankState.clear()
         signedInEmail = null
         planSnapshot = null
         planUnlocked = false
@@ -2683,6 +2682,7 @@ fun HomeScreen(
                         stale = rankState.stale,
                         errorMessage = rankState.error,
                         lastSyncLabel = rankState.lastSyncLabel(),
+                        statusKind = rankState.statusKind,
                         onRefresh = { scope.launch { rankState.refresh() } },
                         onOpenWeb = {
                             requestedWebUrl = "${AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')}/rank"
