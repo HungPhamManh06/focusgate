@@ -108,6 +108,8 @@ import com.focusgate.app.policy.ProtectionEvaluator
 import com.focusgate.app.policy.ProtectionLevel
 import com.focusgate.app.policy.RemotePlanSnapshot
 import com.focusgate.app.service.AppUsageMonitorService
+import com.focusgate.app.ui.rank.RankSummaryCard
+import com.focusgate.app.ui.rank.rememberRankSummaryState
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.AppUpdateInfo
 import com.focusgate.app.util.AppUpdater
@@ -213,7 +215,10 @@ fun HomeScreen(
     }
     var showCompletedTodayTasks by remember { mutableStateOf(false) }
 
+    val rankState = rememberRankSummaryState(context)
+
     LaunchedEffect(Unit) {
+        rankState.primeFromCache()
         availableUpdate = AppUpdater.checkForUpdate()
         if (AgentPreferences.getAccessToken(context) != null) {
             withContext(Dispatchers.IO) {
@@ -249,6 +254,8 @@ fun HomeScreen(
     val isOperationInProgress = activeOperations > 0
 
     var signedInEmail by remember { mutableStateOf(AgentPreferences.getUserEmail(context)) }
+    var requestedWebUrl by remember { mutableStateOf<String?>(null) }
+    var requestedWebUrlVersion by remember { mutableIntStateOf(0) }
     var emailInput by remember { mutableStateOf(AgentPreferences.getUserEmail(context) ?: "") }
     var language by remember { mutableStateOf(AgentPreferences.getLanguage(context)) }
     val isVi = language == "vi"
@@ -312,6 +319,9 @@ fun HomeScreen(
                     .orEmpty()
                 AgentPreferences.setWidgetTasksPreview(context, topMustDos)
                 FocusGateWidgetProvider.updateAll(context)
+                if (!silent) {
+                    launch { rankState.refresh() }
+                }
             } catch (e: Exception) {
                 if (!silent) syncError = e.message ?: "Could not sync plan."
             } finally {
@@ -450,6 +460,9 @@ fun HomeScreen(
             if (event == Lifecycle.Event.ON_RESUME) {
                 refreshRuntime()
                 syncPlanFromWeb(silent = true)
+                if (AgentPreferences.getAccessToken(context) != null) {
+                    scope.launch { rankState.refresh() }
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -458,10 +471,13 @@ fun HomeScreen(
 
     LaunchedEffect(signedInEmail) {
         if (signedInEmail != null) {
+            rankState.refresh()
             while (true) {
                 syncPlanFromWeb(silent = true)
                 delay(15_000L)
             }
+        } else {
+            rankState.clear()
         }
     }
 
@@ -1090,6 +1106,8 @@ fun HomeScreen(
         if (activeTab == HomeBottomTab.WEB) {
             WebDashboardScreen(
                 isVi = isVi,
+                requestedUrl = requestedWebUrl,
+                requestedUrlVersion = requestedWebUrlVersion,
                 onSyncToNative = {
                     if (signedInEmail != null) syncPlanFromWeb()
                     bottomTab = HomeBottomTab.TODAY
@@ -2655,6 +2673,23 @@ fun HomeScreen(
             }
 
             if (signedInEmail != null) {
+                item {
+                    RankSummaryCard(
+                        snapshot = rankState.snapshot,
+                        isVi = isVi,
+                        loading = rankState.loading,
+                        stale = rankState.stale,
+                        errorMessage = rankState.error,
+                        lastSyncLabel = rankState.lastSyncLabel(),
+                        onRefresh = { scope.launch { rankState.refresh() } },
+                        onOpenWeb = {
+                            requestedWebUrl = "${AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')}/rank"
+                            requestedWebUrlVersion += 1
+                            bottomTab = HomeBottomTab.WEB
+                        },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
                 item {
                     LaunchedEffect(planSyncBusy) {
                         language = AgentPreferences.getLanguage(context)

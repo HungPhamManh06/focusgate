@@ -11,6 +11,7 @@
 import type { RankDomain } from "./rank.ts";
 
 export * from "./rank.ts";
+export * from "./rank-client.ts";
 
 export type TaskKind = "must_do" | "should_do" | "bonus";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";

@@ -21,7 +21,7 @@
  *   * exits non-zero only when a check actually fails.
  *
  * What it does not do: it never touches an end-user account, never deploys and
- * never runs a migration. Apply migrations 0001–0027 first (Supabase CLI or the
+ * never runs a migration. Apply migrations 0001–0028 first (Supabase CLI or the
  * runbook).
  */
 import pg from "pg";
@@ -109,6 +109,43 @@ async function asUser(client, userId, fn) {
   }
 }
 
+/**
+ * Runs `fn` on a **real** authenticated session: JWT claims *and*
+ * `set local role authenticated`, which is what makes row level security apply.
+ * `asUser()` above stays the database-owner helper for internal functions whose
+ * EXECUTE privilege is revoked from `authenticated`.
+ */
+async function asAuthenticated(client, userId, fn) {
+  await client.query("begin");
+  try {
+    await client.query("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
+    await client.query("select set_config('request.jwt.claims', $1, true)", [
+      JSON.stringify({ sub: userId, role: "authenticated" }),
+    ]);
+    await client.query("set local role authenticated");
+    const result = await fn();
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  }
+}
+
+/** Runs `fn` as `anon`, to prove the rank RPCs are not callable signed-out. */
+async function asAnon(client, fn) {
+  await client.query("begin");
+  try {
+    await client.query("set local role anon");
+    const result = await fn();
+    await client.query("commit");
+    return result;
+  } catch (error) {
+    await client.query("rollback").catch(() => undefined);
+    throw error;
+  }
+}
+
 async function seedXp(client, userId, seasonId, xp, domain = "personal") {
   // Yesterday, so the fixture never consumes today's 120 XP allowance.
   await client.query("select set_config('focusgate.rank', 'on', false)");
@@ -166,12 +203,14 @@ try {
     `select
        to_regprocedure('public.fn_rank_net_xp(uuid,uuid,text)') is not null as net_xp,
        to_regprocedure('public.rpc_equip_rank_unlock(uuid,text)') is not null as equip,
-       to_regprocedure('public.rpc_get_rank_achievements()') is not null as achievements`,
+       to_regprocedure('public.rpc_get_rank_achievements()') is not null as achievements,
+       to_regprocedure('public.rpc_get_rank_equipped_identity()') is not null as identity,
+       to_regprocedure('public.rpc_get_rank_recent_achievements(integer)') is not null as recent`,
   );
   const flags = schema.rows[0];
   check(
-    "migration: 0027 net-XP helper and the Phase 6 RPCs are deployed",
-    flags.net_xp && flags.equip && flags.achievements,
+    "migration: 0027 net-XP helper, Phase 6 RPCs and the 0028 native reads are deployed",
+    flags.net_xp && flags.equip && flags.achievements && flags.identity && flags.recent,
     JSON.stringify(flags),
   );
 
@@ -393,6 +432,12 @@ try {
     await evalB;
     await connB.query("commit");
 
+    // 2,100 Career XP legitimately unlocks several achievements
+    // (career-builder, season-climber, diamond-path, ...), so counting every
+    // `source = 'achievement'` row would be the wrong boundary. Idempotency is
+    // per achievement: count the ledger row whose `source_id` is this instance.
+    // A spent daily cap legitimately pays 0 XP, hence "at most one" plus "never
+    // more than the definition rewards".
     const unlockState = await setup.query(
       `select
          (select count(*)::int from public.rank_user_achievements ua
@@ -401,15 +446,124 @@ try {
          (select count(*)::int from public.rank_user_unlocks uu
             join public.rank_unlock_definitions d on d.id = uu.definition_id
            where uu.user_id = $1 and d.key = 'diamond-shard') as unlocks,
-         (select count(*)::int from public.rank_xp_ledger
-           where user_id = $1 and source = 'achievement') as rewards`,
+         (select ua.id from public.rank_user_achievements ua
+            join public.rank_achievement_definitions d on d.id = ua.definition_id
+           where ua.user_id = $1 and d.key = 'diamond-path'
+           limit 1) as instance_id`,
       [USER_B],
     );
     const unlock = unlockState.rows[0];
+
+    const diamondRewardState = unlock.instance_id
+      ? await setup.query(
+          `select
+             (select count(*)::int from public.rank_xp_ledger
+               where user_id = $1 and source = 'achievement' and source_id = $2) as rewards,
+             (select coalesce(sum(xp), 0)::int from public.rank_xp_ledger
+               where user_id = $1 and source = 'achievement' and source_id = $2 and xp > 0) as paid,
+             (select xp_reward from public.rank_achievement_definitions
+               where key = 'diamond-path') as reward`,
+          [USER_B, unlock.instance_id],
+        )
+      : { rows: [{ rewards: 0, paid: 0, reward: 0 }] };
+    const diamondReward = diamondRewardState.rows[0];
+
     check(
-      "race: two simultaneous evaluations create one instance, one unlock and one reward",
-      unlock.instances === 1 && unlock.unlocks === 1 && unlock.rewards <= 1,
+      "race: the diamond-path instance exists exactly once with its own cosmetic",
+      unlock.instances === 1 && unlock.unlocks === 1 && Boolean(unlock.instance_id),
       JSON.stringify(unlock),
+    );
+    check(
+      "race: two evaluations ledger at most one reward for that achievement instance",
+      diamondReward.rewards <= 1 && diamondReward.paid <= diamondReward.reward,
+      JSON.stringify(diamondReward),
+    );
+    // -----------------------------------------------------------------------
+    // 8. Row level security with the real `authenticated` role
+    // -----------------------------------------------------------------------
+    const foreignFixtures = (
+      await setup.query(
+        `select
+           (select id from public.rank_user_unlocks where user_id = $1 limit 1) as unlock_id`,
+        [USER_B],
+      )
+    ).rows[0];
+
+    const ownState = await asAuthenticated(connA, USER_A, async () => {
+      const res = await connA.query("select public.rpc_get_rank_achievements() as res");
+      return res.rows[0].res;
+    });
+    check(
+      "rls: an authenticated session reads its own rank state",
+      ownState !== null && typeof ownState === "object" && Array.isArray(ownState.achievements),
+      Array.isArray(ownState?.achievements)
+        ? `${ownState.achievements.length} achievements`
+        : "no payload",
+    );
+
+    const foreignRows = await asAuthenticated(connA, USER_A, async () => {
+      const counts = {};
+      for (const [key, table] of [
+        ["achievements", "public.rank_user_achievements"],
+        ["unlocks", "public.rank_user_unlocks"],
+        ["quests", "public.rank_quests"],
+        ["bosses", "public.rank_bosses"],
+        ["ledger", "public.rank_xp_ledger"],
+      ]) {
+        const res = await connA.query(
+          `select count(*)::int as n from ${table} where user_id = $1`,
+          [USER_B],
+        );
+        counts[key] = res.rows[0].n;
+      }
+      return counts;
+    });
+    check(
+      "rls: user A cannot read user B's achievements, cosmetics, quests, bosses or XP",
+      Object.values(foreignRows).every((count) => count === 0),
+      JSON.stringify(foreignRows),
+    );
+
+    let equipForeignError = null;
+    try {
+      await asAuthenticated(connA, USER_A, () =>
+        connA.query("select public.rpc_equip_rank_unlock($1::uuid, 'badge')", [
+          foreignFixtures.unlock_id,
+        ]),
+      );
+    } catch (error) {
+      equipForeignError = String(error?.message ?? error).split("\n")[0];
+    }
+    check(
+      "rls: user A cannot equip an unlock owned by user B",
+      Boolean(equipForeignError) &&
+        /unlock_not_owned|not_owned|42501|permission denied/i.test(equipForeignError),
+      equipForeignError ?? "the call unexpectedly succeeded",
+    );
+
+    let anonError = null;
+    try {
+      await asAnon(connA, () => connA.query("select public.rpc_get_rank_challenges()"));
+    } catch (error) {
+      anonError = String(error?.message ?? error).split("\n")[0];
+    }
+    check(
+      "rls: anon cannot execute the rank RPCs",
+      Boolean(anonError) && /permission denied|not_authenticated|42501/i.test(anonError),
+      anonError ?? "anon unexpectedly executed rpc_get_rank_challenges",
+    );
+
+    let anonIdentityError = null;
+    try {
+      await asAnon(connA, () => connA.query("select public.rpc_get_rank_equipped_identity()"));
+    } catch (error) {
+      anonIdentityError = String(error?.message ?? error).split("\n")[0];
+    }
+    check(
+      "rls: anon cannot read the equipped identity",
+      Boolean(anonIdentityError) &&
+        /permission denied|not_authenticated|42501/i.test(anonIdentityError),
+      anonIdentityError ?? "anon unexpectedly read rpc_get_rank_equipped_identity",
     );
   } finally {
     await connA.end().catch(() => undefined);

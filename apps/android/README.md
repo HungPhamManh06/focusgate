@@ -98,6 +98,30 @@ clears suspensions for 10 minutes; expiry or reboot re-applies them.
 
 FocusGate is a friction layer, not an uninstall-proof lock. The user can revoke
 permissions, force-stop the app, use safe mode or a custom ROM. OEM
+
+## Cross-platform LIFE RANK summary (Phase 8)
+
+The Today screen includes a read-only `RankSummaryCard` (`ui/rank/`) positioned
+below the gate hero and active task flow:
+
+- **Source of truth:** Reads `GET /api/agent/rank` via `RankRepository` using the
+  user's Bearer token and device ID. Never computes XP, tier thresholds, or
+  unlocks locally, and never mutates Rank state.
+- **Strict contract:** `RankSnapshotParser` mirrors `packages/shared-contracts/src/rank-client.ts`
+  (`contractVersion = 1`) and rejects invalid payloads rather than rendering
+  fabricated `0 XP`.
+- **Cache & offline state:** `RankSnapshotCache` stores only the last valid
+  JSON response + fetch timestamp in `focusgate_rank` (cleared on sign-out).
+  Snapshots older than 15 minutes (`RankFreshness`) or failing a refresh keep
+  the saved view visible with an explicit offline/stale badge and last sync time.
+- **Refresh policy:** Loads cached data once at startup and refreshes on screen
+  appearance, `ON_RESUME`, explicit refresh tap, or manual Web sync — never on a
+  background polling timer and completely separate from `AppUsageMonitorService`.
+- **Full dashboard:** Tapping "Open web rank" navigates `WebDashboardScreen`
+  directly to `/rank`.
+- **Unit tests:** `RankClientTest` verifies parsing, strict rejection, EN/VI
+  labels, 401/403/5xx handling, and stale fallback across both `personal` and
+  `managed` build flavors.
 autostart/battery settings can stop the service; the status screen must show
 that rather than claim protection. Physical-device testing is still required
 before release.

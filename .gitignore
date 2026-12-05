@@ -72,3 +72,6 @@ logs/
 
 # Local Android build toolchain (not committed)
 .android-tools/
+
+.vercel
+.env*

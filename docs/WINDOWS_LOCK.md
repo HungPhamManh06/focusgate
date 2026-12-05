@@ -155,3 +155,23 @@ control over elevated or protected apps.
 6. Memory/CPU over 8 hours idle and 2 hours active.
 7. False-positive review: only selected apps, allowlist respected.
 8. Uninstall/upgrade leaves no plaintext credentials.
+
+## 8. Cross-platform LIFE RANK summary (Phase 8)
+
+`FocusGate.Agent.Poc` exposes a read-only LIFE RANK companion view in both
+`DesktopAppForm` (slim header bar under the toolbar) and `TrayAgentContext`
+(disabled summary row + `Open LIFE RANK (Web)` action navigating WebView2 to
+`/rank`):
+
+- **Read-only client:** `AgentSyncClient.PullRankRawAsync` performs a single
+  authenticated `GET /api/agent/rank?deviceId=...` request; strict validation
+  runs in `RankClientParser` (`contractVersion = 1`, bounds/domain/tier invariants).
+- **Isolated offline cache:** `RankCacheStore` saves the last valid JSON envelope
+  in `%LOCALAPPDATA%\FocusGate\Agent\rank-cache.json` (cleared on device/user
+  change, completely separate from `OfflineUsageQueue` and `PolicyCacheStore`).
+  Snapshots older than 15 minutes or failed refreshes display explicit stale/offline
+  status rather than fake `0 XP`.
+- **Zero enforcement impact:** Rank refreshes on startup (if registered),
+  window open (when missing/stale), explicit Rank refresh, manual `Sync Now`, or
+  sign-in token bridge — never inside the 600 ms foreground enforcement loop or
+  the 15 s policy sync timer.

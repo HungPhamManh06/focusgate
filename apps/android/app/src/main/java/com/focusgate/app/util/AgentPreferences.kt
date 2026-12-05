@@ -96,6 +96,11 @@ object AgentPreferences {
             .putBoolean(KEY_PLAN_UNLOCKED, false)
             .remove(KEY_LAST_SYNC_AT)
             .apply()
+        context.applicationContext
+            .getSharedPreferences("focusgate_rank", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
     }
 
     fun getDeviceId(context: Context): String? =

@@ -23,8 +23,10 @@ export { mapRankChallengeOverview } from "./rank-challenges-local";
  * advisory lock), then returns them. Repeated calls therefore never create new
  * challenges. A query error throws: it never degrades to "no quests".
  */
-export async function getRankChallengeOverview(): Promise<RankChallengeOverview> {
-  const ctx = await getSupabaseContext();
+export async function getRankChallengeOverview(
+  request?: Request,
+): Promise<RankChallengeOverview> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_get_rank_challenges");
     if (error) throw new Error(error.message);

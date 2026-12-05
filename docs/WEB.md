@@ -5,7 +5,7 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 ## 1. Architecture & Data Layer
 
 - **Server-First Data Access (`apps/web/lib/data/*`):** All reads run in Server Components via `withUser()` (`apps/web/lib/db/index.ts`), which executes queries inside a transaction with `role = authenticated` and `request.jwt.claim.sub` bound to the active user so RLS policies and `SECURITY DEFINER` RPCs behave identically to Supabase PostgREST.
-- **Local PGlite Persistence:** In local development, `.data/postgres` runs embedded PostgreSQL (PGlite) initialized from every migration in `supabase/migrations/`, applied in lexical order (currently `0001` through `0027`, including the LIFE RANK tables, XP triggers, quests/boss, achievements/cosmetics and the Phase 7 integrity fixes). `applyLocalMigrations()` (`apps/web/lib/db/migrations.ts`) tracks applied migrations (`migration:<filename>`), durable supersession intent (`pending_supersede:<filename>`), and completed supersession (`"superseded_by_0007"`) in `auth.local_meta`:
+- **Local PGlite Persistence:** In local development, `.data/postgres` runs embedded PostgreSQL (PGlite) initialized from every migration in `supabase/migrations/`, applied in lexical order (currently `0001` through `0028`, including LIFE RANK tables, XP triggers, quests/boss, achievements/cosmetics, Phase 7 integrity fixes, and Phase 8 consolidated native read RPCs). `applyLocalMigrations()` (`apps/web/lib/db/migrations.ts`) tracks applied migrations (`migration:<filename>`), durable supersession intent (`pending_supersede:<filename>`), and completed supersession (`"superseded_by_0007"`) in `auth.local_meta`:
   - **Applied (`"1"`):** Migration SQL executed on this workspace.
   - **Pending Supersession (`pending_supersede:0006`):** Written before running `0007` on a `0005` workspace so an interruption or failed `0007` never causes `0006` to be misclassified as `"1"` or prematurely marked `"superseded_by_0007"`.
   - **Superseded (`"superseded_by_0007"`):** Recorded only after `0007` completes successfully; `0008` ensures identical trigger/constraint parity.
@@ -208,14 +208,19 @@ Rules the UI follows:
 `/rank` shows `rank-achievement-summary.tsx` (unlocked / total plus the equipped
 cosmetics) from the same overview read, in the existing `Promise.all`.
 
-## 6.3. Equipped identity in the shell
+## 6.3. Equipped identity & cross-platform read endpoint (Phase 8)
 
 `app/(app)/layout.tsx` reads `getRankEquippedIdentity()` alongside the profile
 and passes `equippedTitle` / `equippedBadge` to `components/shell/sidebar.tsx`,
-which renders them under the user's name. That read is a plain `SELECT` on the
-user's own rows with no evaluator call, so it stays cheap and cannot award XP on
-navigation. A user with nothing equipped sees the plain identity, and a failed
-read degrades to no cosmetics rather than breaking the shell.
+which renders them under the user's name. Migration `0028` consolidates that
+read into `rpc_get_rank_equipped_identity()`, reducing the Supabase/PostgREST
+branch from three sequential table queries to a single read-only RPC call with
+no evaluator invocation. A user with nothing equipped sees the plain identity,
+and a failed read degrades cleanly.
+
+Native Android and Windows clients read the compact `contractVersion: 1`
+projection via `GET /api/agent/rank` (strictly read-only, Bearer + active
+device checks), keeping Web + PostgreSQL as the single source of truth.
 
 ## 7. Task → Rank domain selector
 
@@ -240,10 +245,16 @@ to `NULL`, so the category mapping decides. This is how a `study` task can feed
 
 ## 8. Local verification notes
 
-- `npm run db:verify` applies all 27 migrations to PGlite, including 0024
+- `npm run db:verify` applies all 28 migrations to PGlite, including 0024
   (quests, contributions, bosses), 0025 (season-aware assignment), 0026
-  (achievements, cosmetics, evaluator and their RPCs) and 0027 (net XP,
-  DELETE-safe cosmetics guard) and checks their RLS.
+  (achievements, cosmetics, evaluator and their RPCs), 0027 (net XP,
+  DELETE-safe cosmetics guard), and 0028 (`rpc_get_rank_equipped_identity`,
+  `rpc_get_rank_recent_achievements`) and checks their RLS.
+- `apps/web/tests/rank-client-api.test.ts` and `apps/web/tests/rank-cross-platform.test.ts`
+  cover `parseRankClientSummary`, `/api/agent/rank` auth/device guards,
+  cross-platform parity across task completion + cosmetic equip, device
+  revocation isolation, and compact payload measurement (`2,974` bytes, `29.78 ms`
+  PGlite read).
 - `apps/web/tests/rank-achievements.test.ts` covers the catalog shape, the nine
   condition types, lifetime vs season scope, the cap interaction, unlock
   ownership, equip validation, RLS and the `rank_reached` threshold snapshot.

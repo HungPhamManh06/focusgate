@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -42,12 +43,22 @@ import com.focusgate.app.util.AgentPreferences
 fun WebDashboardScreen(
     isVi: Boolean,
     onSyncToNative: () -> Unit,
+    requestedUrl: String? = null,
+    requestedUrlVersion: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(100) }
-    var currentUrl by remember { mutableStateOf(AgentPreferences.DEFAULT_API_BASE_URL) }
+    var currentUrl by remember {
+        mutableStateOf(requestedUrl ?: AgentPreferences.DEFAULT_API_BASE_URL)
+    }
+
+    LaunchedEffect(requestedUrl, requestedUrlVersion) {
+        val nextUrl = requestedUrl ?: return@LaunchedEffect
+        currentUrl = nextUrl
+        webViewRef?.loadUrl(nextUrl)
+    }
 
     BackHandler(enabled = canGoBack) {
         webViewRef?.goBack()
@@ -59,6 +70,7 @@ fun WebDashboardScreen(
             "Tổng quan" to "$baseUrl/",
             "Kế hoạch" to "$baseUrl/planner",
             "Nhiệm vụ" to "$baseUrl/tasks",
+            "Hạng" to "$baseUrl/rank",
             "Tập trung" to "$baseUrl/focus",
             "Ví thưởng" to "$baseUrl/wallet",
         )
@@ -67,6 +79,7 @@ fun WebDashboardScreen(
             "Home" to "$baseUrl/",
             "Planner" to "$baseUrl/planner",
             "Tasks" to "$baseUrl/tasks",
+            "Rank" to "$baseUrl/rank",
             "Focus" to "$baseUrl/focus",
             "Wallet" to "$baseUrl/wallet",
         )

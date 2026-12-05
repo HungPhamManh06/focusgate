@@ -1,0 +1,313 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using FocusGate.Agent.Poc.Services;
+using Xunit;
+
+namespace FocusGate.Agent.Tests;
+
+public sealed class RankClientTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public RankClientTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"focusgate-rank-test-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    private static string ValidPayload(
+        int contractVersion = 1,
+        int seasonXp = 640,
+        int lifetimeXp = 1200,
+        int questProgress = 1,
+        int questTarget = 2,
+        int dailyCompleted = 1,
+        int dailyTotal = 2,
+        bool extraActiveQuest = false,
+        bool incompleteDomains = false)
+    {
+        var domains = incompleteDomains
+            ? new object[]
+            {
+                new { domain = "knowledge", xp = 210, tier = "bronze", nextTier = "silver", xpToNextTier = 290, percentToNextTier = 42 },
+            }
+            : new object[]
+            {
+                new { domain = "knowledge", xp = 210, tier = "bronze", nextTier = "silver", xpToNextTier = 290, percentToNextTier = 42 },
+                new { domain = "english", xp = 150, tier = "bronze", nextTier = "silver", xpToNextTier = 350, percentToNextTier = 30 },
+                new { domain = "career", xp = 180, tier = "bronze", nextTier = "silver", xpToNextTier = 320, percentToNextTier = 36 },
+                new { domain = "health", xp = 60, tier = "iron", nextTier = "bronze", xpToNextTier = 40, percentToNextTier = 60 },
+                new { domain = "personal", xp = 40, tier = "iron", nextTier = "bronze", xpToNextTier = 60, percentToNextTier = 40 },
+            };
+
+        var active = new List<object>
+        {
+            new
+            {
+                id = "q-1",
+                title = "Deep Work Sprint",
+                titleVi = "Phiên Tập Trung Sâu",
+                period = "daily",
+                domain = "career",
+                status = "active",
+                progress = questProgress,
+                target = questTarget,
+                xpReward = 30,
+                xpGranted = 0,
+                expiresAt = "2026-12-05T16:59:59.000Z",
+            },
+        };
+
+        if (extraActiveQuest)
+        {
+            for (var i = 2; i <= 7; i++)
+            {
+                active.Add(new
+                {
+                    id = $"q-{i}",
+                    title = $"Quest {i}",
+                    titleVi = $"Nhiệm vụ {i}",
+                    period = "daily",
+                    domain = "knowledge",
+                    status = "active",
+                    progress = 0,
+                    target = 1,
+                    xpReward = 20,
+                    xpGranted = 0,
+                    expiresAt = (string?)null,
+                });
+            }
+        }
+
+        var payload = new
+        {
+            contractVersion,
+            seasonXp,
+            lifetimeXp,
+            tier = new
+            {
+                tier = "silver",
+                tierIndex = 2,
+                nextTier = "gold",
+                xpToNextTier = 360,
+                percentToNextTier = 28,
+                isMaxTier = false,
+            },
+            season = new
+            {
+                id = "2026-s1",
+                label = "Season 1 · Discipline",
+                startsAt = "2026-01-01T00:00:00.000Z",
+                endsAt = "2026-04-01T00:00:00.000Z",
+                totalDays = 90,
+                remainingDays = 18,
+                timezone = "Asia/Ho_Chi_Minh",
+                isActive = true,
+            },
+            domains,
+            challenges = new
+            {
+                daily = new { total = dailyTotal, completed = dailyCompleted },
+                weekly = new { total = 2, completed = 1 },
+                dailyXp = 90,
+                dailyCap = 180,
+                active,
+            },
+            boss = new
+            {
+                title = "Weekly Deep Output",
+                titleVi = "Boss Tuần Chuyên Sâu",
+                domain = "career",
+                progress = 3,
+                target = 5,
+                percent = 60,
+                status = "active",
+                xpReward = 120,
+                xpGranted = 0,
+            },
+            identity = new
+            {
+                badge = new
+                {
+                    title = "First Spark",
+                    titleVi = "Tia Lửa Đầu",
+                    icon = "✦",
+                    color = "#f59e0b",
+                },
+                title = new
+                {
+                    title = "Night Builder",
+                    titleVi = "Người Xây Đêm",
+                    icon = "◆",
+                    color = "#38bdf8",
+                },
+            },
+            recentAchievements = new[]
+            {
+                new
+                {
+                    achievementTitle = "Career Builder",
+                    achievementTitleVi = "Xây Dựng Sự Nghiệp",
+                    cosmeticTitle = "First Spark",
+                    cosmeticTitleVi = "Tia Lửa Đầu",
+                    cosmeticIcon = "✦",
+                    cosmeticColor = "#f59e0b",
+                    unlockedAt = "2026-12-05T07:30:00.000Z",
+                    xpGranted = 25,
+                },
+            },
+            updatedAt = "2026-12-05T08:00:00.000Z",
+        };
+
+        return JsonSerializer.Serialize(payload);
+    }
+
+    [Fact]
+    public void RankClientParser_ParsesValidContractAndPreservesBilingualFields()
+    {
+        var summary = RankClientParser.Parse(ValidPayload());
+
+        Assert.Equal(1, summary.ContractVersion);
+        Assert.Equal(640, summary.SeasonXp);
+        Assert.Equal(1200, summary.LifetimeXp);
+        Assert.Equal("silver", summary.Tier.Tier);
+        Assert.Equal("gold", summary.Tier.NextTier);
+        Assert.Equal(360, summary.Tier.XpToNextTier);
+        Assert.Equal(28, summary.Tier.PercentToNextTier);
+        Assert.Equal(18, summary.Season?.RemainingDays);
+        Assert.Equal(5, summary.Domains.Count);
+        Assert.Equal(1, summary.Challenges.Daily.Completed);
+        Assert.Equal(2, summary.Challenges.Daily.Total);
+        Assert.Equal("Phiên Tập Trung Sâu", summary.Challenges.Active[0].TitleVi);
+        Assert.Equal("Boss Tuần Chuyên Sâu", summary.Boss?.TitleVi);
+        Assert.Equal("Tia Lửa Đầu", summary.Identity.Badge?.TitleVi);
+        Assert.Equal("Xây Dựng Sự Nghiệp", summary.RecentAchievements[0].AchievementTitleVi);
+    }
+
+    [Fact]
+    public void RankClientParser_RejectsMalformedAndInconsistentPayloads()
+    {
+        Assert.Throws<RankContractException>(() => RankClientParser.Parse("{not json"));
+        Assert.Throws<RankContractException>(() => RankClientParser.Parse(ValidPayload(contractVersion: 2)));
+        Assert.Throws<RankContractException>(() => RankClientParser.Parse(ValidPayload(seasonXp: 500, lifetimeXp: 400)));
+        Assert.Throws<RankContractException>(() => RankClientParser.Parse(ValidPayload(questProgress: 5, questTarget: 2)));
+        Assert.Throws<RankContractException>(() => RankClientParser.Parse(ValidPayload(dailyCompleted: 3, dailyTotal: 2)));
+        Assert.Throws<RankContractException>(() => RankClientParser.Parse(ValidPayload(extraActiveQuest: true)));
+        Assert.Throws<RankContractException>(() => RankClientParser.Parse(ValidPayload(incompleteDomains: true)));
+    }
+
+    [Fact]
+    public async Task RankRepository_SendsGetWithBearerTokenAndPreservesCacheOn401And403()
+    {
+        var cache = new RankCacheStore(Path.Combine(_tempDir, "rank-cache.json"));
+        var queue = new OfflineUsageQueue(Path.Combine(_tempDir, "usage-queue.json"));
+        var seenMethods = new List<HttpMethod>();
+        var seenAuth = new List<string?>();
+        var seenUris = new List<string>();
+        var statusToReturn = HttpStatusCode.OK;
+        var bodyToReturn = ValidPayload();
+
+        using var http = new HttpClient(new StubHandler(req =>
+        {
+            seenMethods.Add(req.Method);
+            seenAuth.Add(req.Headers.Authorization?.ToString());
+            seenUris.Add(req.RequestUri?.ToString() ?? "");
+            return new HttpResponseMessage(statusToReturn)
+            {
+                Content = new StringContent(bodyToReturn, Encoding.UTF8, "application/json"),
+            };
+        }));
+        using var client = new AgentSyncClient(http);
+        var now = new DateTimeOffset(2026, 12, 5, 8, 5, 0, TimeSpan.Zero);
+        var repo = new RankRepository(client, cache, () => now);
+
+        // Fresh 200 GET
+        var fresh = await repo.LoadAsync("http://localhost:3000", "jwt-abc", "dev-win-1");
+        Assert.Equal(RankLoadStatus.Fresh, fresh.Status);
+        Assert.Equal(640, fresh.Summary?.SeasonXp);
+        Assert.Equal([HttpMethod.Get], seenMethods);
+        Assert.Equal(["Bearer jwt-abc"], seenAuth);
+        Assert.Contains("/api/agent/rank?deviceId=dev-win-1", seenUris[0]);
+        Assert.Equal(0, queue.Count); // Read-only Rank never writes to usage queue
+
+        // 401 Unauthorized -> explicit error, does not wipe prior valid cache or emit 0 XP
+        statusToReturn = HttpStatusCode.Unauthorized;
+        bodyToReturn = """{"error":"unauthorized"}""";
+        var unauth = await repo.LoadAsync("http://localhost:3000", "bad-jwt", "dev-win-1");
+        Assert.Equal(RankLoadStatus.Unauthorized, unauth.Status);
+        Assert.Null(unauth.Summary);
+        Assert.Equal(640, repo.Cached()?.Summary.SeasonXp);
+
+        // 403 Revoked -> explicit revoked status
+        statusToReturn = HttpStatusCode.Forbidden;
+        bodyToReturn = """{"error":"revoked"}""";
+        var revoked = await repo.LoadAsync("http://localhost:3000", "jwt-abc", "dev-win-1");
+        Assert.Equal(RankLoadStatus.Revoked, revoked.Status);
+        Assert.Null(revoked.Summary);
+    }
+
+    [Fact]
+    public async Task RankRepository_ReturnsFailedOnMalformedOr503WithoutReplacingCache()
+    {
+        var cachePath = Path.Combine(_tempDir, "rank-cache.json");
+        var cache = new RankCacheStore(cachePath);
+        cache.Save(ValidPayload(seasonXp: 520, lifetimeXp: 900), new DateTimeOffset(2026, 12, 5, 7, 0, 0, TimeSpan.Zero));
+
+        using var http503 = new HttpClient(new StubHandler(_ =>
+            new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            {
+                Content = new StringContent("""{"error":{"code":"rank_read_failed"}}""", Encoding.UTF8, "application/json"),
+            }));
+        using var client503 = new AgentSyncClient(http503);
+        var repo503 = new RankRepository(client503, cache);
+        var fail503 = await repo503.LoadAsync("http://localhost:3000", "jwt", "dev-1");
+        Assert.Equal(RankLoadStatus.Failed, fail503.Status);
+        Assert.Equal(520, cache.Load()?.Summary.SeasonXp);
+
+        // Corrupted cache file is discarded cleanly on Load() rather than crashing.
+        File.WriteAllText(cachePath, "{corrupt");
+        Assert.Null(cache.Load());
+    }
+
+    [Fact]
+    public void RankSummaryPresenter_FormatsFreshStaleAndErrorStatesDistinctly()
+    {
+        var summary = RankClientParser.Parse(ValidPayload());
+        var fetched = new DateTimeOffset(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
+
+        var liveEn = RankSummaryPresenter.Format(summary, fetched, stale: false, errorMessage: null, isVi: false, loading: false);
+        Assert.True(liveEn.HasData);
+        Assert.False(liveEn.IsStale);
+        Assert.Contains("Silver", liveEn.Headline);
+        Assert.Contains("640 XP", liveEn.Headline);
+        Assert.Contains("18d left", liveEn.Headline);
+        Assert.Contains("Quests D 1/2", liveEn.Subline);
+        Assert.Contains("Boss 3/5", liveEn.Subline);
+
+        var staleVi = RankSummaryPresenter.Format(summary, fetched, stale: true, errorMessage: "Offline", isVi: true, loading: false);
+        Assert.True(staleVi.IsStale);
+        Assert.Contains("Bạc", staleVi.Headline);
+        Assert.Contains("Ngoại tuyến", staleVi.StatusBadge);
+
+        var errEn = RankSummaryPresenter.Format(summary: null, fetchedAtUtc: null, stale: false, errorMessage: "Server error (503)", isVi: false, loading: false);
+        Assert.False(errEn.HasData);
+        Assert.True(errEn.IsError);
+        Assert.Equal(0, errEn.ProgressPercent);
+        Assert.DoesNotContain("0 XP", errEn.Headline);
+    }
+
+    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(responder(request));
+    }
+}

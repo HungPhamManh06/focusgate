@@ -2,18 +2,24 @@ import "server-only";
 
 import type {
   RankAchievementOverview,
-  RankEquippedCosmetics,
+  RankClientAchievementActivity,
   RankEquippedIdentity,
   RankEquipSlot,
 } from "@focusgate/shared-contracts";
+import { RANK_CLIENT_MAX_RECENT_ACHIEVEMENTS } from "@focusgate/shared-contracts";
 import { LOCAL_USER_ID, withUser } from "@/lib/db";
-import { getSupabaseContext, unwrapSupabase } from "@/lib/supabase/data-client";
+import { getSupabaseContext } from "@/lib/supabase/data-client";
+import {
+  loadRankRecentAchievementsLocal,
+  mapRankRecentAchievements,
+} from "./rank-client-local";
 import {
   equipRankUnlockLocal,
   loadRankAchievementsLocal,
   loadRankEquippedIdentityLocal,
   mapRankAchievementOverview,
   mapRankEquipResult,
+  mapRankEquippedIdentity,
   type RankEquipResult,
 } from "./rank-achievements-local";
 
@@ -36,8 +42,10 @@ export type { RankEquipResult } from "./rank-achievements-local";
  * (or the dashboard summary) can never be the *only* thing that unlocks them.
  * A query error throws instead of degrading to an empty catalog.
  */
-export async function getRankAchievementOverview(): Promise<RankAchievementOverview> {
-  const ctx = await getSupabaseContext();
+export async function getRankAchievementOverview(
+  request?: Request,
+): Promise<RankAchievementOverview> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_get_rank_achievements");
     if (error) throw new Error(error.message);
@@ -89,74 +97,50 @@ export async function equipRankUnlock(
  * cheap: it does not run the achievement evaluator, so rendering the sidebar
  * never writes anything.
  */
-export async function getRankEquippedIdentity(): Promise<RankEquippedIdentity> {
-  const ctx = await getSupabaseContext();
+export async function getRankEquippedIdentity(request?: Request): Promise<RankEquippedIdentity> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
-    const cosmetics = await ctx.supabase
-      .from("rank_profile_cosmetics")
-      .select("equipped_badge_id, equipped_title_id")
-      .eq("user_id", ctx.userId)
-      .maybeSingle();
-    if (cosmetics.error) throw new Error(cosmetics.error.message);
-
-    const row = (cosmetics.data ?? {}) as {
-      equipped_badge_id?: string | null;
-      equipped_title_id?: string | null;
-    };
-    const equipped: RankEquippedCosmetics = {
-      badgeId: row.equipped_badge_id ?? null,
-      titleId: row.equipped_title_id ?? null,
-    };
-    const ids = [equipped.badgeId, equipped.titleId].filter(
-      (value): value is string => typeof value === "string",
-    );
-    if (ids.length === 0) return { badge: null, title: null };
-
-    const owned = unwrapSupabase(
-      await ctx.supabase
-        .from("rank_user_unlocks")
-        .select("id, unlock_type, definition_id")
-        .eq("user_id", ctx.userId)
-        .in("id", ids),
-    ) as unknown as {
-      id: string;
-      unlock_type: string;
-      definition_id: string;
-    }[];
-
-    const definitionIds = owned.map((entry) => entry.definition_id);
-    const definitions =
-      definitionIds.length === 0
-        ? []
-        : (unwrapSupabase(
-            await ctx.supabase
-              .from("rank_unlock_definitions")
-              .select("id, title_en, title_vi, icon, color")
-              .in("id", definitionIds),
-          ) as unknown as {
-            id: string;
-            title_en: string;
-            title_vi: string;
-            icon: string;
-            color: string;
-          }[]);
-
-    const byId = new Map(definitions.map((definition) => [definition.id, definition]));
-    const item = (unlockId: string | null) => {
-      if (!unlockId) return null;
-      const unlock = owned.find((entry) => entry.id === unlockId);
-      const definition = unlock ? byId.get(unlock.definition_id) : undefined;
-      if (!unlock || !definition) return null;
-      return {
-        title: definition.title_en,
-        titleVi: definition.title_vi,
-        icon: definition.icon,
-        color: definition.color,
-      };
-    };
-
-    return { badge: item(equipped.badgeId), title: item(equipped.titleId) };
+    // One round trip: `rpc_get_rank_equipped_identity()` (migration 0028) does
+    // the cosmetics → inventory → definition join server-side, derives the user
+    // from `auth.uid()` and returns only display data. The former three-query
+    // sequence made the sidebar cost more requests than the local backend.
+    const { data, error } = await ctx.supabase.rpc("rpc_get_rank_equipped_identity");
+    if (error) throw new Error(error.message);
+    if (data === null || data === undefined) {
+      throw new Error("Equipped identity query returned no data.");
+    }
+    return mapRankEquippedIdentity(data);
   }
 
   return withUser((db) => loadRankEquippedIdentityLocal(db, LOCAL_USER_ID));
+}
+
+/**
+ * The newest achievement unlocks, for the compact native summary (Phase 8).
+ *
+ * Unlike `getRankAchievementOverview()` this never reconciles state: it is a
+ * bounded projection (1..5 rows) of unlocks that already exist, so a phone
+ * refreshing its rank card cannot trigger an unlock or an XP award. It also
+ * avoids shipping the whole 16-entry catalog to a client that only shows a few
+ * lines.
+ */
+export async function getRankRecentAchievements(
+  request?: Request,
+  limit: number = RANK_CLIENT_MAX_RECENT_ACHIEVEMENTS,
+): Promise<RankClientAchievementActivity[]> {
+  const bounded = Math.min(
+    Math.max(Math.trunc(Number.isFinite(limit) ? limit : 0) || RANK_CLIENT_MAX_RECENT_ACHIEVEMENTS, 1),
+    RANK_CLIENT_MAX_RECENT_ACHIEVEMENTS,
+  );
+
+  const ctx = await getSupabaseContext(request);
+  if (ctx) {
+    const { data, error } = await ctx.supabase.rpc("rpc_get_rank_recent_achievements", {
+      p_limit: bounded,
+    });
+    if (error) throw new Error(error.message);
+    return mapRankRecentAchievements(data);
+  }
+
+  return withUser((db) => loadRankRecentAchievementsLocal(db, bounded));
 }

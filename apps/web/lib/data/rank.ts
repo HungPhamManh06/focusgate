@@ -60,8 +60,8 @@ export async function getCurrentRankSeason(): Promise<RankSeason | null> {
  * lifetime XP, the five domain stats of the current season, the ten newest XP
  * events and the timestamp of the latest XP.
  */
-export async function getRankOverview(): Promise<RankOverview> {
-  const ctx = await getSupabaseContext();
+export async function getRankOverview(request?: Request): Promise<RankOverview> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_get_rank_overview");
     if (error) throw new Error(error.message);

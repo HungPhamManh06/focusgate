@@ -1,0 +1,586 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { after, before, test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import {
+  RANK_CLIENT_CONTRACT_VERSION,
+  parseRankClientSummary,
+} from "@focusgate/shared-contracts";
+import type {
+  RankChallengeOverview,
+  RankEquippedIdentity,
+  RankOverview,
+} from "@focusgate/shared-contracts";
+import { applyLocalMigrations } from "../lib/db/migrations.ts";
+import {
+  checkRankDeviceAccessLocal,
+  isRankDeviceId,
+} from "../lib/data/rank-device-access-local.ts";
+import {
+  loadRankRecentAchievementsLocal,
+  mapRankRecentAchievements,
+} from "../lib/data/rank-client-local.ts";
+import { buildRankClientSummary } from "../lib/data/rank-client-summary.ts";
+import { loadRankAchievementsLocal } from "../lib/data/rank-achievements-local.ts";
+import { loadRankEquippedIdentityLocal } from "../lib/data/rank-achievements-local.ts";
+import { loadRankChallengesLocal } from "../lib/data/rank-challenges-local.ts";
+import { loadRankOverviewLocal } from "../lib/data/rank-local.ts";
+import { resolveRankApiGuard } from "../lib/domain/rank-native-api.ts";
+
+/**
+ * Native client Rank API (Phase 8).
+ *
+ * Covers the four pieces that decide whether a phone or the desktop agent can
+ * show the same authoritative state as the web dashboard:
+ *   1. the shared contract's strict validation (bad payload ⇒ explicit error);
+ *   2. the pure summary projection (copies server numbers, invents none);
+ *   3. device authorization against the real `devices` table in PGlite;
+ *   4. the HTTP guard matrix (401 / 400 / 403 / 200) extracted from the route.
+ *
+ * The route handler itself is a thin composition of these parts plus the
+ * existing `isAuthorizedApiRequest()`; like every other Next route in this repo
+ * it cannot be imported by the Node test runner (`server-only`), so its
+ * decisions live in the pure modules tested here.
+ */
+
+const REPO_ROOT = path.resolve(process.cwd(), "../..");
+const MIGRATIONS_DIR = path.join(REPO_ROOT, "supabase", "migrations");
+const BOOTSTRAP_SQL = path.join(process.cwd(), "lib", "db", "local", "bootstrap.sql");
+
+const user = (suffix: string) => `62000000-0000-4000-8000-0000000000${suffix}`;
+const U_NEW = user("01");
+const U_OTHER = user("02");
+const ALL_USERS = [U_NEW, U_OTHER];
+
+let db: PGlite;
+
+async function asUser<T>(userId: string, fn: (tx: PGlite) => Promise<T>): Promise<T> {
+  await db.exec("begin");
+  try {
+    await db.query("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
+    await db.exec("set local role authenticated");
+    const result = await fn(db);
+    await db.exec("commit");
+    return result;
+  } catch (error) {
+    await db.exec("rollback").catch(() => undefined);
+    throw error;
+  }
+}
+
+before(async () => {
+  db = new PGlite();
+  await db.exec(await readFile(BOOTSTRAP_SQL, "utf8"));
+  await applyLocalMigrations(db, MIGRATIONS_DIR);
+
+  for (const [id, email] of [
+    [U_NEW, "client-new@focusgate.local"],
+    [U_OTHER, "client-other@focusgate.local"],
+  ]) {
+    await db.query(
+      `insert into auth.users (id, email, raw_user_meta_data)
+       values ($1, $2, '{"display_name":"Client"}'::jsonb)`,
+      [id, email],
+    );
+    await db.query("update public.profiles set timezone = 'UTC' where id = $1", [id]);
+  }
+
+  await db.query(
+    `insert into public.devices (user_id, name, platform, status)
+     values ($1, 'pixel-active', 'android', 'active')`,
+    [U_NEW],
+  );
+  await db.query(
+    `insert into public.devices (user_id, name, platform, status)
+     values ($1, 'pixel-revoked', 'android', 'revoked')`,
+    [U_NEW],
+  );
+  await db.query(
+    `insert into public.devices (user_id, name, platform, status)
+     values ($1, 'other-surface', 'windows', 'active')`,
+    [U_OTHER],
+  );
+});
+
+after(async () => {
+  await db.close();
+});
+
+async function deviceId(name: string): Promise<string> {
+  const res = await db.query<{ id: string }>("select id from public.devices where name = $1", [name]);
+  return res.rows[0]!.id;
+}
+
+async function readSummaryInputs(userId: string) {
+  return asUser(userId, async (tx) => {
+    const overview = await loadRankOverviewLocal(tx, userId);
+    const challenges = await loadRankChallengesLocal(tx, userId);
+    const recentAchievements = await loadRankRecentAchievementsLocal(tx);
+    const identity = await loadRankEquippedIdentityLocal(tx, userId);
+    return { overview, challenges, recentAchievements, identity };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// 1. Contract validation
+// ---------------------------------------------------------------------------
+
+function minimalSummary(): Record<string, unknown> {
+  return {
+    contractVersion: RANK_CLIENT_CONTRACT_VERSION,
+    seasonXp: 120,
+    lifetimeXp: 400,
+    tier: {
+      tier: "bronze",
+      tierIndex: 1,
+      nextTier: "silver",
+      xpToNextTier: 380,
+      percentToNextTier: 24,
+      isMaxTier: false,
+    },
+    season: {
+      id: "11111111-1111-4111-8111-111111111111",
+      label: "Season 1",
+      startsAt: "2026-11-01T00:00:00.000Z",
+      endsAt: "2026-12-01T00:00:00.000Z",
+      totalDays: 30,
+      remainingDays: 11,
+      timezone: "Asia/Ho_Chi_Minh",
+      isActive: true,
+    },
+    domains: [
+      { domain: "knowledge", xp: 0, tier: "iron", nextTier: "bronze", xpToNextTier: 120, percentToNextTier: 0 },
+      { domain: "english", xp: 0, tier: "iron", nextTier: "bronze", xpToNextTier: 120, percentToNextTier: 0 },
+      { domain: "career", xp: 120, tier: "bronze", nextTier: "silver", xpToNextTier: 380, percentToNextTier: 24 },
+      { domain: "health", xp: 0, tier: "iron", nextTier: "bronze", xpToNextTier: 120, percentToNextTier: 0 },
+      { domain: "personal", xp: 0, tier: "iron", nextTier: "bronze", xpToNextTier: 120, percentToNextTier: 0 },
+    ],
+    challenges: {
+      daily: { total: 3, completed: 1 },
+      weekly: { total: 2, completed: 0 },
+      dailyXp: 40,
+      dailyCap: 120,
+      active: [
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          title: "Focus 50 minutes",
+          titleVi: "Tập trung 50 phút",
+          period: "daily",
+          domain: "career",
+          status: "active",
+          progress: 25,
+          target: 50,
+          xpReward: 30,
+          xpGranted: 0,
+          expiresAt: "2026-11-30T17:00:00.000Z",
+        },
+      ],
+    },
+    boss: {
+      title: "The Iron Guardian",
+      titleVi: "Người bảo vệ Sắt",
+      domain: "knowledge",
+      progress: 120,
+      target: 600,
+      percent: 20,
+      status: "active",
+      xpReward: 150,
+      xpGranted: 0,
+    },
+    identity: {
+      badge: { title: "First Spark", titleVi: "Tia Lửa Đầu", icon: "✦", color: "#f59e0b" },
+      title: null,
+    },
+    recentAchievements: [
+      {
+        achievementTitle: "First Step",
+        achievementTitleVi: "Bước đầu tiên",
+        cosmeticTitle: "First Spark",
+        cosmeticTitleVi: "Tia Lửa Đầu",
+        cosmeticIcon: "✦",
+        cosmeticColor: "#f59e0b",
+        unlockedAt: "2026-11-20T10:00:00.000Z",
+        xpGranted: 20,
+      },
+    ],
+    updatedAt: "2026-11-20T10:00:00.000Z",
+  };
+}
+
+test("contract: a complete summary parses and keeps every server number", () => {
+  const parsed = parseRankClientSummary(minimalSummary());
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.value.seasonXp, 120);
+    assert.equal(parsed.value.tier.tier, "bronze");
+    assert.equal(parsed.value.domains.length, 5);
+    assert.equal(parsed.value.challenges.active[0]!.progress, 25);
+    assert.equal(parsed.value.boss?.percent, 20);
+    assert.equal(parsed.value.identity.badge?.icon, "✦");
+    assert.equal(parsed.value.recentAchievements[0]!.xpGranted, 20);
+  }
+});
+
+test("contract: an unknown version, tier or domain is rejected", () => {
+  const wrongVersion = minimalSummary();
+  wrongVersion.contractVersion = 99;
+  const versionResult = parseRankClientSummary(wrongVersion);
+  assert.equal(versionResult.ok, false);
+  if (!versionResult.ok) assert.match(versionResult.error, /contractVersion/);
+
+  const wrongTier = minimalSummary();
+  (wrongTier.tier as Record<string, unknown>).tier = "mythic";
+  assert.equal(parseRankClientSummary(wrongTier).ok, false);
+
+  const wrongDomain = minimalSummary();
+  (wrongDomain.domains as Record<string, unknown>[])[0]!.domain = "social";
+  assert.equal(parseRankClientSummary(wrongDomain).ok, false);
+});
+
+test("contract: impossible progress and missing season are handled explicitly", () => {
+  const impossible = minimalSummary();
+  (
+    (impossible.challenges as Record<string, unknown>).active as Record<string, unknown>[]
+  )[0]!.progress = 80;
+  assert.equal(parseRankClientSummary(impossible).ok, false);
+
+  const noSeason = minimalSummary();
+  noSeason.season = null;
+  const parsed = parseRankClientSummary(noSeason);
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) assert.equal(parsed.value.season, null);
+
+  const missingDomains = minimalSummary();
+  missingDomains.domains = (missingDomains.domains as unknown[]).slice(0, 4);
+  assert.equal(parseRankClientSummary(missingDomains).ok, false);
+
+  const lifetimeBelowSeason = minimalSummary();
+  lifetimeBelowSeason.lifetimeXp = 10;
+  assert.equal(parseRankClientSummary(lifetimeBelowSeason).ok, false);
+});
+
+test("contract: malformed payloads never parse into Rank data", () => {
+  for (const payload of [null, undefined, {}, "summary", 42, []]) {
+    assert.equal(parseRankClientSummary(payload).ok, false);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 2. Summary projection
+// ---------------------------------------------------------------------------
+
+test("summary: a brand-new account reads zero XP, iron, no achievements — never invented", async () => {
+  const inputs = await readSummaryInputs(U_NEW);
+  const summary = buildRankClientSummary(inputs);
+
+  assert.equal(summary.contractVersion, RANK_CLIENT_CONTRACT_VERSION);
+  assert.equal(summary.seasonXp, 0);
+  assert.equal(summary.lifetimeXp, 0);
+  assert.equal(summary.tier.tier, "iron");
+  assert.equal(summary.tier.percentToNextTier, 0);
+  assert.equal(summary.domains.length, 5);
+  assert.ok(summary.domains.every((domain) => domain.xp === 0 && domain.tier === "iron"));
+  assert.deepEqual(summary.challenges.daily, { total: 3, completed: 0 });
+  assert.deepEqual(summary.challenges.weekly, { total: 2, completed: 0 });
+  assert.equal(summary.challenges.active.length, 5);
+  assert.equal(summary.identity.badge, null);
+  assert.equal(summary.identity.title, null);
+  assert.deepEqual(summary.recentAchievements, []);
+  assert.equal(summary.boss?.progress, 0);
+  assert.equal(summary.boss?.percent, 0);
+
+  // The projection is a copy: the authoritative reads are untouched.
+  assert.deepEqual(parseRankClientSummary(summary).ok, true);
+});
+
+test("summary: tier, domains, identity and recent unlocks are copied from the reads", async () => {
+  const inputs = await readSummaryInputs(U_NEW);
+
+  const overview: RankOverview = {
+    ...inputs.overview,
+    seasonXp: 640,
+    lifetimeXp: 1_200,
+    rank: {
+      xp: 640,
+      tier: "silver",
+      tierIndex: 2,
+      tierMinXp: 500,
+      tierXp: 140,
+      tierSpanXp: 500,
+      nextTier: "gold",
+      nextTierXp: 1_000,
+      xpToNextTier: 360,
+      percentToNextTier: 28,
+      isMaxTier: false,
+    },
+    domains: inputs.overview.domains.map((domain, index) =>
+      index === 2
+        ? {
+            ...domain,
+            xp: 640,
+            tier: "silver" as const,
+            nextTier: "gold" as const,
+            xpToNextTier: 360,
+            percentToNextTier: 28,
+          }
+        : domain,
+    ),
+  };
+
+  const challenges: RankChallengeOverview = {
+    ...inputs.challenges,
+    daily: inputs.challenges.daily.map((quest, index) =>
+      index === 0
+        ? { ...quest, status: "completed" as const, progress: quest.target, xpGranted: 30 }
+        : quest,
+    ),
+  };
+
+  const identity: RankEquippedIdentity = {
+    badge: { title: "First Spark", titleVi: "Tia Lửa Đầu", icon: "✦", color: "#f59e0b" },
+    title: null,
+  };
+
+  const summary = buildRankClientSummary({
+    overview,
+    challenges,
+    recentAchievements: [
+      {
+        achievementTitle: "First Step",
+        achievementTitleVi: "Bước đầu tiên",
+        cosmeticTitle: "First Spark",
+        cosmeticTitleVi: "Tia Lửa Đầu",
+        cosmeticIcon: "✦",
+        cosmeticColor: "#f59e0b",
+        unlockedAt: "2026-11-20T10:00:00.000Z",
+        xpGranted: 20,
+      },
+    ],
+    identity,
+  });
+
+  assert.equal(summary.seasonXp, 640);
+  assert.equal(summary.lifetimeXp, 1_200);
+  assert.equal(summary.tier.nextTier, "gold");
+  assert.equal(summary.tier.xpToNextTier, 360);
+  assert.equal(summary.domains[2]!.xp, 640);
+  assert.equal(summary.challenges.daily.completed, 1);
+  assert.equal(summary.challenges.active.some((quest) => quest.status === "completed"), false);
+  assert.equal(summary.identity.badge?.color, "#f59e0b");
+  assert.equal(summary.recentAchievements[0]!.cosmeticTitle, "First Spark");
+});
+
+test("summary: the active quest list is bounded and daily quests come first", async () => {
+  const inputs = await readSummaryInputs(U_NEW);
+  const summary = buildRankClientSummary(inputs);
+
+  assert.ok(summary.challenges.active.length <= 6);
+  const periods = summary.challenges.active.map((quest) => quest.period);
+  assert.deepEqual([...periods].sort(), ["daily", "daily", "daily", "weekly", "weekly"]);
+});
+
+// ---------------------------------------------------------------------------
+// 3. Device authorization (real devices table)
+// ---------------------------------------------------------------------------
+
+test("device access: an active owned device may read", async () => {
+  const id = await deviceId("pixel-active");
+  assert.equal(isRankDeviceId(id), true);
+  assert.equal(await checkRankDeviceAccessLocal(db, U_NEW, id), "ok");
+});
+
+test("device access: a revoked device is refused", async () => {
+  const id = await deviceId("pixel-revoked");
+  assert.equal(await checkRankDeviceAccessLocal(db, U_NEW, id), "revoked");
+});
+
+test("device access: another account's device is unknown, not readable", async () => {
+  const id = await deviceId("other-surface");
+  assert.equal(await checkRankDeviceAccessLocal(db, U_NEW, id), "not_found");
+  assert.equal(await checkRankDeviceAccessLocal(db, U_OTHER, id), "ok");
+});
+
+test("device access: a non-uuid id is rejected before any query", () => {
+  assert.equal(isRankDeviceId("not-a-uuid"), false);
+  assert.equal(isRankDeviceId(undefined), false);
+  assert.equal(isRankDeviceId(null), false);
+});
+
+// ---------------------------------------------------------------------------
+// 4. HTTP guard matrix
+// ---------------------------------------------------------------------------
+
+test("guard: missing or invalid authentication is 401", () => {
+  assert.deepEqual(
+    resolveRankApiGuard({
+      authorized: false,
+      sessionResolved: false,
+      deviceId: null,
+      deviceAccess: "ok",
+    }),
+    { status: 401, code: "not_authenticated" },
+  );
+  assert.deepEqual(
+    resolveRankApiGuard({
+      authorized: true,
+      sessionResolved: false,
+      deviceId: null,
+      deviceAccess: "ok",
+    }),
+    { status: 401, code: "not_authenticated" },
+  );
+});
+
+test("guard: a malformed deviceId is 400, a revoked or foreign device is 403", () => {
+  assert.deepEqual(
+    resolveRankApiGuard({
+      authorized: true,
+      sessionResolved: true,
+      deviceId: "abc",
+      deviceAccess: "ok",
+    }),
+    { status: 400, code: "invalid_request" },
+  );
+  assert.deepEqual(
+    resolveRankApiGuard({
+      authorized: true,
+      sessionResolved: true,
+      deviceId: "11111111-1111-4111-8111-111111111111",
+      deviceAccess: "revoked",
+    }),
+    { status: 403, code: "device_revoked" },
+  );
+  assert.deepEqual(
+    resolveRankApiGuard({
+      authorized: true,
+      sessionResolved: true,
+      deviceId: "11111111-1111-4111-8111-111111111111",
+      deviceAccess: "not_found",
+    }),
+    { status: 403, code: "device_not_found" },
+  );
+});
+
+test("guard: a valid session with an owned active device reads", () => {
+  assert.deepEqual(
+    resolveRankApiGuard({
+      authorized: true,
+      sessionResolved: true,
+      deviceId: "11111111-1111-4111-8111-111111111111",
+      deviceAccess: "ok",
+    }),
+    { status: 200, code: "ok" },
+  );
+  // The web shell may omit the device entirely.
+  assert.deepEqual(
+    resolveRankApiGuard({
+      authorized: true,
+      sessionResolved: true,
+      deviceId: null,
+      deviceAccess: "ok",
+    }),
+    { status: 200, code: "ok" },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// 5. Recent achievement activity
+// ---------------------------------------------------------------------------
+
+test("recent achievements: an empty history is an empty list, not a fake unlock", async () => {
+  const recent = await asUser(U_NEW, (tx) => loadRankRecentAchievementsLocal(tx));
+  assert.deepEqual(recent, []);
+});
+
+test("recent achievements: an unlocked achievement reports its real snapshot", async () => {
+  await asUser(U_NEW, async (tx) => {
+    const task = await tx.query<{ id: string }>(
+      `insert into public.tasks
+         (user_id, title, category, kind, priority, estimated_minutes,
+          required_focus_minutes, rank_domain)
+       values ($1, 'Client summary task', 'work', 'must_do', 'medium', 30, 0, 'career')
+       returning id`,
+      [U_NEW],
+    );
+    const plan = await tx.query<{ id: string }>(
+      `insert into public.daily_plans (user_id, plan_date, status)
+       values ($1, current_date, 'draft') returning id`,
+      [U_NEW],
+    );
+    const planTask = await tx.query<{ id: string }>(
+      `insert into public.daily_plan_tasks (plan_id, task_id, user_id, kind)
+       values ($1, $2, $3, 'must_do') returning id`,
+      [plan.rows[0]!.id, task.rows[0]!.id, U_NEW],
+    );
+    await tx.query("update public.daily_plan_tasks set completed_at = now() where id = $1", [
+      planTask.rows[0]!.id,
+    ]);
+  });
+
+  // The achievements screen (not the native read) is what reconciles state.
+  const overview = await asUser(U_NEW, (tx) => loadRankAchievementsLocal(tx, U_NEW));
+  assert.ok(overview.unlockedCount >= 1);
+
+  const before = await db.query<{ n: number }>(
+    "select count(*)::int as n from public.rank_user_achievements where user_id = $1",
+    [U_NEW],
+  );
+  const recent = await asUser(U_NEW, (tx) => loadRankRecentAchievementsLocal(tx));
+  const afterCount = await db.query<{ n: number }>(
+    "select count(*)::int as n from public.rank_user_achievements where user_id = $1",
+    [U_NEW],
+  );
+
+  assert.ok(recent.length >= 1);
+  assert.equal(typeof recent[0]!.achievementTitle, "string");
+  assert.ok(recent[0]!.achievementTitle.length > 0);
+  assert.ok(!Number.isNaN(Date.parse(recent[0]!.unlockedAt)));
+  assert.equal(afterCount.rows[0]!.n, before.rows[0]!.n, "the read must not unlock anything");
+});
+
+test("recent achievements: payload validation rejects oversized or incoherent rows", () => {
+  const row = {
+    achievementTitle: "First Step",
+    achievementTitleVi: null,
+    cosmeticTitle: null,
+    cosmeticTitleVi: null,
+    cosmeticIcon: null,
+    cosmeticColor: null,
+    unlockedAt: "2026-11-20T10:00:00.000Z",
+    xpGranted: 20,
+  };
+  assert.equal(mapRankRecentAchievements([row]).length, 1);
+  assert.equal(mapRankRecentAchievements(null).length, 0);
+  assert.throws(() => mapRankRecentAchievements([row, row, row, row, row, row]), /more than 5/);
+  assert.throws(() => mapRankRecentAchievements([{ ...row, unlockedAt: "soon" }]), /valid date/);
+  assert.throws(() => mapRankRecentAchievements([{ ...row, xpGranted: -5 }]), /non-negative/);
+});
+
+test("summary read path: repeating the read writes no XP, achievement or quest rows", async () => {
+  const counts = async () => {
+    const res = await db.query<{ ledger: number; achievements: number; quests: number }>(
+      `select
+         (select count(*)::int from public.rank_xp_ledger) as ledger,
+         (select count(*)::int from public.rank_user_achievements) as achievements,
+         (select count(*)::int from public.rank_quests) as quests`,
+    );
+    return res.rows[0]!;
+  };
+
+  // The first read of a season materialises that season's quest batch (the same
+  // idempotent, server-owned step the web dashboard performs). Every read after
+  // that must be a pure no-op: no XP, no unlocks, no duplicate quests.
+  const warm = await counts();
+  buildRankClientSummary(await readSummaryInputs(U_OTHER));
+  const afterFirst = await counts();
+  buildRankClientSummary(await readSummaryInputs(U_OTHER));
+  buildRankClientSummary(await readSummaryInputs(U_NEW));
+  const afterSecond = await counts();
+
+  assert.equal(afterFirst.ledger, warm.ledger, "reading must never award XP");
+  assert.equal(afterFirst.achievements, warm.achievements, "reading must never unlock achievements");
+  assert.equal(afterSecond.quests, afterFirst.quests, "re-reading must not duplicate quests");
+  assert.equal(afterSecond.ledger, afterFirst.ledger);
+  assert.equal(afterSecond.achievements, afterFirst.achievements);
+});

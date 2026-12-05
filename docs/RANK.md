@@ -18,6 +18,7 @@ integration and release hardening pass (`docs/RELEASE_CHECKLIST.md`).
 | 5 | Quests, season boss, challenge read API | Done (0024) + integrity fix (0025) |
 | 6 | Achievements, cosmetics, equipped identity | Done (0026) |
 | 7 | Integration & QA: net XP, delete guards, journey tests, RLS/concurrency QA, release checklist | Done (0027) |
+| 8 | Cross-platform LIFE RANK (native contract, `/api/agent/rank`, Android + Windows read-only summaries, `0028` RPC read consolidation) | Done locally (staging NOT RUN) |
 
 Not started, deliberately: leaderboards, PvP or social ranking, a cosmetic shop,
 Reward-Wallet integration and user-defined achievements.
@@ -448,7 +449,7 @@ connections, plus the deployed RLS/privilege/trigger state. It is the only
 Supabase-facing check and it has **not** been run here (no staging URL in this
 environment).
 
-## 12. Not in Phase 7
+## 12. Not in Phase 7 / Phase 8
 
 Global or PvP leaderboards, multiplayer achievements, social sharing,
 user-generated achievements or rewards, a paid cosmetic shop, Reward Wallet
@@ -456,3 +457,59 @@ integration, entertainment-minute rewards, client-chosen rewards, client-side XP
 or progress, a new task manager, a new focus timer and AI-generated achievement
 definitions. Reward Wallet integration and any leaderboard remain separate
 phases.
+
+## 13. Cross-platform experience (Phase 8, migration 0028)
+
+Web + PostgreSQL remain the single authoritative source of truth. Android and
+Windows are strictly read-only LIFE RANK clients.
+
+### 13.1 Consolidated identity read & staging preflight
+
+- `supabase/migrations/20260101000028_rank_native_reads.sql` introduces two
+  read-only `SECURITY DEFINER` RPCs executable by `authenticated` only (revoked
+  from `anon`/`public`), deriving the caller via `auth.uid()` with zero writes:
+  - `rpc_get_rank_equipped_identity()`: consolidates the legacy 3-query
+    PostgREST sequence (`rank_profile_cosmetics` -> `rank_user_unlocks` ->
+    `rank_unlock_definitions`) into 1 database RPC round trip for both the Web
+    app shell and native summaries.
+  - `rpc_get_rank_recent_achievements(p_limit integer default 5)`: returns up
+    to 10 recent unlocked achievements + cosmetic snapshots without running the
+    achievement evaluator.
+- `scripts/verify-rank-concurrency.mjs` now isolates `diamond-path` ledger
+  assertions via its specific `instance_id` (`source = 'achievement'` and
+  `source_id = instance.id`) and exercises real PostgreSQL RLS via
+  `asAuthenticated()` (`SET LOCAL ROLE authenticated`) and `asAnon()`. When
+  `SUPABASE_DB_URL` or `RANK_INTEGRATION_CONFIRM=yes` is omitted, it exits with
+  `NOT RUN`.
+
+### 13.2 Shared contract & backend read API
+
+- `packages/shared-contracts/src/rank-client.ts` defines `RankClientSummary`
+  (`RANK_CLIENT_CONTRACT_VERSION = 1`) and strict `parseRankClientSummary()`.
+- `GET /api/agent/rank` (and 405 handlers for mutations) validates Bearer token
+  auth plus active device ownership (`devices.status = 'active'`), composes
+  server-side Rank data (`getRankOverview`, `getRankChallengeOverview`,
+  `getRankEquippedIdentity`, `getRankRecentAchievements`), and returns `401`,
+  `400`, `403`, or `503` (never fabricated 0 XP on failure).
+
+### 13.3 Native clients & UX boundaries
+
+- **Android:** `RankRepository`, `RankSnapshotParser`, `RankSnapshotCache`
+  (`focusgate_rank` prefs, 15-minute staleness threshold), and `RankSummaryCard`
+  rendered on `HomeScreen.kt` below today's gate/task cards. Refreshes on card
+  appearance, `ON_RESUME`, explicit user refresh, and manual sync without
+  polling timers, leaving `AppUsageMonitorService` untouched.
+- **Windows:** `AgentSyncClient.PullRankRawAsync`, `RankClientParser`,
+  `RankCacheStore` (`%LocalAppData%\FocusGate\Agent\rank-cache.json`),
+  `RankRepository`, and `RankSummaryPresenter`, displayed in a compact bar in
+  `DesktopAppForm` and a read-only item in `TrayAgentContext` without affecting
+  the 600ms enforcement loop or `OfflineUsageQueue`.
+
+### 13.4 Measurements & verification scope
+
+- **Local vs Supabase distinction:** PGlite (`npm run db:verify`, `npm run test`)
+  measures single-connection SQL/RPC behavior (`rpc_get_rank_equipped_identity`
+  = 1 SQL call; full `buildRankClientSummary` read path = 4 RPCs in `29.78 ms`
+  for a seeded user producing a `2,974`-byte JSON payload). Live Supabase/PostgREST
+  network latency and multi-connection staging races remain **NOT RUN** without
+  `SUPABASE_DB_URL`.

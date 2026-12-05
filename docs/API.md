@@ -438,6 +438,24 @@ then returns the catalog plus the caller's state.
 
 ### `rpc_equip_rank_unlock(p_unlock_id uuid, p_slot text) → jsonb`
 
+Equips or unequips a cosmetic unlock in slot `'badge' | 'title'`. Validates unlock ownership and slot type compatibility; never awards XP.
+
+### `rpc_get_rank_equipped_identity() → jsonb`
+
+Read-only (`authenticated` only, revoked from `anon`/`public`), migration `0028`. Derives `auth.uid()`, runs zero writes and zero achievement evaluations, and returns `{ badge, title }` cosmetic display fields in one RPC round trip.
+
+### `rpc_get_rank_recent_achievements(p_limit integer default 5) → jsonb`
+
+Read-only (`authenticated` only), migration `0028`. Clamps `p_limit` to `1..10` and returns the caller's newest unlocked achievement summaries + cosmetic previews without evaluating achievements.
+
+### `GET /api/agent/rank` (Phase 8 native client read endpoint)
+
+Read-only HTTP endpoint for Android and Windows clients. Mutations (`POST`, `PUT`, `PATCH`, `DELETE`) return `405 Method Not Allowed`.
+
+- **Authentication:** `Authorization: Bearer <supabase_access_token>`; optional `?deviceId=<uuid>` validated for syntax (`400 invalid_request`), ownership (`403 device_not_found`), and active status (`403 device_revoked`).
+- **Response (`contractVersion: 1`):** `{ contractVersion, seasonXp, lifetimeXp, tier, season, domains[5], challenges, boss, identity, recentAchievements, updatedAt }`.
+- **Errors:** `401 not_authenticated`, `400 invalid_request`, `403 device_revoked | device_not_found`, `503 rank_read_failed` (never degrades to fabricated `0 XP`).
+
 Equips one cosmetic slot. `p_slot` is `'badge'` or `'title'`; `p_unlock_id` is an
 id from `rpc_get_rank_achievements().unlocks`, or `null` to unequip.
 

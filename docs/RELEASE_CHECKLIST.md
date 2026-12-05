@@ -10,18 +10,18 @@ Status legend:
 - **HOSTED** — requires a staging Supabase project / device; not executable here.
 - **MANUAL** — a human must look at it (visual or account-level check).
 
-## 0. What was actually executed for Phase 7
+## 0. What was actually executed for Phase 7 & Phase 8
 
 | Command | Result |
 |---|---|
 | `npm run shared:typecheck` | PASS |
 | `npm run typecheck` | PASS |
-| `npm run test` | PASS (all suites, including `rank-integration.test.ts`) |
-| `npm run db:verify` | PASS (0001–0027 applied; 0 failed) |
+| `npm run test` | PASS (all suites, including `rank-integration.test.ts`, `rank-client-api.test.ts`, `rank-cross-platform.test.ts`) |
+| `npm run db:verify` | PASS (0001–0028 applied; 258 passed, 0 failed) |
 | `npm run web:build` | PASS |
 | `npm run db:integration:supabase` | **NOT RUN** — no `SUPABASE_DB_URL` |
-| Android `testPersonalDebugUnitTest` / `testManagedDebugUnitTest` | see §7 |
-| Windows Agent `dotnet test` | see §8 |
+| Android `testPersonalDebugUnitTest` / `testManagedDebugUnitTest` / `assemblePersonalDebug` / `assembleManagedDebug` | PASS (JDK 17 + SDK 36; physical devices NOT RUN) |
+| Windows Agent `dotnet test apps/windows-agent/FocusGate.Agent.slnx -c Release` | PASS (15/15 passed, including `RankClientTests`) |
 | Rank screens (desktop 1440 px, mobile 320 px) | MANUAL — local dev server |
 
 PGlite proves SQL correctness, RLS and idempotency on **one** connection. It does
@@ -157,17 +157,17 @@ not prove cross-connection concurrency, and it is not a Supabase environment.
 
 ## 7. Android
 
-- [ ] `cd apps/android && ./gradlew.bat testPersonalDebugUnitTest testManagedDebugUnitTest`
-      (HOSTED/CI or a machine with the Android SDK; not run in this environment).
-- [ ] `assemblePersonalDebug` / `assembleManagedDebug` produce installable APKs.
+- [x] `cd apps/android && ./gradlew.bat testPersonalDebugUnitTest testManagedDebugUnitTest`
+      (LOCAL PASS with JDK 17; physical device tests NOT RUN).
+- [x] `assemblePersonalDebug` / `assembleManagedDebug` produce installable APKs (LOCAL PASS).
 - [ ] Device-side: start/complete/cancel a focus session and confirm the server
       (not the device) decides credited minutes and Rank XP.
 - [ ] A revoked device cannot sync, start or complete a session.
 
 ## 8. Windows Agent
 
-- [ ] `dotnet test apps/windows-agent/FocusGate.Agent.slnx -c Release`
-      (not run in this environment without the .NET SDK).
+- [x] `dotnet test apps/windows-agent/FocusGate.Agent.slnx -c Release`
+      (LOCAL PASS: 15/15 passed, 0 failed).
 - [ ] `dotnet publish … -c Release -r win-x64 --self-contained false` builds.
 - [ ] `--register` / `--status` work; DPAPI credentials and the JSONL log dir are
       created under `%LocalAppData%\FocusGate\Agent`.

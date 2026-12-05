@@ -21,7 +21,9 @@ public sealed class TrayAgentContext : ApplicationContext
     private readonly NotifyIcon _trayIcon;
     private readonly ToolStripMenuItem _statusItem;
     private readonly ToolStripMenuItem _policyItem;
+    private readonly ToolStripMenuItem _rankItem;
     private readonly ToolStripMenuItem _openAppItem;
+    private readonly ToolStripMenuItem _openRankWebItem;
     private readonly ToolStripMenuItem _syncNowItem;
     private readonly ToolStripMenuItem _unlockPassItem;
     private readonly ToolStripMenuItem _startupItem;
@@ -31,12 +33,18 @@ public sealed class TrayAgentContext : ApplicationContext
     private readonly System.Windows.Forms.Timer _syncTimer;
     private readonly System.Windows.Forms.Timer _enforceTimer;
     private readonly EnforcementEngine _enforcementEngine;
+    private readonly RankRepository _rankRepository;
     private BlockOverlayForm? _overlayForm;
     private FloatingTimerForm? _floatingTimer;
     private AiAssistantForm? _aiForm;
 
     private AgentCredentials? _credentials;
     private AgentPolicySnapshot? _lastPolicy;
+    private RankClientSummary? _lastRank;
+    private DateTimeOffset? _lastRankFetchedAtUtc;
+    private bool _rankStale;
+    private string? _rankError;
+    private bool _rankLoading;
     private DesktopAppForm? _desktopForm;
     private WindowsUpdateInfo? _pendingUpdate;
     private EnforcementAction? _enforcementMode = EnforcementAction.Overlay;
@@ -58,11 +66,14 @@ public sealed class TrayAgentContext : ApplicationContext
         _logger = logger;
         _syncClient = syncClient;
         _enforcementEngine = new EnforcementEngine(new BlockPolicy());
+        _rankRepository = new RankRepository(syncClient, new RankCacheStore());
 
         _statusItem = new ToolStripMenuItem("Status: Initializing...") { Enabled = false };
         _policyItem = new ToolStripMenuItem("Policy: Not pulled yet") { Enabled = false };
+        _rankItem = new ToolStripMenuItem("LIFE RANK: Sign in to view") { Enabled = false };
 
         _openAppItem = new ToolStripMenuItem("Open FocusGate App", null, (_, _) => ShowDesktopWindow());
+        _openRankWebItem = new ToolStripMenuItem("Open LIFE RANK (Web)", null, (_, _) => OpenWebRankPage());
         var askAiItem = new ToolStripMenuItem("Ask FocusGate AI (Text & Voice)...", null, (_, _) => ShowAiAssistantWindow());
         var openFocusStudioItem = new ToolStripMenuItem("Open Focus Studio (Web)", null, (_, _) =>
         {
@@ -104,9 +115,11 @@ public sealed class TrayAgentContext : ApplicationContext
         menu.Items.AddRange([
             _statusItem,
             _policyItem,
+            _rankItem,
             new ToolStripSeparator(),
             askAiItem,
             _openAppItem,
+            _openRankWebItem,
             quickFocus25Item,
             toggleFloatingItem,
             openFocusStudioItem,
@@ -145,10 +158,21 @@ public sealed class TrayAgentContext : ApplicationContext
         {
             _enforcementEngine.UpdatePolicy(PolicyCacheStore.ToBlockPolicy(_lastPolicy));
         }
+        var cachedRank = _rankRepository.Cached();
+        if (cachedRank is not null)
+        {
+            _lastRank = cachedRank.Summary;
+            _lastRankFetchedAtUtc = cachedRank.FetchedAtUtc;
+            _rankStale = RankCacheStore.IsStale(cachedRank.FetchedAtUtc);
+        }
         UpdateMenuLabels();
         _syncTimer.Start();
         _enforceTimer.Start();
         _ = SyncPolicyAsync();
+        if (_credentials is not null)
+        {
+            _ = RefreshRankAsync();
+        }
         _ = CheckForUpdatesSilentlyAsync();
         if (showDesktopWindow)
         {
@@ -282,15 +306,77 @@ public sealed class TrayAgentContext : ApplicationContext
 
     private string Tr(string en, string vi) => IsVi ? vi : en;
 
+    private async Task RefreshRankAsync()
+    {
+        if (_rankLoading) return;
+        if (_credentials is null)
+        {
+            _rankError = null;
+            UpdateMenuLabels();
+            return;
+        }
+
+        _rankLoading = true;
+        UpdateMenuLabels();
+        try
+        {
+            var result = await _rankRepository.LoadAsync(
+                _credentials.ApiBaseUrl,
+                _credentials.AccessToken,
+                _credentials.DeviceId);
+            switch (result.Status)
+            {
+                case RankLoadStatus.Fresh:
+                    _lastRank = result.Summary;
+                    _lastRankFetchedAtUtc = result.FetchedAtUtc;
+                    _rankStale = false;
+                    _rankError = null;
+                    break;
+                case RankLoadStatus.Unauthorized:
+                case RankLoadStatus.Revoked:
+                case RankLoadStatus.Failed:
+                    _rankError = result.ErrorMessage;
+                    if (_lastRank is not null)
+                    {
+                        _rankStale = true;
+                    }
+                    break;
+            }
+        }
+        finally
+        {
+            _rankLoading = false;
+            UpdateMenuLabels();
+        }
+    }
+
+    private void OpenWebRankPage()
+    {
+        ShowDesktopWindow();
+        _desktopForm?.NavigateToRank();
+    }
+
     private void UpdateMenuLabels()
     {
         _openAppItem.Text = Tr("Open FocusGate App", "Mở ứng dụng FocusGate");
+        _openRankWebItem.Text = Tr("Open LIFE RANK (Web)", "Mở LIFE RANK (Web)");
         _syncNowItem.Text = Tr("Sync policy now", "Đồng bộ ngay");
         _unlockPassItem.Text = Tr("Use 10m Earned Time Pass", "Dùng thẻ 10 phút tích lũy");
         _startupItem.Text = Tr("Auto-start with Windows", "Tự khởi động cùng Windows");
         _showStatusItem.Text = Tr("Show status", "Xem trạng thái");
         _openLogsItem.Text = Tr("Open logs folder", "Mở thư mục log");
         _exitItem.Text = Tr("Exit", "Thoát");
+
+        _rankItem.Text = RankSummaryPresenter.FormatTrayLine(_lastRank, _rankStale, _rankError, IsVi);
+        _desktopForm?.UpdateRankPresentation(
+            RankSummaryPresenter.Format(
+                _lastRank,
+                _lastRankFetchedAtUtc,
+                _rankStale,
+                _rankError,
+                IsVi,
+                _rankLoading),
+            IsVi);
 
         if (_credentials is null)
         {
@@ -333,7 +419,11 @@ public sealed class TrayAgentContext : ApplicationContext
                 _credentials?.ApiBaseUrl ?? _options.ApiBaseUrl,
                 _enforcementMode,
                 OnWebViewSessionTokenAsync,
-                SyncPolicyAsync,
+                async () =>
+                {
+                    await SyncPolicyAsync();
+                    await RefreshRankAsync();
+                },
                 next =>
                 {
                     _enforcementMode = next;
@@ -349,8 +439,14 @@ public sealed class TrayAgentContext : ApplicationContext
                             "FocusGate is running in the system tray. Click the tray icon to reopen.",
                             "FocusGate đang chạy nền ở khay hệ thống (góc dưới phải). Bấm vào icon để mở lại."),
                         ToolTipIcon.Info);
-                });
+                },
+                onRefreshRank: RefreshRankAsync);
         }
+        if (_credentials is not null && (_lastRank is null || _lastRankFetchedAtUtc is null || RankCacheStore.IsStale(_lastRankFetchedAtUtc.Value)))
+        {
+            _ = RefreshRankAsync();
+        }
+        UpdateMenuLabels();
         _desktopForm.Show();
         if (_desktopForm.WindowState == FormWindowState.Minimized)
         {
@@ -377,6 +473,14 @@ public sealed class TrayAgentContext : ApplicationContext
             var apiUrl = _credentials?.ApiBaseUrl ?? _options.ApiBaseUrl;
             var deviceName = _credentials?.DeviceName ?? _options.DeviceName ?? Environment.MachineName;
             var reg = await _syncClient.RegisterDeviceAsync(apiUrl, accessToken, deviceName, "0.1.0");
+            if (_credentials is not null && !string.Equals(_credentials.DeviceId, reg.DeviceId, StringComparison.Ordinal))
+            {
+                _rankRepository.ClearCache();
+                _lastRank = null;
+                _lastRankFetchedAtUtc = null;
+                _rankStale = false;
+                _rankError = null;
+            }
             _credentials = new AgentCredentials(
                 ApiBaseUrl: apiUrl,
                 DeviceId: reg.DeviceId,
@@ -386,6 +490,7 @@ public sealed class TrayAgentContext : ApplicationContext
                 RegisteredAtUtc: DateTimeOffset.UtcNow);
             _credentialStore.Save(_credentials);
             await SyncPolicyAsync();
+            await RefreshRankAsync();
         }
         catch (Exception ex)
         {

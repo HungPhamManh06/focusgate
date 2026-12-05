@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using FocusGate.Agent.Poc.Models;
+using FocusGate.Agent.Poc.Services;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
@@ -24,11 +25,21 @@ public sealed class DesktopAppForm : Form
     private readonly Func<string, string?, Task> _onSessionToken;
     private readonly Func<Task> _onSyncNow;
     private readonly Func<Task>? _onCheckUpdate;
+    private readonly Func<Task>? _onRefreshRank;
     private readonly Action<EnforcementAction?> _onEnforcementChanged;
     private readonly Action? _onMinimizedToTray;
     private readonly Label _statusLabel;
     private readonly Button _enforceBtn;
     private readonly Button _updateBtn;
+    private readonly Label _rankHeadlineLabel;
+    private readonly Label _rankSublineLabel;
+    private readonly Label _rankStatusLabel;
+    private readonly Panel _rankProgressTrack;
+    private readonly Panel _rankProgressFill;
+    private readonly Button _refreshRankBtn;
+    private readonly Button _openRankBtn;
+    private int _rankProgressPercent;
+    private string? _pendingNavigationUrl;
     private readonly WebView2 _webView;
     private string? _lastBridgedToken;
     private bool _allowClose;
@@ -41,7 +52,8 @@ public sealed class DesktopAppForm : Form
         Func<Task> onSyncNow,
         Action<EnforcementAction?> onEnforcementChanged,
         Func<Task>? onCheckUpdate = null,
-        Action? onMinimizedToTray = null)
+        Action? onMinimizedToTray = null,
+        Func<Task>? onRefreshRank = null)
     {
         _apiBaseUrl = apiBaseUrl.TrimEnd('/');
         _onSessionToken = onSessionToken;
@@ -49,6 +61,7 @@ public sealed class DesktopAppForm : Form
         _onCheckUpdate = onCheckUpdate;
         _onEnforcementChanged = onEnforcementChanged;
         _onMinimizedToTray = onMinimizedToTray;
+        _onRefreshRank = onRefreshRank;
 
         Text = "FocusGate";
         Width = 1280;
@@ -237,6 +250,157 @@ public sealed class DesktopAppForm : Form
         topBar.Controls.Add(leftPanel, 0, 0);
         topBar.Controls.Add(rightPanel, 1, 0);
 
+        var rankBar = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 56,
+            BackColor = Color.FromArgb(24, 22, 23),
+            Padding = new Padding(14, 6, 14, 6),
+        };
+        var rankBottomBorder = new Panel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 1,
+            BackColor = Color.FromArgb(46, 43, 45),
+        };
+
+        var rankActionsPanel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlowDirection = FlowDirection.LeftToRight,
+            WrapContents = false,
+            BackColor = Color.Transparent,
+            Padding = new Padding(10, 4, 0, 0),
+        };
+
+        _refreshRankBtn = new Button
+        {
+            Text = "↻ Rank",
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(36, 33, 34),
+            ForeColor = Color.FromArgb(230, 225, 222),
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Padding = new Padding(9, 4, 9, 4),
+            Margin = new Padding(0, 0, 6, 0),
+            Cursor = Cursors.Hand,
+        };
+        _refreshRankBtn.FlatAppearance.BorderSize = 1;
+        _refreshRankBtn.FlatAppearance.BorderColor = Color.FromArgb(62, 58, 60);
+        _refreshRankBtn.Click += async (_, _) =>
+        {
+            if (_onRefreshRank is not null)
+            {
+                await _onRefreshRank();
+            }
+        };
+
+        _openRankBtn = new Button
+        {
+            Text = "Open Web Rank",
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(36, 33, 34),
+            ForeColor = Color.FromArgb(245, 196, 81),
+            Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+            Padding = new Padding(10, 4, 10, 4),
+            Margin = Padding.Empty,
+            Cursor = Cursors.Hand,
+        };
+        _openRankBtn.FlatAppearance.BorderSize = 1;
+        _openRankBtn.FlatAppearance.BorderColor = Color.FromArgb(74, 66, 52);
+        _openRankBtn.Click += (_, _) => NavigateToRank();
+
+        rankActionsPanel.Controls.Add(_refreshRankBtn);
+        rankActionsPanel.Controls.Add(_openRankBtn);
+
+        var rankInfoPanel = new Panel
+        {
+            Dock = DockStyle.Fill,
+            BackColor = Color.Transparent,
+        };
+
+        var rankTopLine = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 20,
+            BackColor = Color.Transparent,
+        };
+
+        var rankPill = new Label
+        {
+            Text = "LIFE RANK",
+            Dock = DockStyle.Left,
+            AutoSize = true,
+            ForeColor = Color.FromArgb(180, 173, 170),
+            Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
+            Padding = new Padding(0, 3, 8, 0),
+        };
+
+        _rankStatusLabel = new Label
+        {
+            Text = "",
+            Dock = DockStyle.Right,
+            AutoSize = true,
+            ForeColor = Color.FromArgb(161, 154, 150),
+            Font = new Font("Segoe UI", 8f),
+            Padding = new Padding(8, 2, 0, 0),
+        };
+
+        _rankHeadlineLabel = new Label
+        {
+            Text = "Sign in to view LIFE RANK",
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            AutoEllipsis = true,
+            ForeColor = Color.FromArgb(250, 247, 245),
+            Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft,
+        };
+
+        rankTopLine.Controls.Add(_rankHeadlineLabel);
+        rankTopLine.Controls.Add(_rankStatusLabel);
+        rankTopLine.Controls.Add(rankPill);
+
+        _rankProgressTrack = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = 4,
+            BackColor = Color.FromArgb(44, 41, 43),
+            Margin = new Padding(0, 2, 0, 2),
+        };
+        _rankProgressFill = new Panel
+        {
+            Dock = DockStyle.Left,
+            Width = 0,
+            BackColor = Color.FromArgb(203, 213, 225),
+        };
+        _rankProgressTrack.Controls.Add(_rankProgressFill);
+        _rankProgressTrack.Resize += (_, _) => ApplyRankProgressWidth();
+
+        _rankSublineLabel = new Label
+        {
+            Text = "Connect your FocusGate account to see seasonal tier, quests, and boss progress.",
+            Dock = DockStyle.Fill,
+            AutoSize = false,
+            AutoEllipsis = true,
+            ForeColor = Color.FromArgb(184, 176, 172),
+            Font = new Font("Segoe UI", 8.2f),
+            TextAlign = ContentAlignment.MiddleLeft,
+        };
+
+        rankInfoPanel.Controls.Add(_rankSublineLabel);
+        rankInfoPanel.Controls.Add(_rankProgressTrack);
+        rankInfoPanel.Controls.Add(rankTopLine);
+
+        rankBar.Controls.Add(rankInfoPanel);
+        rankBar.Controls.Add(rankActionsPanel);
+        rankBar.Controls.Add(rankBottomBorder);
+
         _webView = new WebView2
         {
             Dock = DockStyle.Fill,
@@ -244,6 +408,7 @@ public sealed class DesktopAppForm : Form
         };
 
         Controls.Add(_webView);
+        Controls.Add(rankBar);
         Controls.Add(topBar);
 
         Load += async (_, _) => await InitializeWebViewAsync();
@@ -284,6 +449,55 @@ public sealed class DesktopAppForm : Form
             return;
         }
         _statusLabel.Text = "  " + text;
+    }
+
+    public void UpdateRankPresentation(RankPresentation presentation, bool isVi)
+    {
+        if (IsDisposed) return;
+        void Apply()
+        {
+            _rankHeadlineLabel.Text = presentation.Headline;
+            _rankSublineLabel.Text = presentation.Subline;
+            _rankStatusLabel.Text = presentation.StatusBadge ?? "";
+            _rankStatusLabel.ForeColor = presentation.IsError || presentation.IsStale
+                ? Color.FromArgb(248, 113, 113)
+                : Color.FromArgb(161, 154, 150);
+            _rankProgressFill.BackColor = presentation.AccentColor;
+            _rankProgressPercent = presentation.ProgressPercent;
+            ApplyRankProgressWidth();
+            _refreshRankBtn.Text = isVi ? "↻ Hạng" : "↻ Rank";
+            _openRankBtn.Text = isVi ? "Mở LIFE RANK" : "Open Web Rank";
+        }
+        if (InvokeRequired) BeginInvoke(Apply);
+        else Apply();
+    }
+
+    public void NavigateToRank() => NavigateToUrl($"{_apiBaseUrl}/rank");
+
+    public void NavigateToUrl(string url)
+    {
+        if (IsDisposed) return;
+        void Apply()
+        {
+            if (_webView.CoreWebView2 is not null)
+            {
+                _webView.CoreWebView2.Navigate(url);
+            }
+            else
+            {
+                _pendingNavigationUrl = url;
+            }
+        }
+        if (InvokeRequired) BeginInvoke(Apply);
+        else Apply();
+    }
+
+    private void ApplyRankProgressWidth()
+    {
+        var trackWidth = _rankProgressTrack.ClientSize.Width;
+        _rankProgressFill.Width = trackWidth <= 0
+            ? 0
+            : (int)Math.Round(trackWidth * (Math.Clamp(_rankProgressPercent, 0, 100) / 100.0));
     }
 
     public void ForceClose()
@@ -385,7 +599,9 @@ public sealed class DesktopAppForm : Form
                 }
             };
             _webView.CoreWebView2.NavigationCompleted += async (_, _) => await TryBridgeSessionAsync();
-            _webView.Source = new Uri(_apiBaseUrl);
+            var initialUrl = _pendingNavigationUrl ?? _apiBaseUrl;
+            _pendingNavigationUrl = null;
+            _webView.Source = new Uri(initialUrl);
         }
         catch (Exception ex)
         {

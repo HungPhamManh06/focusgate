@@ -1,0 +1,320 @@
+package com.focusgate.app.ui.rank
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.focusgate.app.rank.RankSnapshot
+
+/**
+ * Compact, read-only LIFE RANK card on the Android home screen (Phase 8).
+ *
+ * Design intent: LIFE RANK is a companion surface, not the product. The card is
+ * one short block under the gate hero — tier, season XP, progress to the next
+ * tier, days left, equipped badge/title, then quests, boss and the newest
+ * unlock. The full experience stays on the web `/rank` dashboard, reachable
+ * through "Open web rank".
+ *
+ * Every number comes from [snapshot]. The card never computes XP locally, never
+ * shows a placeholder percentage for a state the server did not send, and never
+ * presents a cached snapshot as live: `stale` adds an explicit badge and the
+ * last sync time.
+ */
+@Composable
+fun RankSummaryCard(
+    snapshot: RankSnapshot?,
+    isVi: Boolean,
+    loading: Boolean,
+    stale: Boolean,
+    errorMessage: String?,
+    lastSyncLabel: String?,
+    onRefresh: () -> Unit,
+    onOpenWeb: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val tr = { en: String, vi: String -> if (isVi) vi else en }
+
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = tr("LIFE RANK", "LIFE RANK"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (stale && snapshot != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = tr("offline · saved data", "ngoại tuyến · dữ liệu đã lưu"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics {
+                            contentDescription = if (isVi) {
+                                "Đang hiển thị dữ liệu LIFE RANK đã lưu, không phải dữ liệu mới nhất"
+                            } else {
+                                "Showing saved LIFE RANK data, not the latest state"
+                            }
+                        },
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onRefresh, enabled = !loading) {
+                    Text(
+                        text = if (loading) tr("Refreshing…", "Đang tải…") else tr("Refresh", "Làm mới"),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+
+            when {
+                snapshot == null && loading -> {
+                    Text(
+                        text = tr("Loading your rank…", "Đang tải hạng của bạn…"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                snapshot == null && errorMessage != null -> {
+                    Text(
+                        text = tr(
+                            "Rank is unavailable right now.",
+                            "Hiện chưa tải được LIFE RANK.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                snapshot == null -> {
+                    Text(
+                        text = tr(
+                            "Sign in to see your LIFE RANK progress.",
+                            "Đăng nhập để xem tiến độ LIFE RANK.",
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                else -> {
+                    RankCardContent(
+                        snapshot = snapshot,
+                        isVi = isVi,
+                        errorMessage = errorMessage,
+                        lastSyncLabel = lastSyncLabel,
+                    )
+                }
+            }
+
+            if (snapshot != null) {
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (lastSyncLabel != null) {
+                        Text(
+                            text = tr("Updated $lastSyncLabel", "Cập nhật $lastSyncLabel"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onOpenWeb) {
+                        Text(
+                            text = tr("Open web rank", "Mở LIFE RANK trên web"),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RankCardContent(
+    snapshot: RankSnapshot,
+    isVi: Boolean,
+    errorMessage: String?,
+    lastSyncLabel: String?,
+) {
+    val tr = { en: String, vi: String -> if (isVi) vi else en }
+    val tierColor = RankLabels.tierColor(snapshot.tier.tier)
+    val tierLabel = RankLabels.tier(snapshot.tier.tier, isVi)
+    val season = snapshot.season
+
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = tierColor.copy(alpha = 0.16f),
+            modifier = Modifier
+                .size(38.dp)
+                .semantics {
+                    contentDescription = if (isVi) {
+                        "Hạng hiện tại: $tierLabel"
+                    } else {
+                        "Current tier: $tierLabel"
+                    }
+                },
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = RankLabels.tierEmblem(snapshot.tier.tier),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = tierColor,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = tierLabel,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = tr(
+                    "${snapshot.seasonXp} season XP · ${snapshot.lifetimeXp} lifetime",
+                    "${snapshot.seasonXp} XP mùa này · ${snapshot.lifetimeXp} trọn đời",
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (season != null) {
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "${season.remainingDays}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = tr("days left", "ngày còn lại"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+    val progressLabel = when {
+        snapshot.tier.isMaxTier || snapshot.tier.nextTier == null ->
+            tr("Top tier reached", "Đã đạt hạng cao nhất")
+        else -> {
+            val next = RankLabels.tier(snapshot.tier.nextTier, isVi)
+            val remaining = snapshot.tier.xpToNextTier ?: 0
+            tr(
+                "$remaining XP to $next",
+                "Còn $remaining XP để lên $next",
+            )
+        }
+    }
+    RankProgressIndicator(
+        percent = snapshot.tier.percentToNextTier,
+        label = progressLabel,
+        color = tierColor,
+    )
+
+    val badgeTitle = snapshot.badge?.let { if (isVi) it.titleVi ?: it.title else it.title }
+    val equippedTitle = snapshot.title?.let { if (isVi) it.titleVi ?: it.title else it.title }
+    if (badgeTitle != null || equippedTitle != null) {
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (badgeTitle != null) {
+                Text(
+                    text = "${snapshot.badge?.icon ?: "✦"} $badgeTitle",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = RankLabels.parseColor(snapshot.badge?.color)
+                        ?: MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics {
+                        contentDescription = if (isVi) {
+                            "Huy hiệu đang dùng: $badgeTitle"
+                        } else {
+                            "Equipped badge: $badgeTitle"
+                        }
+                    },
+                )
+            }
+            if (badgeTitle != null && equippedTitle != null) Spacer(Modifier.width(10.dp))
+            if (equippedTitle != null) {
+                Text(
+                    text = equippedTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+
+    Spacer(Modifier.height(10.dp))
+    RankDomainMiniGrid(domains = snapshot.domains, isVi = isVi)
+
+    Spacer(Modifier.height(10.dp))
+    val latestUnlock = snapshot.recentAchievements.firstOrNull()?.let { activity ->
+        val title = if (isVi) activity.achievementTitleVi ?: activity.achievementTitle else activity.achievementTitle
+        tr("Latest unlock: $title", "Mở khóa mới nhất: $title")
+    }
+    RankChallengeSummary(
+        challenges = snapshot.challenges,
+        boss = snapshot.boss,
+        latestUnlock = latestUnlock,
+        isVi = isVi,
+    )
+
+    if (errorMessage != null && lastSyncLabel != null) {
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = tr(
+                "Refresh failed — showing saved data.",
+                "Làm mới thất bại — đang hiển thị dữ liệu đã lưu.",
+            ),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}

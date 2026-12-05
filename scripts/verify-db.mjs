@@ -45,6 +45,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000025_rank_challenge_integrity.sql",
   "supabase/migrations/20260101000026_rank_achievements.sql",
   "supabase/migrations/20260101000027_rank_release_integrity.sql",
+  "supabase/migrations/20260101000028_rank_native_reads.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -3706,6 +3707,224 @@ check(
   chainResult === "deleted" && chainLeftovers.unlocks === 0 && chainLeftovers.cosmetics === 0,
   `${chainResult}; ${JSON.stringify(chainLeftovers)}`,
 );
+
+// ---------------------------------------------------------------------------
+// Phase 8 – native client reads (migration 0028)
+// ---------------------------------------------------------------------------
+// 2.3: one round trip for the equipped identity, one bounded read for recent
+// unlocks, both strictly read-only and both authenticated-only.
+const nativeFunctions = await asSuperuser(async () => {
+  const res = await db.query(
+    `select
+       to_regprocedure('public.rpc_get_rank_equipped_identity()') is not null as identity_fn,
+       to_regprocedure('public.rpc_get_rank_recent_achievements(integer)') is not null as recent_fn,
+       (select pronargs from pg_proc where proname = 'rpc_get_rank_equipped_identity') as identity_args,
+       (select prosecdef from pg_proc where proname = 'rpc_get_rank_equipped_identity') as identity_definer,
+       (select proconfig::text from pg_proc where proname = 'rpc_get_rank_equipped_identity') as identity_config`,
+  );
+  return res.rows[0];
+});
+check(
+  "rank native reads: migration 0028 deploys the identity and recent-unlock RPCs",
+  nativeFunctions.identity_fn === true && nativeFunctions.recent_fn === true,
+  JSON.stringify(nativeFunctions),
+);
+check(
+  "rank native reads: the identity RPC takes no arguments and pins its search_path",
+  nativeFunctions.identity_args === 0 &&
+    nativeFunctions.identity_definer === true &&
+    String(nativeFunctions.identity_config ?? "").includes("search_path=public, pg_temp"),
+  `args=${nativeFunctions.identity_args}; config=${nativeFunctions.identity_config}`,
+);
+
+const nativePrivileges = await asSuperuser(async () => {
+  const res = await db.query(
+    `select
+       has_function_privilege('authenticated', 'public.rpc_get_rank_equipped_identity()', 'execute') as auth_identity,
+       has_function_privilege('anon', 'public.rpc_get_rank_equipped_identity()', 'execute') as anon_identity,
+       has_function_privilege('authenticated', 'public.rpc_get_rank_recent_achievements(integer)', 'execute') as auth_recent,
+       has_function_privilege('anon', 'public.rpc_get_rank_recent_achievements(integer)', 'execute') as anon_recent`,
+  );
+  return res.rows[0];
+});
+check(
+  "rank native reads: authenticated may read, anon may not",
+  nativePrivileges.auth_identity &&
+    nativePrivileges.auth_recent &&
+    !nativePrivileges.anon_identity &&
+    !nativePrivileges.anon_recent,
+  JSON.stringify(nativePrivileges),
+);
+
+// The Phase 6 cascade test deletes its own equipped chain, so this block owns
+// an independent fixture: a real task → achievement → unlock → equip journey.
+const USER_NATIVE = "e5000000-0000-4000-8000-000000000001";
+await asSuperuser(async () => {
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data)
+     values ($1, 'native@focusgate.local', '{"display_name":"Native Reader"}'::jsonb)`,
+    [USER_NATIVE],
+  );
+  await db.query("update public.profiles set timezone = 'UTC' where id = $1", [USER_NATIVE]);
+});
+
+await asUser(USER_NATIVE, async () => {
+  const task = await db.query(
+    `insert into public.tasks
+       (user_id, title, category, kind, priority, estimated_minutes,
+        required_focus_minutes, rank_domain)
+     values ($1, 'Native read task', 'other', 'must_do', 'medium', 30, 0, 'personal')
+     returning id`,
+    [USER_NATIVE],
+  );
+  const plan = await db.query(
+    `insert into public.daily_plans (user_id, plan_date, status)
+     values ($1, current_date, 'draft') returning id`,
+    [USER_NATIVE],
+  );
+  const planTask = await db.query(
+    `insert into public.daily_plan_tasks (plan_id, task_id, user_id, kind)
+     values ($1, $2, $3, 'must_do') returning id`,
+    [plan.rows[0].id, task.rows[0].id, USER_NATIVE],
+  );
+  await db.query("update public.daily_plan_tasks set completed_at = now() where id = $1", [
+    planTask.rows[0].id,
+  ]);
+});
+
+// The achievements read is what unlocks and grants the cosmetic.
+await asUser(USER_NATIVE, async () => {
+  await db.query("select public.rpc_get_rank_achievements()");
+});
+
+const nativeBadgeUnlock = await asUser(USER_NATIVE, async () => {
+  const res = await db.query(
+    `select id from public.rank_user_unlocks
+      where user_id = $1 and unlock_type = 'badge' limit 1`,
+    [USER_NATIVE],
+  );
+  return res.rows[0]?.id ?? null;
+});
+await asUser(USER_NATIVE, async () => {
+  await db.query("select public.rpc_equip_rank_unlock($1::uuid, 'badge')", [nativeBadgeUnlock]);
+});
+
+const nativeEquipped = await asSuperuser(async () => {
+  const res = await db.query(
+    "select equipped_badge_id, equipped_title_id, updated_at from public.rank_profile_cosmetics where user_id = $1",
+    [USER_NATIVE],
+  );
+  return res.rows[0];
+});
+const nativeIdentity = await asUser(USER_NATIVE, async () => {
+  const res = await db.query("select public.rpc_get_rank_equipped_identity() as res");
+  return res.rows[0].res;
+});
+const nativeTitleShapeOk =
+  nativeIdentity?.title === null ||
+  (typeof nativeIdentity?.title?.title === "string" && nativeIdentity.title.title.length > 0);
+check(
+  "rank native reads: identity returns the equipped badge from auth.uid()",
+  nativeIdentity?.badge?.title?.length > 0 &&
+    typeof nativeIdentity.badge.icon === "string" &&
+    typeof nativeIdentity.badge.color === "string" &&
+    typeof nativeIdentity.badge.titleVi === "string" &&
+    nativeTitleShapeOk,
+  JSON.stringify(nativeIdentity),
+);
+
+const nativeWritesBefore = await asSuperuser(async () => {
+  const res = await db.query(
+    `select
+       (select count(*)::int from public.rank_xp_ledger) as ledger,
+       (select count(*)::int from public.rank_user_achievements where user_id = $1) as achievements,
+       (select updated_at from public.rank_profile_cosmetics where user_id = $1) as updated_at`,
+    [USER_NATIVE],
+  );
+  return res.rows[0];
+});
+await asUser(USER_NATIVE, async () => {
+  await db.query("select public.rpc_get_rank_equipped_identity()");
+  await db.query("select public.rpc_get_rank_equipped_identity()");
+});
+const nativeWritesAfter = await asSuperuser(async () => {
+  const res = await db.query(
+    `select
+       (select count(*)::int from public.rank_xp_ledger) as ledger,
+       (select count(*)::int from public.rank_user_achievements where user_id = $1) as achievements,
+       (select updated_at from public.rank_profile_cosmetics where user_id = $1) as updated_at`,
+    [USER_NATIVE],
+  );
+  return res.rows[0];
+});
+check(
+  "rank native reads: reading the identity twice writes nothing",
+  nativeWritesBefore.ledger === nativeWritesAfter.ledger &&
+    nativeWritesBefore.achievements === nativeWritesAfter.achievements &&
+    String(nativeWritesBefore.updated_at) === String(nativeWritesAfter.updated_at) &&
+    nativeEquipped.equipped_badge_id !== null,
+  `${JSON.stringify(nativeWritesBefore)} vs ${JSON.stringify(nativeWritesAfter)}`,
+);
+
+const nativeRecent = await asUser(USER_NATIVE, async () => {
+  const res = await db.query("select public.rpc_get_rank_recent_achievements(5) as res");
+  return res.rows[0].res;
+});
+check(
+  "rank native reads: recent unlocks carry the achievement plus its cosmetic",
+  Array.isArray(nativeRecent) &&
+    nativeRecent.length >= 1 &&
+    typeof nativeRecent[0].achievementTitle === "string" &&
+    typeof nativeRecent[0].unlockedAt === "string" &&
+    typeof nativeRecent[0].xpGranted === "number",
+  JSON.stringify(nativeRecent).slice(0, 160),
+);
+
+const nativeRecentAfter = await asSuperuser(async () => {
+  const res = await db.query(
+    "select count(*)::int as n from public.rank_user_achievements where user_id = $1",
+    [USER_NATIVE],
+  );
+  return res.rows[0].n;
+});
+check(
+  "rank native reads: recent unlocks never evaluate or create achievements",
+  nativeRecentAfter === nativeWritesAfter.achievements,
+  `${nativeRecentAfter}`,
+);
+
+const nativeRecentClamped = await asUser(USER_NATIVE, async () => {
+  const res = await db.query("select public.rpc_get_rank_recent_achievements(99) as res");
+  return res.rows[0].res;
+});
+check(
+  "rank native reads: the recent-unlock limit is clamped to 10",
+  Array.isArray(nativeRecentClamped) && nativeRecentClamped.length <= 10,
+  `${Array.isArray(nativeRecentClamped) ? nativeRecentClamped.length : "not an array"}`,
+);
+
+const nativeMissing = await asUser(USER_RANK_NET, async () => {
+  const res = await db.query("select public.rpc_get_rank_equipped_identity() as res");
+  return res.rows[0].res;
+});
+check(
+  "rank native reads: a user with nothing equipped gets an explicit empty identity",
+  nativeMissing?.badge === null && nativeMissing?.title === null,
+  JSON.stringify(nativeMissing),
+);
+
+await db.exec("reset role; set role anon;");
+await expectError(
+  "rank native reads: anon cannot read the equipped identity",
+  () => db.query("select public.rpc_get_rank_equipped_identity()"),
+  "permission denied",
+);
+await expectError(
+  "rank native reads: anon cannot read recent unlocks",
+  () => db.query("select public.rpc_get_rank_recent_achievements(5)"),
+  "permission denied",
+);
+await asSuperuser(async () => undefined);
 
 await db.close();
 

@@ -392,35 +392,22 @@ export async function equipRankUnlockLocal(
   return mapRankEquipResult(row.res);
 }
 
-/** Equipped cosmetics for the app shell, without running the evaluator. */
+/**
+ * Equipped cosmetics for the app shell, without running the evaluator.
+ *
+ * Phase 8 routes this through `rpc_get_rank_equipped_identity()` (migration
+ * 0028), the same single-statement read the production Supabase branch uses, so
+ * local measurements and tests exercise the deployed path rather than a
+ * hand-written query that only exists here. `userId` is kept in the signature
+ * because the surrounding transaction is already bound to it; the RPC derives
+ * identity from `auth.uid()` and ignores it.
+ */
 export async function loadRankEquippedIdentityLocal(
   db: PGlite,
-  userId: string,
+  _userId: string,
 ): Promise<RankEquippedIdentity> {
   const result = await db.query<{ res: unknown }>(
-    `select jsonb_build_object(
-        'badge', (
-            select jsonb_build_object(
-                       'title', d.title_en, 'titleVi', d.title_vi,
-                       'icon', d.icon, 'color', d.color
-                   )
-              from public.rank_profile_cosmetics c
-              join public.rank_user_unlocks u on u.id = c.equipped_badge_id
-              join public.rank_unlock_definitions d on d.id = u.definition_id
-             where c.user_id = $1
-        ),
-        'title', (
-            select jsonb_build_object(
-                       'title', d.title_en, 'titleVi', d.title_vi,
-                       'icon', d.icon, 'color', d.color
-                   )
-              from public.rank_profile_cosmetics c
-              join public.rank_user_unlocks u on u.id = c.equipped_title_id
-              join public.rank_unlock_definitions d on d.id = u.definition_id
-             where c.user_id = $1
-        )
-    ) as res`,
-    [userId],
+    "select public.rpc_get_rank_equipped_identity() as res",
   );
   const row = result.rows[0];
   if (!row) return { badge: null, title: null };

@@ -113,6 +113,42 @@ public sealed class AgentSyncClient : IDisposable
         return result ?? throw new InvalidDataException("Empty policy response.");
     }
 
+    public async Task<string> PullRankRawAsync(
+        string apiBaseUrl,
+        string accessToken,
+        string? deviceId,
+        CancellationToken cancellationToken = default)
+    {
+        var baseUri = NormalizeBaseUrl(apiBaseUrl);
+        var query = string.IsNullOrWhiteSpace(deviceId) ? "" : $"?deviceId={Uri.EscapeDataString(deviceId)}";
+        var endpoint = new Uri(baseUri, $"/api/agent/rank{query}");
+        using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+
+        using var response = await _http.SendAsync(request, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new HttpRequestException(
+                $"Rank pull failed ({(int)response.StatusCode}): {body}",
+                null,
+                response.StatusCode);
+        }
+
+        return body;
+    }
+
+    public async Task<RankClientSummary> PullRankAsync(
+        string apiBaseUrl,
+        string accessToken,
+        string? deviceId,
+        CancellationToken cancellationToken = default)
+    {
+        var raw = await PullRankRawAsync(apiBaseUrl, accessToken, deviceId, cancellationToken);
+        return RankClientParser.Parse(raw);
+    }
+
     public async Task<UsageUploadResult> PushUsageEventsAsync(
         string apiBaseUrl,
         string accessToken,
