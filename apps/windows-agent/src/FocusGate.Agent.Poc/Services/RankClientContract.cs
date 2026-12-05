@@ -234,6 +234,10 @@ public static class RankClientParser
             throw new RankContractException($"tierIndex {tierIndex} does not match tier {tier}.");
         }
         var isMaxTier = RequireBool(obj, "isMaxTier");
+        if (isMaxTier != (tierIndex == Tiers.Length - 1))
+        {
+            throw new RankContractException($"isMaxTier ({isMaxTier}) does not match tier {tier}.");
+        }
         var nextTier = GetOptionalEnum(obj, "nextTier", TierSet);
         var xpToNext = GetOptionalNonNegativeInt(obj, "xpToNextTier");
         if (isMaxTier)
@@ -243,9 +247,9 @@ public static class RankClientParser
                 throw new RankContractException("Max tier must have null nextTier and xpToNextTier.");
             }
         }
-        else if (nextTier is null || xpToNext is null)
+        else if (nextTier != Tiers[tierIndex + 1] || xpToNext is null)
         {
-            throw new RankContractException("Non-max tier requires nextTier and xpToNextTier.");
+            throw new RankContractException("Non-max tier requires sequential nextTier and xpToNextTier.");
         }
 
         var pct = RequirePercent(obj, "percentToNextTier");
@@ -255,11 +259,17 @@ public static class RankClientParser
     private static RankSeasonSummary? ParseSeason(JsonElement? maybeObj)
     {
         if (maybeObj is not { } obj) return null;
+        var startsAt = RequireNonEmptyIso(obj, "startsAt");
+        var endsAt = RequireNonEmptyIso(obj, "endsAt");
+        if (DateTimeOffset.Parse(endsAt, CultureInfo.InvariantCulture) <= DateTimeOffset.Parse(startsAt, CultureInfo.InvariantCulture))
+        {
+            throw new RankContractException("season.endsAt must be after season.startsAt.");
+        }
         return new RankSeasonSummary(
             Id: RequireNonEmptyString(obj, "id"),
             Label: RequireNonEmptyString(obj, "label"),
-            StartsAt: RequireNonEmptyIso(obj, "startsAt"),
-            EndsAt: RequireNonEmptyIso(obj, "endsAt"),
+            StartsAt: startsAt,
+            EndsAt: endsAt,
             TotalDays: RequireNonNegativeInt(obj, "totalDays"),
             RemainingDays: RequireNonNegativeInt(obj, "remainingDays"),
             Timezone: RequireNonEmptyString(obj, "timezone"),
@@ -279,12 +289,28 @@ public static class RankClientParser
                 throw new RankContractException($"Duplicate domain {domain}.");
             }
 
+            var domainTier = RequireEnum(obj, "tier", TierSet);
+            var domainTierIdx = Array.IndexOf(Tiers, domainTier);
+            var domainNext = GetOptionalEnum(obj, "nextTier", TierSet);
+            var domainXpToNext = GetOptionalNonNegativeInt(obj, "xpToNextTier");
+            if (domainTierIdx == Tiers.Length - 1)
+            {
+                if (domainNext is not null || domainXpToNext is not null)
+                {
+                    throw new RankContractException($"Max domain tier {domain} cannot have nextTier.");
+                }
+            }
+            else if (domainNext != Tiers[domainTierIdx + 1] || domainXpToNext is null)
+            {
+                throw new RankContractException($"Non-max domain tier {domain} needs sequential nextTier.");
+            }
+
             list.Add(new RankDomainSummary(
                 Domain: domain,
                 Xp: RequireNonNegativeInt(obj, "xp"),
-                Tier: RequireEnum(obj, "tier", TierSet),
-                NextTier: GetOptionalEnum(obj, "nextTier", TierSet),
-                XpToNextTier: GetOptionalNonNegativeInt(obj, "xpToNextTier"),
+                Tier: domainTier,
+                NextTier: domainNext,
+                XpToNextTier: domainXpToNext,
                 PercentToNextTier: RequirePercent(obj, "percentToNextTier")));
         }
 

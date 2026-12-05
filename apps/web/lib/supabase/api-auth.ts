@@ -1,18 +1,24 @@
 import "server-only";
 
 import { isSupabaseConfigured } from "@/lib/env";
+import { parseAuthorizationHeader } from "@/lib/domain/rank-native-api";
 import { createSupabaseServerClient } from "./server";
 
+export { parseAuthorizationHeader };
+
 export async function isAuthorizedApiRequest(request: Request): Promise<boolean> {
+  const auth = parseAuthorizationHeader(request);
+  // Never fall back to session cookies when an Authorization header was supplied.
+  if (auth.present && !auth.token) {
+    return false;
+  }
+
   if (!isSupabaseConfigured()) return true;
 
   const supabase = await createSupabaseServerClient();
-  const authHeader = request.headers.get("authorization");
-  const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-
   const {
     data: { user },
-  } = bearer ? await supabase.auth.getUser(bearer) : await supabase.auth.getUser();
+  } = auth.present ? await supabase.auth.getUser(auth.token!) : await supabase.auth.getUser();
 
   return Boolean(user);
 }

@@ -1,5 +1,6 @@
 package com.focusgate.app.rank
 
+import com.focusgate.app.policy.RemotePolicySync
 import com.focusgate.app.ui.rank.RankLabels
 import com.focusgate.app.ui.rank.RankSummaryState
 import kotlinx.coroutines.runBlocking
@@ -9,6 +10,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.io.IOException
 
 class RankClientTest {
@@ -405,5 +407,62 @@ class RankClientTest {
         assertTrue(state.stale)
         assertNotNull(state.error)
         assertEquals(2, state.refreshCount)
+    }
+
+    @Test
+    fun `shared fixtures match TypeScript and Windows contract validation`() {
+        var dir: File? = File(".").canonicalFile
+        var fixtureFile: File? = null
+        while (dir != null) {
+            val candidate = File(dir, "packages/shared-contracts/fixtures/rank-client-fixtures.json")
+            if (candidate.exists()) {
+                fixtureFile = candidate
+                break
+            }
+            dir = dir.parentFile
+        }
+        assertNotNull("Could not locate shared rank-client-fixtures.json", fixtureFile)
+
+        val root = RemotePolicySync.parseJsonObject(fixtureFile!!.readText())
+        @Suppress("UNCHECKED_CAST")
+        val fixtures = root["fixtures"] as List<Map<String, Any?>>
+        assertTrue(fixtures.size >= 16)
+
+        for (entry in fixtures) {
+            val name = entry["name"] as String
+            val expectedValid = entry["valid"] as Boolean
+            val payloadJson = encodeJson(entry["payload"])
+            var actualValid = true
+            try {
+                RankSnapshotParser.parse(payloadJson)
+            } catch (_: RankContractException) {
+                actualValid = false
+            }
+            assertEquals("Fixture '$name' validation mismatch", expectedValid, actualValid)
+        }
+    }
+
+    private fun encodeJson(value: Any?): String = when (value) {
+        null -> "null"
+        is Boolean, is Number -> value.toString()
+        is String -> buildString {
+            append('"')
+            for (ch in value) {
+                when (ch) {
+                    '"' -> append("\\\"")
+                    '\\' -> append("\\\\")
+                    '\n' -> append("\\n")
+                    '\r' -> append("\\r")
+                    '\t' -> append("\\t")
+                    else -> append(ch)
+                }
+            }
+            append('"')
+        }
+        is Map<*, *> -> value.entries.joinToString(",", "{", "}") { (k, v) ->
+            "${encodeJson(k.toString())}:${encodeJson(v)}"
+        }
+        is List<*> -> value.joinToString(",", "[", "]") { encodeJson(it) }
+        else -> encodeJson(value.toString())
     }
 }

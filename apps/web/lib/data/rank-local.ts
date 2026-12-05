@@ -263,6 +263,19 @@ export async function loadRankOverviewLocal(db: PGlite, userId: string): Promise
   return mapRankOverviewPayload(row.res, userId);
 }
 
+/** Pure write-free read for native clients; never materializes a season row. */
+export async function loadRankOverviewReadOnlyLocal(
+  db: PGlite,
+  userId: string,
+): Promise<RankOverview> {
+  const result = await db.query<{ res: unknown }>(
+    "select public.rpc_get_rank_overview_readonly() as res",
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error("Rank overview read-only query returned no row.");
+  return mapRankOverviewPayload(row.res, userId);
+}
+
 /** Local read of the current season, materialising it through the same RPC. */
 export async function loadRankSeasonLocal(db: PGlite): Promise<RankSeason> {
   const result = await db.query<{ res: unknown }>(

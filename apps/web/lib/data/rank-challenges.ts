@@ -5,6 +5,7 @@ import { LOCAL_USER_ID, withUser } from "@/lib/db";
 import { getSupabaseContext } from "@/lib/supabase/data-client";
 import {
   loadRankChallengesLocal,
+  loadRankChallengesReadOnlyLocal,
   mapRankChallengeOverview,
 } from "./rank-challenges-local";
 
@@ -37,4 +38,24 @@ export async function getRankChallengeOverview(
   }
 
   return withUser((db) => loadRankChallengesLocal(db, LOCAL_USER_ID));
+}
+
+/**
+ * Pure write-free challenge read for native clients (`GET /api/agent/rank`).
+ * Never creates seasons, daily/weekly quests, or boss rows.
+ */
+export async function getRankChallengeOverviewReadOnly(
+  request?: Request,
+): Promise<RankChallengeOverview> {
+  const ctx = await getSupabaseContext(request);
+  if (ctx) {
+    const { data, error } = await ctx.supabase.rpc("rpc_get_rank_challenges_readonly");
+    if (error) throw new Error(error.message);
+    if (data === null || data === undefined) {
+      throw new Error("Rank challenge read-only query returned no data.");
+    }
+    return mapRankChallengeOverview(data, ctx.userId);
+  }
+
+  return withUser((db) => loadRankChallengesReadOnlyLocal(db, LOCAL_USER_ID));
 }

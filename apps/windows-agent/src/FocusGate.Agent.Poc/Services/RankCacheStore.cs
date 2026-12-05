@@ -3,9 +3,12 @@ using System.Text.Json;
 namespace FocusGate.Agent.Poc.Services;
 
 /// <summary>
-/// Persists the last validated Rank payload separately from policy cache and
-/// `OfflineUsageQueue`. Only snapshots that passed `RankClientParser.Parse`
-/// are written here; any corrupt or legacy-contract payload is discarded cleanly.
+/// Persists the last validated Rank payload scoped strictly to `(userId, deviceId)`.
+///
+/// Only snapshots that passed `RankClientParser.Parse` are written here, alongside
+/// `userId`, `deviceId`, `contractVersion`, and `fetchedAtUtc`. Missing identity,
+/// account/device mismatch, corrupt JSON, or unsupported contract versions return
+/// `null` so cached Rank data never leaks across accounts or devices.
 /// </summary>
 public sealed class RankCacheStore
 {
@@ -35,10 +38,19 @@ public sealed class RankCacheStore
         return now - fetchedAtUtc > MaxSnapshotAge;
     }
 
-    public void Save(string rawJson, DateTimeOffset fetchedAtUtc)
+    public void Save(string userId, string deviceId, string rawJson, DateTimeOffset fetchedAtUtc)
     {
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            throw new ArgumentException("Authenticated userId is required to cache Rank.", nameof(userId));
+        }
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            throw new ArgumentException("DeviceId is required to cache Rank.", nameof(deviceId));
+        }
+
         // Validate before caching so only contract-compliant payloads enter disk.
-        _ = RankClientParser.Parse(rawJson);
+        var summary = RankClientParser.Parse(rawJson);
 
         var dir = Path.GetDirectoryName(_filePath);
         if (!string.IsNullOrEmpty(dir))
@@ -46,23 +58,50 @@ public sealed class RankCacheStore
             Directory.CreateDirectory(dir);
         }
 
-        var envelope = new CachedRankEnvelope(rawJson, fetchedAtUtc);
+        var envelope = new CachedRankEnvelope(
+            UserId: userId,
+            DeviceId: deviceId,
+            ContractVersion: summary.ContractVersion,
+            RawJson: rawJson,
+            FetchedAtUtc: fetchedAtUtc);
         File.WriteAllText(_filePath, JsonSerializer.Serialize(envelope, JsonOptions));
     }
 
-    public StoredRankSnapshot? Load()
+    public StoredRankSnapshot? Load(string? expectedUserId, string? expectedDeviceId)
     {
+        if (string.IsNullOrWhiteSpace(expectedUserId) || string.IsNullOrWhiteSpace(expectedDeviceId))
+        {
+            return null;
+        }
         if (!File.Exists(_filePath)) return null;
+
         try
         {
             var content = File.ReadAllText(_filePath);
             if (string.IsNullOrWhiteSpace(content)) return null;
+
             var envelope = JsonSerializer.Deserialize<CachedRankEnvelope>(content, JsonOptions);
-            if (envelope is null || string.IsNullOrWhiteSpace(envelope.RawJson))
+            if (envelope is null ||
+                string.IsNullOrWhiteSpace(envelope.UserId) ||
+                string.IsNullOrWhiteSpace(envelope.DeviceId) ||
+                string.IsNullOrWhiteSpace(envelope.RawJson))
             {
                 Clear();
                 return null;
             }
+
+            if (envelope.ContractVersion != RankClientParser.SupportedContractVersion)
+            {
+                Clear();
+                return null;
+            }
+
+            if (!string.Equals(envelope.UserId, expectedUserId, StringComparison.Ordinal) ||
+                !string.Equals(envelope.DeviceId, expectedDeviceId, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
             var summary = RankClientParser.Parse(envelope.RawJson);
             return new StoredRankSnapshot(summary, envelope.FetchedAtUtc);
         }
@@ -88,5 +127,10 @@ public sealed class RankCacheStore
         }
     }
 
-    private sealed record CachedRankEnvelope(string RawJson, DateTimeOffset FetchedAtUtc);
+    private sealed record CachedRankEnvelope(
+        string UserId,
+        string DeviceId,
+        int ContractVersion,
+        string RawJson,
+        DateTimeOffset FetchedAtUtc);
 }

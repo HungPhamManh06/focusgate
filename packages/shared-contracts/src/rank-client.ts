@@ -301,7 +301,16 @@ export function parseRankEquippedIdentity(value: unknown, context = "identity"):
 
 function parseTier(record: Record<string, unknown>, context: string): RankClientTier {
   const tier = asTier(record.tier, `${context}.tier`);
+  const tierIndex = asCount(record, "tierIndex", context);
+  const expectedIndex = RANK_CLIENT_TIER_IDS.indexOf(tier);
+  if (tierIndex !== expectedIndex) {
+    fail(`${context}.tierIndex`, `must match tier ${tier} (${expectedIndex})`);
+  }
   const isMaxTier = asBoolean(record, "isMaxTier", context);
+  const expectedMax = expectedIndex === RANK_CLIENT_TIER_IDS.length - 1;
+  if (isMaxTier !== expectedMax) {
+    fail(`${context}.isMaxTier`, "does not match tier");
+  }
   const nextTierRaw = record.nextTier;
   const nextTier =
     nextTierRaw === null || nextTierRaw === undefined ? null : asTier(nextTierRaw, `${context}.nextTier`);
@@ -310,13 +319,16 @@ function parseTier(record: Record<string, unknown>, context: string): RankClient
   if (isMaxTier && (nextTier !== null || xpToNextTier !== null)) {
     fail(context, "the top tier cannot have a next tier");
   }
-  if (!isMaxTier && (nextTier === null || xpToNextTier === null)) {
-    fail(context, "a non-final tier needs its next tier and remaining XP");
+  if (!isMaxTier) {
+    const expectedNext = RANK_CLIENT_TIER_IDS[expectedIndex + 1] ?? null;
+    if (nextTier !== expectedNext || xpToNextTier === null) {
+      fail(context, "a non-final tier needs its sequential next tier and remaining XP");
+    }
   }
 
   return {
     tier,
-    tierIndex: asCount(record, "tierIndex", context),
+    tierIndex,
     nextTier,
     xpToNextTier,
     percentToNextTier: asPercent(record, "percentToNextTier", context),
@@ -344,16 +356,27 @@ function parseSeason(value: unknown, context: string): RankClientSeason | null {
 
 function parseDomain(value: unknown, context: string): RankClientDomain {
   const record = asObject(value, context);
+  const tier = asTier(record.tier, `${context}.tier`);
+  const tierIdx = RANK_CLIENT_TIER_IDS.indexOf(tier);
   const nextTierRaw = record.nextTier;
+  const nextTier =
+    nextTierRaw === null || nextTierRaw === undefined
+      ? null
+      : asTier(nextTierRaw, `${context}.nextTier`);
+  const xpToNextTier = asNullableNumber(record, "xpToNextTier", context);
+  if (tierIdx === RANK_CLIENT_TIER_IDS.length - 1) {
+    if (nextTier !== null || xpToNextTier !== null) {
+      fail(context, "max domain tier cannot have a next tier");
+    }
+  } else if (nextTier !== RANK_CLIENT_TIER_IDS[tierIdx + 1] || xpToNextTier === null) {
+    fail(context, "non-max domain tier needs sequential nextTier and xpToNextTier");
+  }
   return {
     domain: asOneOf(record, "domain", context, RANK_CLIENT_DOMAIN_IDS),
     xp: asCount(record, "xp", context),
-    tier: asTier(record.tier, `${context}.tier`),
-    nextTier:
-      nextTierRaw === null || nextTierRaw === undefined
-        ? null
-        : asTier(nextTierRaw, `${context}.nextTier`),
-    xpToNextTier: asNullableNumber(record, "xpToNextTier", context),
+    tier,
+    nextTier,
+    xpToNextTier,
     percentToNextTier: asPercent(record, "percentToNextTier", context),
   };
 }

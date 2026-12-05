@@ -8,7 +8,8 @@ public sealed record DeviceRegistrationResult(
     string DeviceId,
     string Name,
     string Platform,
-    string Status);
+    string Status,
+    string? UserId = null);
 
 public sealed record ActiveFocusSummary(
     string Id,

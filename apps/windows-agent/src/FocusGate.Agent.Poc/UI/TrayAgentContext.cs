@@ -158,7 +158,7 @@ public sealed class TrayAgentContext : ApplicationContext
         {
             _enforcementEngine.UpdatePolicy(PolicyCacheStore.ToBlockPolicy(_lastPolicy));
         }
-        var cachedRank = _rankRepository.Cached();
+        var cachedRank = _rankRepository.Cached(_credentials?.UserId, _credentials?.DeviceId);
         if (cachedRank is not null)
         {
             _lastRank = cachedRank.Summary;
@@ -323,6 +323,7 @@ public sealed class TrayAgentContext : ApplicationContext
             var result = await _rankRepository.LoadAsync(
                 _credentials.ApiBaseUrl,
                 _credentials.AccessToken,
+                _credentials.UserId,
                 _credentials.DeviceId);
             switch (result.Status)
             {
@@ -440,7 +441,8 @@ public sealed class TrayAgentContext : ApplicationContext
                             "FocusGate đang chạy nền ở khay hệ thống (góc dưới phải). Bấm vào icon để mở lại."),
                         ToolTipIcon.Info);
                 },
-                onRefreshRank: RefreshRankAsync);
+                onRefreshRank: RefreshRankAsync,
+                onSignedOut: OnWebViewSignedOutAsync);
         }
         if (_credentials is not null && (_lastRank is null || _lastRankFetchedAtUtc is null || RankCacheStore.IsStale(_lastRankFetchedAtUtc.Value)))
         {
@@ -465,21 +467,32 @@ public sealed class TrayAgentContext : ApplicationContext
         }
     }
 
-    private async Task OnWebViewSessionTokenAsync(string accessToken, string? refreshToken)
+    private async Task OnWebViewSessionTokenAsync(string accessToken, string? refreshToken, string? sessionUserId)
     {
         try
         {
-            if (_credentials is not null && _credentials.AccessToken == accessToken) return;
+            if (_credentials is not null &&
+                _credentials.AccessToken == accessToken &&
+                !string.IsNullOrWhiteSpace(_credentials.UserId))
+            {
+                return;
+            }
             var apiUrl = _credentials?.ApiBaseUrl ?? _options.ApiBaseUrl;
             var deviceName = _credentials?.DeviceName ?? _options.DeviceName ?? Environment.MachineName;
             var reg = await _syncClient.RegisterDeviceAsync(apiUrl, accessToken, deviceName, "0.1.0");
-            if (_credentials is not null && !string.Equals(_credentials.DeviceId, reg.DeviceId, StringComparison.Ordinal))
+            var resolvedUserId = !string.IsNullOrWhiteSpace(reg.UserId) ? reg.UserId : sessionUserId;
+            var userChanged = _credentials is not null &&
+                !string.Equals(_credentials.UserId, resolvedUserId, StringComparison.Ordinal);
+            var deviceChanged = _credentials is not null &&
+                !string.Equals(_credentials.DeviceId, reg.DeviceId, StringComparison.Ordinal);
+            if (userChanged || deviceChanged)
             {
                 _rankRepository.ClearCache();
                 _lastRank = null;
                 _lastRankFetchedAtUtc = null;
                 _rankStale = false;
                 _rankError = null;
+                UpdateMenuLabels();
             }
             _credentials = new AgentCredentials(
                 ApiBaseUrl: apiUrl,
@@ -487,7 +500,8 @@ public sealed class TrayAgentContext : ApplicationContext
                 DeviceName: reg.Name,
                 AccessToken: accessToken,
                 RefreshToken: refreshToken,
-                RegisteredAtUtc: DateTimeOffset.UtcNow);
+                RegisteredAtUtc: DateTimeOffset.UtcNow,
+                UserId: resolvedUserId);
             _credentialStore.Save(_credentials);
             await SyncPolicyAsync();
             await RefreshRankAsync();
@@ -499,6 +513,19 @@ public sealed class TrayAgentContext : ApplicationContext
                 ["error"] = ex.Message,
             });
         }
+    }
+
+    private Task OnWebViewSignedOutAsync()
+    {
+        _credentials = null;
+        _credentialStore.Clear();
+        _rankRepository.ClearCache();
+        _lastRank = null;
+        _lastRankFetchedAtUtc = null;
+        _rankStale = false;
+        _rankError = null;
+        UpdateMenuLabels();
+        return Task.CompletedTask;
     }
 
     private void HideOverlay()

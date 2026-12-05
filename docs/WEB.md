@@ -219,8 +219,9 @@ no evaluator invocation. A user with nothing equipped sees the plain identity,
 and a failed read degrades cleanly.
 
 Native Android and Windows clients read the compact `contractVersion: 1`
-projection via `GET /api/agent/rank` (strictly read-only, Bearer + active
-device checks), keeping Web + PostgreSQL as the single source of truth.
+projection via `GET /api/agent/rank` (pure write-free DB reads via migration
+`0029`, Bearer requires active `deviceId`, cookie allows optional `deviceId`),
+keeping Web + PostgreSQL as the single source of truth.
 
 ## 7. Task → Rank domain selector
 

@@ -175,12 +175,14 @@ test("revoking one native device blocks only that device while Web and active si
   const androidGuard = resolveRankApiGuard({
     authorized: true,
     sessionResolved: true,
+    authMode: "bearer",
     deviceId: androidDeviceId,
     deviceAccess: androidAccess,
   });
   const windowsGuard = resolveRankApiGuard({
     authorized: true,
     sessionResolved: true,
+    authMode: "bearer",
     deviceId: windowsDeviceId,
     deviceAccess: windowsAccess,
   });
@@ -191,4 +193,27 @@ test("revoking one native device blocks only that device while Web and active si
   // Web Rank overview still loads seamlessly for the user.
   const webOverview = await asUser(U_CROSS, (tx) => loadRankOverviewLocal(tx, U_CROSS));
   assert.ok(webOverview.seasonXp > 0);
+});
+
+test("shared fixtures: all canonical Rank client fixtures match TypeScript validation", async () => {
+  const fixturePath = path.join(
+    REPO_ROOT,
+    "packages",
+    "shared-contracts",
+    "fixtures",
+    "rank-client-fixtures.json",
+  );
+  const raw = JSON.parse(await readFile(fixturePath, "utf8")) as {
+    fixtures: Array<{ name: string; valid: boolean; payload: unknown }>;
+  };
+  assert.ok(raw.fixtures.length >= 16);
+
+  for (const fixture of raw.fixtures) {
+    const parsed = parseRankClientSummary(fixture.payload);
+    assert.equal(
+      parsed.ok,
+      fixture.valid,
+      `fixture '${fixture.name}' expected valid=${fixture.valid}, got ${JSON.stringify(parsed)}`,
+    );
+  }
 });

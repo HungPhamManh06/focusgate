@@ -243,7 +243,8 @@ internal static class Program
                 DeviceName: reg.Name,
                 AccessToken: token,
                 RefreshToken: refreshToken,
-                RegisteredAtUtc: DateTimeOffset.UtcNow);
+                RegisteredAtUtc: DateTimeOffset.UtcNow,
+                UserId: reg.UserId);
             store.Save(creds);
 
             var policy = syncClient

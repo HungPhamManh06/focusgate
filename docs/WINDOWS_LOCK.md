@@ -167,10 +167,11 @@ control over elevated or protected apps.
   authenticated `GET /api/agent/rank?deviceId=...` request; strict validation
   runs in `RankClientParser` (`contractVersion = 1`, bounds/domain/tier invariants).
 - **Isolated offline cache:** `RankCacheStore` saves the last valid JSON envelope
-  in `%LOCALAPPDATA%\FocusGate\Agent\rank-cache.json` (cleared on device/user
-  change, completely separate from `OfflineUsageQueue` and `PolicyCacheStore`).
-  Snapshots older than 15 minutes or failed refreshes display explicit stale/offline
-  status rather than fake `0 XP`.
+  in `%LOCALAPPDATA%\FocusGate\Agent\rank-cache.json` tagged with verified
+  `(userId, deviceId, contractVersion)` (cleared on account/device switch or
+  sign-out, never shared across accounts, and completely separate from
+  `OfflineUsageQueue` and `PolicyCacheStore`). Snapshots older than 15 minutes
+  or failed refreshes display explicit stale/offline status rather than fake `0 XP`.
 - **Zero enforcement impact:** Rank refreshes on startup (if registered),
   window open (when missing/stale), explicit Rank refresh, manual `Sync Now`, or
   sign-in token bridge — never inside the 600 ms foreground enforcement loop or

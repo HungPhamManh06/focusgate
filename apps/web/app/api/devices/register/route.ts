@@ -2,7 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { upsertDeviceRegistration } from "@/lib/data/devices";
 import { friendlyDbError } from "@/lib/data/errors";
+import { LOCAL_USER_ID } from "@/lib/db";
 import { isAuthorizedApiRequest } from "@/lib/supabase/api-auth";
+import { getSupabaseContext } from "@/lib/supabase/data-client";
 import { devicePlatforms } from "@/lib/validation";
 
 const registerBodySchema = z.object({
@@ -33,9 +35,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const device = await upsertDeviceRegistration(parsed.data, request);
+    const [ctx, device] = await Promise.all([
+      getSupabaseContext(request).catch(() => null),
+      upsertDeviceRegistration(parsed.data, request),
+    ]);
     return NextResponse.json({
       deviceId: device.id,
+      userId: ctx?.userId ?? LOCAL_USER_ID,
       name: device.name,
       platform: device.platform,
       status: device.status,

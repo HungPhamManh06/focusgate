@@ -450,9 +450,17 @@ Read-only (`authenticated` only), migration `0028`. Clamps `p_limit` to `1..10` 
 
 ### `GET /api/agent/rank` (Phase 8 native client read endpoint)
 
-Read-only HTTP endpoint for Android and Windows clients. Mutations (`POST`, `PUT`, `PATCH`, `DELETE`) return `405 Method Not Allowed`.
+Pure read-only HTTP endpoint for Android and Windows clients (zero database
+writes via `rpc_get_rank_overview_readonly`, `rpc_get_rank_challenges_readonly`,
+`rpc_get_rank_equipped_identity`, and `rpc_get_rank_recent_achievements`).
+Mutations (`POST`, `PUT`, `PATCH`, `DELETE`) return `405 Method Not Allowed`.
 
-- **Authentication:** `Authorization: Bearer <supabase_access_token>`; optional `?deviceId=<uuid>` validated for syntax (`400 invalid_request`), ownership (`403 device_not_found`), and active status (`403 device_revoked`).
+- **Authentication:**
+  - **Bearer (`Authorization: Bearer <token>`):** requires `?deviceId=<uuid>`
+    (`400 invalid_request` if missing or malformed), owned by the caller
+    (`403 device_not_found`) and `active` (`403 device_revoked`). An invalid or
+    empty `Authorization` header returns `401` and never falls back to cookies.
+  - **Cookie session (Web):** `?deviceId` is optional, but validated if sent.
 - **Response (`contractVersion: 1`):** `{ contractVersion, seasonXp, lifetimeXp, tier, season, domains[5], challenges, boss, identity, recentAchievements, updatedAt }`.
 - **Errors:** `401 not_authenticated`, `400 invalid_request`, `403 device_revoked | device_not_found`, `503 rank_read_failed` (never degrades to fabricated `0 XP`).
 

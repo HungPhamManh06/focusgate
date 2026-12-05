@@ -46,6 +46,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000026_rank_achievements.sql",
   "supabase/migrations/20260101000027_rank_release_integrity.sql",
   "supabase/migrations/20260101000028_rank_native_reads.sql",
+  "supabase/migrations/20260101000029_rank_pure_native_read.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -3924,7 +3925,66 @@ await expectError(
   () => db.query("select public.rpc_get_rank_recent_achievements(5)"),
   "permission denied",
 );
+await expectError(
+  "rank pure native reads: anon cannot read overview readonly",
+  () => db.query("select public.rpc_get_rank_overview_readonly()"),
+  "permission denied",
+);
+await expectError(
+  "rank pure native reads: anon cannot read challenges readonly",
+  () => db.query("select public.rpc_get_rank_challenges_readonly()"),
+  "permission denied",
+);
 await asSuperuser(async () => undefined);
+
+const USER_PURE_READ = "77777777-8888-4999-8aaa-bbbbbbbbbbbb";
+await asSuperuser(async () => {
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data)
+     values ($1, 'pure-read@focusgate.local', '{"display_name":"Pure Read"}'::jsonb)
+     on conflict (id) do nothing`,
+    [USER_PURE_READ],
+  );
+});
+
+const roBefore = await asSuperuser(async () => {
+  const res = await db.query(
+    `select
+       (select count(*)::int from public.rank_seasons where user_id = $1) as seasons,
+       (select count(*)::int from public.rank_quests where user_id = $1) as quests,
+       (select count(*)::int from public.rank_bosses where user_id = $1) as bosses`,
+    [USER_PURE_READ],
+  );
+  return res.rows[0];
+});
+const roOv = await asUser(USER_PURE_READ, async () => {
+  const res = await db.query("select public.rpc_get_rank_overview_readonly() as res");
+  return res.rows[0].res;
+});
+const roCh = await asUser(USER_PURE_READ, async () => {
+  const res = await db.query("select public.rpc_get_rank_challenges_readonly() as res");
+  return res.rows[0].res;
+});
+const roAfter = await asSuperuser(async () => {
+  const res = await db.query(
+    `select
+       (select count(*)::int from public.rank_seasons where user_id = $1) as seasons,
+       (select count(*)::int from public.rank_quests where user_id = $1) as quests,
+       (select count(*)::int from public.rank_bosses where user_id = $1) as bosses`,
+    [USER_PURE_READ],
+  );
+  return res.rows[0];
+});
+check(
+  "rank pure native reads: calling readonly overview and challenges creates zero season, quest, or boss rows",
+  roBefore.seasons === 0 &&
+    roAfter.seasons === 0 &&
+    roAfter.quests === 0 &&
+    roAfter.bosses === 0 &&
+    roOv?.season === null &&
+    roCh?.seasonId === "none",
+  `${JSON.stringify(roBefore)} vs ${JSON.stringify(roAfter)}`,
+);
 
 await db.close();
 

@@ -485,12 +485,21 @@ Windows are strictly read-only LIFE RANK clients.
 ### 13.2 Shared contract & backend read API
 
 - `packages/shared-contracts/src/rank-client.ts` defines `RankClientSummary`
-  (`RANK_CLIENT_CONTRACT_VERSION = 1`) and strict `parseRankClientSummary()`.
-- `GET /api/agent/rank` (and 405 handlers for mutations) validates Bearer token
-  auth plus active device ownership (`devices.status = 'active'`), composes
-  server-side Rank data (`getRankOverview`, `getRankChallengeOverview`,
-  `getRankEquippedIdentity`, `getRankRecentAchievements`), and returns `401`,
-  `400`, `403`, or `503` (never fabricated 0 XP on failure).
+  (`RANK_CLIENT_CONTRACT_VERSION = 1`) and strict `parseRankClientSummary()`,
+  validated against `packages/shared-contracts/fixtures/rank-client-fixtures.json`
+  across TypeScript, Kotlin (`RankSnapshotParser`), and C# (`RankClientParser`).
+- `GET /api/agent/rank` (and 405 handlers for mutations) distinguishes Bearer
+  vs cookie auth:
+  - **Bearer token (Android/Windows):** requires a valid `deviceId` UUID owned
+    by the caller with `status = 'active'`; missing or malformed `deviceId`
+    returns `400`, revoked/foreign returns `403`, and malformed/invalid
+    `Authorization` headers return `401` without falling back to cookies.
+  - **Session cookie (Web):** allows omitting `deviceId`, while validating any
+    supplied `deviceId` for UUID + ownership.
+- Migration `20260101000029_rank_pure_native_read.sql` introduces
+  `rpc_get_rank_overview_readonly()` and `rpc_get_rank_challenges_readonly()`,
+  making `GET /api/agent/rank` completely write-free at the database layer (zero
+  `rank_seasons`, `rank_quests`, or `rank_bosses` inserts).
 
 ### 13.3 Native clients & UX boundaries
 
@@ -500,7 +509,8 @@ Windows are strictly read-only LIFE RANK clients.
   appearance, `ON_RESUME`, explicit user refresh, and manual sync without
   polling timers, leaving `AppUsageMonitorService` untouched.
 - **Windows:** `AgentSyncClient.PullRankRawAsync`, `RankClientParser`,
-  `RankCacheStore` (`%LocalAppData%\FocusGate\Agent\rank-cache.json`),
+  `RankCacheStore` (`%LocalAppData%\FocusGate\Agent\rank-cache.json`, scoped to
+  verified `(userId, deviceId)` and cleared on account switch or sign-out),
   `RankRepository`, and `RankSummaryPresenter`, displayed in a compact bar in
   `DesktopAppForm` and a read-only item in `TrayAgentContext` without affecting
   the 600ms enforcement loop or `OfflineUsageQueue`.

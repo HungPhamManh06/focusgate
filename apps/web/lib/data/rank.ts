@@ -11,6 +11,7 @@ import {
   decodeRankHistoryCursor,
   encodeRankHistoryCursor,
   loadRankOverviewLocal,
+  loadRankOverviewReadOnlyLocal,
   loadRankSeasonLocal,
   loadRankXpHistoryLocal,
   mapRankOverviewPayload,
@@ -72,6 +73,24 @@ export async function getRankOverview(request?: Request): Promise<RankOverview> 
   }
 
   return withUser((db) => loadRankOverviewLocal(db, LOCAL_USER_ID));
+}
+
+/**
+ * Pure write-free Rank overview for native client reads (`GET /api/agent/rank`).
+ * Unlike `getRankOverview()`, this never materializes a missing season row.
+ */
+export async function getRankOverviewReadOnly(request?: Request): Promise<RankOverview> {
+  const ctx = await getSupabaseContext(request);
+  if (ctx) {
+    const { data, error } = await ctx.supabase.rpc("rpc_get_rank_overview_readonly");
+    if (error) throw new Error(error.message);
+    if (data === null || data === undefined) {
+      throw new Error("Rank overview read-only query returned no data.");
+    }
+    return mapRankOverviewPayload(data, ctx.userId);
+  }
+
+  return withUser((db) => loadRankOverviewReadOnlyLocal(db, LOCAL_USER_ID));
 }
 
 /**

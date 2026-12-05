@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import type { SupabaseSessionContext } from "@/lib/supabase/data-client";
 import { friendlyDbError } from "@/lib/data/errors";
-import { getRankOverview } from "@/lib/data/rank";
-import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
+import { getRankOverviewReadOnly } from "@/lib/data/rank";
+import { getRankChallengeOverviewReadOnly } from "@/lib/data/rank-challenges";
 import {
   getRankEquippedIdentity,
   getRankRecentAchievements,
@@ -11,10 +11,14 @@ import { resolveRankDeviceAccess } from "@/lib/data/rank-device-access";
 import { buildRankClientSummary } from "@/lib/data/rank-client-summary";
 import {
   RANK_API_GUARD_MESSAGES,
+  type RankApiAuthMode,
   resolveRankApiGuard,
 } from "@/lib/domain/rank-native-api";
 import { getSupabaseContext } from "@/lib/supabase/data-client";
-import { isAuthorizedApiRequest } from "@/lib/supabase/api-auth";
+import {
+  isAuthorizedApiRequest,
+  parseAuthorizationHeader,
+} from "@/lib/supabase/api-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -43,6 +47,8 @@ function errorResponse(code: string, message: string, status: number) {
 }
 
 export async function GET(request: Request) {
+  const auth = parseAuthorizationHeader(request);
+  const authMode: RankApiAuthMode = auth.present ? "bearer" : "cookie";
   const authorized = await isAuthorizedApiRequest(request);
 
   let ctx: SupabaseSessionContext | null = null;
@@ -68,15 +74,21 @@ export async function GET(request: Request) {
     }
   }
 
-  const guard = resolveRankApiGuard({ authorized, sessionResolved, deviceId, deviceAccess });
+  const guard = resolveRankApiGuard({
+    authorized,
+    sessionResolved,
+    authMode,
+    deviceId,
+    deviceAccess,
+  });
   if (guard.status !== 200) {
     return errorResponse(guard.code, RANK_API_GUARD_MESSAGES[guard.code], guard.status);
   }
 
   try {
     const [overview, challenges, recentAchievements, identity] = await Promise.all([
-      getRankOverview(request),
-      getRankChallengeOverview(request),
+      getRankOverviewReadOnly(request),
+      getRankChallengeOverviewReadOnly(request),
       getRankRecentAchievements(request),
       getRankEquippedIdentity(request),
     ]);

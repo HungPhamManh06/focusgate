@@ -17,7 +17,7 @@ Status legend:
 | `npm run shared:typecheck` | PASS |
 | `npm run typecheck` | PASS |
 | `npm run test` | PASS (all suites, including `rank-integration.test.ts`, `rank-client-api.test.ts`, `rank-cross-platform.test.ts`) |
-| `npm run db:verify` | PASS (0001–0028 applied; 258 passed, 0 failed) |
+| `npm run db:verify` | PASS (0001–0029 applied; 0 failed) |
 | `npm run web:build` | PASS |
 | `npm run db:integration:supabase` | **NOT RUN** — no `SUPABASE_DB_URL` |
 | Android `testPersonalDebugUnitTest` / `testManagedDebugUnitTest` / `assemblePersonalDebug` / `assembleManagedDebug` | PASS (JDK 17 + SDK 36; physical devices NOT RUN) |

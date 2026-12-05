@@ -253,3 +253,16 @@ export async function loadRankChallengesLocal(
   if (!row) throw new Error("Rank challenge query returned no row.");
   return mapRankChallengeOverview(row.res, userId);
 }
+
+/** Pure write-free challenge read for native clients; never materializes rows. */
+export async function loadRankChallengesReadOnlyLocal(
+  db: PGlite,
+  userId: string,
+): Promise<RankChallengeOverview> {
+  const result = await db.query<{ res: unknown }>(
+    "select public.rpc_get_rank_challenges_readonly() as res",
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error("Rank challenge read-only query returned no row.");
+  return mapRankChallengeOverview(row.res, userId);
+}

@@ -52,23 +52,28 @@ export async function getSupabaseContext(
 ): Promise<SupabaseSessionContext | null> {
   if (!isSupabaseConfigured()) return null;
 
-  const authHeader = request?.headers.get("authorization");
-  const bearer = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
-  if (!bearer) {
-    return getCookieSupabaseContext();
+  const authHeader = request?.headers.get("authorization") ?? null;
+  if (authHeader !== null) {
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    const bearer = match?.[1]?.trim() || null;
+    if (!bearer) {
+      throw new Error("Unauthorized: please sign in.");
+    }
+
+    const supabase = createBearerClient(bearer);
+    const {
+      data: { user },
+      error,
+    } = await supabase.auth.getUser(bearer);
+
+    if (error || !user) {
+      throw new Error("Unauthorized: please sign in.");
+    }
+
+    return { supabase, userId: user.id, user };
   }
 
-  const supabase = createBearerClient(bearer);
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser(bearer);
-
-  if (error || !user) {
-    throw new Error("Unauthorized: please sign in.");
-  }
-
-  return { supabase, userId: user.id, user };
+  return getCookieSupabaseContext();
 }
 
 export function unwrapSupabase<T>(

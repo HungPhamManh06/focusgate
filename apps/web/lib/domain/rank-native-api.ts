@@ -27,10 +27,25 @@ export interface RankApiGuard {
   code: RankApiGuardCode;
 }
 
+export type RankApiAuthMode = "bearer" | "cookie";
+
+export function parseAuthorizationHeader(request: Request): {
+  present: boolean;
+  token: string | null;
+} {
+  const authHeader = request.headers.get("authorization");
+  if (authHeader === null) {
+    return { present: false, token: null };
+  }
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  const token = match?.[1]?.trim() || null;
+  return { present: true, token };
+}
+
 export const RANK_API_GUARD_MESSAGES: Record<RankApiGuardCode, string> = {
   ok: "OK",
   not_authenticated: "Missing or invalid access token.",
-  invalid_request: "Invalid deviceId.",
+  invalid_request: "Invalid or missing deviceId.",
   device_revoked: "This device has been revoked.",
   device_not_found: "Unknown device for this account.",
 };
@@ -38,13 +53,18 @@ export const RANK_API_GUARD_MESSAGES: Record<RankApiGuardCode, string> = {
 export function resolveRankApiGuard(input: {
   authorized: boolean;
   sessionResolved: boolean;
+  authMode: RankApiAuthMode;
   deviceId: string | null;
   deviceAccess: RankDeviceAccess;
 }): RankApiGuard {
   if (!input.authorized || !input.sessionResolved) {
     return { status: 401, code: "not_authenticated" };
   }
-  if (input.deviceId !== null && !isRankDeviceId(input.deviceId)) {
+  if (input.authMode === "bearer") {
+    if (!input.deviceId || !isRankDeviceId(input.deviceId)) {
+      return { status: 400, code: "invalid_request" };
+    }
+  } else if (input.deviceId !== null && !isRankDeviceId(input.deviceId)) {
     return { status: 400, code: "invalid_request" };
   }
   if (input.deviceAccess === "revoked") {

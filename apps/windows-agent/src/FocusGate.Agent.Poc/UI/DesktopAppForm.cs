@@ -22,7 +22,8 @@ public sealed class DesktopAppForm : Form
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
     private readonly string _apiBaseUrl;
-    private readonly Func<string, string?, Task> _onSessionToken;
+    private readonly Func<string, string?, string?, Task> _onSessionToken;
+    private readonly Func<Task>? _onSignedOut;
     private readonly Func<Task> _onSyncNow;
     private readonly Func<Task>? _onCheckUpdate;
     private readonly Func<Task>? _onRefreshRank;
@@ -48,15 +49,17 @@ public sealed class DesktopAppForm : Form
     public DesktopAppForm(
         string apiBaseUrl,
         EnforcementAction? initialEnforcement,
-        Func<string, string?, Task> onSessionToken,
+        Func<string, string?, string?, Task> onSessionToken,
         Func<Task> onSyncNow,
         Action<EnforcementAction?> onEnforcementChanged,
         Func<Task>? onCheckUpdate = null,
         Action? onMinimizedToTray = null,
-        Func<Task>? onRefreshRank = null)
+        Func<Task>? onRefreshRank = null,
+        Func<Task>? onSignedOut = null)
     {
         _apiBaseUrl = apiBaseUrl.TrimEnd('/');
         _onSessionToken = onSessionToken;
+        _onSignedOut = onSignedOut;
         _onSyncNow = onSyncNow;
         _onCheckUpdate = onCheckUpdate;
         _onEnforcementChanged = onEnforcementChanged;
@@ -623,6 +626,7 @@ public sealed class DesktopAppForm : Form
                 (async () => {
                   try {
                     const res = await fetch('/api/agent/session', { credentials: 'include' });
+                    if (res.status === 401) return { signedOut: true };
                     if (!res.ok) return null;
                     return await res.json();
                   } catch {
@@ -636,13 +640,23 @@ public sealed class DesktopAppForm : Form
             using var doc = JsonDocument.Parse(raw);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object) return;
+            if (root.TryGetProperty("signedOut", out var soEl) && soEl.ValueKind == JsonValueKind.True)
+            {
+                if (_lastBridgedToken is not null && _onSignedOut is not null)
+                {
+                    _lastBridgedToken = null;
+                    await _onSignedOut();
+                }
+                return;
+            }
             if (!root.TryGetProperty("accessToken", out var tokenEl)) return;
             var token = tokenEl.GetString();
             if (string.IsNullOrWhiteSpace(token) || token == _lastBridgedToken) return;
 
             _lastBridgedToken = token;
             var refresh = root.TryGetProperty("refreshToken", out var refEl) ? refEl.GetString() : null;
-            await _onSessionToken(token, refresh);
+            var userId = root.TryGetProperty("userId", out var uidEl) ? uidEl.GetString() : null;
+            await _onSessionToken(token, refresh, userId);
         }
         catch
         {

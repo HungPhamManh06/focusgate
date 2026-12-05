@@ -7,8 +7,8 @@ namespace FocusGate.Agent.Poc.Services;
 ///
 /// Mirrors the Android `RankRepository`: performs one authenticated GET against
 /// `/api/agent/rank`, validates the response strictly, caches the last valid
-/// snapshot separately from policy and usage queues, and never fabricates XP or
-/// mutates Rank state on failure.
+/// snapshot scoped to `(userId, deviceId)`, and never fabricates XP or mutates
+/// Rank state on failure.
 /// </summary>
 public sealed class RankRepository
 {
@@ -26,13 +26,15 @@ public sealed class RankRepository
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
     }
 
-    public StoredRankSnapshot? Cached() => _cache.Load();
+    public StoredRankSnapshot? Cached(string? userId, string? deviceId) =>
+        _cache.Load(userId, deviceId);
 
     public void ClearCache() => _cache.Clear();
 
     public async Task<RankLoadResult> LoadAsync(
         string? apiBaseUrl,
         string? accessToken,
+        string? userId,
         string? deviceId,
         CancellationToken cancellationToken = default)
     {
@@ -43,6 +45,10 @@ public sealed class RankRepository
         if (string.IsNullOrWhiteSpace(apiBaseUrl))
         {
             return RankLoadResult.Failed("Missing API base URL");
+        }
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            return RankLoadResult.Failed("Missing device registration");
         }
 
         string rawJson;
@@ -79,7 +85,10 @@ public sealed class RankRepository
         }
 
         var fetchedAt = _utcNow();
-        _cache.Save(rawJson, fetchedAt);
+        if (!string.IsNullOrWhiteSpace(userId))
+        {
+            _cache.Save(userId, deviceId, rawJson, fetchedAt);
+        }
         return RankLoadResult.Fresh(summary, fetchedAt);
     }
 }

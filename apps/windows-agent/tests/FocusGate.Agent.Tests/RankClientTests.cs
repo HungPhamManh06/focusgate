@@ -231,7 +231,7 @@ public sealed class RankClientTests : IDisposable
         var repo = new RankRepository(client, cache, () => now);
 
         // Fresh 200 GET
-        var fresh = await repo.LoadAsync("http://localhost:3000", "jwt-abc", "dev-win-1");
+        var fresh = await repo.LoadAsync("http://localhost:3000", "jwt-abc", "user-1", "dev-win-1");
         Assert.Equal(RankLoadStatus.Fresh, fresh.Status);
         Assert.Equal(640, fresh.Summary?.SeasonXp);
         Assert.Equal([HttpMethod.Get], seenMethods);
@@ -242,15 +242,15 @@ public sealed class RankClientTests : IDisposable
         // 401 Unauthorized -> explicit error, does not wipe prior valid cache or emit 0 XP
         statusToReturn = HttpStatusCode.Unauthorized;
         bodyToReturn = """{"error":"unauthorized"}""";
-        var unauth = await repo.LoadAsync("http://localhost:3000", "bad-jwt", "dev-win-1");
+        var unauth = await repo.LoadAsync("http://localhost:3000", "bad-jwt", "user-1", "dev-win-1");
         Assert.Equal(RankLoadStatus.Unauthorized, unauth.Status);
         Assert.Null(unauth.Summary);
-        Assert.Equal(640, repo.Cached()?.Summary.SeasonXp);
+        Assert.Equal(640, repo.Cached("user-1", "dev-win-1")?.Summary.SeasonXp);
 
         // 403 Revoked -> explicit revoked status
         statusToReturn = HttpStatusCode.Forbidden;
         bodyToReturn = """{"error":"revoked"}""";
-        var revoked = await repo.LoadAsync("http://localhost:3000", "jwt-abc", "dev-win-1");
+        var revoked = await repo.LoadAsync("http://localhost:3000", "jwt-abc", "user-1", "dev-win-1");
         Assert.Equal(RankLoadStatus.Revoked, revoked.Status);
         Assert.Null(revoked.Summary);
     }
@@ -260,7 +260,7 @@ public sealed class RankClientTests : IDisposable
     {
         var cachePath = Path.Combine(_tempDir, "rank-cache.json");
         var cache = new RankCacheStore(cachePath);
-        cache.Save(ValidPayload(seasonXp: 520, lifetimeXp: 900), new DateTimeOffset(2026, 12, 5, 7, 0, 0, TimeSpan.Zero));
+        cache.Save("user-1", "dev-1", ValidPayload(seasonXp: 520, lifetimeXp: 900), new DateTimeOffset(2026, 12, 5, 7, 0, 0, TimeSpan.Zero));
 
         using var http503 = new HttpClient(new StubHandler(_ =>
             new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
@@ -269,13 +269,91 @@ public sealed class RankClientTests : IDisposable
             }));
         using var client503 = new AgentSyncClient(http503);
         var repo503 = new RankRepository(client503, cache);
-        var fail503 = await repo503.LoadAsync("http://localhost:3000", "jwt", "dev-1");
+        var fail503 = await repo503.LoadAsync("http://localhost:3000", "jwt", "user-1", "dev-1");
         Assert.Equal(RankLoadStatus.Failed, fail503.Status);
-        Assert.Equal(520, cache.Load()?.Summary.SeasonXp);
+        Assert.Equal(520, cache.Load("user-1", "dev-1")?.Summary.SeasonXp);
 
         // Corrupted cache file is discarded cleanly on Load() rather than crashing.
         File.WriteAllText(cachePath, "{corrupt");
-        Assert.Null(cache.Load());
+        Assert.Null(cache.Load("user-1", "dev-1"));
+    }
+
+    [Fact]
+    public void RankCacheStore_IsolatesByAccountAndDeviceAndRejectsUnsupportedVersions()
+    {
+        var cachePath = Path.Combine(_tempDir, "rank-cache-isolated.json");
+        var cache = new RankCacheStore(cachePath);
+        var fetched = new DateTimeOffset(2026, 12, 5, 8, 0, 0, TimeSpan.Zero);
+
+        cache.Save("user-A", "dev-A1", ValidPayload(seasonXp: 640, lifetimeXp: 1200), fetched);
+
+        // Same account + same device -> cache hit.
+        Assert.Equal(640, cache.Load("user-A", "dev-A1")?.Summary.SeasonXp);
+
+        // Same account + different device -> cache miss.
+        Assert.Null(cache.Load("user-A", "dev-A2"));
+
+        // Different account -> cannot read account A's cache.
+        Assert.Null(cache.Load("user-B", "dev-A1"));
+        Assert.Null(cache.Load("user-B", "dev-B1"));
+
+        // Missing credentials / unknown userId -> never leaks cached Rank data.
+        Assert.Null(cache.Load(null, "dev-A1"));
+        Assert.Null(cache.Load("", "dev-A1"));
+        Assert.Null(cache.Load("user-A", null));
+
+        // Unsupported contractVersion in envelope -> discarded cleanly.
+        var badEnvelope = JsonSerializer.Serialize(new
+        {
+            userId = "user-A",
+            deviceId = "dev-A1",
+            contractVersion = 99,
+            rawJson = ValidPayload(),
+            fetchedAtUtc = fetched,
+        });
+        File.WriteAllText(cachePath, badEnvelope);
+        Assert.Null(cache.Load("user-A", "dev-A1"));
+        Assert.False(File.Exists(cachePath));
+    }
+
+    [Fact]
+    public void RankClientParser_MatchesSharedCrossPlatformFixtures()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        string? fixturePath = null;
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(dir.FullName, "packages", "shared-contracts", "fixtures", "rank-client-fixtures.json");
+            if (File.Exists(candidate))
+            {
+                fixturePath = candidate;
+                break;
+            }
+            dir = dir.Parent;
+        }
+        Assert.NotNull(fixturePath);
+
+        using var doc = JsonDocument.Parse(File.ReadAllText(fixturePath!));
+        var fixtures = doc.RootElement.GetProperty("fixtures");
+        Assert.True(fixtures.GetArrayLength() >= 16);
+
+        foreach (var entry in fixtures.EnumerateArray())
+        {
+            var name = entry.GetProperty("name").GetString()!;
+            var expectedValid = entry.GetProperty("valid").GetBoolean();
+            var rawPayload = entry.GetProperty("payload").GetRawText();
+
+            var actualValid = true;
+            try
+            {
+                RankClientParser.Parse(rawPayload);
+            }
+            catch (RankContractException)
+            {
+                actualValid = false;
+            }
+            Assert.True(expectedValid == actualValid, $"Fixture '{name}' expected valid={expectedValid}, got {actualValid}");
+        }
     }
 
     [Fact]

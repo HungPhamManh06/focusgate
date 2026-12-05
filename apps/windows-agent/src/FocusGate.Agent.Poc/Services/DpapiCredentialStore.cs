@@ -10,7 +10,8 @@ public sealed record AgentCredentials(
     string DeviceName,
     string AccessToken,
     string? RefreshToken,
-    DateTimeOffset RegisteredAtUtc);
+    DateTimeOffset RegisteredAtUtc,
+    string? UserId = null);
 
 /// <summary>
 /// Persists device credentials encrypted with Windows DPAPI (CurrentUser scope)

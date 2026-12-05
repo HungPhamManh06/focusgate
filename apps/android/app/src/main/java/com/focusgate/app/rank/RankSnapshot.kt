@@ -1,6 +1,7 @@
 package com.focusgate.app.rank
 
 import com.focusgate.app.policy.RemotePolicySync
+import java.time.Instant
 
 /**
  * LIFE RANK summary as Android reads it (Phase 8).
@@ -111,7 +112,7 @@ object RankSnapshotParser {
     const val MAX_ACTIVE_QUESTS = 6
     const val MAX_RECENT_ACHIEVEMENTS = 5
 
-    val TIERS = setOf(
+    val TIERS = listOf(
         "iron", "bronze", "silver", "gold", "platinum", "diamond", "master", "grandmaster",
     )
     val DOMAINS = listOf("knowledge", "english", "career", "health", "personal")
@@ -140,23 +141,39 @@ object RankSnapshotParser {
 
         val tierObject = root.obj("tier", "summary")
         val tierName = tierObject.string("tier", "summary.tier")
-        if (tierName !in TIERS) throw RankContractException("summary.tier.tier is unknown")
+        val expectedTierIdx = TIERS.indexOf(tierName)
+        if (expectedTierIdx < 0) throw RankContractException("summary.tier.tier is unknown")
+        val tierIndex = tierObject.nonNegativeInt("tierIndex", "summary.tier")
+        if (tierIndex != expectedTierIdx) {
+            throw RankContractException("summary.tier.tierIndex $tierIndex does not match $tierName")
+        }
         val isMaxTier = tierObject.bool("isMaxTier", "summary.tier")
-        val nextTier = tierObject.stringOrNull("nextTier")?.also {
+        if (isMaxTier != (expectedTierIdx == TIERS.lastIndex)) {
+            throw RankContractException("summary.tier.isMaxTier does not match $tierName")
+        }
+        val nextTier = tierObject.stringOrNull("nextTier", "summary.tier")?.also {
             if (it !in TIERS) throw RankContractException("summary.tier.nextTier is unknown")
         }
-        val xpToNextTier = tierObject.intOrNull("xpToNextTier")
+        val xpToNextTier = tierObject.nonNegativeIntOrNull("xpToNextTier", "summary.tier")
         if (isMaxTier && (nextTier != null || xpToNextTier != null)) {
             throw RankContractException("summary.tier: the top tier cannot have a next tier")
         }
-        if (!isMaxTier && (nextTier == null || xpToNextTier == null)) {
-            throw RankContractException("summary.tier: a non-final tier needs its next tier")
+        if (!isMaxTier) {
+            val expectedNext = TIERS[expectedTierIdx + 1]
+            if (nextTier != expectedNext || xpToNextTier == null) {
+                throw RankContractException("summary.tier: non-final tier needs sequential nextTier")
+            }
         }
 
         val season = root["season"].let { value ->
             if (value == null) return@let null
             if (value !is Map<*, *>) throw RankContractException("summary.season is not an object")
             val map = value.entries.associate { it.key.toString() to it.value }
+            val startsAt = map.timestamp("startsAt", "summary.season")
+            val endsAt = map.timestamp("endsAt", "summary.season")
+            if (!endsAt.isAfter(startsAt)) {
+                throw RankContractException("summary.season.endsAt must be after startsAt")
+            }
             RankSeasonInfo(
                 id = map.string("id", "summary.season"),
                 label = map.string("label", "summary.season"),
@@ -174,16 +191,25 @@ object RankSnapshotParser {
             val domain = map.string("domain", context)
             if (domain !in DOMAINS) throw RankContractException("$context.domain is unknown")
             val domainTier = map.string("tier", context)
-            if (domainTier !in TIERS) throw RankContractException("$context.tier is unknown")
-            val domainNextTier = map.stringOrNull("nextTier")?.also {
+            val domainTierIdx = TIERS.indexOf(domainTier)
+            if (domainTierIdx < 0) throw RankContractException("$context.tier is unknown")
+            val domainNextTier = map.stringOrNull("nextTier", context)?.also {
                 if (it !in TIERS) throw RankContractException("$context.nextTier is unknown")
+            }
+            val domainXpToNext = map.nonNegativeIntOrNull("xpToNextTier", context)
+            if (domainTierIdx == TIERS.lastIndex) {
+                if (domainNextTier != null || domainXpToNext != null) {
+                    throw RankContractException("$context: max tier cannot have a next tier")
+                }
+            } else if (domainNextTier != TIERS[domainTierIdx + 1] || domainXpToNext == null) {
+                throw RankContractException("$context: non-max tier needs sequential nextTier")
             }
             RankDomainInfo(
                 domain = domain,
                 xp = map.nonNegativeInt("xp", context),
                 tier = domainTier,
                 nextTier = domainNextTier,
-                xpToNextTier = map.intOrNull("xpToNextTier"),
+                xpToNextTier = domainXpToNext,
                 percentToNextTier = map.percent("percentToNextTier", context),
             )
         }
@@ -222,10 +248,11 @@ object RankSnapshotParser {
             if (status !in QUEST_STATUSES) throw RankContractException("$context.status is unknown")
             val domain = map.string("domain", context)
             if (domain !in DOMAINS) throw RankContractException("$context.domain is unknown")
+            map.stringOrNull("expiresAt", context)?.let { parseIsoTimestamp(it, "$context.expiresAt") }
             RankQuestInfo(
                 id = map.string("id", context),
                 title = map.string("title", context),
-                titleVi = map.stringOrNull("titleVi"),
+                titleVi = map.stringOrNull("titleVi", context),
                 period = period,
                 status = status,
                 progress = progress,
@@ -248,7 +275,7 @@ object RankSnapshotParser {
             if (domain !in DOMAINS) throw RankContractException("$context.domain is unknown")
             RankBossInfo(
                 title = map.string("title", context),
-                titleVi = map.stringOrNull("titleVi"),
+                titleVi = map.stringOrNull("titleVi", context),
                 domain = domain,
                 progress = progress,
                 target = target,
@@ -271,15 +298,20 @@ object RankSnapshotParser {
         val recent = recentRaw.mapIndexed { index, entry ->
             val context = "summary.recentAchievements[$index]"
             val map = entry.asObjectOrThrow(context)
+            val unlockedAt = map.string("unlockedAt", context)
+            parseIsoTimestamp(unlockedAt, "$context.unlockedAt")
             RankActivityInfo(
                 achievementTitle = map.string("achievementTitle", context),
-                achievementTitleVi = map.stringOrNull("achievementTitleVi"),
-                cosmeticTitle = map.stringOrNull("cosmeticTitle"),
-                cosmeticIcon = map.stringOrNull("cosmeticIcon"),
-                unlockedAt = map.string("unlockedAt", context),
+                achievementTitleVi = map.stringOrNull("achievementTitleVi", context),
+                cosmeticTitle = map.stringOrNull("cosmeticTitle", context),
+                cosmeticIcon = map.stringOrNull("cosmeticIcon", context),
+                unlockedAt = unlockedAt,
                 xpGranted = map.nonNegativeInt("xpGranted", context),
             )
         }
+
+        val updatedAt = root.string("updatedAt", "summary")
+        parseIsoTimestamp(updatedAt, "summary.updatedAt")
 
         return RankSnapshot(
             contractVersion = version,
@@ -287,7 +319,7 @@ object RankSnapshotParser {
             lifetimeXp = lifetimeXp,
             tier = RankTierInfo(
                 tier = tierName,
-                tierIndex = tierObject.nonNegativeInt("tierIndex", "summary.tier"),
+                tierIndex = tierIndex,
                 nextTier = nextTier,
                 xpToNextTier = xpToNextTier,
                 percentToNextTier = tierObject.percent("percentToNextTier", "summary.tier"),
@@ -308,7 +340,7 @@ object RankSnapshotParser {
             badge = badge,
             title = title,
             recentAchievements = recent,
-            updatedAt = root.string("updatedAt", "summary"),
+            updatedAt = updatedAt,
         )
     }
 
@@ -318,11 +350,24 @@ object RankSnapshotParser {
         val map = value.asObjectOrThrow(context)
         return RankIdentityItemInfo(
             title = map.string("title", context),
-            titleVi = map.stringOrNull("titleVi"),
+            titleVi = map.stringOrNull("titleVi", context),
             icon = map.string("icon", context),
             color = map.string("color", context),
         )
     }
+
+    private fun parseIsoTimestamp(raw: String, context: String): Instant = try {
+        Instant.parse(raw)
+    } catch (_: Exception) {
+        try {
+            java.time.OffsetDateTime.parse(raw).toInstant()
+        } catch (_: Exception) {
+            throw RankContractException("$context is not a valid timestamp")
+        }
+    }
+
+    private fun Map<String, Any?>.timestamp(key: String, context: String): Instant =
+        parseIsoTimestamp(string(key, context), "$context.$key")
 
     private fun Any?.asObjectOrThrow(context: String): Map<String, Any?> {
         if (this !is Map<*, *>) throw RankContractException("$context is not an object")
@@ -337,16 +382,46 @@ object RankSnapshotParser {
         return value
     }
 
-    private fun Map<String, Any?>.stringOrNull(key: String): String? =
-        (this[key] as? String)?.takeIf { it.isNotEmpty() }
+    private fun Map<String, Any?>.stringOrNull(key: String, context: String): String? {
+        val value = this[key] ?: return null
+        if (value !is String) throw RankContractException("$context.$key must be a string or null")
+        return value.takeIf { it.isNotEmpty() }
+    }
+
+    private fun Number.toExactInt(context: String): Int {
+        return when (this) {
+            is Int -> this
+            is Long -> {
+                if (this < Int.MIN_VALUE || this > Int.MAX_VALUE) {
+                    throw RankContractException("$context is out of range")
+                }
+                this.toInt()
+            }
+            is Double -> {
+                if (!this.isFinite() || this % 1.0 != 0.0 || this < Int.MIN_VALUE || this > Int.MAX_VALUE) {
+                    throw RankContractException("$context must be an integer")
+                }
+                this.toInt()
+            }
+            else -> throw RankContractException("$context must be an integer")
+        }
+    }
 
     private fun Map<String, Any?>.intOrNull(key: String): Int? =
-        (this[key] as? Number)?.toInt()
+        (this[key] as? Number)?.toExactInt(key)
+
+    private fun Map<String, Any?>.nonNegativeIntOrNull(key: String, context: String): Int? {
+        val value = this[key] ?: return null
+        if (value !is Number) throw RankContractException("$context.$key must be an integer or null")
+        val parsed = value.toExactInt("$context.$key")
+        if (parsed < 0) throw RankContractException("$context.$key cannot be negative")
+        return parsed
+    }
 
     private fun Map<String, Any?>.nonNegativeInt(key: String, context: String): Int {
         val value = this[key]
         if (value !is Number) throw RankContractException("$context.$key is missing")
-        val parsed = value.toInt()
+        val parsed = value.toExactInt("$context.$key")
         if (parsed < 0) throw RankContractException("$context.$key cannot be negative")
         return parsed
     }

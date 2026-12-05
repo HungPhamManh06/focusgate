@@ -24,9 +24,15 @@ import {
 import { buildRankClientSummary } from "../lib/data/rank-client-summary.ts";
 import { loadRankAchievementsLocal } from "../lib/data/rank-achievements-local.ts";
 import { loadRankEquippedIdentityLocal } from "../lib/data/rank-achievements-local.ts";
-import { loadRankChallengesLocal } from "../lib/data/rank-challenges-local.ts";
-import { loadRankOverviewLocal } from "../lib/data/rank-local.ts";
-import { resolveRankApiGuard } from "../lib/domain/rank-native-api.ts";
+import {
+  loadRankChallengesLocal,
+  loadRankChallengesReadOnlyLocal,
+} from "../lib/data/rank-challenges-local.ts";
+import { loadRankOverviewReadOnlyLocal } from "../lib/data/rank-local.ts";
+import {
+  parseAuthorizationHeader,
+  resolveRankApiGuard,
+} from "../lib/domain/rank-native-api.ts";
 
 /**
  * Native client Rank API (Phase 8).
@@ -114,8 +120,8 @@ async function deviceId(name: string): Promise<string> {
 
 async function readSummaryInputs(userId: string) {
   return asUser(userId, async (tx) => {
-    const overview = await loadRankOverviewLocal(tx, userId);
-    const challenges = await loadRankChallengesLocal(tx, userId);
+    const overview = await loadRankOverviewReadOnlyLocal(tx, userId);
+    const challenges = await loadRankChallengesReadOnlyLocal(tx, userId);
     const recentAchievements = await loadRankRecentAchievementsLocal(tx);
     const identity = await loadRankEquippedIdentityLocal(tx, userId);
     return { overview, challenges, recentAchievements, identity };
@@ -281,14 +287,14 @@ test("summary: a brand-new account reads zero XP, iron, no achievements — neve
   assert.equal(summary.tier.percentToNextTier, 0);
   assert.equal(summary.domains.length, 5);
   assert.ok(summary.domains.every((domain) => domain.xp === 0 && domain.tier === "iron"));
-  assert.deepEqual(summary.challenges.daily, { total: 3, completed: 0 });
-  assert.deepEqual(summary.challenges.weekly, { total: 2, completed: 0 });
-  assert.equal(summary.challenges.active.length, 5);
+  assert.equal(summary.season, null);
+  assert.equal(summary.boss, null);
+  assert.deepEqual(summary.challenges.daily, { total: 0, completed: 0 });
+  assert.deepEqual(summary.challenges.weekly, { total: 0, completed: 0 });
+  assert.equal(summary.challenges.active.length, 0);
   assert.equal(summary.identity.badge, null);
   assert.equal(summary.identity.title, null);
   assert.deepEqual(summary.recentAchievements, []);
-  assert.equal(summary.boss?.progress, 0);
-  assert.equal(summary.boss?.percent, 0);
 
   // The projection is a copy: the authoritative reads are untouched.
   assert.deepEqual(parseRankClientSummary(summary).ok, true);
@@ -330,11 +336,29 @@ test("summary: tier, domains, identity and recent unlocks are copied from the re
 
   const challenges: RankChallengeOverview = {
     ...inputs.challenges,
-    daily: inputs.challenges.daily.map((quest, index) =>
-      index === 0
-        ? { ...quest, status: "completed" as const, progress: quest.target, xpGranted: 30 }
-        : quest,
-    ),
+    daily: [
+      {
+        id: "q-1",
+        domain: "career",
+        difficulty: "medium",
+        metric: "tasks_completed",
+        title: "Deep Work Sprint",
+        titleVi: "Phiên Tập Trung Sâu",
+        description: null,
+        descriptionVi: null,
+        target: 1,
+        progress: 1,
+        xpReward: 30,
+        period: "daily",
+        periodKey: "2026-12-05",
+        seasonId: null,
+        status: "completed",
+        startsAt: "2026-12-05T00:00:00.000Z",
+        expiresAt: "2026-12-05T23:59:59.000Z",
+        completedAt: "2026-12-05T07:00:00.000Z",
+        xpGranted: 30,
+      },
+    ],
   };
 
   const identity: RankEquippedIdentity = {
@@ -372,6 +396,7 @@ test("summary: tier, domains, identity and recent unlocks are copied from the re
 });
 
 test("summary: the active quest list is bounded and daily quests come first", async () => {
+  await asUser(U_NEW, (tx) => loadRankChallengesLocal(tx, U_NEW));
   const inputs = await readSummaryInputs(U_NEW);
   const summary = buildRankClientSummary(inputs);
 
@@ -416,6 +441,7 @@ test("guard: missing or invalid authentication is 401", () => {
     resolveRankApiGuard({
       authorized: false,
       sessionResolved: false,
+      authMode: "bearer",
       deviceId: null,
       deviceAccess: "ok",
     }),
@@ -425,18 +451,41 @@ test("guard: missing or invalid authentication is 401", () => {
     resolveRankApiGuard({
       authorized: true,
       sessionResolved: false,
-      deviceId: null,
+      authMode: "bearer",
+      deviceId: "11111111-1111-4111-8111-111111111111",
       deviceAccess: "ok",
     }),
     { status: 401, code: "not_authenticated" },
   );
 });
 
-test("guard: a malformed deviceId is 400, a revoked or foreign device is 403", () => {
+test("guard: Bearer requests require valid deviceId and reject missing/malformed/revoked/foreign devices", () => {
+  // Cannot bypass device revocation check by omitting ?deviceId on Bearer request.
   assert.deepEqual(
     resolveRankApiGuard({
       authorized: true,
       sessionResolved: true,
+      authMode: "bearer",
+      deviceId: null,
+      deviceAccess: "ok",
+    }),
+    { status: 400, code: "invalid_request" },
+  );
+  assert.deepEqual(
+    resolveRankApiGuard({
+      authorized: true,
+      sessionResolved: true,
+      authMode: "bearer",
+      deviceId: "",
+      deviceAccess: "ok",
+    }),
+    { status: 400, code: "invalid_request" },
+  );
+  assert.deepEqual(
+    resolveRankApiGuard({
+      authorized: true,
+      sessionResolved: true,
+      authMode: "bearer",
       deviceId: "abc",
       deviceAccess: "ok",
     }),
@@ -446,6 +495,7 @@ test("guard: a malformed deviceId is 400, a revoked or foreign device is 403", (
     resolveRankApiGuard({
       authorized: true,
       sessionResolved: true,
+      authMode: "bearer",
       deviceId: "11111111-1111-4111-8111-111111111111",
       deviceAccess: "revoked",
     }),
@@ -455,6 +505,7 @@ test("guard: a malformed deviceId is 400, a revoked or foreign device is 403", (
     resolveRankApiGuard({
       authorized: true,
       sessionResolved: true,
+      authMode: "bearer",
       deviceId: "11111111-1111-4111-8111-111111111111",
       deviceAccess: "not_found",
     }),
@@ -462,25 +513,68 @@ test("guard: a malformed deviceId is 400, a revoked or foreign device is 403", (
   );
 });
 
-test("guard: a valid session with an owned active device reads", () => {
+test("guard: valid Bearer + active device reads; cookie session allows omitting deviceId", () => {
   assert.deepEqual(
     resolveRankApiGuard({
       authorized: true,
       sessionResolved: true,
+      authMode: "bearer",
       deviceId: "11111111-1111-4111-8111-111111111111",
       deviceAccess: "ok",
     }),
     { status: 200, code: "ok" },
   );
-  // The web shell may omit the device entirely.
+  // The web dashboard cookie session may omit deviceId, yet still validates if provided.
   assert.deepEqual(
     resolveRankApiGuard({
       authorized: true,
       sessionResolved: true,
+      authMode: "cookie",
       deviceId: null,
       deviceAccess: "ok",
     }),
     { status: 200, code: "ok" },
+  );
+  assert.deepEqual(
+    resolveRankApiGuard({
+      authorized: true,
+      sessionResolved: true,
+      authMode: "cookie",
+      deviceId: "11111111-1111-4111-8111-111111111111",
+      deviceAccess: "revoked",
+    }),
+    { status: 403, code: "device_revoked" },
+  );
+});
+
+test("auth header parser: malformed or empty Authorization header never downgrades to cookie", () => {
+  assert.deepEqual(parseAuthorizationHeader(new Request("http://localhost/api/agent/rank")), {
+    present: false,
+    token: null,
+  });
+  assert.deepEqual(
+    parseAuthorizationHeader(
+      new Request("http://localhost/api/agent/rank", {
+        headers: { Authorization: "Bearer   " },
+      }),
+    ),
+    { present: true, token: null },
+  );
+  assert.deepEqual(
+    parseAuthorizationHeader(
+      new Request("http://localhost/api/agent/rank", {
+        headers: { Authorization: "Basic dXNlcjpwYXNz" },
+      }),
+    ),
+    { present: true, token: null },
+  );
+  assert.deepEqual(
+    parseAuthorizationHeader(
+      new Request("http://localhost/api/agent/rank", {
+        headers: { Authorization: "Bearer tok-123" },
+      }),
+    ),
+    { present: true, token: "tok-123" },
   );
 });
 
@@ -557,30 +651,33 @@ test("recent achievements: payload validation rejects oversized or incoherent ro
   assert.throws(() => mapRankRecentAchievements([{ ...row, xpGranted: -5 }]), /non-negative/);
 });
 
-test("summary read path: repeating the read writes no XP, achievement or quest rows", async () => {
+test("summary read path: native reads write zero seasons, quests, bosses, XP, or achievements", async () => {
   const counts = async () => {
-    const res = await db.query<{ ledger: number; achievements: number; quests: number }>(
+    const res = await db.query<{
+      seasons: number;
+      quests: number;
+      bosses: number;
+      ledger: number;
+      achievements: number;
+    }>(
       `select
+         (select count(*)::int from public.rank_seasons) as seasons,
+         (select count(*)::int from public.rank_quests) as quests,
+         (select count(*)::int from public.rank_bosses) as bosses,
          (select count(*)::int from public.rank_xp_ledger) as ledger,
-         (select count(*)::int from public.rank_user_achievements) as achievements,
-         (select count(*)::int from public.rank_quests) as quests`,
+         (select count(*)::int from public.rank_user_achievements) as achievements`,
     );
     return res.rows[0]!;
   };
 
-  // The first read of a season materialises that season's quest batch (the same
-  // idempotent, server-owned step the web dashboard performs). Every read after
-  // that must be a pure no-op: no XP, no unlocks, no duplicate quests.
-  const warm = await counts();
+  // Pure read-only native reads must create zero rows even for a brand-new account.
+  const beforeReads = await counts();
   buildRankClientSummary(await readSummaryInputs(U_OTHER));
   const afterFirst = await counts();
   buildRankClientSummary(await readSummaryInputs(U_OTHER));
   buildRankClientSummary(await readSummaryInputs(U_NEW));
   const afterSecond = await counts();
 
-  assert.equal(afterFirst.ledger, warm.ledger, "reading must never award XP");
-  assert.equal(afterFirst.achievements, warm.achievements, "reading must never unlock achievements");
-  assert.equal(afterSecond.quests, afterFirst.quests, "re-reading must not duplicate quests");
-  assert.equal(afterSecond.ledger, afterFirst.ledger);
-  assert.equal(afterSecond.achievements, afterFirst.achievements);
+  assert.deepEqual(afterFirst, beforeReads, "first native read must not materialize rows");
+  assert.deepEqual(afterSecond, beforeReads, "repeated native reads must not write anything");
 });
