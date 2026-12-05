@@ -159,6 +159,57 @@ Rules the UI follows:
   unknown metric/domain/status, a non-integer target, a negative XP value, a
   broken timestamp or a completed row without `completedAt` throws.
 
+## 6.2. Achievement page (`/rank/achievements`, Phase 6)
+
+`apps/web/app/(app)/rank/achievements/page.tsx` is a server component calling
+`getRankAchievementOverview()` (`lib/data/rank-achievements.ts`, `server-only`).
+It renders the catalog, the caller's inventory and the equipped state in one
+read; the browser never computes progress or unlocks anything.
+
+| Component (`components/domain/rank/`) | Renders |
+|---|---|
+| `rank-achievement-grid.tsx` | unlocked and locked cards, grouped and counted |
+| `rank-achievement-card.tsx` | one definition: category, scope, requirement, state, granted XP, cosmetic |
+| `rank-achievement-detail.tsx` | the expanded detail panel for one achievement |
+| `rank-achievement-summary.tsx` | the compact counter block reused on `/rank` |
+| `rank-unlock-inventory.tsx` | the caller's badges and titles, with equip/unequip forms |
+| `rank-cosmetic-picker.tsx` | the equip/unequip controls for one slot |
+| `rank-equipped-identity.tsx` | the equipped badge/title badge shared with the sidebar |
+| `rank-achievement-format.ts` | localized condition text, category/rarity labels, percentages |
+
+Rules the UI follows:
+
+- **Locked means locked.** A locked achievement shows its requirement text and
+  `Locked`; `progress` is `null` on the server and the UI never renders a
+  percentage it does not have.
+- **Actual XP.** An unlocked achievement shows `xpGranted`, so a capped award
+  reads `+0 / 40 XP (daily cap)` instead of claiming the full reward.
+- **Equip is a preference only.** The forms post to `equipRankUnlockAction`
+  (`lib/actions/rank.ts`), which validates the slot, calls
+  `rpc_equip_rank_unlock`, revalidates `/rank` and `/rank/achievements`, and
+  returns a message instead of throwing. Equipping never awards XP and never
+  creates an unlock; an unlock the caller does not own is refused by the RPC.
+- Titles and descriptions use `titleVi` / `descriptionVi` from the catalog
+  snapshot, chosen by `getV2Settings().language`.
+- Layout: single column below `sm`, two columns at `md`, three at `xl`; the
+  inventory and picker stack under the grid on narrow screens.
+- Values are validated in `rank-achievements-local.ts` before rendering: an
+  unknown category/scope/condition type/rarity, a missing target, a negative XP
+  value or an unlocked row without `unlockedAt` throws rather than rendering a
+  half-broken card.
+
+`/rank` shows `rank-achievement-summary.tsx` (unlocked / total plus the equipped
+cosmetics) from the same overview read, in the existing `Promise.all`.
+
+## 6.3. Equipped identity in the shell
+
+`app/(app)/layout.tsx` reads `getRankEquippedIdentity()` alongside the profile
+and passes `equippedTitle` / `equippedBadge` to `components/shell/sidebar.tsx`,
+which renders them under the user's name. That read is a plain `SELECT` on the
+user's own rows with no evaluator call, so it stays cheap and cannot award XP on
+navigation. A user with nothing equipped sees the plain identity, and a failed
+read degrades to no cosmetics rather than breaking the shell.
+
 ## 7. Task → Rank domain selector
 
 `tasks.rank_domain` is an optional override. The task form (`task-form-dialog`)
@@ -182,8 +233,12 @@ to `NULL`, so the category mapping decides. This is how a `study` task can feed
 
 ## 8. Local verification notes
 
-- `npm run db:verify` applies all 24 migrations to PGlite, including 0024
-  (quests, contributions, bosses, challenge RPC) and checks their RLS.
+- `npm run db:verify` applies all 26 migrations to PGlite, including 0024
+  (quests, contributions, bosses), 0025 (season-aware assignment) and 0026
+  (achievements, cosmetics, evaluator and their RPCs) and checks their RLS.
+- `apps/web/tests/rank-achievements.test.ts` covers the catalog shape, the nine
+  condition types, lifetime vs season scope, the cap interaction, unlock
+  ownership, equip validation, RLS and the `rank_reached` threshold snapshot.
 - `apps/web/tests/rank-challenges.test.ts` exercises assignment, metrics,
   expiry, cap behaviour and the boss lifecycle against real SQL. PGlite is a
   single connection, so real multi-connection concurrency is not proven; the

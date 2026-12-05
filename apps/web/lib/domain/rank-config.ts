@@ -1,4 +1,7 @@
 import type {
+  RankAchievementCategory,
+  RankAchievementConditionType,
+  RankAchievementScope,
   RankDomain,
   RankQuestDifficulty,
   RankQuestMetric,
@@ -6,6 +9,8 @@ import type {
   RankQuestStatus,
   RankTier,
   RankXpSource,
+  RankUnlockRarity,
+  RankUnlockType,
 } from "@focusgate/shared-contracts";
 
 /**
@@ -24,14 +29,14 @@ export interface RankTierConfig {
 }
 
 export const RANK_TIERS: readonly RankTierConfig[] = [
-  { tier: "iron", label: "Iron", minXp: 0, maxXp: 299 },
-  { tier: "bronze", label: "Bronze", minXp: 300, maxXp: 699 },
-  { tier: "silver", label: "Silver", minXp: 700, maxXp: 1199 },
-  { tier: "gold", label: "Gold", minXp: 1200, maxXp: 1799 },
-  { tier: "platinum", label: "Platinum", minXp: 1800, maxXp: 2499 },
-  { tier: "diamond", label: "Diamond", minXp: 2500, maxXp: 3299 },
-  { tier: "master", label: "Master", minXp: 3300, maxXp: 4299 },
-  { tier: "grandmaster", label: "Grandmaster", minXp: 4300, maxXp: null },
+  { tier: "iron", label: "Iron", minXp: 0, maxXp: 199 },
+  { tier: "bronze", label: "Bronze", minXp: 200, maxXp: 449 },
+  { tier: "silver", label: "Silver", minXp: 450, maxXp: 849 },
+  { tier: "gold", label: "Gold", minXp: 850, maxXp: 1399 },
+  { tier: "platinum", label: "Platinum", minXp: 1400, maxXp: 2099 },
+  { tier: "diamond", label: "Diamond", minXp: 2100, maxXp: 2699 },
+  { tier: "master", label: "Master", minXp: 2700, maxXp: 3199 },
+  { tier: "grandmaster", label: "Grandmaster", minXp: 3200, maxXp: null },
 ];
 
 /** The configured entry for a tier (also the single source of tier labels). */
@@ -110,3 +115,47 @@ export const RANK_QUEST_BASE_XP: Record<RankQuestDifficulty, number> = {
  * remains authoritative.
  */
 export const RANK_DAILY_XP_CAP = 120;
+
+/**
+ * Achievement vocabulary (Phase 6). The catalog itself lives in migration 0026;
+ * these lists only validate a server payload, exactly like the quest lists.
+ */
+export const RANK_ACHIEVEMENT_CATEGORIES: readonly RankAchievementCategory[] = [
+  "productivity",
+  "focus",
+  "knowledge",
+  "english",
+  "career",
+  "health",
+  "personal",
+  "quest",
+  "boss",
+  "rank",
+];
+
+export const RANK_ACHIEVEMENT_SCOPES: readonly RankAchievementScope[] = [
+  "lifetime",
+  "season",
+];
+
+/** The closed set of conditions `fn_rank_evaluate_achievements` understands. */
+export const RANK_ACHIEVEMENT_CONDITION_TYPES: readonly RankAchievementConditionType[] = [
+  "tasks_completed",
+  "focus_sessions",
+  "focus_minutes",
+  "lifetime_xp",
+  "season_xp",
+  "domain_xp",
+  "quests_completed",
+  "bosses_defeated",
+  "rank_reached",
+];
+
+export const RANK_UNLOCK_TYPES: readonly RankUnlockType[] = ["badge", "title"];
+
+export const RANK_UNLOCK_RARITIES: readonly RankUnlockRarity[] = [
+  "common",
+  "rare",
+  "epic",
+  "legendary",
+];

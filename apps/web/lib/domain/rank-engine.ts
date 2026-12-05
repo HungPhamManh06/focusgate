@@ -66,7 +66,7 @@ function resolveSeasonZone(timeZone: string | undefined): string {
  * Hard ceiling for any single XP amount produced by this engine.
  *
  * It is far above anything a real season can reach (the top tier starts at
- * 4300 XP and a day is capped at 120 XP), and it keeps arithmetic safe: a
+ * 3200 XP and a day is capped at 120 XP), and it keeps arithmetic safe: a
  * malicious or corrupted payload such as `Number.MAX_VALUE` cannot turn an
  * aggregate into `Infinity`/`NaN`. The database enforces the same idea with a
  * per-row magnitude check.

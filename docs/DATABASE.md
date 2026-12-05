@@ -41,10 +41,16 @@ supabase/seed.sql                                                              d
 | `rank_seasons` | LIFE RANK competitive windows | `season_number`, `starts_at`, `ends_at` (exclusive), `timezone_snapshot`, `status` |
 | `rank_xp_ledger` | Append-only XP history | `season_id`, `domain`, signed `xp`, `source`, `source_id`, unique `idempotency_key`, `earned_on` |
 | `rank_quest_templates` | Fixed system quest catalog (8 daily, 4 weekly) | `period`, `domain`, `metric`, `target`, `xp_reward`, `sort_order` |
-| `rank_quests` | Assigned quest instances | `user_id`, `season_id`, `period`, `period_key`, `progress`, `status`, `xp_granted`, unique `(user_id, period, period_key, template_id)` |
+| `rank_quests` | Assigned quest instances | `user_id`, `season_id`, `period`, `period_key`, `progress`, `status`, `xp_granted`, unique `(user_id, season_id, period, period_key, template_id)` |
 | `rank_quest_contributions` | Verified source events per quest | unique `(quest_id, source_key)`, `amount` |
 | `rank_bosses` | One personal boss per user per season | unique `(user_id, season_id)`, `domain`, `target`, `progress`, `status`, `xp_granted` |
 | `rank_boss_contributions` | Verified focus events per boss | unique `(boss_id, source_key)`, `amount` |
+| `rank_achievement_definitions` | Fixed system achievement catalog (16) | closed `category`, `scope`, `condition_type`, `target`, `xp_reward`, optional `domain` / `required_tier` |
+| `rank_unlock_definitions` | Fixed cosmetic catalog (16 badges/titles) | `type`, `rarity`, `icon`, `color`; system-owned |
+| `rank_achievement_unlocks` | Achievement → cosmetic mapping | PK `(achievement_definition_id, unlock_definition_id)` |
+| `rank_user_achievements` | Unlocked achievements per user | unique `(user_id, definition_id, scope_key)`, `season_id` nullable, snapshot text, `xp_granted` |
+| `rank_user_unlocks` | Permanent cosmetic inventory | unique `(user_id, definition_id)`, FK `(achievement_id, user_id)` |
+| `rank_profile_cosmetics` | Equipped badge/title | `user_id` PK, both slots nullable, FK `(user_id, unlock_id)` |
 
 `tasks.rank_domain` (nullable, five LIFE RANK domains) is an explicit domain
 override; when it is NULL the task category is mapped (see §14).
@@ -566,8 +572,128 @@ two live connections.
 
 ### 16.6 Economy note
 
-Quests and bosses share the existing 120 XP/day cap. The seasonal maximum is
-still `120 × 30 = 3,600` XP, below the 4,300 Grandmaster threshold; that
-limitation and the recommended fix are documented in
-`docs/RANK_ECONOMY_AUDIT.md`. Phase 5 does not change the cap, the season length
-or any threshold.
+Quests and bosses share the existing 120 XP/day cap. Phase 5 did not change the
+cap, the season length or any threshold; the 3,600 XP maximum sat below the old
+4,300 Grandmaster entry. Phase 6 adopted Option A of
+`docs/RANK_ECONOMY_AUDIT.md`: see §19.
+
+## 17. Challenge integrity fixes (migration 0025)
+
+Additive; 0022–0024 are immutable. Three Phase 5 defects are fixed, with no data
+loss:
+
+1. **First event before a read.** `fn_rank_process_task_completion` and
+   `fn_rank_process_focus_completion` now call `fn_rank_ensure_quests` (daily and
+   weekly) — and the focus path also `fn_rank_ensure_boss` — before they scan
+   for active challenges. Assignments, progress and the boss therefore exist for
+   a user who has never opened `/rank`. Idempotency is unchanged: the per-period
+   advisory lock, the early return on an active assignment and the unique key
+   still prevent a second batch.
+2. **Season-aware uniqueness.** `rank_quests_period_unique` was replaced by
+   `rank_quests_season_period_unique` on
+   `(user_id, season_id, period, period_key, template_id)`, and both existence
+   checks in `fn_rank_ensure_quests` now filter `season_id`. A local period key
+   is not unique across seasons (a timezone change can reuse a date); old-season
+   rows are kept and expired, never deleted, and their progress never carries
+   into the new season.
+3. **Accurate Health quest text.** `daily-move-body` and
+   `weekly-health-consistency` now describe exactly what the backend verifies — a
+   Health-domain plan task or a valid linked Health focus session. Synced health
+   metrics (`daily_health_metrics`: steps, sleep, calories) are client-written
+   under an owner-all policy in 0013 and are deliberately **not** a challenge
+   source. Existing `rank_quests` rows keep their own text snapshot.
+
+An index on `(user_id, season_id, period, status)` supports the season-scoped
+lookups.
+
+## 18. Achievements and cosmetics (migration 0026)
+
+### 18.1 Definitions
+
+`rank_achievement_definitions` is a closed catalog. Constraints enforce every
+vocabulary: ten categories, two scopes, nine condition types, five domains and
+eight tiers. Shape checks keep a definition honest:
+
+- `domain_xp` requires a `domain` and no other condition may carry one;
+- `rank_reached` requires a `required_tier` and no other condition may carry one;
+- `xp_reward` is bounded (0–1000) and the seeded catalog stays within one day's
+  120 XP allowance.
+
+`rank_unlock_definitions` holds badges and titles with a colour/icon; the
+`rank_achievement_unlocks` mapping grants one cosmetic per achievement in this
+catalog while keeping reward data out of both tables.
+
+### 18.2 Instances and ownership
+
+`rank_user_achievements` stores **only unlocked** rows. `scope_key` is
+`'lifetime'` or the season id and is part of the unique key, so the nullable
+`season_id` cannot allow duplicate lifetime achievements (`UNIQUE` alone treats
+NULLs as distinct). A shape check ties `scope`, `season_id` and `scope_key`
+together.
+
+`rank_user_unlocks` proves ownership structurally: the composite foreign key
+`(achievement_id, user_id) → rank_user_achievements (id, user_id)` makes an
+unlock that points at another user's achievement impossible, and
+`unique (user_id, definition_id)` makes it happen once.
+
+`rank_profile_cosmetics` has one row per user, both slots nullable. Composite
+foreign keys prevent equipping a foreign unlock; the `fn_rank_cosmetics_guard`
+trigger rejects a title in the badge slot and a badge in the title slot.
+
+### 18.3 Evaluator
+
+`fn_rank_evaluate_achievements(p_user_id uuid)` is internal (revoked from
+`public`, `anon`, `authenticated`), `SECURITY DEFINER` with
+`search_path = public, pg_temp`:
+
+1. resolves the caller's season;
+2. walks active definitions in `sort_order, key` order;
+3. skips anything already unlocked for the `(user, definition, scope_key)`;
+4. computes progress from verified tables — never from a payload;
+5. inserts the instance `on conflict do nothing` (so a concurrent pass cannot
+duplicate it), snapshotting text, target and reward;
+6. calls `fn_rank_award_xp` with source `achievement`, the instance id and
+   `rank_achievement:<instance id>`, then stores the actual `xp` in
+   `xp_granted`;
+7. inserts the mapped cosmetic `on conflict do nothing`.
+
+A transaction-local `focusgate.achievement_eval` flag stops re-entry when the
+achievement's own award would trigger evaluation again — rewards cannot cascade
+unbounded.
+
+### 18.4 Checkpoints
+
+`trg_rank_zz_achievement_task` and `trg_rank_zz_achievement_focus` are AFTER
+UPDATE triggers with the same WHEN clauses as the XP triggers. Trigger names are
+alphabetical within one event, so `trg_rank_zz_*` fires after
+`trg_rank_challenge_*` and `trg_rank_*_completion`, which means the evaluator
+sees the ledger rows those triggers wrote in the same statement.
+
+### 18.5 Read, reconcile and equip
+
+- `rpc_get_rank_achievements()` — no arguments, `authenticated` only; ensures the
+  season, runs the evaluator once (historical reconciliation), then returns the
+  catalog joined to the caller's current-season state, the recent unlocks, the
+  inventory and the equipped ids.
+- `rpc_equip_rank_unlock(p_unlock_id uuid, p_slot text)` — derives `auth.uid()`,
+  validates `p_slot` and ownership, writes the preference behind the guard
+  flag, and returns both slots. It never creates an unlock and never awards XP.
+
+### 18.6 Security
+
+- RLS on all six tables; the three catalogs are readable by every authenticated
+  user, the three user-owned tables only by their owner.
+- `SELECT` is the only grant; `INSERT/UPDATE/DELETE/TRUNCATE` are revoked from
+  `authenticated` and `anon`, and every table has a guard trigger.
+- No function accepts a user id, a progress value, an unlocked status or an XP
+  amount from a client.
+
+## 19. Rank economy rebalance (Phase 6)
+
+`apps/web/lib/domain/rank-config.ts` is still the only source of thresholds.
+Phase 6 lowered them (Iron 0–199 … Grandmaster 3200+) so the theoretical season
+maximum of 3,600 XP can reach the top tier. No SQL function contains the ladder;
+the only duplicated number is each `rank_reached` definition's `target`, and a
+test asserts it equals `getRankTierConfig(tier).minXp`. The cap, the season
+length and every XP rule are unchanged, and no ledger row was modified — rank is
+derived at read time, so an in-flight user may see a different tier immediately.

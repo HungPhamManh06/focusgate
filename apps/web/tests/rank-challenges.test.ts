@@ -48,6 +48,9 @@ const USER_BOSS_DEFEAT = user("10");
 const USER_BOSS_CAP = user("11");
 const USER_BOSS_ROLLOVER = user("12");
 const USER_OTHER = user("13");
+const USER_FIRST_TASK = user("14");
+const USER_FIRST_FOCUS = user("15");
+const USER_SEASON_KEY = user("16");
 
 const ALL_USERS = [
   USER_ASSIGN,
@@ -69,6 +72,9 @@ const ALL_USERS = [
   USER_BOSS_CAP,
   USER_BOSS_ROLLOVER,
   USER_OTHER,
+  USER_FIRST_TASK,
+  USER_FIRST_FOCUS,
+  USER_SEASON_KEY,
 ];
 
 let db: PGlite;
@@ -1007,4 +1013,150 @@ test("mapping: malformed payloads are rejected instead of fabricated", () => {
     /daily is not an array/,
   );
   assert.throws(() => mapRankChallengeOverview(null, USER_ASSIGN), /not an object/);
+});
+
+// ---------------------------------------------------------------------------
+// Phase 6 pre-flight: the first verified event must not be lost
+// ---------------------------------------------------------------------------
+// Before migration 0025 the task/focus triggers only scanned assignments that
+// `rpc_get_rank_challenges()` had already materialised, so work done before a
+// user ever opened /rank was silently dropped. These tests complete real work
+// without touching any rank read first.
+
+test("pre-event: a task completed before /rank assigns challenges and counts", async () => {
+  const planTaskId = await createPlanTask(USER_FIRST_TASK, "knowledge");
+  await completePlanTask(USER_FIRST_TASK, planTaskId);
+
+  // No rank read happened: five assignments must exist from the trigger alone.
+  const quests = await db.query<{
+    domain: string;
+    metric: string;
+    progress: number;
+  }>(
+    `select domain, metric, progress
+       from public.rank_quests
+      where user_id = $1 and status = 'active'
+      order by period, period_key`,
+    [USER_FIRST_TASK],
+  );
+  assert.equal(quests.rows.length, 5, "three daily and two weekly quests");
+
+  for (const quest of quests.rows) {
+    const taskDriven = quest.metric === "tasks_completed" || quest.metric === "days";
+    const expected = taskDriven && quest.domain === "knowledge" ? 1 : 0;
+    assert.equal(
+      quest.progress,
+      expected,
+      `${quest.domain}/${quest.metric} should be ${expected} for one knowledge task`,
+    );
+  }
+
+  // The task path never creates a boss: only a valid focus session does.
+  const bosses = await db.query<{ n: number }>(
+    "select count(*)::int as n from public.rank_bosses where user_id = $1",
+    [USER_FIRST_TASK],
+  );
+  assert.equal(bosses.rows[0]!.n, 0);
+});
+
+test("pre-event: a focus session completed before /rank creates and damages the boss", async () => {
+  for (const domain of ["knowledge", "english", "career", "health", "personal"]) {
+    await completeFocusSession(USER_FIRST_FOCUS, domain, 30);
+  }
+
+  const quests = await db.query<{ n: number }>(
+    "select count(*)::int as n from public.rank_quests where user_id = $1",
+    [USER_FIRST_FOCUS],
+  );
+  assert.equal(quests.rows[0]!.n, 5, "the first session also materialised the assignments");
+
+  const bosses = await db.query<{ domain: string; progress: number; target: number; status: string }>(
+    "select domain, progress, target, status from public.rank_bosses where user_id = $1",
+    [USER_FIRST_FOCUS],
+  );
+  assert.equal(bosses.rows.length, 1);
+  const boss = bosses.rows[0]!;
+  assert.equal(boss.target, 600);
+  assert.equal(boss.status, "active");
+  // Exactly one of the five 30-minute sessions matched the boss domain.
+  assert.equal(boss.progress, 30, "only the matching domain deals damage");
+});
+
+// ---------------------------------------------------------------------------
+// Phase 6 pre-flight: season-aware uniqueness
+// ---------------------------------------------------------------------------
+
+test("uniqueness: an old season's period key does not block a new season", async () => {
+  const window = await db.query<{ period_key: string; starts_at: string; expires_at: string }>(
+    "select period_key, starts_at, expires_at from public.fn_rank_period_window('daily', 'UTC', now())",
+  );
+  const periodKey = window.rows[0]!.period_key;
+
+  const oldSeasonId = await asWriter(async () => {
+    const season = await db.query<{ id: string }>(
+      `insert into public.rank_seasons
+         (user_id, season_number, label, starts_at, ends_at, timezone_snapshot, status, completed_at)
+       values ($1, 1, 'Season 1', now() - interval '2 days', now(), 'UTC', 'completed', now())
+       returning id`,
+      [USER_SEASON_KEY],
+    );
+    const seasonId = season.rows[0]!.id;
+
+    // A quest from the finished season that uses *today's* local period key —
+    // exactly the collision the old unique constraint prevented.
+    await db.query(
+      `insert into public.rank_quests
+         (user_id, template_id, season_id, title_en, title_vi, description_en, description_vi,
+          domain, difficulty, metric, target, progress, xp_reward, period, period_key,
+          starts_at, expires_at, timezone_snapshot, status)
+       values ($1,
+               (select id from public.rank_quest_templates where period = 'daily' order by sort_order limit 1),
+               $2, 'Old season quest', 'Nhiệm vụ mùa cũ', 'old', 'cũ',
+               'knowledge', 'easy', 'tasks_completed', 3, 1, 20, 'daily', $3,
+               now() - interval '1 day', now() - interval '1 second', 'UTC', 'expired')`,
+      [USER_SEASON_KEY, seasonId, periodKey],
+    );
+    return seasonId;
+  });
+
+  const overview = await readChallenges(USER_SEASON_KEY);
+
+  assert.equal(overview.daily.length, 3, "a fresh batch for the new season");
+  assert.notEqual(overview.seasonId, oldSeasonId);
+  for (const quest of overview.daily) {
+    assert.equal(quest.seasonId, overview.seasonId, "new quests belong to the new season");
+    assert.equal(quest.periodKey, periodKey, "same local period key, different season");
+    assert.equal(quest.progress, 0, "old-season progress never carries over");
+  }
+
+  const counts = await db.query<{ season: string; n: number }>(
+    `select season_id::text as season, count(*)::int as n
+       from public.rank_quests
+      where user_id = $1 and period_key = $2
+      group by season_id
+      order by season_id = $3 desc`,
+    [USER_SEASON_KEY, periodKey, overview.seasonId],
+  );
+  const bySeason = new Map(counts.rows.map((row) => [row.season, row.n]));
+  assert.equal(bySeason.get(overview.seasonId), 3);
+  assert.equal(bySeason.get(oldSeasonId), 1);
+});
+
+// ---------------------------------------------------------------------------
+// Phase 6 pre-flight: Health quest text matches what the backend verifies
+// ---------------------------------------------------------------------------
+
+test("health: quest text describes plan tasks and focus sessions, not synced metrics", async () => {
+  const rows = await db.query<{ slug: string; description_en: string; description_vi: string }>(
+    `select slug, description_en, description_vi
+       from public.rank_quest_templates
+      where slug in ('daily-move-body', 'weekly-health-consistency')`,
+  );
+
+  assert.equal(rows.rows.length, 2);
+  for (const row of rows.rows) {
+    assert.match(row.description_en, /plan task|focus session/i, row.slug);
+    assert.doesNotMatch(row.description_en, /steps|sleep|calorie/i, row.slug);
+    assert.match(row.description_vi, /nhiệm vụ|phiên tập trung/i, row.slug);
+  }
 });

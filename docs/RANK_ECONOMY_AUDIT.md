@@ -21,9 +21,10 @@ Therefore the maximum Season XP a perfect user can earn is:
 120 XP/day × 30 days = 3,600 XP
 ```
 
-## 2. Current thresholds
+## 2. Thresholds at audit time (before Phase 6)
 
-From `apps/web/lib/domain/rank-config.ts` (`RANK_TIERS`):
+From `apps/web/lib/domain/rank-config.ts` (`RANK_TIERS`), as shipped in
+Phases 2–5. This is the input to the audit, not the live ladder:
 
 | Tier | Season XP |
 |---|---:|
@@ -36,10 +37,12 @@ From `apps/web/lib/domain/rank-config.ts` (`RANK_TIERS`):
 | Master | 3300–4299 |
 | Grandmaster | **4300+** |
 
-## 3. Why Grandmaster is unreachable
+The live ladder after Phase 6 is in §7.
+
+## 3. Why Grandmaster was unreachable
 
 The ladder is driven by **season** XP, and season XP is bounded by
-`cap × season days`. With the current values:
+`cap × season days`. With those values:
 
 - theoretical maximum season XP: **3,600**
 - Grandmaster entry: **4,300**
@@ -113,10 +116,38 @@ which caps players actually hit.
 - Surfaces the actual granted XP (which can be less than the configured reward)
   in the UI, so a capped payout is visible rather than hidden.
 
-## 6. Recommendation
+## 6. Recommendation (adopted in Phase 6)
 
 Adopt **Option A** in the next phase that is allowed to touch balance: lower
 `RANK_TIERS` so Grandmaster starts at roughly 3,200 XP, then re-run
 `apps/web/tests/rank-engine.test.ts` and `npm run db:verify`. Nothing else in
 the system needs to change — no migration, no cap change, no season-length
 change, no client change.
+
+## 7. Phase 6 outcome
+
+Phase 6 shipped exactly that. The live ladder is:
+
+| Tier | Season XP |
+|---|---:|
+| Iron | 0–199 |
+| Bronze | 200–449 |
+| Silver | 450–849 |
+| Gold | 850–1,399 |
+| Platinum | 1,400–2,099 |
+| Diamond | 2,100–2,699 |
+| Master | 2,700–3,199 |
+| Grandmaster | **3,200+** |
+
+- Only `apps/web/lib/domain/rank-config.ts` changed. No SQL function holds a
+  threshold; the single duplicated number is each `rank_reached` achievement's
+  `target`, and `apps/web/tests/rank-achievements.test.ts` fails if it drifts
+  from `getRankTierConfig(tier).minXp`.
+- The daily cap (120 XP), the 30-day season and every XP rule are untouched.
+  Achievements add a new reward **source**, not a new allowance: their XP pays
+  through `fn_rank_award_xp` and competes for the same daily cap.
+- No ledger row was rewritten. Rank is derived at read time, so a user mid-season
+  may see a different tier on the next page load; that is the intended effect of
+  a balance change, not a data migration.
+- Grandmaster now needs 3,200 of a possible 3,600 — an almost-perfect season —
+  which keeps the top tier aspirational instead of impossible.

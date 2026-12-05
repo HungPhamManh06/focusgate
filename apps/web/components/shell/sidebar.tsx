@@ -40,6 +40,8 @@ export function Sidebar({
   language = "en",
   gateUnlocked = false,
   mustDoRemaining = 0,
+  equippedTitle = null,
+  equippedBadge = null,
 }: {
   displayName: string;
   availableMinutes: number | null;
@@ -48,6 +50,9 @@ export function Sidebar({
   language?: "en" | "vi";
   gateUnlocked?: boolean;
   mustDoRemaining?: number;
+  /** Equipped LIFE RANK title, already localized by the server layout. */
+  equippedTitle?: string | null;
+  equippedBadge?: { icon: string; color: string; title: string } | null;
 }) {
   const pathname = usePathname();
   const hasAvailableTime = isSidebarWalletActive(availableMinutes);
@@ -371,6 +376,23 @@ export function Sidebar({
                 <p className="truncate text-[11px] text-muted">
                   {authEmail ?? (isVi ? "Không gian cục bộ" : "Local workspace")}
                 </p>
+                {equippedTitle || equippedBadge ? (
+                  <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px]">
+                    {equippedBadge ? (
+                      <span
+                        role="img"
+                        aria-label={equippedBadge.title}
+                        className="shrink-0 text-[11px] leading-none"
+                        style={{ color: equippedBadge.color }}
+                      >
+                        {equippedBadge.icon}
+                      </span>
+                    ) : null}
+                    {equippedTitle ? (
+                      <span className="truncate font-medium text-accent">{equippedTitle}</span>
+                    ) : null}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>

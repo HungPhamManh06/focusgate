@@ -42,6 +42,8 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000022_rank_system.sql",
   "supabase/migrations/20260101000023_rank_read_api.sql",
   "supabase/migrations/20260101000024_rank_challenges.sql",
+  "supabase/migrations/20260101000025_rank_challenge_integrity.sql",
+  "supabase/migrations/20260101000026_rank_achievements.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -1965,7 +1967,9 @@ for (const key of Object.keys(rankPlanTasks)) {
   });
 }
 
-const taskLedger = await rankLedger(USER_RANK);
+// Phase 6 adds achievement XP to the same ledger; these task checks look at the
+// verified task rows only.
+const taskLedger = (await rankLedger(USER_RANK)).filter((row) => row.source !== "achievement");
 const ledgerByPlanTask = new Map(taskLedger.map((row) => [row.source_id, row]));
 const taskKindsOk = Object.keys(rankPlanTasks).every((key) => {
   const expected = rankPlanTasks[key];
@@ -1993,7 +1997,9 @@ check(
 await asUser(USER_RANK, async () => {
   await db.query("select public.rpc_complete_plan_task_direct($1)", [rankPlanTasks.studyTask.planTaskId]);
 });
-const afterTaskReplay = await rankLedger(USER_RANK);
+const afterTaskReplay = (await rankLedger(USER_RANK)).filter(
+  (row) => row.source !== "achievement",
+);
 check(
   "rank: replaying a completed task does not award XP twice",
   afterTaskReplay.length === 4,
@@ -2113,14 +2119,17 @@ const seasonTotals = await asUser(USER_RANK, async () => {
   const res = await db.query(
     `select coalesce(sum(xp) filter (where season_id = $1), 0)::integer as season_xp,
             coalesce(sum(xp), 0)::integer as lifetime_xp
-     from public.rank_xp_ledger where user_id = $2`,
+     from public.rank_xp_ledger
+     where user_id = $2 and source <> 'achievement'`,
     [rankSeason1.seasonId, USER_RANK],
   );
   return res.rows[0];
 });
 check(
-  "rank: season XP (50) and lifetime XP (50) are the same filtered/full SUM before a rollover",
-  seasonTotals.season_xp === 50 && seasonTotals.lifetime_xp === 50,
+  "rank: season XP and lifetime XP are the same filtered/full SUM before a rollover",
+  // 50 XP of task/focus work plus one 20 XP quest completed by the verified
+  // events (quests are materialised by the events themselves since 0025).
+  seasonTotals.season_xp === 70 && seasonTotals.lifetime_xp === 70,
   JSON.stringify(seasonTotals),
 );
 
@@ -2158,14 +2167,15 @@ const afterRollover = await asUser(USER_RANK, async () => {
   const res = await db.query(
     `select coalesce(sum(xp) filter (where season_id = $1), 0)::integer as season_xp,
             coalesce(sum(xp), 0)::integer as lifetime_xp
-     from public.rank_xp_ledger where user_id = $2`,
+     from public.rank_xp_ledger
+     where user_id = $2 and source <> 'achievement'`,
     [rankSeason2.seasonId, USER_RANK],
   );
   return res.rows[0];
 });
 check(
   "rank: a new season resets season XP to 0 while lifetime XP is preserved",
-  afterRollover.season_xp === 0 && afterRollover.lifetime_xp === 50,
+  afterRollover.season_xp === 0 && afterRollover.lifetime_xp === 70,
   JSON.stringify(afterRollover),
 );
 
@@ -2185,14 +2195,15 @@ const postRolloverAward = await asUser(USER_RANK, async () => {
   const res = await db.query(
     `select coalesce(sum(xp) filter (where season_id = $1), 0)::integer as season_xp,
             coalesce(sum(xp), 0)::integer as lifetime_xp
-     from public.rank_xp_ledger where user_id = $2`,
+     from public.rank_xp_ledger
+     where user_id = $2 and source <> 'achievement'`,
     [rankSeason2.seasonId, USER_RANK],
   );
   return res.rows[0];
 });
 check(
   "rank: XP earned after a rollover lands in the new season and lifetime grows",
-  postRolloverAward.season_xp === 15 && postRolloverAward.lifetime_xp === 65,
+  postRolloverAward.season_xp === 15 && postRolloverAward.lifetime_xp === 85,
   JSON.stringify(postRolloverAward),
 );
 
@@ -2311,8 +2322,8 @@ check(
 );
 
 // --- Timezone changes between seasons, DST and cap scoping (migration 0023) -
-const USER_RANK_TZ = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
-const USER_RANK_DST_SPAN = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const USER_RANK_TZ = "e1000000-0000-4000-8000-000000000001";
+const USER_RANK_DST_SPAN = "e1000000-0000-4000-8000-000000000002";
 const USER_RANK_CAP_TZ = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
 
 await asSuperuser(async () => {
@@ -2515,7 +2526,9 @@ const capTzUtcTotal = capTzAfter
   .reduce((sum, row) => sum + row.xp, 0);
 check(
   "rank cap: rows from the season's snapshot do count and the cap still truncates",
-  capTzSecond?.xp === 5 && capTzUtcTotal === 20,
+  // First Step's 20 XP now consumes part of the same 120 XP allowance, so the
+  // second task is fully capped instead of paying its remaining 5.
+  capTzSecond === undefined && capTzUtcTotal === 15,
   JSON.stringify(capTzAfter),
 );
 
@@ -2679,7 +2692,7 @@ check(
 const seasonOnly = await rankOverview(USER_RANK);
 check(
   "rank overview: season XP and lifetime XP differ after a rollover",
-  seasonOnly.seasonXp === 15 && seasonOnly.lifetimeXp === 65 && seasonOnly.season.seasonNumber === 2,
+  seasonOnly.seasonXp === 15 && seasonOnly.lifetimeXp === 105 && seasonOnly.season.seasonNumber === 2,
   JSON.stringify({ seasonXp: seasonOnly.seasonXp, lifetimeXp: seasonOnly.lifetimeXp }),
 );
 check(
@@ -3075,7 +3088,7 @@ const challengeIndexes = await asSuperuser(async () => {
   const res = await db.query(
     `select count(*)::int as n from pg_indexes
       where schemaname = 'public'
-        and indexname in ('rank_bosses_one_per_season', 'rank_quests_period_unique')`,
+        and indexname in ('rank_bosses_one_per_season', 'rank_quests_season_period_unique')`,
   );
   return res.rows[0].n;
 });
@@ -3083,6 +3096,283 @@ check(
   "rank challenges: one boss per season and one quest batch are enforced by unique indexes",
   challengeIndexes === 2,
   `indexes=${challengeIndexes}`,
+);
+// ---------------------------------------------------------------------------
+// LIFE RANK achievements, cosmetics and Phase 5 integrity (migrations 0025–0026)
+// ---------------------------------------------------------------------------
+const USER_RANK_ACHIEVE = "e2000000-0000-4000-8000-000000000001";
+const USER_RANK_ACHIEVE_OTHER = "e2000000-0000-4000-8000-000000000002";
+
+await asSuperuser(async () => {
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data)
+     values ($1, 'achiever@focusgate.local', '{"display_name":"Achiever"}'::jsonb)`,
+    [USER_RANK_ACHIEVE],
+  );
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data)
+     values ($1, 'achiever-other@focusgate.local', '{"display_name":"Other"}'::jsonb)`,
+    [USER_RANK_ACHIEVE_OTHER],
+  );
+  await db.query("update public.profiles set timezone = 'UTC' where id in ($1, $2)", [
+    USER_RANK_ACHIEVE,
+    USER_RANK_ACHIEVE_OTHER,
+  ]);
+});
+
+async function rankAchievements(userId) {
+  return asUser(userId, async () => {
+    const res = await db.query("select public.rpc_get_rank_achievements() as res");
+    return res.rows[0].res;
+  });
+}
+
+const achievementOverview = await rankAchievements(USER_RANK_ACHIEVE);
+check(
+  "rank achievements: sixteen definitions, an empty identity and no invented progress",
+  achievementOverview.achievements.length === 16 &&
+    achievementOverview.totalCount === 16 &&
+    achievementOverview.unlockedCount === 0 &&
+    achievementOverview.recent.length === 0 &&
+    achievementOverview.unlocks.length === 0 &&
+    achievementOverview.equipped.badgeId === null &&
+    achievementOverview.achievements.every((entry) => entry.progress.status === "locked"),
+  JSON.stringify({
+    total: achievementOverview.totalCount,
+    unlocked: achievementOverview.unlockedCount,
+    unlocks: achievementOverview.unlocks?.length,
+  }),
+);
+
+// The very first completed task, with no rank read before it: migration 0025
+// must materialise the challenges and migration 0026 must unlock First Step.
+await asUser(USER_RANK_ACHIEVE, async () => {
+  const task = await db.query(
+    `insert into public.tasks
+       (user_id, title, category, kind, priority, estimated_minutes,
+        required_focus_minutes, rank_domain)
+     values ($1, 'First achievement task', 'other', 'must_do', 'medium', 30, 0, 'knowledge')
+     returning id`,
+    [USER_RANK_ACHIEVE],
+  );
+  const plan = await db.query(
+    `insert into public.daily_plans (user_id, plan_date, status)
+     values ($1, current_date, 'draft') returning id`,
+    [USER_RANK_ACHIEVE],
+  );
+  const planTask = await db.query(
+    `insert into public.daily_plan_tasks (plan_id, task_id, user_id, kind)
+     values ($1, $2, $3, 'must_do') returning id`,
+    [plan.rows[0].id, task.rows[0].id, USER_RANK_ACHIEVE],
+  );
+  await db.query("update public.daily_plan_tasks set completed_at = now() where id = $1", [
+    planTask.rows[0].id,
+  ]);
+});
+
+const preEventCounts = await asSuperuser(async () => {
+  const quests = await db.query(
+    "select count(*)::int as n from public.rank_quests where user_id = $1",
+    [USER_RANK_ACHIEVE],
+  );
+  const achievements = await db.query(
+    "select count(*)::int as n from public.rank_user_achievements where user_id = $1",
+    [USER_RANK_ACHIEVE],
+  );
+  const unlocks = await db.query(
+    "select count(*)::int as n from public.rank_user_unlocks where user_id = $1",
+    [USER_RANK_ACHIEVE],
+  );
+  return {
+    quests: quests.rows[0].n,
+    achievements: achievements.rows[0].n,
+    unlocks: unlocks.rows[0].n,
+  };
+});
+check(
+  "rank achievements: the first task before any rank read assigns quests and unlocks First Step",
+  preEventCounts.quests === 5 && preEventCounts.achievements === 1 && preEventCounts.unlocks === 1,
+  JSON.stringify(preEventCounts),
+);
+
+const unlockedOverview = await rankAchievements(USER_RANK_ACHIEVE);
+const firstStep = unlockedOverview.achievements.find(
+  (entry) => entry.definition.key === "first-step",
+);
+check(
+  "rank achievements: the unlock carries the actual XP granted and its badge",
+  unlockedOverview.unlockedCount === 1 &&
+    firstStep?.progress.status === "unlocked" &&
+    firstStep?.progress.xpGranted === 20 &&
+    firstStep?.unlock?.type === "badge" &&
+    unlockedOverview.recent.length === 1,
+  JSON.stringify({
+    unlocked: unlockedOverview.unlockedCount,
+    xpGranted: firstStep?.progress?.xpGranted,
+    unlock: firstStep?.unlock?.key,
+  }),
+);
+
+const replayOverview = await rankAchievements(USER_RANK_ACHIEVE);
+const achievementLedger = await asSuperuser(async () => {
+  const res = await db.query(
+    "select count(*)::int as n from public.rank_xp_ledger where user_id = $1 and source = 'achievement'",
+    [USER_RANK_ACHIEVE],
+  );
+  return res.rows[0].n;
+});
+check(
+  "rank achievements: a replayed read neither duplicates the unlock nor pays twice",
+  replayOverview.unlockedCount === 1 &&
+    replayOverview.unlocks.length === 1 &&
+    achievementLedger === 1,
+  JSON.stringify({ unlocked: replayOverview.unlockedCount, ledger: achievementLedger }),
+);
+
+const achieveUnlockId = await asSuperuser(async () => {
+  const res = await db.query(
+    "select id from public.rank_user_unlocks where user_id = $1 limit 1",
+    [USER_RANK_ACHIEVE],
+  );
+  return res.rows[0].id;
+});
+
+await asUser(USER_RANK_ACHIEVE, () =>
+  db.query("select public.rpc_equip_rank_unlock($1, 'badge')", [achieveUnlockId]),
+);
+const equippedIdentity = await asUser(USER_RANK_ACHIEVE, async () => {
+  const res = await db.query(
+    "select equipped_badge_id, equipped_title_id from public.rank_profile_cosmetics where user_id = $1",
+    [USER_RANK_ACHIEVE],
+  );
+  return res.rows[0];
+});
+check(
+  "rank cosmetics: a user equips their own badge",
+  equippedIdentity?.equipped_badge_id === achieveUnlockId,
+  JSON.stringify(equippedIdentity),
+);
+
+await asUser(USER_RANK_ACHIEVE, () =>
+  db.query("select public.rpc_equip_rank_unlock(null, 'badge')"),
+);
+const unequippedIdentity = await asSuperuser(async () => {
+  const res = await db.query(
+    "select equipped_badge_id, equipped_title_id from public.rank_profile_cosmetics where user_id = $1",
+    [USER_RANK_ACHIEVE],
+  );
+  return res.rows[0];
+});
+check(
+  "rank cosmetics: unequipping clears only the chosen slot",
+  unequippedIdentity?.equipped_badge_id === null &&
+    unequippedIdentity?.equipped_title_id === null,
+  JSON.stringify(unequippedIdentity),
+);
+
+await expectError(
+  "rank cosmetics: a user cannot equip another user's unlock",
+  () => asUser(USER_RANK_ACHIEVE_OTHER, () =>
+    db.query("select public.rpc_equip_rank_unlock($1, 'badge')", [achieveUnlockId]),
+  ),
+  "unlock_not_owned",
+);
+
+await expectError(
+  "rank cosmetics: a badge cannot be equipped in the title slot",
+  () => asUser(USER_RANK_ACHIEVE, () =>
+    db.query("select public.rpc_equip_rank_unlock($1, 'title')", [achieveUnlockId]),
+  ),
+  "unlock_not_owned",
+);
+
+await expectError(
+  "rank achievements: clients cannot forge an achievement",
+  () => asUser(USER_RANK_ACHIEVE, () =>
+    db.query(
+      `insert into public.rank_user_achievements
+         (user_id, definition_id, scope, scope_key, title_en, title_vi,
+          description_en, description_vi, progress, target, xp_reward)
+       select $1, id, 'lifetime', 'lifetime', 'Forged', 'Forged', 'Forged', 'Forged', 999, 1, 500
+         from public.rank_achievement_definitions limit 1`,
+      [USER_RANK_ACHIEVE],
+    ),
+  ),
+  "permission denied",
+);
+
+const achieveAchievementId = await asSuperuser(async () => {
+  const res = await db.query(
+    "select id from public.rank_user_achievements where user_id = $1 limit 1",
+    [USER_RANK_ACHIEVE],
+  );
+  return res.rows[0].id;
+});
+
+await expectError(
+  "rank achievements: clients cannot mint an unlock",
+  () =>
+    asUser(USER_RANK_ACHIEVE, () =>
+      db.query(
+        `insert into public.rank_user_unlocks (user_id, definition_id, achievement_id, unlock_type)
+         select $1, d.id, $2, d.type
+           from public.rank_unlock_definitions d limit 1`,
+        [USER_RANK_ACHIEVE, achieveAchievementId],
+      ),
+    ),
+  "permission denied",
+);
+
+await expectError(
+  "rank achievements: the evaluator is internal",
+  () => asUser(USER_RANK_ACHIEVE, () =>
+    db.query("select public.fn_rank_evaluate_achievements($1)", [USER_RANK_ACHIEVE]),
+  ),
+  "permission denied",
+);
+
+await db.exec("reset role; set role anon;");
+await expectError(
+  "rank achievements: anon cannot read the achievement overview",
+  () => db.query("select public.rpc_get_rank_achievements()"),
+  "permission denied",
+);
+await expectError(
+  "rank achievements: anon cannot equip cosmetics",
+  () => db.query("select public.rpc_equip_rank_unlock(null, 'badge')"),
+  "permission denied",
+);
+await db.exec("reset role");
+
+const achievementExchange = await asSuperuser(async () => {
+  const res = await db.query(
+    `select count(*)::int as n from pg_indexes
+      where schemaname = 'public'
+        and indexname in (
+            'rank_quests_season_period_unique',
+            'rank_user_achievements_once',
+            'rank_user_unlocks_once'
+        )`,
+  );
+  return res.rows[0].n;
+});
+check(
+  "rank achievements: season-aware quests, one achievement and one unlock are enforced by unique indexes",
+  achievementExchange === 3,
+  `indexes=${achievementExchange}`,
+);
+
+const walletBeforeAchievements = await db.query(
+  "select count(*)::int as n from public.reward_ledger",
+);
+await rankAchievements(USER_RANK_ACHIEVE);
+const walletAfterAchievements = await db.query(
+  "select count(*)::int as n from public.reward_ledger",
+);
+check(
+  "rank achievements: the reward wallet is never touched",
+  walletBeforeAchievements.rows[0].n === walletAfterAchievements.rows[0].n,
+  `${walletBeforeAchievements.rows[0].n} -> ${walletAfterAchievements.rows[0].n}`,
 );
 
 await db.close();

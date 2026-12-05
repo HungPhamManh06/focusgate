@@ -2,6 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { formatMinutes, initials } from "@/lib/data/format";
 import { getTodayPlan } from "@/lib/data/planner";
+import { getRankEquippedIdentity } from "@/lib/data/rank-achievements";
 import { getWalletSummary } from "@/lib/data/rewards";
 import { getV2Settings } from "@/lib/data/v2-settings";
 import { getWorkspace } from "@/lib/data/workspace";
@@ -26,7 +27,8 @@ import { TopProgressBar } from "@/components/shell/top-progress-bar";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [workspaceResult, walletSummaryResult, authUser, v2Settings, todayPlan] = await Promise.all([
+  const [workspaceResult, walletSummaryResult, authUser, v2Settings, todayPlan, rankIdentity] =
+    await Promise.all([
     getWorkspace()
       .then((data) => ({ ok: true as const, data }))
       .catch((error: unknown) => ({
@@ -37,9 +39,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       .then((minutes) => ({ minutes, error: false }))
       .catch(() => ({ minutes: null, error: true })),
     getAuthenticatedUser().catch(() => null),
-    getV2Settings().catch(() => null),
-    getTodayPlan().catch(() => null),
-  ]);
+      getV2Settings().catch(() => null),
+      getTodayPlan().catch(() => null),
+      getRankEquippedIdentity().catch(() => null),
+    ]);
 
   const planTotal = todayPlan?.tasks.length ?? 0;
   const planDone = (todayPlan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length;
@@ -65,6 +68,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const language = v2Settings?.language ?? "en";
   const isVi = language === "vi";
+  // Equipped LIFE RANK cosmetics are optional decoration: a missing identity
+  // (no optics yet, or a failed read) never blocks the shell.
+  const equippedTitle = rankIdentity?.title
+    ? isVi && rankIdentity.title.titleVi
+      ? rankIdentity.title.titleVi
+      : rankIdentity.title.title
+    : null;
+  const equippedBadge = rankIdentity?.badge
+    ? {
+        icon: rankIdentity.badge.icon,
+        color: rankIdentity.badge.color,
+        title: isVi && rankIdentity.badge.titleVi ? rankIdentity.badge.titleVi : rankIdentity.badge.title,
+      }
+    : null;
 
   return (
     <LanguageProvider language={language}>
@@ -86,6 +103,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           language={v2Settings?.language ?? "en"}
           gateUnlocked={gateUnlocked}
           mustDoRemaining={mustDoRemaining}
+          equippedTitle={equippedTitle}
+          equippedBadge={equippedBadge}
         />
 
         <div className="flex min-h-screen min-w-0 flex-col">

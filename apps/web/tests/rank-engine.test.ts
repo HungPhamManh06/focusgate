@@ -10,19 +10,19 @@ import {
   getRankProgress,
   getSeasonProgress,
 } from "../lib/domain/rank-engine.ts";
-import { DEFAULT_RANK_SEASON_DAYS } from "../lib/domain/rank-config.ts";
+import {
+  DEFAULT_RANK_SEASON_DAYS,
+  RANK_DAILY_XP_CAP,
+  RANK_TIERS,
+} from "../lib/domain/rank-config.ts";
 import type { RankDomain, RankSeason, RankXpEvent } from "@focusgate/shared-contracts";
 
-const TIER_THRESHOLDS: Array<[number, string]> = [
-  [0, "iron"],
-  [300, "bronze"],
-  [700, "silver"],
-  [1200, "gold"],
-  [1800, "platinum"],
-  [2500, "diamond"],
-  [3300, "master"],
-  [4300, "grandmaster"],
-];
+// Every boundary comes from the centralized config, so this suite can never
+// drift from the ladder it is testing.
+const TIER_THRESHOLDS: Array<[number, string]> = RANK_TIERS.map((entry) => [
+  entry.minXp,
+  entry.tier,
+]);
 
 function xpEvent(
   domain: RankDomain,
@@ -66,25 +66,21 @@ describe("getRankFromXp", () => {
   });
 
   it("stays in the lower tier one XP before a promotion and promotes one XP after", () => {
-    const boundaries: Array<[number, number, string, string]> = [
-      [300, 299, "iron", "bronze"],
-      [700, 699, "bronze", "silver"],
-      [1200, 1199, "silver", "gold"],
-      [1800, 1799, "gold", "platinum"],
-      [2500, 2499, "platinum", "diamond"],
-      [3300, 3299, "diamond", "master"],
-      [4300, 4299, "master", "grandmaster"],
-    ];
+    for (let index = 1; index < RANK_TIERS.length; index += 1) {
+      const previous = RANK_TIERS[index - 1]!;
+      const current = RANK_TIERS[index]!;
+      const promotionXp = current.minXp;
+      const beforeXp = promotionXp - 1;
 
-    for (const [promotionXp, beforeXp, beforeTier, afterTier] of boundaries) {
-      assert.equal(getRankFromXp(beforeXp), beforeTier);
-      assert.equal(getRankFromXp(promotionXp), afterTier);
-      assert.equal(getRankFromXp(promotionXp + 1), afterTier);
+      assert.equal(beforeXp, previous.maxXp, "tiers are contiguous");
+      assert.equal(getRankFromXp(beforeXp), previous.tier);
+      assert.equal(getRankFromXp(promotionXp), current.tier);
+      assert.equal(getRankFromXp(promotionXp + 1), current.tier);
     }
   });
 
   it("stays Grandmaster above the top threshold", () => {
-    assert.equal(getRankFromXp(4300), "grandmaster");
+    assert.equal(getRankFromXp(3200), "grandmaster");
     assert.equal(getRankFromXp(10_000), "grandmaster");
     assert.equal(getRankFromXp(Number.MAX_SAFE_INTEGER), "grandmaster");
   });
@@ -99,8 +95,8 @@ describe("getRankFromXp", () => {
   });
 
   it("truncates fractional XP without jumping tiers", () => {
-    assert.equal(getRankFromXp(299.9), "iron");
-    assert.equal(getRankFromXp(300.4), "bronze");
+    assert.equal(getRankFromXp(199.9), "iron");
+    assert.equal(getRankFromXp(200.4), "bronze");
     assert.equal(getRankProgress(150.9).xp, 150);
   });
 });
@@ -111,43 +107,43 @@ describe("getRankProgress", () => {
     assert.equal(progress.tier, "iron");
     assert.equal(progress.tierIndex, 0);
     assert.equal(progress.tierXp, 0);
-    assert.equal(progress.tierSpanXp, 300);
+    assert.equal(progress.tierSpanXp, 200);
     assert.equal(progress.nextTier, "bronze");
-    assert.equal(progress.nextTierXp, 300);
-    assert.equal(progress.xpToNextTier, 300);
+    assert.equal(progress.nextTierXp, 200);
+    assert.equal(progress.xpToNextTier, 200);
     assert.equal(progress.percentToNextTier, 0);
     assert.equal(progress.isMaxTier, false);
   });
 
   it("computes percentage inside a tier", () => {
-    assert.equal(getRankProgress(150).percentToNextTier, 50);
-    assert.equal(getRankProgress(299).percentToNextTier, 99);
-    assert.equal(getRankProgress(75).percentToNextTier, 25);
+    assert.equal(getRankProgress(100).percentToNextTier, 50);
+    assert.equal(getRankProgress(199).percentToNextTier, 99);
+    assert.equal(getRankProgress(50).percentToNextTier, 25);
   });
 
   it("restarts percentage at 0 right after a promotion", () => {
-    const bronze = getRankProgress(300);
+    const bronze = getRankProgress(200);
     assert.equal(bronze.tier, "bronze");
     assert.equal(bronze.tierIndex, 1);
     assert.equal(bronze.tierXp, 0);
     assert.equal(bronze.percentToNextTier, 0);
-    assert.equal(bronze.xpToNextTier, 400);
+    assert.equal(bronze.xpToNextTier, 250);
 
-    const gold = getRankProgress(1200);
+    const gold = getRankProgress(850);
     assert.equal(gold.tier, "gold");
-    assert.equal(gold.tierSpanXp, 600);
-    assert.equal(gold.nextTierXp, 1800);
+    assert.equal(gold.tierSpanXp, 550);
+    assert.equal(gold.nextTierXp, 1400);
     assert.equal(gold.percentToNextTier, 0);
   });
 
   it("keeps the last XP of a tier at 99%, not 100%", () => {
-    assert.equal(getRankProgress(699).percentToNextTier, 99);
-    assert.equal(getRankProgress(699).xpToNextTier, 1);
-    assert.equal(getRankProgress(1199).percentToNextTier, 99);
+    assert.equal(getRankProgress(449).percentToNextTier, 99);
+    assert.equal(getRankProgress(449).xpToNextTier, 1);
+    assert.equal(getRankProgress(849).percentToNextTier, 99);
   });
 
   it("caps progress at 100% and exposes no next tier at Grandmaster", () => {
-    const max = getRankProgress(4300);
+    const max = getRankProgress(3200);
     assert.equal(max.tier, "grandmaster");
     assert.equal(max.tierIndex, 7);
     assert.equal(max.nextTier, null);
@@ -165,18 +161,82 @@ describe("getRankProgress", () => {
 
 describe("getNextRankXp", () => {
   it("returns each promotion threshold", () => {
-    assert.equal(getNextRankXp(0), 300);
-    assert.equal(getNextRankXp(299), 300);
-    assert.equal(getNextRankXp(300), 700);
-    assert.equal(getNextRankXp(1200), 1800);
-    assert.equal(getNextRankXp(2500), 3300);
-    assert.equal(getNextRankXp(4299), 4300);
+    assert.equal(getNextRankXp(0), 200);
+    assert.equal(getNextRankXp(199), 200);
+    assert.equal(getNextRankXp(200), 450);
+    assert.equal(getNextRankXp(850), 1400);
+    assert.equal(getNextRankXp(2100), 2700);
+    assert.equal(getNextRankXp(3199), 3200);
   });
 
   it("returns null at Grandmaster", () => {
-    assert.equal(getNextRankXp(4300), null);
+    assert.equal(getNextRankXp(3200), null);
     assert.equal(getNextRankXp(5000), null);
-    assert.equal(getNextRankXp(-100), 300);
+    assert.equal(getNextRankXp(-100), 200);
+  });
+});
+
+describe("rank economy (Phase 6 rebalance)", () => {
+  it("maps every documented boundary of the eight-tier ladder", () => {
+    const table: Array<[number, string]> = [
+      [0, "iron"],
+      [199, "iron"],
+      [200, "bronze"],
+      [449, "bronze"],
+      [450, "silver"],
+      [849, "silver"],
+      [850, "gold"],
+      [1399, "gold"],
+      [1400, "platinum"],
+      [2099, "platinum"],
+      [2100, "diamond"],
+      [2699, "diamond"],
+      [2700, "master"],
+      [3199, "master"],
+      [3200, "grandmaster"],
+      [3600, "grandmaster"],
+    ];
+
+    for (const [xp, tier] of table) {
+      assert.equal(getRankFromXp(xp), tier, `${xp} XP should be ${tier}`);
+    }
+  });
+
+  it("keeps Grandmaster open-ended", () => {
+    assert.equal(getRankFromXp(3_200), "grandmaster");
+    assert.equal(getRankFromXp(50_000), "grandmaster");
+    assert.equal(getRankProgress(50_000).nextTier, null);
+    assert.equal(getRankProgress(50_000).xpToNextTier, null);
+    assert.equal(getRankProgress(50_000).percentToNextTier, 100);
+  });
+
+  it("proves a perfect season (120 XP × 30 days) reaches Grandmaster", () => {
+    const maxSeasonXp = RANK_DAILY_XP_CAP * DEFAULT_RANK_SEASON_DAYS;
+    assert.equal(maxSeasonXp, 3_600);
+    assert.equal(getRankFromXp(maxSeasonXp), "grandmaster");
+
+    const grandmaster = RANK_TIERS[RANK_TIERS.length - 1]!;
+    assert.equal(grandmaster.tier, "grandmaster");
+    // The top tier must start strictly below the theoretical ceiling, otherwise
+    // it is unreachable — the exact defect docs/RANK_ECONOMY_AUDIT.md recorded.
+    assert.ok(
+      grandmaster.minXp < maxSeasonXp,
+      `Grandmaster must be reachable (${grandmaster.minXp} < ${maxSeasonXp})`,
+    );
+  });
+
+  it("keeps the ladder contiguous, monotonic and exactly eight tiers", () => {
+    assert.equal(RANK_TIERS.length, 8);
+    assert.equal(RANK_TIERS[0]!.minXp, 0);
+    assert.equal(RANK_TIERS[RANK_TIERS.length - 1]!.maxXp, null);
+
+    for (let index = 0; index < RANK_TIERS.length; index += 1) {
+      const entry = RANK_TIERS[index]!;
+      assert.ok(entry.minXp >= 0);
+      if (index === RANK_TIERS.length - 1) continue;
+      assert.equal(entry.maxXp, RANK_TIERS[index + 1]!.minXp - 1);
+      assert.ok(entry.maxXp !== null && entry.maxXp >= entry.minXp);
+    }
   });
 });
 

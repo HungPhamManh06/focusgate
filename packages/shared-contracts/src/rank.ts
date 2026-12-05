@@ -250,6 +250,156 @@ export interface RankAchievement {
   unlockedAt: string | null;
 }
 
+// ---------------------------------------------------------------------------
+// Phase 6 – achievements, cosmetics and equipped identity
+// ---------------------------------------------------------------------------
+
+export type RankAchievementCategory =
+  | "productivity"
+  | "focus"
+  | "knowledge"
+  | "english"
+  | "career"
+  | "health"
+  | "personal"
+  | "quest"
+  | "boss"
+  | "rank";
+
+/** Lifetime achievements never reset; season achievements may unlock once per season. */
+export type RankAchievementScope = "lifetime" | "season";
+
+/** The closed set of server-derived conditions the evaluator supports. */
+export type RankAchievementConditionType =
+  | "tasks_completed"
+  | "focus_sessions"
+  | "focus_minutes"
+  | "lifetime_xp"
+  | "season_xp"
+  | "domain_xp"
+  | "quests_completed"
+  | "bosses_defeated"
+  | "rank_reached";
+
+export type RankAchievementStatus = "locked" | "unlocked";
+
+export type RankUnlockType = "badge" | "title";
+
+export type RankUnlockRarity = "common" | "rare" | "epic" | "legendary";
+
+/**
+ * One system-defined cosmetic. `icon` is a small visual key (an emoji or a
+ * short glyph) and `color` a hex accent, so a client never invents its own
+ * visual identity for a system reward.
+ */
+export interface RankUnlock {
+  /** The user's owned unlock id (the inventory row), not the definition id. */
+  id: string;
+  definitionId: string;
+  key: string;
+  type: RankUnlockType;
+  title: string;
+  titleVi: string | null;
+  description: string | null;
+  descriptionVi: string | null;
+  rarity: RankUnlockRarity;
+  icon: string;
+  color: string;
+  unlockedAt: string;
+}
+
+/** Static achievement metadata. Progress is never part of a definition. */
+export interface RankAchievementDefinition {
+  id: string;
+  key: string;
+  category: RankAchievementCategory;
+  title: string;
+  titleVi: string | null;
+  description: string;
+  descriptionVi: string | null;
+  /** Only set for domain-scoped conditions. */
+  domain: RankDomain | null;
+  scope: RankAchievementScope;
+  conditionType: RankAchievementConditionType;
+  /** How much of the condition the achievement requires. */
+  target: number;
+  /** Configured reward; `progress.xpGranted` is what the server actually paid. */
+  xpReward: number;
+  /** Set only for `rank_reached`, the tier the condition tests. */
+  tier: RankTier | null;
+  sortOrder: number;
+}
+
+/**
+ * One user's state for a definition.
+ *
+ * Only unlocked achievements are stored server-side, so a definition without an
+ * instance is locked: `progress` is then null rather than an invented number.
+ * `xpGranted` may be lower than `xpReward` (including 0) when the shared daily
+ * cap was already used up — the achievement still unlocks.
+ */
+export interface RankAchievementProgress {
+  definitionId: string;
+  status: RankAchievementStatus;
+  /** Verified progress at unlock time, or null while locked. */
+  progress: number | null;
+  target: number;
+  unlockedAt: string | null;
+  xpReward: number;
+  xpGranted: number;
+}
+
+/** A definition paired with the caller's state, which is what a grid renders. */
+export interface RankAchievementEntry {
+  definition: RankAchievementDefinition;
+  progress: RankAchievementProgress;
+  /** The cosmetic this achievement grants, if the caller owns it. */
+  unlock: RankUnlock | null;
+}
+
+/** Which cosmetic the user has equipped in each slot. */
+export interface RankEquippedCosmetics {
+  badgeId: string | null;
+  titleId: string | null;
+}
+
+/** The two cosmetic slots a user can equip. */
+export type RankEquipSlot = RankUnlockType;
+
+/** One equipped cosmetic as the app shell needs it: display text and visuals. */
+export interface RankIdentityItem {
+  title: string;
+  titleVi: string | null;
+  icon: string;
+  color: string;
+}
+
+/** Equipped identity for the sidebar, kept small on purpose. */
+export interface RankEquippedIdentity {
+  badge: RankIdentityItem | null;
+  title: RankIdentityItem | null;
+}
+
+/** One read for the achievements screen: catalog, state, inventory, identity. */
+export interface RankAchievementOverview {
+  userId: string;
+  seasonId: string;
+  timezone: string;
+  unlockedCount: number;
+  totalCount: number;
+  /** 0–100, floored. */
+  completionPercent: number;
+  achievements: RankAchievementEntry[];
+  /** The newest unlocks, newest first. Bounded by the read RPC. */
+  recent: RankAchievementEntry[];
+  /** Every cosmetic the user owns. */
+  unlocks: RankUnlock[];
+  equipped: RankEquippedCosmetics;
+  dailyXp: number;
+  dailyCap: number;
+  updatedAt: string;
+}
+
 /**
  * Input for `calculateQuestXp`. `baseXp` overrides the configured difficulty
  * reward; `multiplier` applies a season/bonus factor (defaults to 1).

@@ -358,6 +358,100 @@ One read for the challenge sections of `/rank`.
 - Internal keys (idempotency keys, contribution source keys) are never exposed.
 - Execute is granted to `authenticated` only; `anon` is denied.
 
+### `rpc_get_rank_achievements() → jsonb`
+
+One read for `/rank/achievements` and the dashboard summary. It reconciles the
+caller's achievements (so verified progress earned before Phase 6 is honoured),
+then returns the catalog plus the caller's state.
+
+```json
+{
+  "seasonId": "uuid",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "unlockedCount": 1,
+  "totalCount": 16,
+  "completionPercent": 6,
+  "achievements": [
+    {
+      "definition": {
+        "id": "uuid",
+        "key": "first-step",
+        "category": "productivity",
+        "title": "First Step",
+        "titleVi": "Bước đầu tiên",
+        "description": "Complete your first plan task.",
+        "descriptionVi": "Hoàn thành nhiệm vụ đầu tiên trong kế hoạch.",
+        "domain": null,
+        "scope": "lifetime",
+        "conditionType": "tasks_completed",
+        "target": 1,
+        "xpReward": 20,
+        "tier": null,
+        "sortOrder": 10
+      },
+      "progress": {
+        "definitionId": "uuid",
+        "status": "unlocked",
+        "progress": 1,
+        "target": 1,
+        "unlockedAt": "2026-12-05T05:55:59Z",
+        "xpReward": 20,
+        "xpGranted": 20
+      },
+      "unlock": {
+        "id": "uuid",
+        "definitionId": "uuid",
+        "key": "first-spark",
+        "type": "badge",
+        "title": "First Spark",
+        "titleVi": "Tia lửa đầu",
+        "description": "A badge for the very first completed task.",
+        "descriptionVi": "Huy hiệu cho nhiệm vụ đầu tiên.",
+        "rarity": "common",
+        "icon": "✦",
+        "color": "#c2452d",
+        "unlockedAt": "2026-12-05T05:55:59Z"
+      }
+    }
+  ],
+  "recent": [],
+  "unlocks": [],
+  "equipped": { "badgeId": null, "titleId": null },
+  "dailyXp": 35,
+  "dailyCap": 120,
+  "updatedAt": "2026-12-05T05:55:59Z"
+}
+```
+
+- No parameters: `auth.uid()` only.
+- `achievements` always contains **every active definition** (sixteen), so the
+  UI can render the locked state without a second call. A locked entry has
+  `status: "locked"`, `progress: null` and `unlock: null`; the server never
+  fabricates progress for something that has not been earned.
+- `progress.xpGranted` is what the daily cap actually paid. It can be 0 (or less
+  than `xpReward`) while the achievement is still unlocked and the cosmetic still
+  owned.
+- `unlocks` is the caller's inventory; `equipped` holds the ids of the equipped
+  badge and title (or `null`).
+- It is `authenticated`-only and idempotent; it can only create achievements the
+  caller has already earned from verified data.
+
+### `rpc_equip_rank_unlock(p_unlock_id uuid, p_slot text) → jsonb`
+
+Equips one cosmetic slot. `p_slot` is `'badge'` or `'title'`; `p_unlock_id` is an
+id from `rpc_get_rank_achievements().unlocks`, or `null` to unequip.
+
+```json
+{ "slot": "badge", "badgeId": "uuid", "titleId": null, "updatedAt": "2026-12-05T06:00:00Z" }
+```
+
+- Derives `auth.uid()`; there is no user id parameter.
+- Rejects an unlock the caller does not own (`42501` `unlock_not_owned`), a badge
+  in the title slot and a title in the badge slot.
+- It only changes a preference: it never creates an unlock and never awards XP.
+- Clients cannot write `rank_profile_cosmetics` directly; this RPC is the only
+  path.
+
 ### Challenge progress (never sent by a client)
 
 There is no progress, damage or claim RPC. Progress is written by database
@@ -372,6 +466,15 @@ triggers on the same verified transitions that award rank XP:
 
 A contribution only counts when the task's effective domain matches the quest
 (or boss) domain, and the same source event can never contribute twice.
+
+Since migration 0025 those triggers also materialise the season's daily quests,
+weekly quests and (for focus) the boss **before** they look for something to
+advance. A first task or first session therefore counts even if the user never
+opened `/rank`; there is no read-before-write requirement.
+
+Achievement progress follows the same rule: verified events, evaluated by
+`fn_rank_evaluate_achievements`, never a client payload. There is no achievement
+progress, unlock or XP endpoint.
 
 ### Rank domain on tasks (`tasks.rank_domain`)
 

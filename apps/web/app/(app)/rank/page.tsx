@@ -3,6 +3,7 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { RankActivityFeed } from "@/components/domain/rank/rank-activity-feed";
+import { RankAchievementSummary } from "@/components/domain/rank/rank-achievement-summary";
 import { RankBossCard } from "@/components/domain/rank/rank-boss-card";
 import { RankChallengeHistory } from "@/components/domain/rank/rank-challenge-history";
 import { RankDomainGrid } from "@/components/domain/rank/rank-domain-grid";
@@ -11,6 +12,7 @@ import { RankLadder } from "@/components/domain/rank/rank-ladder";
 import { RankQuestBoard } from "@/components/domain/rank/rank-quest-board";
 import { RankSeasonCard } from "@/components/domain/rank/rank-season-card";
 import { RankXpSplitCard } from "@/components/domain/rank/rank-xp-split-card";
+import { getRankAchievementOverview } from "@/lib/data/rank-achievements";
 import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
 import { getRankOverview } from "@/lib/data/rank";
 import { getV2Settings } from "@/lib/data/v2-settings";
@@ -26,9 +28,10 @@ export const dynamic = "force-dynamic";
  * A failed read throws to the route error boundary rather than showing 0 XP.
  */
 export default async function RankPage() {
-  const [overview, challenges, settings] = await Promise.all([
+  const [overview, challenges, achievements, settings] = await Promise.all([
     getRankOverview(),
     getRankChallengeOverview(),
+    getRankAchievementOverview(),
     getV2Settings(),
   ]);
   const isVi = settings.language === "vi";
@@ -87,6 +90,10 @@ export default async function RankPage() {
             />
           ) : null}
         </div>
+      </section>
+
+      <section className="mt-8">
+        <RankAchievementSummary overview={achievements} isVi={isVi} />
       </section>
 
       <section className="mt-8" aria-labelledby="rank-domains">

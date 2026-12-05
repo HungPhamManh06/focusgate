@@ -2,8 +2,9 @@
 
 FocusGate's competitive ladder: a 30-day season, five life domains, eight tiers.
 This document describes the shipped system end to end. Phase 1 built the engine,
-Phase 2 the database + XP award triggers, Phase 3 the read API, and Phase 4 the
-dashboard, history page and task → domain selector.
+Phase 2 the database + XP award triggers, Phase 3 the read API, Phase 4 the
+dashboard, history page and task → domain selector, Phase 5 quests and the season
+boss, and Phase 6 achievements, cosmetics and equipped identity.
 
 ## 1. Principles
 
@@ -26,17 +27,25 @@ never repeated in the UI or in SQL.
 
 | Tier | Season XP |
 |---|---:|
-| Iron | 0–299 |
-| Bronze | 300–699 |
-| Silver | 700–1199 |
-| Gold | 1200–1799 |
-| Platinum | 1800–2499 |
-| Diamond | 2500–3299 |
-| Master | 3300–4299 |
-| Grandmaster | 4300+ |
+| Iron | 0–199 |
+| Bronze | 200–449 |
+| Silver | 450–849 |
+| Gold | 850–1399 |
+| Platinum | 1400–2099 |
+| Diamond | 2100–2699 |
+| Master | 2700–3199 |
+| Grandmaster | 3200+ |
 
 Grandmaster is open-ended: `nextTier`, `nextTierXp`, `xpToNextTier` and
 `tierSpanXp` are `null` and `percentToNextTier` is 100.
+
+These are the Phase 6 thresholds (Option A of `docs/RANK_ECONOMY_AUDIT.md`). The
+cap (120 XP/day), the 30-day season and every XP rule are unchanged; only the
+ladder moved so the theoretical maximum of 3,600 season XP can actually reach
+Grandmaster. Historical ledger rows were **not** modified: rank is derived from
+season XP at read time, so a user mid-season may immediately see a different
+tier after this balance update. That is intended, and it is why thresholds must
+never be repeated in SQL, the UI or a test literal.
 
 ## 3. Seasons
 
@@ -63,9 +72,10 @@ Grandmaster is open-ended: `nextTier`, `nextTierXp`, `xpToNextTier` and
 | Valid focus session with a linked task | `floor(creditedMinutes / 25) * 5` |
 | Quest completed (source `quest`, reward from its template) | 20 / 40 / 70 / 120 by difficulty |
 | Season boss defeated (source `boss`) | 150 |
+| Achievement unlocked (source `achievement`, reward from its definition) | 20–120 |
 
-Quest and boss rewards are paid by the **same** `fn_rank_award_xp` engine, so
-they share the 120 XP/day allowance. A reward can therefore be paid partially,
+Quest, boss and achievement rewards are paid by the **same** `fn_rank_award_xp`
+engine, so they share the 120 XP/day allowance. A reward can therefore be paid partially,
 or not at all, on a day that is already full; the row records what was actually
 paid. See §10 and `docs/RANK_ECONOMY_AUDIT.md`.
 
@@ -203,9 +213,16 @@ two weekly quests are assigned from that fixed catalog.
 - Selection is deterministic: `hash(user_id, period_key, period)` picks a start
 offset in the ordered catalog, then walks it. The same user always receives the
 same set for the same period; two users get different sets.
-- `unique (user_id, period, period_key, template_id)` plus a per-user/per-period
-  advisory lock make assignment idempotent. A page refresh, a second device or a
-  replayed RPC never creates a new batch.
+- `unique (user_id, season_id, period, period_key, template_id)` plus a
+  per-user/per-period advisory lock make assignment idempotent. `season_id` is
+  part of the key because a local period key is not unique across seasons: a
+  timezone change can make a new season reuse a date the previous season already
+  used. A page refresh, a second device or a replayed RPC never creates a new
+  batch.
+- Since migration 0025 the **verified events themselves** materialise the current
+  assignments (and, for focus, the boss) before they look for something to
+  advance. A user who completes work before ever opening `/rank` therefore still
+  earns progress; the read RPC is no longer a prerequisite for the first event.
 - Templates are snapshotted onto the instance (title/description in EN and VI),
   so editing a template never rewrites history.
 
@@ -245,11 +262,97 @@ daily and weekly quests, the boss, the twelve most recent finished periods, and
 `dailyXp` / `dailyCap`. It takes no arguments, is `authenticated`-only and never
 writes XP by itself (it only materialises the caller's own assignments).
 
-## 10. Not in Phase 5
+## 10. Achievements, unlocks and identity (Phase 6)
 
-Achievements and badges, titles and cosmetics, Reward Wallet integration,
-global or PvP leaderboards, multiplayer bosses, AI-generated quests,
-client-chosen rewards, client-side XP awarding, a new task manager and a new
-focus timer. The XP economy limitation (3,600 XP maximum vs a 4,300 Grandmaster
-threshold) is documented in `docs/RANK_ECONOMY_AUDIT.md` and is **not** changed
-here.
+### Catalog and scope
+
+`rank_achievement_definitions` is a fixed, system-owned catalog of sixteen
+milestones. A definition carries a closed `category` (productivity, focus,
+knowledge, english, career, health, personal, quest, boss, rank), a closed
+`condition_type`, a `target`, an XP reward and an optional domain or tier. No
+definition stores an SQL expression, a formula or anything the client could
+influence.
+
+| Scope | Meaning |
+|---|---|
+| `lifetime` | Unlocks once, ever. A season rollover never resets it. |
+| `season` | Unlocks once per season. The next season can earn it again. |
+
+`rank_user_achievements` stores **only unlocked** achievements, with a snapshot of
+the definition text and reward. Locked achievements therefore have no stored
+progress: the UI shows the requirement, never an invented percentage.
+
+### Condition types
+
+| `condition_type` | Derived from |
+|---|---|
+| `tasks_completed` | rows in `daily_plan_tasks` with `completed_at` set |
+| `focus_sessions` | completed, valid, task-linked sessions |
+| `focus_minutes` | `sum(credited_minutes)` of those sessions |
+| `lifetime_xp` | positive XP across every season |
+| `season_xp` | positive XP of the current season |
+| `domain_xp` | positive XP of one domain (current season for season scope, all time for lifetime) |
+| `quests_completed` | `rank_quests` with `status = 'completed'` |
+| `bosses_defeated` | `rank_bosses` with `status = 'defeated'` |
+| `rank_reached` | season XP against the tier's threshold |
+
+`rank_reached` is the only place a threshold appears outside
+`rank-config.ts`: the definition stores the tier **and** that tier's minimum XP as
+its target, and a regression test (`rank-achievements.test.ts`) fails if the two
+ever disagree.
+
+### Evaluation lifecycle
+
+```
+verified event (task / focus)
+  → 0022 XP triggers  → 0024 challenge triggers  → achievement checkpoint
+                                                        ↓
+                              fn_rank_evaluate_achievements(uid)
+                                progress ≥ target ? insert instance
+                                → fn_rank_award_xp(source 'achievement')
+                                → grant mapped cosmetics
+```
+
+The checkpoint is an `after update` trigger named `trg_rank_zz_achievement_*`.
+PostgreSQL fires same-event triggers in name order, so it runs after both the XP
+and challenge triggers on the same row — the evaluator sees the ledger rows those
+triggers just wrote. `rpc_get_rank_achievements()` also runs the evaluator, which
+is what reconciles users whose verified progress predates Phase 6.
+
+- Deterministic order: definitions are evaluated by `sort_order, key`.
+- Idempotent: `unique (user_id, definition_id, scope_key)` where `scope_key` is
+  `lifetime` or the season id. Achievement XP uses the instance id as its ledger
+  source id and `rank_achievement:<instance id>` as the key, so a replay is a
+  no-op.
+- Bounded: a transaction-local `focusgate.achievement_eval` flag stops the
+  evaluator re-entering itself when an achievement award would trigger it again.
+- Capped: the reward obeys the shared daily cap. The achievement still unlocks
+  and still grants its cosmetic; `xp_granted` stores what was actually paid
+  (0 or partial), and the UI shows that actual amount.
+
+### Cosmetics and identity
+
+- `rank_unlock_definitions` is the small catalog of badges and titles; a mapping
+  table links an achievement to the cosmetic(s) it grants (one each initially).
+- `rank_user_unlocks` is permanent ownership. A composite foreign key on
+  `(achievement_id, user_id)` makes it impossible to point at another user's
+  achievement.
+- `rank_profile_cosmetics` holds one row per user with a nullable badge slot and
+  a nullable title slot. Composite foreign keys prevent equipping a foreign
+  unlock; a guard trigger rejects a title in the badge slot and the reverse.
+- `rpc_equip_rank_unlock(unlock_id, slot)` is the only writer: it derives
+  `auth.uid()`, verifies ownership and type, and accepts `null` to unequip. It
+  never awards XP. The sidebar shows the equipped title/badge through a cheap
+  read-only query that does not run the evaluator.
+
+The Reward Wallet is untouched: these are profile cosmetics, not entertainment
+minutes.
+
+## 11. Not in Phase 6
+
+Global or PvP leaderboards, multiplayer achievements, social sharing,
+user-generated achievements or rewards, a paid cosmetic shop, Reward Wallet
+integration, entertainment-minute rewards, client-chosen rewards, client-side XP
+or progress, a new task manager, a new focus timer and AI-generated achievement
+definitions. Reward Wallet integration and any leaderboard remain separate
+phases.

@@ -1,10 +1,13 @@
 import type {
+  RankAchievementCategory,
   RankDomain,
   RankQuestDifficulty,
   RankQuestMetric,
   RankQuestPeriod,
   RankQuestStatus,
   RankTier,
+  RankUnlockRarity,
+  RankUnlockType,
   RankXpSource,
 } from "@focusgate/shared-contracts";
 import { RANK_DOMAIN_LABELS, getRankTierConfig } from "@/lib/domain/rank-config";
@@ -122,4 +125,47 @@ export function formatRankXp(xp: number, isVi: boolean): string {
   const amount = Math.abs(xp).toLocaleString(isVi ? "vi-VN" : "en-US");
   const sign = xp > 0 ? "+" : xp < 0 ? "-" : "";
   return `${sign}${amount} XP`;
+}
+
+const ACHIEVEMENT_CATEGORY_LABELS: Record<RankAchievementCategory, { en: string; vi: string }> = {
+  productivity: { en: "Productivity", vi: "Năng suất" },
+  focus: { en: "Focus", vi: "Tập trung" },
+  knowledge: { en: "Knowledge", vi: "Kiến thức" },
+  english: { en: "English", vi: "Tiếng Anh" },
+  career: { en: "Career", vi: "Sự nghiệp" },
+  health: { en: "Health", vi: "Sức khỏe" },
+  personal: { en: "Personal", vi: "Cá nhân" },
+  quest: { en: "Quests", vi: "Nhiệm vụ" },
+  boss: { en: "Bosses", vi: "Trùm" },
+  rank: { en: "Rank", vi: "Thứ hạng" },
+};
+
+const UNLOCK_RARITY_LABELS: Record<RankUnlockRarity, { en: string; vi: string }> = {
+  common: { en: "Common", vi: "Phổ thông" },
+  rare: { en: "Rare", vi: "Hiếm" },
+  epic: { en: "Epic", vi: "Sử thi" },
+  legendary: { en: "Legendary", vi: "Huyền thoại" },
+};
+
+const UNLOCK_TYPE_LABELS: Record<RankUnlockType, { en: string; vi: string }> = {
+  badge: { en: "Badge", vi: "Huy hiệu" },
+  title: { en: "Title", vi: "Danh hiệu" },
+};
+
+export function rankAchievementCategoryLabel(
+  category: RankAchievementCategory,
+  isVi: boolean,
+): string {
+  const entry = ACHIEVEMENT_CATEGORY_LABELS[category];
+  return entry ? (isVi ? entry.vi : entry.en) : category;
+}
+
+export function rankUnlockRarityLabel(rarity: RankUnlockRarity, isVi: boolean): string {
+  const entry = UNLOCK_RARITY_LABELS[rarity];
+  return entry ? (isVi ? entry.vi : entry.en) : rarity;
+}
+
+export function rankUnlockTypeLabel(type: RankUnlockType, isVi: boolean): string {
+  const entry = UNLOCK_TYPE_LABELS[type];
+  return entry ? (isVi ? entry.vi : entry.en) : type;
 }
