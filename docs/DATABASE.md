@@ -697,3 +697,77 @@ the only duplicated number is each `rank_reached` definition's `target`, and a
 test asserts it equals `getRankTierConfig(tier).minXp`. The cap, the season
 length and every XP rule are unchanged, and no ledger row was modified — rank is
 derived at read time, so an in-flight user may see a different tier immediately.
+
+## 20. Release integrity (migration 0027)
+
+Additive only; 0022–0026 are immutable.
+
+### 20.1 `fn_rank_net_xp(uuid, uuid, text) → integer`
+
+```sql
+select coalesce(sum(l.xp), 0)::integer
+  from public.rank_xp_ledger l
+ where l.user_id = p_user_id
+   and (p_season_id is null or l.season_id = p_season_id)
+   and (p_domain   is null or l.domain   = p_domain);
+```
+
+One rule for “how much XP does this user have”: net of every ledger row,
+negative `adjustment` rows included. `null` season means lifetime, `null` domain
+means all five. `SECURITY INVOKER`, `STABLE`, and `EXECUTE` revoked from `public`,
+`anon` and `authenticated`; it is only called by the evaluator, which runs as the
+function owner.
+
+### 20.2 Evaluator: net conditions
+
+`fn_rank_evaluate_achievements` is recreated with four changed branches:
+
+| Condition | Before (0026) | After (0027) |
+|---|---|---|
+| `lifetime_xp` | `sum(xp) where xp > 0` | `fn_rank_net_xp(uid)` |
+| `season_xp` | `sum(xp) where xp > 0 and season` | `fn_rank_net_xp(uid, season)` |
+| `domain_xp` | `sum(xp) where xp > 0 and domain` | `fn_rank_net_xp(uid, season?, domain)` |
+| `rank_reached` | `sum(xp) where xp > 0 and season` | `fn_rank_net_xp(uid, season?)` |
+
+The snapshot insert now uses `least(greatest(v_progress, 0), target)` so a
+negative net total cannot break `progress >= 0`. Everything else — catalog order,
+re-entrancy flag, `on conflict do nothing`, the single `fn_rank_award_xp` reward
+path, the cosmetic grant — is unchanged.
+
+Already-unlocked rows are never touched: achievements are permanent, and a later
+refund does not revoke an instance or its cosmetic. Only new unlocks use the net
+rule.
+
+### 20.3 `fn_rank_cosmetics_guard` DELETE semantics
+
+The guard is attached to `INSERT OR UPDATE OR DELETE` on
+`rank_profile_cosmetics`, but read `NEW` unconditionally. A `BEFORE DELETE`
+trigger has no `NEW` record, so PostgreSQL raised `record "new" is not assigned
+yet` and the delete — including every `ON DELETE CASCADE` from
+`rank_user_achievements` → `rank_user_unlocks` and from a profile cleanup — was
+cancelled. The body now:
+
+1. checks the `focusgate.rank` flag for every operation;
+2. `return old` when `TG_OP = 'DELETE'`;
+3. validates slot ownership and stamps `updated_at` only for `INSERT`/`UPDATE`.
+
+`fn_rank_write_guard` (0022) and `fn_rank_challenge_write_guard` (0024/0026)
+already handled `DELETE`; they were audited and left unchanged.
+
+Consequence worth knowing: the two slots are separate composite foreign keys, and
+PostgreSQL cannot `SET NULL` on one column of a composite key, so deleting an
+*equipped* unlock removes the whole cosmetics row (both slots clear). Deleting an
+achievement cascades its unlock, which cascades the equipped row.
+
+### 20.4 Verification
+
+- `scripts/verify-db.mjs` applies 0001–0027 and adds: the evaluator no longer
+  contains `l.xp > 0`; four net-XP scenarios (season below/at threshold, domain
+  net, lifetime net across seasons); the backend can delete a cosmetics row; a
+  client cannot; deleting an equipped unlock clears the row; deleting an
+  achievement clears unlock and equipped title.
+- `apps/web/tests/rank-achievements.test.ts` adds the same net scenarios plus
+  “a negative adjustment never revokes an earned achievement”.
+- `npm run db:integration:supabase` runs the five cross-connection races against
+a real database and reports **NOT RUN** without `SUPABASE_DB_URL` +
+  `RANK_INTEGRATION_CONFIRM=yes`. It has not been run in this environment.

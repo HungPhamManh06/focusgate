@@ -151,3 +151,30 @@ Phase 6 shipped exactly that. The live ladder is:
   a balance change, not a data migration.
 - Grandmaster now needs 3,200 of a possible 3,600 — an almost-perfect season —
   which keeps the top tier aspirational instead of impossible.
+
+## 8. Phase 7 — XP that goes backwards
+
+Phase 7 changes no parameter: cap 120, season 30 local days, task 15/10/5,
+focus `floor(credited / 25) * 5`, boss 600 minutes / 150 XP, eight tiers as in §7.
+It fixes one accounting bug that could make the ladder and the achievement
+catalog disagree.
+
+- **The cap is a cap on positive awards.** `fn_rank_award_xp` counts only rows
+  with `xp > 0` for the day's allowance, so a refund does not hand back
+  allowance; that is unchanged and intentional.
+- **Rank totals are net.** `rpc_get_rank_overview` sums every ledger row,
+  including negative `adjustment` rows. Achievement XP conditions now use the
+  same net sum (`fn_rank_net_xp`) instead of gross positive XP, so a refunded
+  ledger cannot show Platinum on `/rank` while unlocking Diamond.
+- **The snapshot a user earns is permanent.** An achievement already unlocked
+  keeps its record and its cosmetic even if the net total later falls below the
+  target; nothing is revoked. The consequence is documented rather than hidden:
+  a refund reduces the current tier, not the history of what was earned.
+- **Cap safety is unchanged for every source.** Task, quest, boss, streak and
+  achievement awards all pass through the same engine, in the same local day,
+  and therefore share one 120 XP ceiling.
+
+Regression coverage: `apps/web/tests/rank-achievements.test.ts` (`net XP:` tests),
+`scripts/verify-db.mjs` (four net checks plus a structural check that the
+evaluator no longer contains `l.xp > 0`), and
+`apps/web/tests/rank-integration.test.ts` (cap and tier mapping against real SQL).

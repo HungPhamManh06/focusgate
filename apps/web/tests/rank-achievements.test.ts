@@ -49,6 +49,10 @@ const USER_PARTIAL = user("06");
 const USER_FULL = user("07");
 const USER_EQUIP = user("08");
 const USER_OTHER = user("09");
+const USER_NET_SEASON = user("10");
+const USER_NET_GAIN = user("11");
+const USER_NET_DOMAIN = user("12");
+const USER_NET_LIFETIME = user("13");
 
 const ALL_USERS = [
   USER_FIRST,
@@ -60,6 +64,10 @@ const ALL_USERS = [
   USER_FULL,
   USER_EQUIP,
   USER_OTHER,
+  USER_NET_SEASON,
+  USER_NET_GAIN,
+  USER_NET_DOMAIN,
+  USER_NET_LIFETIME,
 ];
 
 let db: PGlite;
@@ -987,4 +995,157 @@ test("mapping: malformed payloads throw instead of fabricating state", () => {
 
   assert.throws(() => mapRankEquipResult({ slot: "hat" }), /slot/);
   assert.throws(() => mapRankEquippedIdentity("nope"), /not an object/);
+});
+
+// ---------------------------------------------------------------------------
+// Net XP conditions (Phase 7, migration 0027)
+// ---------------------------------------------------------------------------
+// Rank is derived from `SUM(xp)` including negative adjustments. Achievement
+// conditions used to filter `xp > 0`, so a refunded ledger could show a lower
+// tier in the dashboard while still unlocking a tier achievement. These four
+// regressions pin the shared rule.
+
+/** Net and gross ledger totals under RLS, for the same rows the evaluator reads. */
+async function ledgerTotals(
+  userId: string,
+  seasonId: string | null,
+  domain: string | null,
+): Promise<{ net: number; gross: number }> {
+  return asUser(userId, async (tx) => {
+    const res = await tx.query<{ net: number; gross: number }>(
+      `select coalesce(sum(xp), 0)::int as net,
+              coalesce(sum(xp) filter (where xp > 0), 0)::int as gross
+         from public.rank_xp_ledger
+        where user_id = $1
+          and ($2::uuid is null or season_id = $2::uuid)
+          and ($3::text is null or domain = $3::text)`,
+      [userId, seasonId, domain],
+    );
+    return res.rows[0]!;
+  });
+}
+
+test("net XP: +2,200 with a -300 adjustment stays below Diamond", async () => {
+  const seasonId = await ensureSeasonId(USER_NET_SEASON);
+  await seedLedgerXp(USER_NET_SEASON, seasonId, 2200, "career");
+  await seedLedgerXp(USER_NET_SEASON, seasonId, -300, "career");
+
+  const totals = await ledgerTotals(USER_NET_SEASON, seasonId, null);
+  assert.equal(totals.net, 1900);
+  assert.equal(totals.gross, 2200, "gross positive XP is 2,200 and must not be used");
+
+  const overview = await readAchievements(USER_NET_SEASON);
+  const diamond = overview.achievements.find((entry) => entry.definition.key === "diamond-path")!;
+  assert.equal(diamond.progress.status, "locked", "1,900 net season XP is not Diamond");
+  assert.equal(diamond.progress.progress, null);
+});
+
+test("net XP: +2,400 with a -200 adjustment unlocks Diamond at 2,200 net", async () => {
+  const seasonId = await ensureSeasonId(USER_NET_GAIN);
+  await seedLedgerXp(USER_NET_GAIN, seasonId, 2400, "career");
+  await seedLedgerXp(USER_NET_GAIN, seasonId, -200, "career");
+
+  const totals = await ledgerTotals(USER_NET_GAIN, seasonId, null);
+  assert.equal(totals.net, 2200);
+
+  const overview = await readAchievements(USER_NET_GAIN);
+  const diamond = overview.achievements.find((entry) => entry.definition.key === "diamond-path")!;
+  assert.equal(diamond.progress.status, "unlocked");
+  assert.equal(diamond.progress.progress, 2100, "the snapshot is the tier threshold");
+  assert.ok(diamond.unlock, "the cosmetic is granted with the unlock");
+
+  const grandmaster = overview.achievements.find(
+    (entry) => entry.definition.key === "grandmaster",
+  )!;
+  assert.equal(grandmaster.progress.status, "locked");
+});
+
+test("net XP: a domain achievement needs net domain XP, not gross", async () => {
+  const seasonId = await ensureSeasonId(USER_NET_DOMAIN);
+  await seedLedgerXp(USER_NET_DOMAIN, seasonId, 600, "knowledge");
+  await seedLedgerXp(USER_NET_DOMAIN, seasonId, -150, "knowledge");
+
+  const totals = await ledgerTotals(USER_NET_DOMAIN, seasonId, "knowledge");
+  assert.equal(totals.net, 450);
+  assert.equal(totals.gross, 600, "gross Knowledge XP already passed the 500 target");
+
+  const locked = await readAchievements(USER_NET_DOMAIN);
+  const before = locked.achievements.find(
+    (entry) => entry.definition.key === "knowledge-seeker",
+  )!;
+  assert.equal(before.progress.status, "locked", "450 net Knowledge XP is short of 500");
+
+  await seedLedgerXp(USER_NET_DOMAIN, seasonId, 100, "knowledge");
+  const unlocked = await readAchievements(USER_NET_DOMAIN);
+  const after = unlocked.achievements.find(
+    (entry) => entry.definition.key === "knowledge-seeker",
+  )!;
+  assert.equal(after.progress.status, "unlocked");
+  assert.equal(after.progress.progress, 500);
+  assert.equal(after.unlock?.type, "badge");
+});
+
+test("net XP: lifetime XP spans seasons and is net across them", async () => {
+  const seasonOne = await ensureSeasonId(USER_NET_LIFETIME);
+  await seedLedgerXp(USER_NET_LIFETIME, seasonOne, 600, "knowledge");
+
+  // Close the season before any read, so the gross 600 can never unlock the
+  // lifetime badge on the way through.
+  await asWriter(async () => {
+    await db.query(
+      "update public.rank_seasons set ends_at = now() - interval '1 second' where id = $1",
+      [seasonOne],
+    );
+  });
+  const seasonTwo = await ensureSeasonId(USER_NET_LIFETIME);
+  assert.notEqual(seasonTwo, seasonOne);
+  await seedLedgerXp(USER_NET_LIFETIME, seasonTwo, -400, "knowledge");
+
+  const lifetime = await ledgerTotals(USER_NET_LIFETIME, null, "knowledge");
+  assert.equal(lifetime.net, 200);
+  assert.equal(lifetime.gross, 600);
+
+  const thisSeason = await ledgerTotals(USER_NET_LIFETIME, seasonTwo, "knowledge");
+  assert.equal(thisSeason.net, -400, "the refund landed in the new season only");
+
+  const overview = await readAchievements(USER_NET_LIFETIME);
+  const seeker = overview.achievements.find(
+    (entry) => entry.definition.key === "knowledge-seeker",
+  )!;
+  assert.equal(seeker.progress.status, "locked", "200 net lifetime XP is short of 500");
+});
+
+test("net XP: a negative adjustment never revokes an earned achievement", async () => {
+  const before = await readAchievements(USER_NET_GAIN);
+  const diamondBefore = before.achievements.find(
+    (entry) => entry.definition.key === "diamond-path",
+  )!;
+  assert.equal(diamondBefore.progress.status, "unlocked");
+
+  const seasonId = before.seasonId;
+  await seedLedgerXp(USER_NET_GAIN, seasonId, -500, "career");
+
+  const after = await readAchievements(USER_NET_GAIN);
+  const diamondAfter = after.achievements.find(
+    (entry) => entry.definition.key === "diamond-path",
+  )!;
+  assert.equal(diamondAfter.progress.status, "unlocked", "achievements are permanent");
+  assert.equal(
+    diamondAfter.progress.unlockedAt,
+    diamondBefore.progress.unlockedAt,
+    "the original unlock record is untouched",
+  );
+  assert.equal((await achievementRow(USER_NET_GAIN, "diamond-path")).length, 1);
+
+  const unlocks = await asUser(USER_NET_GAIN, async (tx) => {
+    const res = await tx.query<{ n: number }>(
+      `select count(*)::int as n
+         from public.rank_user_unlocks u
+         join public.rank_unlock_definitions d on d.id = u.definition_id
+        where u.user_id = $1 and d.key = 'diamond-shard'`,
+      [USER_NET_GAIN],
+    );
+    return res.rows[0]!.n;
+  });
+  assert.equal(unlocks, 1, "the cosmetic stays owned");
 });

@@ -476,6 +476,14 @@ Achievement progress follows the same rule: verified events, evaluated by
 `fn_rank_evaluate_achievements`, never a client payload. There is no achievement
 progress, unlock or XP endpoint.
 
+Since migration 0027 every XP condition (`lifetime_xp`, `season_xp`, `domain_xp`,
+`rank_reached`) is computed with `fn_rank_net_xp`: the **net** ledger sum,
+including negative `adjustment` rows, exactly like `rpc_get_rank_overview`. A
+refund therefore lowers the ladder and new achievement unlocks together; an
+already-unlocked achievement is never revoked. No endpoint changed shape in
+Phase 7 — there is nothing new for a client to call, and still no way to send a
+user id, an XP amount or a progress value.
+
 ### Rank domain on tasks (`tasks.rank_domain`)
 
 `tasks.rank_domain` is a nullable `knowledge | english | career | health |

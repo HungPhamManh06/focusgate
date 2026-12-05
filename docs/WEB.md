@@ -5,7 +5,7 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 ## 1. Architecture & Data Layer
 
 - **Server-First Data Access (`apps/web/lib/data/*`):** All reads run in Server Components via `withUser()` (`apps/web/lib/db/index.ts`), which executes queries inside a transaction with `role = authenticated` and `request.jwt.claim.sub` bound to the active user so RLS policies and `SECURITY DEFINER` RPCs behave identically to Supabase PostgREST.
-- **Local PGlite Persistence:** In local development, `.data/postgres` runs embedded PostgreSQL (PGlite) initialized from every migration in `supabase/migrations/`, applied in lexical order (currently `0001` through `0023`, including the LIFE RANK tables, XP triggers and the overview read RPC). `applyLocalMigrations()` (`apps/web/lib/db/migrations.ts`) tracks applied migrations (`migration:<filename>`), durable supersession intent (`pending_supersede:<filename>`), and completed supersession (`"superseded_by_0007"`) in `auth.local_meta`:
+- **Local PGlite Persistence:** In local development, `.data/postgres` runs embedded PostgreSQL (PGlite) initialized from every migration in `supabase/migrations/`, applied in lexical order (currently `0001` through `0027`, including the LIFE RANK tables, XP triggers, quests/boss, achievements/cosmetics and the Phase 7 integrity fixes). `applyLocalMigrations()` (`apps/web/lib/db/migrations.ts`) tracks applied migrations (`migration:<filename>`), durable supersession intent (`pending_supersede:<filename>`), and completed supersession (`"superseded_by_0007"`) in `auth.local_meta`:
   - **Applied (`"1"`):** Migration SQL executed on this workspace.
   - **Pending Supersession (`pending_supersede:0006`):** Written before running `0007` on a `0005` workspace so an interruption or failed `0007` never causes `0006` to be misclassified as `"1"` or prematurely marked `"superseded_by_0007"`.
   - **Superseded (`"superseded_by_0007"`):** Recorded only after `0007` completes successfully; `0008` ensures identical trigger/constraint parity.
@@ -34,8 +34,8 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 ## 3. Verification Commands
 
 ```bash
-npm run db:verify                 # Runs every migration + 197 PGlite security/integrity checks
-npm run test                      # Runs Node.js unit test suites in apps/web/tests/*.test.ts (117 tests)
+npm run db:verify                 # Runs every migration + 246 PGlite security/integrity checks
+npm run test                      # Runs Node.js unit test suites in apps/web/tests/*.test.ts (212 tests)
 npm run typecheck                 # Runs tsc --noEmit across all workspaces
 npm run web:build                 # Builds production Next.js bundle
 ```
@@ -189,6 +189,13 @@ Rules the UI follows:
   `rpc_equip_rank_unlock`, revalidates `/rank` and `/rank/achievements`, and
   returns a message instead of throwing. Equipping never awards XP and never
   creates an unlock; an unlock the caller does not own is refused by the RPC.
+- **Equip states are explicit.** While a slot is saving, its `fieldset` is
+  `aria-busy` and all buttons are disabled with a “Saving…” indicator; the
+  message region is `role="status"` on success and `role="alert"` +
+  `aria-live="assertive"` on failure, so a refusal is announced instead of
+  looking applied. The selected chip always comes from the server's `equipped`
+  value, never from local state. An empty slot shows a line explaining that no
+  cosmetic is owned yet rather than a lone disabled “None” button.
 - Titles and descriptions use `titleVi` / `descriptionVi` from the catalog
   snapshot, chosen by `getV2Settings().language`.
 - Layout: single column below `sm`, two columns at `md`, three at `xl`; the
@@ -233,15 +240,25 @@ to `NULL`, so the category mapping decides. This is how a `study` task can feed
 
 ## 8. Local verification notes
 
-- `npm run db:verify` applies all 26 migrations to PGlite, including 0024
-  (quests, contributions, bosses), 0025 (season-aware assignment) and 0026
-  (achievements, cosmetics, evaluator and their RPCs) and checks their RLS.
+- `npm run db:verify` applies all 27 migrations to PGlite, including 0024
+  (quests, contributions, bosses), 0025 (season-aware assignment), 0026
+  (achievements, cosmetics, evaluator and their RPCs) and 0027 (net XP,
+  DELETE-safe cosmetics guard) and checks their RLS.
 - `apps/web/tests/rank-achievements.test.ts` covers the catalog shape, the nine
   condition types, lifetime vs season scope, the cap interaction, unlock
   ownership, equip validation, RLS and the `rank_reached` threshold snapshot.
 - `apps/web/tests/rank-challenges.test.ts` exercises assignment, metrics,
-  expiry, cap behaviour and the boss lifecycle against real SQL. PGlite is a
-  single connection, so real multi-connection concurrency is not proven; the
-  unique indexes and advisory locks are inspected instead.
-- Supabase hosted behaviour has **not** been verified; only PGlite and the
-  local workspace ran here.
+  expiry, cap behaviour and the boss lifecycle against real SQL.
+- `apps/web/tests/rank-integration.test.ts` drives the whole journeys (new user,
+  focus session, quest/boss, achievements/cosmetics, cap, tier mapping, RLS) and
+  asserts that each rank read is exactly one SQL statement, so `/rank` stays at
+  three read RPCs plus the shell's identity read.
+- PGlite is a single connection, so real multi-connection concurrency is not
+  proven by these suites; the unique indexes and advisory locks are inspected
+  instead. `npm run db:integration:supabase`
+  (`scripts/verify-rank-concurrency.mjs`) is the only check that can prove it: it
+  opens independent connections, runs the five races and reports **NOT RUN**
+  unless `SUPABASE_DB_URL` and `RANK_INTEGRATION_CONFIRM=yes` are set.
+- Supabase hosted behaviour has **not** been verified; only PGlite and the local
+  workspace ran here. Phase 6/7 UI was exercised in the local dev server (desktop
+  1440 px and 320 px), not against a hosted project.

@@ -62,7 +62,7 @@ export function RankCosmeticPicker({
         const busy = pending && pendingSlot === slot;
 
         return (
-          <fieldset key={slot} className="min-w-0">
+          <fieldset key={slot} className="min-w-0" aria-busy={busy}>
             <legend className="text-[12px] font-semibold">{isVi ? vi : en}</legend>
 
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -114,13 +114,23 @@ export function RankCosmeticPicker({
                 </span>
               ) : null}
             </div>
+
+            {/* An empty slot is a real state, not an error: say why the buttons
+                are disabled instead of leaving a lone greyed-out "None". */}
+            {items.length === 0 ? (
+              <p className="mt-2 text-[10.5px] leading-relaxed text-muted">
+                {isVi
+                  ? "Chưa sở hữu vật phẩm nào cho ô này. Mở thành tựu để nhận."
+                  : "Nothing owned for this slot yet. Unlock achievements to earn one."}
+              </p>
+            ) : null}
           </fieldset>
         );
       })}
 
       <p
-        role="status"
-        aria-live="polite"
+        role={feedback?.tone === "error" ? "alert" : "status"}
+        aria-live={feedback?.tone === "error" ? "assertive" : "polite"}
         className={cn(
           "min-h-4 text-[11px]",
           feedback?.tone === "error" ? "text-danger" : "text-success",

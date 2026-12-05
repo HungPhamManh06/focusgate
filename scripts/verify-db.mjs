@@ -44,6 +44,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000024_rank_challenges.sql",
   "supabase/migrations/20260101000025_rank_challenge_integrity.sql",
   "supabase/migrations/20260101000026_rank_achievements.sql",
+  "supabase/migrations/20260101000027_rank_release_integrity.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -3373,6 +3374,337 @@ check(
   "rank achievements: the reward wallet is never touched",
   walletBeforeAchievements.rows[0].n === walletAfterAchievements.rows[0].n,
   `${walletBeforeAchievements.rows[0].n} -> ${walletAfterAchievements.rows[0].n}`,
+);
+
+// ---------------------------------------------------------------------------
+// Phase 7 – release integrity (migration 0027)
+// ---------------------------------------------------------------------------
+// A1: achievement XP conditions use net ledger XP, exactly like the ladder.
+const evaluatorSource = await asSuperuser(async () => {
+  const res = await db.query(
+    "select prosrc from pg_proc where proname = 'fn_rank_evaluate_achievements'",
+  );
+  return res.rows[0]?.prosrc ?? "";
+});
+check(
+  "rank net XP: the evaluator no longer filters gross positive XP",
+  !evaluatorSource.includes("l.xp > 0") && evaluatorSource.includes("fn_rank_net_xp"),
+  evaluatorSource.includes("l.xp > 0") ? "l.xp > 0 still present" : "net sum in use",
+);
+
+const USER_RANK_NET = "e3000000-0000-4000-8000-000000000001";
+const USER_RANK_NET_GAIN = "e3000000-0000-4000-8000-000000000002";
+const USER_RANK_NET_DOMAIN = "e3000000-0000-4000-8000-000000000003";
+const USER_RANK_NET_LIFETIME = "e3000000-0000-4000-8000-000000000004";
+
+await asSuperuser(async () => {
+  for (const [id, email] of [
+    [USER_RANK_NET, "net@focusgate.local"],
+    [USER_RANK_NET_GAIN, "net-gain@focusgate.local"],
+    [USER_RANK_NET_DOMAIN, "net-domain@focusgate.local"],
+    [USER_RANK_NET_LIFETIME, "net-lifetime@focusgate.local"],
+  ]) {
+    await db.query(
+      `insert into auth.users (id, email, raw_user_meta_data)
+       values ($1, $2, '{"display_name":"Net XP"}'::jsonb)`,
+      [id, email],
+    );
+    await db.query("update public.profiles set timezone = 'UTC' where id = $1", [id]);
+  }
+});
+
+/** Seeds one ledger row dated yesterday so it never consumes today's XP cap. */
+async function seedNetXp(userId, seasonId, xp, domain = "personal", daysAgo = 1) {
+  await asRankWriter(() =>
+    db.query(
+      `insert into public.rank_xp_ledger
+         (user_id, season_id, domain, xp, source, idempotency_key,
+          earned_on, timezone_snapshot, metadata)
+       values ($1, $2, $3, $4, 'adjustment', $5,
+               (now() at time zone 'UTC')::date - $6::integer, 'UTC', '{}'::jsonb)`,
+      [userId, seasonId, domain, xp, `net-seed-${userId.slice(-4)}-${Math.abs(xp)}-${daysAgo}`, daysAgo],
+    ),
+  );
+}
+
+function achievementStatus(overview, key) {
+  return overview.achievements.find((entry) => entry.definition.key === key)?.progress.status;
+}
+
+// Test 1 — net season XP below the Diamond threshold.
+const netSeason = await rankSeason(USER_RANK_NET);
+await seedNetXp(USER_RANK_NET, netSeason.seasonId, 2200);
+await seedNetXp(USER_RANK_NET, netSeason.seasonId, -300);
+// Measured before any read: the evaluator may pay a season/lifetime reward on
+// the way through, and that payout is real XP too.
+const netSeasonXp = await asSuperuser(async () => {
+  const res = await db.query("select public.fn_rank_net_xp($1, $2) as xp", [
+    USER_RANK_NET,
+    netSeason.seasonId,
+  ]);
+  return res.rows[0].xp;
+});
+const netOverview = await rankAchievements(USER_RANK_NET);
+check(
+  "rank net XP: +2,200 with a -300 adjustment is 1,900 season XP",
+  netSeasonXp === 1900,
+  `net=${netSeasonXp}`,
+);
+check(
+  "rank net XP: Diamond stays locked at 1,900 net season XP",
+  achievementStatus(netOverview, "diamond-path") === "locked",
+  `${achievementStatus(netOverview, "diamond-path")}`,
+);
+
+// Test 2 — net season XP exactly at the Diamond threshold.
+const gainSeason = await rankSeason(USER_RANK_NET_GAIN);
+await seedNetXp(USER_RANK_NET_GAIN, gainSeason.seasonId, 2400);
+await seedNetXp(USER_RANK_NET_GAIN, gainSeason.seasonId, -200);
+const gainOverview = await rankAchievements(USER_RANK_NET_GAIN);
+check(
+  "rank net XP: +2,400 with a -200 adjustment unlocks Diamond at 2,200 net",
+  achievementStatus(gainOverview, "diamond-path") === "unlocked",
+  `${achievementStatus(gainOverview, "diamond-path")}`,
+);
+check(
+  "rank net XP: Grandmaster stays locked at 2,200 net season XP",
+  achievementStatus(gainOverview, "grandmaster") === "locked",
+  `${achievementStatus(gainOverview, "grandmaster")}`,
+);
+
+// Test 3 — domain XP is net too.
+const domainSeason = await rankSeason(USER_RANK_NET_DOMAIN);
+await seedNetXp(USER_RANK_NET_DOMAIN, domainSeason.seasonId, 600, "knowledge");
+await seedNetXp(USER_RANK_NET_DOMAIN, domainSeason.seasonId, -150, "knowledge");
+const domainLocked = await rankAchievements(USER_RANK_NET_DOMAIN);
+check(
+  "rank net XP: 600 knowledge XP with -150 does not unlock the 500 XP badge",
+  achievementStatus(domainLocked, "knowledge-seeker") === "locked",
+  `${achievementStatus(domainLocked, "knowledge-seeker")}`,
+);
+await seedNetXp(USER_RANK_NET_DOMAIN, domainSeason.seasonId, 100, "knowledge");
+const domainNet = await asSuperuser(async () => {
+  const res = await db.query("select public.fn_rank_net_xp($1, $2, 'knowledge') as xp", [
+    USER_RANK_NET_DOMAIN,
+    domainSeason.seasonId,
+  ]);
+  return res.rows[0].xp;
+});
+const domainUnlocked = await rankAchievements(USER_RANK_NET_DOMAIN);
+check(
+  "rank net XP: the domain badge unlocks at 550 net domain XP",
+  domainNet === 550 && achievementStatus(domainUnlocked, "knowledge-seeker") === "unlocked",
+  `net=${domainNet} status=${achievementStatus(domainUnlocked, "knowledge-seeker")}`,
+);
+
+// Test 4 — lifetime XP spans seasons and is net, not gross positive.
+const lifetimeSeason1 = await rankSeason(USER_RANK_NET_LIFETIME);
+await seedNetXp(USER_RANK_NET_LIFETIME, lifetimeSeason1.seasonId, 600, "knowledge");
+await asRankWriter(() =>
+  db.query("update public.rank_seasons set ends_at = now() - interval '1 second' where id = $1", [
+    lifetimeSeason1.seasonId,
+  ]),
+);
+const lifetimeSeason2 = await rankSeason(USER_RANK_NET_LIFETIME);
+await seedNetXp(USER_RANK_NET_LIFETIME, lifetimeSeason2.seasonId, -400, "knowledge");
+const lifetimeOverview = await rankAchievements(USER_RANK_NET_LIFETIME);
+const lifetimeNet = await asSuperuser(async () => {
+  const res = await db.query("select public.fn_rank_net_xp($1) as xp", [USER_RANK_NET_LIFETIME]);
+  return res.rows[0].xp;
+});
+check(
+  "rank net XP: lifetime XP across seasons is 200 net, not the 600 gross",
+  lifetimeNet === 200 && lifetimeSeason2.seasonId !== lifetimeSeason1.seasonId,
+  `net=${lifetimeNet}`,
+);
+check(
+  "rank net XP: a lifetime domain badge needs 500 net XP across seasons",
+  achievementStatus(lifetimeOverview, "knowledge-seeker") === "locked",
+  `${achievementStatus(lifetimeOverview, "knowledge-seeker")}`,
+);
+
+// A2: the cosmetics guard honours DELETE semantics and the cascade chain.
+await asUser(USER_RANK_ACHIEVE, () =>
+  db.query("select public.rpc_equip_rank_unlock($1, 'badge')", [achieveUnlockId]),
+);
+const equippedBeforeDelete = await asSuperuser(async () => {
+  const res = await db.query(
+    "select equipped_badge_id from public.rank_profile_cosmetics where user_id = $1",
+    [USER_RANK_ACHIEVE],
+  );
+  return res.rows[0]?.equipped_badge_id ?? null;
+});
+check(
+  "rank cosmetics: the badge is equipped before the delete test",
+  equippedBeforeDelete === achieveUnlockId,
+  String(equippedBeforeDelete),
+);
+
+await expectError(
+  "rank cosmetics: a client cannot delete the equipped row",
+  () =>
+    asUser(USER_RANK_ACHIEVE, () =>
+      db.query("delete from public.rank_profile_cosmetics where user_id = $1", [
+        USER_RANK_ACHIEVE,
+      ]),
+    ),
+  "permission denied",
+);
+
+let deleteRowResult = "failed";
+try {
+  await asRankWriter(() =>
+    db.query("delete from public.rank_profile_cosmetics where user_id = $1", [
+      USER_RANK_ACHIEVE,
+    ]),
+  );
+  deleteRowResult = "deleted";
+} catch (error) {
+  deleteRowResult = String(error?.message ?? error).split("\n")[0];
+}
+check(
+  "rank cosmetics: the backend can delete an equipped cosmetics row (DELETE returns OLD)",
+  deleteRowResult === "deleted",
+  deleteRowResult,
+);
+
+// Re-equip, then delete the unlock itself: the cosmetics row must cascade away.
+await asUser(USER_RANK_ACHIEVE, () =>
+  db.query("select public.rpc_equip_rank_unlock($1, 'badge')", [achieveUnlockId]),
+);
+let cascadeResult = "failed";
+try {
+  await asRankWriter(() =>
+    db.query("delete from public.rank_user_unlocks where id = $1", [achieveUnlockId]),
+  );
+  cascadeResult = "deleted";
+} catch (error) {
+  cascadeResult = String(error?.message ?? error).split("\n")[0];
+}
+const cosmeticsAfterCascade = await asSuperuser(async () => {
+  const res = await db.query(
+    "select count(*)::int as n from public.rank_profile_cosmetics where user_id = $1",
+    [USER_RANK_ACHIEVE],
+  );
+  return res.rows[0].n;
+});
+check(
+  "rank cosmetics: deleting an equipped unlock cascades the cosmetics row away",
+  cascadeResult === "deleted" && cosmeticsAfterCascade === 0,
+  `${cascadeResult}; rows=${cosmeticsAfterCascade}`,
+);
+
+// An equipped title slot is deleted through the same guard.
+const USER_RANK_TITLE = "e3000000-0000-4000-8000-000000000005";
+await asSuperuser(async () => {
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data)
+     values ($1, 'title@focusgate.local', '{"display_name":"Title Holder"}'::jsonb)`,
+    [USER_RANK_TITLE],
+  );
+  await db.query("update public.profiles set timezone = 'UTC' where id = $1", [USER_RANK_TITLE]);
+});
+
+await asUser(USER_RANK_TITLE, async () => {
+  const task = await db.query(
+    `insert into public.tasks
+       (user_id, title, category, kind, priority, estimated_minutes,
+        required_focus_minutes, rank_domain)
+     values ($1, 'Cascade task', 'other', 'must_do', 'medium', 30, 0, 'personal')
+     returning id`,
+    [USER_RANK_TITLE],
+  );
+  const plan = await db.query(
+    `insert into public.daily_plans (user_id, plan_date, status)
+     values ($1, current_date, 'draft') returning id`,
+    [USER_RANK_TITLE],
+  );
+  const planTask = await db.query(
+    `insert into public.daily_plan_tasks (plan_id, task_id, user_id, kind)
+     values ($1, $2, $3, 'must_do') returning id`,
+    [plan.rows[0].id, task.rows[0].id, USER_RANK_TITLE],
+  );
+  await db.query("update public.daily_plan_tasks set completed_at = now() where id = $1", [
+    planTask.rows[0].id,
+  ]);
+});
+await rankAchievements(USER_RANK_TITLE);
+
+// Force a title into the title slot as the backend, then delete the whole chain.
+const titleRow = await asSuperuser(async () => {
+  const res = await db.query(
+    `select ua.id as achievement_id, uu.id as unlock_id
+       from public.rank_user_achievements ua
+       join public.rank_user_unlocks uu on uu.achievement_id = ua.id
+      where ua.user_id = $1 limit 1`,
+    [USER_RANK_TITLE],
+  );
+  return res.rows[0];
+});
+const titleDefinition = await asSuperuser(async () => {
+  const res = await db.query(
+    "select id from public.rank_unlock_definitions where type = 'title' order by sort_order limit 1",
+  );
+  return res.rows[0].id;
+});
+await asRankWriter(() =>
+  db.query(
+    `insert into public.rank_user_unlocks (user_id, definition_id, achievement_id, unlock_type)
+     values ($1, $2, $3, 'title')`,
+    [USER_RANK_TITLE, titleDefinition, titleRow.achievement_id],
+  ),
+);
+const titleUnlockId = await asSuperuser(async () => {
+  const res = await db.query(
+    "select id from public.rank_user_unlocks where user_id = $1 and unlock_type = 'title'",
+    [USER_RANK_TITLE],
+  );
+  return res.rows[0].id;
+});
+await asRankWriter(() =>
+  db.query(
+    `insert into public.rank_profile_cosmetics (user_id, equipped_badge_id, equipped_title_id)
+     values ($1, $2, $3)`,
+    [USER_RANK_TITLE, titleRow.unlock_id, titleUnlockId],
+  ),
+);
+const titleEquipped = await asSuperuser(async () => {
+  const res = await db.query(
+    "select equipped_title_id from public.rank_profile_cosmetics where user_id = $1",
+    [USER_RANK_TITLE],
+  );
+  return res.rows[0]?.equipped_title_id ?? null;
+});
+check(
+  "rank cosmetics: a title can be equipped in the title slot and a badge beside it",
+  titleEquipped === titleUnlockId,
+  String(titleEquipped),
+);
+
+let chainResult = "failed";
+try {
+  await asRankWriter(() =>
+    db.query("delete from public.rank_user_achievements where id = $1", [titleRow.achievement_id]),
+  );
+  chainResult = "deleted";
+} catch (error) {
+  chainResult = String(error?.message ?? error).split("\n")[0];
+}
+const chainLeftovers = await asSuperuser(async () => {
+  const unlocks = await db.query(
+    "select count(*)::int as n from public.rank_user_unlocks where user_id = $1",
+    [USER_RANK_TITLE],
+  );
+  const cosmetics = await db.query(
+    "select count(*)::int as n from public.rank_profile_cosmetics where user_id = $1",
+    [USER_RANK_TITLE],
+  );
+  return { unlocks: unlocks.rows[0].n, cosmetics: cosmetics.rows[0].n };
+});
+check(
+  "rank cosmetics: deleting an achievement cascades unlock and equipped title away",
+  chainResult === "deleted" && chainLeftovers.unlocks === 0 && chainLeftovers.cosmetics === 0,
+  `${chainResult}; ${JSON.stringify(chainLeftovers)}`,
 );
 
 await db.close();

@@ -4,7 +4,23 @@ FocusGate's competitive ladder: a 30-day season, five life domains, eight tiers.
 This document describes the shipped system end to end. Phase 1 built the engine,
 Phase 2 the database + XP award triggers, Phase 3 the read API, Phase 4 the
 dashboard, history page and task → domain selector, Phase 5 quests and the season
-boss, and Phase 6 achievements, cosmetics and equipped identity.
+boss, Phase 6 achievements, cosmetics and equipped identity, and Phase 7 the
+integration and release hardening pass (`docs/RELEASE_CHECKLIST.md`).
+
+## 0. Phase status
+
+| Phase | Scope | Status |
+|---|---|---|
+| 1 | Domain engine (tiers, season progress, XP maths) | Done |
+| 2 | Database, ledger, award engine, task/focus triggers | Done (0022) |
+| 3 | Read API, overview RPC, XP history | Done (0023) |
+| 4 | Dashboard, history page, task → domain selector | Done |
+| 5 | Quests, season boss, challenge read API | Done (0024) + integrity fix (0025) |
+| 6 | Achievements, cosmetics, equipped identity | Done (0026) |
+| 7 | Integration & QA: net XP, delete guards, journey tests, RLS/concurrency QA, release checklist | Done (0027) |
+
+Not started, deliberately: leaderboards, PvP or social ranking, a cosmetic shop,
+Reward-Wallet integration and user-defined achievements.
 
 ## 1. Principles
 
@@ -173,11 +189,24 @@ cancelled sessions, duplicate source events, expiry, one-time completion, partia
 and fully capped rewards, boss damage/dedupe/defeat/rollover, RLS, direct-write
 rejection, anon denial and strict payload mapping.
 
+`apps/web/tests/rank-achievements.test.ts` covers the catalog, the nine condition
+types, net-XP regressions, lifetime vs season scope, the cap interaction, unlock
+ownership, equip validation, RLS and the `rank_reached` threshold snapshot.
+
+`apps/web/tests/rank-integration.test.ts` drives whole journeys: a brand-new
+account → task → XP → quests → First Step → equip; a focus session → XP → quest →
+boss → achievement → title; quest completion, expiry and season rollover; the
+shared 120 XP cap; cross-account RLS; and the read-path round-trip budget.
+
 Known limit: PGlite is a single connection, so concurrency (two sessions
-awarding XP at once, or two real requests racing quest assignment) is not proven
-here; the daily-cap logic, the assignment lock and the unique indexes are
-verified logically and in `db:verify`. Nothing has been exercised on hosted
-Supabase yet — that needs a real project and credentials.
+awarding XP at once, or two real requests racing quest assignment, contribution
+or evaluation) is not proven by the suites above. `npm run db:integration:supabase`
+(`scripts/verify-rank-concurrency.mjs`) is the only check that can prove it: it
+opens independent connections, runs the five races and reports **NOT RUN** when
+`SUPABASE_DB_URL` / `RANK_INTEGRATION_CONFIRM=yes` are absent. Nothing has been
+exercised on hosted Supabase while developing Phase 7 — that needs a staging
+project and credentials, so every hosted claim in these docs is marked as
+unverified.
 
 ## 9. Quests and bosses (Phase 5)
 
@@ -289,12 +318,16 @@ progress: the UI shows the requirement, never an invented percentage.
 | `tasks_completed` | rows in `daily_plan_tasks` with `completed_at` set |
 | `focus_sessions` | completed, valid, task-linked sessions |
 | `focus_minutes` | `sum(credited_minutes)` of those sessions |
-| `lifetime_xp` | positive XP across every season |
-| `season_xp` | positive XP of the current season |
-| `domain_xp` | positive XP of one domain (current season for season scope, all time for lifetime) |
+| `lifetime_xp` | **net** XP across every season (`SUM(xp)`, negative adjustments included) |
+| `season_xp` | **net** XP of the current season |
+| `domain_xp` | **net** XP of one domain (current season for season scope, all time for lifetime) |
 | `quests_completed` | `rank_quests` with `status = 'completed'` |
 | `bosses_defeated` | `rank_bosses` with `status = 'defeated'` |
-| `rank_reached` | season XP against the tier's threshold |
+| `rank_reached` | **net** season XP against the tier's threshold |
+
+All four XP conditions call `fn_rank_net_xp(p_user_id, season?, domain?)`, the
+same rule `rpc_get_rank_overview` uses. A refund (a negative `adjustment` row)
+therefore lowers achievements and the ladder together — see §12.
 
 `rank_reached` is the only place a threshold appears outside
 `rank-config.ts`: the definition stores the tier **and** that tier's minimum XP as
@@ -348,7 +381,74 @@ is what reconciles users whose verified progress predates Phase 6.
 The Reward Wallet is untouched: these are profile cosmetics, not entertainment
 minutes.
 
-## 11. Not in Phase 6
+## 11. Release integrity (Phase 7, migration 0027)
+
+Migration 0027 is additive: 0022–0026 are untouched. Two Phase 6 defects are
+fixed and one policy is recorded.
+
+### 11.1 Net XP for every XP condition
+
+`fn_rank_evaluate_achievements` used to filter `l.xp > 0`, i.e. gross positive XP,
+while Rank itself is `SUM(xp)`. A ledger of `+2,200` with a `-300` adjustment
+showed Platinum in the dashboard (1,900 net) and still unlocked Diamond. The
+evaluator now calls `fn_rank_net_xp` for `lifetime_xp`, `season_xp`, `domain_xp`
+and `rank_reached`. The stored `progress` snapshot is clamped to `[0, target]`, so
+a negative net total can never violate the table's check constraint.
+
+**Policy for rows granted before the fix:** achievements and cosmetics are
+permanent. An instance unlocked by the old gross rule keeps its snapshot,
+`unlockedAt` and `xp_granted`; nothing is revoked, recalculated or deleted, and a
+later refund never removes an earned badge. Only new unlocks use the net rule.
+`tests/rank-achievements.test.ts` pins both facts (`net XP:` tests).
+
+### 11.2 DELETE-safe cosmetics guard
+
+`fn_rank_cosmetics_guard` is attached to `INSERT OR UPDATE OR DELETE` but always
+read `NEW`. In a `BEFORE DELETE` trigger `NEW` is unassigned, so the function
+raised `record "new" is not assigned yet` and cancelled the delete: the cascade
+`rank_user_achievements → rank_user_unlocks → rank_profile_cosmetics` was broken
+and an equipped profile row could not be cleaned up. The guard now returns `OLD`
+for `DELETE` and only validates slots / stamps `updated_at` for `INSERT` and
+`UPDATE`.
+
+The other rank guards (`fn_rank_write_guard`, `fn_rank_challenge_write_guard`)
+already returned `OLD`; they were audited and unchanged. Note that deleting an
+**unlock** that is equipped cascades the whole cosmetics row away (PostgreSQL
+cannot set only one column of a composite foreign key to `NULL`), so both slots
+clear. Deleting a profile with rank history still needs the backend flag because
+seasons and the ledger are guarded and append-only — that is intentional, not a
+Phase 7 regression.
+
+### 11.3 Permission matrix
+
+| Object | `anon` | `authenticated` | Backend (`focusgate.rank = 'on'`) |
+|---|---|---|---|
+| `rank_achievement_definitions`, `rank_unlock_definitions`, `rank_achievement_unlocks` | none | `SELECT` | write |
+| `rank_user_achievements`, `rank_user_unlocks`, `rank_profile_cosmetics` | none | `SELECT` (own rows via RLS) | write |
+| `rank_seasons`, `rank_xp_ledger`, `rank_quests`, `rank_quest_contributions`, `rank_bosses`, `rank_boss_contributions` | none | `SELECT` (own rows) | write |
+| `rpc_get_rank_overview()`, `rpc_ensure_current_rank_season()`, `rpc_get_rank_challenges()`, `rpc_get_rank_achievements()`, `rpc_equip_rank_unlock(uuid, text)` | no `EXECUTE` | `EXECUTE` | — |
+| `fn_rank_award_xp`, `fn_rank_net_xp`, `fn_rank_evaluate_achievements`, `fn_rank_ensure_season/quests/boss`, all trigger functions | no | no | invoked internally |
+
+No RPC takes a user id, an XP amount, a progress value or an unlocked flag.
+
+### 11.4 Cross-connection concurrency
+
+The races that must hold, and how each is enforced:
+
+| Race | Mechanism |
+|---|---|
+| Daily XP cap | `pg_advisory_xact_lock('rank-xp:<user>:<local date>')` + re-check under the lock |
+| Duplicate award | `unique (user_id, idempotency_key)` and `unique (user_id, source, source_id)` |
+| Quest assignment | per-period advisory lock, active-assignment early return, `unique (user_id, season_id, period, period_key, template_id)` |
+| Quest contribution | `SELECT … FOR UPDATE` on the quest + `unique (quest_id, source_key)` |
+| Achievement unlock | `INSERT … ON CONFLICT DO NOTHING` on `(user_id, definition_id, scope_key)`; reward idempotent by instance id |
+
+`scripts/verify-rank-concurrency.mjs` exercises all five with independent
+connections, plus the deployed RLS/privilege/trigger state. It is the only
+Supabase-facing check and it has **not** been run here (no staging URL in this
+environment).
+
+## 12. Not in Phase 7
 
 Global or PvP leaderboards, multiplayer achievements, social sharing,
 user-generated achievements or rewards, a paid cosmetic shop, Reward Wallet

@@ -12,6 +12,7 @@
     "lint": "npm run lint --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
     "db:verify": "node scripts/verify-db.mjs",
+    "db:integration:supabase": "node scripts/verify-rank-concurrency.mjs",
     "verify:all": "npm run lint && npm run typecheck && npm run test && npm run db:verify",
     "shared:typecheck": "npm run typecheck -w @focusgate/shared-contracts",
     "web:dev": "npm run dev -w @focusgate/web",
@@ -22,6 +23,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.17",
+    "pg": "^8.23.1",
     "typescript": "^5.7.2"
   }
 }
