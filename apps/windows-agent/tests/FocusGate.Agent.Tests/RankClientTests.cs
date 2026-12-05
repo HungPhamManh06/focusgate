@@ -83,7 +83,7 @@ public sealed class RankClientTests : IDisposable
                     target = 1,
                     xpReward = 20,
                     xpGranted = 0,
-                    expiresAt = (string?)null,
+                    expiresAt = "2026-12-05T16:59:59.000Z",
                 });
             }
         }
@@ -276,6 +276,16 @@ public sealed class RankClientTests : IDisposable
         // Corrupted cache file is discarded cleanly on Load() rather than crashing.
         File.WriteAllText(cachePath, "{corrupt");
         Assert.Null(cache.Load("user-1", "dev-1"));
+        Assert.False(File.Exists(cachePath));
+
+        // Network failure (offline / DNS / socket error) keeps valid cache intact.
+        cache.Save("user-1", "dev-1", ValidPayload(seasonXp: 610, lifetimeXp: 1100), new DateTimeOffset(2026, 12, 5, 7, 30, 0, TimeSpan.Zero));
+        using var httpOffline = new HttpClient(new StubHandler(_ => throw new HttpRequestException("Network unreachable")));
+        using var clientOffline = new AgentSyncClient(httpOffline);
+        var repoOffline = new RankRepository(clientOffline, cache);
+        var failOffline = await repoOffline.LoadAsync("http://localhost:3000", "jwt", "user-1", "dev-1");
+        Assert.Equal(RankLoadStatus.Failed, failOffline.Status);
+        Assert.Equal(610, cache.Load("user-1", "dev-1")?.Summary.SeasonXp);
     }
 
     [Fact]
@@ -297,22 +307,45 @@ public sealed class RankClientTests : IDisposable
         Assert.Null(cache.Load("user-B", "dev-A1"));
         Assert.Null(cache.Load("user-B", "dev-B1"));
 
+        // Account switch: clearing and saving user B never surfaces user A's data.
+        cache.Clear();
+        cache.Save("user-B", "dev-B1", ValidPayload(seasonXp: 120, lifetimeXp: 240), fetched);
+        Assert.Null(cache.Load("user-A", "dev-A1"));
+        Assert.Equal(120, cache.Load("user-B", "dev-B1")?.Summary.SeasonXp);
+
         // Missing credentials / unknown userId -> never leaks cached Rank data.
-        Assert.Null(cache.Load(null, "dev-A1"));
-        Assert.Null(cache.Load("", "dev-A1"));
-        Assert.Null(cache.Load("user-A", null));
+        Assert.Null(cache.Load(null, "dev-B1"));
+        Assert.Null(cache.Load("", "dev-B1"));
+        Assert.Null(cache.Load("user-B", null));
+
+        // Legacy un-enveloped raw summary JSON without userId/deviceId -> discarded cleanly.
+        File.WriteAllText(cachePath, ValidPayload());
+        Assert.Null(cache.Load("user-B", "dev-B1"));
+        Assert.False(File.Exists(cachePath));
+
+        // Envelope missing fetchedAtUtc -> discarded cleanly.
+        var missingFetchedAt = JsonSerializer.Serialize(new
+        {
+            userId = "user-B",
+            deviceId = "dev-B1",
+            contractVersion = 1,
+            rawJson = ValidPayload(),
+        });
+        File.WriteAllText(cachePath, missingFetchedAt);
+        Assert.Null(cache.Load("user-B", "dev-B1"));
+        Assert.False(File.Exists(cachePath));
 
         // Unsupported contractVersion in envelope -> discarded cleanly.
         var badEnvelope = JsonSerializer.Serialize(new
         {
-            userId = "user-A",
-            deviceId = "dev-A1",
+            userId = "user-B",
+            deviceId = "dev-B1",
             contractVersion = 99,
             rawJson = ValidPayload(),
             fetchedAtUtc = fetched,
         });
         File.WriteAllText(cachePath, badEnvelope);
-        Assert.Null(cache.Load("user-A", "dev-A1"));
+        Assert.Null(cache.Load("user-B", "dev-B1"));
         Assert.False(File.Exists(cachePath));
     }
 
@@ -381,6 +414,18 @@ public sealed class RankClientTests : IDisposable
         Assert.True(errEn.IsError);
         Assert.Equal(0, errEn.ProgressPercent);
         Assert.DoesNotContain("0 XP", errEn.Headline);
+
+        var revokedEn = RankSummaryPresenter.Format(summary: null, fetchedAtUtc: null, stale: false, errorMessage: "Device revoked", isVi: false, loading: false, lastStatus: RankLoadStatus.Revoked);
+        Assert.False(revokedEn.HasData);
+        Assert.True(revokedEn.IsError);
+        Assert.Equal("Revoked", revokedEn.StatusBadge);
+        Assert.Contains("revoked", revokedEn.Headline, StringComparison.OrdinalIgnoreCase);
+
+        var unauthEn = RankSummaryPresenter.Format(summary: null, fetchedAtUtc: null, stale: false, errorMessage: "Unauthorized", isVi: false, loading: false, lastStatus: RankLoadStatus.Unauthorized);
+        Assert.False(unauthEn.HasData);
+        Assert.True(unauthEn.IsError);
+        Assert.Equal("Sign in required", unauthEn.StatusBadge);
+        Assert.Contains("Sign in", unauthEn.Headline);
     }
 
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler

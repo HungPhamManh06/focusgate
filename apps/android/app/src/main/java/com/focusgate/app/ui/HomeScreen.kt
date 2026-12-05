@@ -218,7 +218,9 @@ fun HomeScreen(
     val rankState = rememberRankSummaryState(context)
 
     LaunchedEffect(Unit) {
-        rankState.primeFromCache()
+        if (AgentPreferences.getAccessToken(context) != null) {
+            rankState.primeFromCache()
+        }
         availableUpdate = AppUpdater.checkForUpdate()
         if (AgentPreferences.getAccessToken(context) != null) {
             withContext(Dispatchers.IO) {

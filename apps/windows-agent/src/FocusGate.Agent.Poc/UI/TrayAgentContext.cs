@@ -44,6 +44,7 @@ public sealed class TrayAgentContext : ApplicationContext
     private DateTimeOffset? _lastRankFetchedAtUtc;
     private bool _rankStale;
     private string? _rankError;
+    private RankLoadStatus? _lastRankStatus;
     private bool _rankLoading;
     private DesktopAppForm? _desktopForm;
     private WindowsUpdateInfo? _pendingUpdate;
@@ -332,11 +333,25 @@ public sealed class TrayAgentContext : ApplicationContext
                     _lastRankFetchedAtUtc = result.FetchedAtUtc;
                     _rankStale = false;
                     _rankError = null;
+                    _lastRankStatus = RankLoadStatus.Fresh;
                     break;
                 case RankLoadStatus.Unauthorized:
+                    _lastRank = null;
+                    _lastRankFetchedAtUtc = null;
+                    _rankStale = false;
+                    _rankError = result.ErrorMessage;
+                    _lastRankStatus = RankLoadStatus.Unauthorized;
+                    break;
                 case RankLoadStatus.Revoked:
+                    _lastRank = null;
+                    _lastRankFetchedAtUtc = null;
+                    _rankStale = false;
+                    _rankError = result.ErrorMessage;
+                    _lastRankStatus = RankLoadStatus.Revoked;
+                    break;
                 case RankLoadStatus.Failed:
                     _rankError = result.ErrorMessage;
+                    _lastRankStatus = RankLoadStatus.Failed;
                     if (_lastRank is not null)
                     {
                         _rankStale = true;
@@ -368,7 +383,7 @@ public sealed class TrayAgentContext : ApplicationContext
         _openLogsItem.Text = Tr("Open logs folder", "Mở thư mục log");
         _exitItem.Text = Tr("Exit", "Thoát");
 
-        _rankItem.Text = RankSummaryPresenter.FormatTrayLine(_lastRank, _rankStale, _rankError, IsVi);
+        _rankItem.Text = RankSummaryPresenter.FormatTrayLine(_lastRank, _rankStale, _rankError, IsVi, _lastRankStatus);
         _desktopForm?.UpdateRankPresentation(
             RankSummaryPresenter.Format(
                 _lastRank,
@@ -376,7 +391,8 @@ public sealed class TrayAgentContext : ApplicationContext
                 _rankStale,
                 _rankError,
                 IsVi,
-                _rankLoading),
+                _rankLoading,
+                _lastRankStatus),
             IsVi);
 
         if (_credentials is null)
@@ -492,6 +508,7 @@ public sealed class TrayAgentContext : ApplicationContext
                 _lastRankFetchedAtUtc = null;
                 _rankStale = false;
                 _rankError = null;
+                _lastRankStatus = null;
                 UpdateMenuLabels();
             }
             _credentials = new AgentCredentials(
@@ -524,6 +541,7 @@ public sealed class TrayAgentContext : ApplicationContext
         _lastRankFetchedAtUtc = null;
         _rankStale = false;
         _rankError = null;
+        _lastRankStatus = null;
         UpdateMenuLabels();
         return Task.CompletedTask;
     }

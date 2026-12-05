@@ -85,12 +85,26 @@ class RankSummaryState(
                     error = null
                 }
 
-                is RankLoadResult.Unauthorized -> error = result.message
-                is RankLoadResult.Revoked -> error = result.message
-                is RankLoadResult.Failed -> error = result.message
-            }
-            if (result !is RankLoadResult.Fresh && snapshot != null) {
-                stale = true
+                is RankLoadResult.Unauthorized -> {
+                    snapshot = null
+                    fetchedAtMs = 0L
+                    stale = false
+                    error = result.message
+                }
+
+                is RankLoadResult.Revoked -> {
+                    snapshot = null
+                    fetchedAtMs = 0L
+                    stale = false
+                    error = result.message
+                }
+
+                is RankLoadResult.Failed -> {
+                    error = result.message
+                    if (snapshot != null) {
+                        stale = true
+                    }
+                }
             }
             refreshCount += 1
         } finally {

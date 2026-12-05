@@ -29,6 +29,7 @@ export async function checkRankDeviceAccessLocal(
   userId: string,
   deviceId: string,
 ): Promise<RankDeviceAccess> {
+  if (!isRankDeviceId(deviceId)) return "not_found";
   const result = await db.query<DeviceStatusRow>(
     "select status from public.devices where id = $1 and user_id = $2 limit 1",
     [deviceId, userId],

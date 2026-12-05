@@ -84,7 +84,8 @@ public sealed class RankCacheStore
             if (envelope is null ||
                 string.IsNullOrWhiteSpace(envelope.UserId) ||
                 string.IsNullOrWhiteSpace(envelope.DeviceId) ||
-                string.IsNullOrWhiteSpace(envelope.RawJson))
+                string.IsNullOrWhiteSpace(envelope.RawJson) ||
+                envelope.FetchedAtUtc == default)
             {
                 Clear();
                 return null;

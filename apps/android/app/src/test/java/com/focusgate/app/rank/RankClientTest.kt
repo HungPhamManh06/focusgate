@@ -95,7 +95,7 @@ class RankClientTest {
                           "target": 1,
                           "xpReward": 20,
                           "xpGranted": 0,
-                          "expiresAt": null
+                          "expiresAt": "2026-12-05T16:59:59.000Z"
                         }
                         """.trimIndent(),
                     )
@@ -407,6 +407,23 @@ class RankClientTest {
         assertTrue(state.stale)
         assertNotNull(state.error)
         assertEquals(2, state.refreshCount)
+
+        val revokedRepo = RankRepository(
+            transport = FakeTransport { _, _ -> RankHttpResponse(403, """{"error":"revoked"}""") },
+            store = store,
+            baseUrl = "https://focusgate.example",
+        )
+        val revokedState = RankSummaryState(
+            repository = revokedRepo,
+            accessTokenProvider = { "tok" },
+            deviceIdProvider = { "dev-revoked" },
+        )
+        revokedState.primeFromCache()
+        assertNotNull(revokedState.snapshot)
+        revokedState.refresh()
+        assertNull(revokedState.snapshot)
+        assertFalse(revokedState.stale)
+        assertNotNull(revokedState.error)
     }
 
     @Test

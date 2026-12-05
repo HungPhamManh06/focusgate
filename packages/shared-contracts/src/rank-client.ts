@@ -234,6 +234,19 @@ function asCount(record: Record<string, unknown>, key: string, context: string):
   return value;
 }
 
+function asNullableCount(
+  record: Record<string, unknown>,
+  key: string,
+  context: string,
+): number | null {
+  const value = asNullableNumber(record, key, context);
+  if (value === null) return null;
+  if (!Number.isInteger(value) || value < 0) {
+    fail(`${context}.${key}`, "expected a non-negative integer or null");
+  }
+  return value;
+}
+
 function asPercent(record: Record<string, unknown>, key: string, context: string): number {
   const value = asNumber(record, key, context);
   if (!Number.isInteger(value) || value < 0 || value > 100) {
@@ -314,7 +327,7 @@ function parseTier(record: Record<string, unknown>, context: string): RankClient
   const nextTierRaw = record.nextTier;
   const nextTier =
     nextTierRaw === null || nextTierRaw === undefined ? null : asTier(nextTierRaw, `${context}.nextTier`);
-  const xpToNextTier = asNullableNumber(record, "xpToNextTier", context);
+  const xpToNextTier = asNullableCount(record, "xpToNextTier", context);
 
   if (isMaxTier && (nextTier !== null || xpToNextTier !== null)) {
     fail(context, "the top tier cannot have a next tier");
@@ -363,7 +376,7 @@ function parseDomain(value: unknown, context: string): RankClientDomain {
     nextTierRaw === null || nextTierRaw === undefined
       ? null
       : asTier(nextTierRaw, `${context}.nextTier`);
-  const xpToNextTier = asNullableNumber(record, "xpToNextTier", context);
+  const xpToNextTier = asNullableCount(record, "xpToNextTier", context);
   if (tierIdx === RANK_CLIENT_TIER_IDS.length - 1) {
     if (nextTier !== null || xpToNextTier !== null) {
       fail(context, "max domain tier cannot have a next tier");

@@ -287,14 +287,22 @@ sessions and invalid sessions award nothing. Clients read `rank_seasons` and
 - `recentEvents` holds at most ten events ordered by `created_at DESC, id DESC`,
   across all seasons. Internal columns (`idempotency_key`, `metadata`) are never
   returned.
-- Read-only: the call never writes XP and never touches `unlock_grants` or
-  `reward_ledger`.
+- Read-only with respect to progression: the call never writes XP,
+  quest progress, or achievements, and never touches `unlock_grants` or
+  `reward_ledger`. For the Web `/rank` dashboard it lazily ensures the current
+  `rank_seasons` row exists via `rpc_ensure_current_rank_season()`.
+- Pure native reads (`GET /api/agent/rank`) call `rpc_get_rank_overview_readonly()`
+  (migration `0029`), which returns the same payload shape with zero writes
+  (returns `season: null` if no season row exists yet).
 - The full history is paged by the server data layer
   (`getRankXpHistory(limit, cursor)`, at most 50 rows per page), not by this RPC.
 
 ### `rpc_get_rank_challenges() → jsonb`
 
-One read for the challenge sections of `/rank`.
+One read for the challenge sections of `/rank`. Pure native reads
+(`GET /api/agent/rank`) call `rpc_get_rank_challenges_readonly()` (migration
+`0029`), which projects only existing rows with zero writes (`seasonId: 'none'`,
+empty lists, and `boss: null` if nothing has been materialized yet).
 
 ```json
 {

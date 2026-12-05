@@ -25,7 +25,8 @@ public static class RankSummaryPresenter
         bool stale,
         string? errorMessage,
         bool isVi,
-        bool loading)
+        bool loading,
+        RankLoadStatus? lastStatus = null)
     {
         string Tr(string en, string vi) => isVi ? vi : en;
 
@@ -41,6 +42,36 @@ public static class RankSummaryPresenter
                     AccentColor: DefaultAccent,
                     HasData: false,
                     IsError: false,
+                    IsStale: false);
+            }
+
+            if (lastStatus == RankLoadStatus.Unauthorized)
+            {
+                return new RankPresentation(
+                    Headline: Tr("Sign in to view LIFE RANK", "Đăng nhập để xem LIFE RANK"),
+                    Subline: string.IsNullOrWhiteSpace(errorMessage)
+                        ? Tr("Session expired — please sign in again.", "Phiên đăng nhập đã hết hạn — vui lòng đăng nhập lại.")
+                        : errorMessage,
+                    StatusBadge: Tr("Sign in required", "Cần đăng nhập"),
+                    ProgressPercent: 0,
+                    AccentColor: ErrorAccent,
+                    HasData: false,
+                    IsError: true,
+                    IsStale: false);
+            }
+
+            if (lastStatus == RankLoadStatus.Revoked)
+            {
+                return new RankPresentation(
+                    Headline: Tr("Device revoked", "Thiết bị đã bị thu hồi"),
+                    Subline: string.IsNullOrWhiteSpace(errorMessage)
+                        ? Tr("This device has been revoked. Register it again to view LIFE RANK.", "Thiết bị này đã bị thu hồi. Hãy đăng ký lại để xem LIFE RANK.")
+                        : errorMessage,
+                    StatusBadge: Tr("Revoked", "Đã thu hồi"),
+                    ProgressPercent: 0,
+                    AccentColor: ErrorAccent,
+                    HasData: false,
+                    IsError: true,
                     IsStale: false);
             }
 
@@ -160,10 +191,19 @@ public static class RankSummaryPresenter
         RankClientSummary? summary,
         bool stale,
         string? errorMessage,
-        bool isVi)
+        bool isVi,
+        RankLoadStatus? lastStatus = null)
     {
         if (summary is null)
         {
+            if (lastStatus == RankLoadStatus.Revoked)
+            {
+                return isVi ? "LIFE RANK: Thiết bị đã bị thu hồi" : "LIFE RANK: Device revoked";
+            }
+            if (lastStatus == RankLoadStatus.Unauthorized)
+            {
+                return isVi ? "LIFE RANK: Cần đăng nhập" : "LIFE RANK: Sign in required";
+            }
             return string.IsNullOrWhiteSpace(errorMessage)
                 ? (isVi ? "LIFE RANK: Chưa đăng nhập" : "LIFE RANK: Sign in to view")
                 : (isVi ? "LIFE RANK: Chưa tải được" : "LIFE RANK: Unavailable");
