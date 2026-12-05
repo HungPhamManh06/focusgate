@@ -30,7 +30,9 @@ object PlanSyncManager {
             accessToken = session.accessToken,
             refreshToken = session.refreshToken,
             email = session.email,
+            userId = session.userId,
         )
+        AgentPreferences.setRankSessionVerified(context, !session.userId.isNullOrBlank())
         return syncNow(context)
     }
 
@@ -234,7 +236,28 @@ object PlanSyncManager {
 
     private fun ensureRegisteredDevice(context: Context, token: String): String {
         val existing = AgentPreferences.getDeviceId(context)
-        if (existing != null) return existing
+        if (existing != null && !AgentPreferences.getUserId(context).isNullOrBlank()) {
+            return existing
+        }
+        if (existing != null && AgentPreferences.getUserId(context).isNullOrBlank()) {
+            // Re-resolve authoritative userId from server registration if legacy prefs lacked it.
+            val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android phone" }
+            val reg = runCatching {
+                client.registerDevice(
+                    apiBaseUrl = AgentPreferences.DEFAULT_API_BASE_URL,
+                    accessToken = token,
+                    deviceName = deviceName,
+                    appVersion = BuildConfig.VERSION_NAME,
+                )
+            }.getOrNull()
+            if (reg?.userId != null) {
+                AgentPreferences.setUserId(context, reg.userId)
+                AgentPreferences.setDeviceId(context, reg.deviceId)
+                AgentPreferences.setRankSessionVerified(context, true)
+                return reg.deviceId
+            }
+            return existing
+        }
 
         val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android phone" }
         val reg = client.registerDevice(
@@ -243,8 +266,45 @@ object PlanSyncManager {
             deviceName = deviceName,
             appVersion = BuildConfig.VERSION_NAME,
         )
+        if (reg.userId != null) {
+            AgentPreferences.setUserId(context, reg.userId)
+            AgentPreferences.setRankSessionVerified(context, true)
+        }
         AgentPreferences.setDeviceId(context, reg.deviceId)
         return reg.deviceId
+    }
+
+    fun refreshRankAuthSession(context: Context): com.focusgate.app.rank.RankRefreshedSession? {
+        val refresh = AgentPreferences.getRefreshToken(context) ?: return null
+        val previousUserId = AgentPreferences.getUserId(context)
+        val email = AgentPreferences.getUserEmail(context) ?: ""
+        val refreshed = try {
+            client.refreshSession(
+                supabaseUrl = AgentPreferences.DEFAULT_SUPABASE_URL,
+                anonKey = AgentPreferences.DEFAULT_SUPABASE_ANON_KEY,
+                refreshToken = refresh,
+                fallbackEmail = email,
+            )
+        } catch (_: Exception) {
+            return null
+        }
+
+        val verifiedUserId = refreshed.userId?.takeIf { it.isNotBlank() } ?: return null
+        if (previousUserId != null && verifiedUserId != previousUserId) {
+            return null
+        }
+
+        AgentPreferences.saveAuthSession(
+            context = context,
+            accessToken = refreshed.accessToken,
+            refreshToken = refreshed.refreshToken,
+            email = refreshed.email,
+            userId = verifiedUserId,
+        )
+        return com.focusgate.app.rank.RankRefreshedSession(
+            accessToken = refreshed.accessToken,
+            userId = verifiedUserId,
+        )
     }
 
     private fun <T> withValidToken(context: Context, block: (String) -> T): T {
@@ -253,6 +313,8 @@ object PlanSyncManager {
         return try {
             block(token)
         } catch (_: UnauthorizedApiException) {
+            AgentPreferences.setRankSessionVerified(context, false)
+            val previousUserId = AgentPreferences.getUserId(context)
             val refresh = AgentPreferences.getRefreshToken(context)
                 ?: throw IllegalStateException("Session expired. Please sign in again.")
             val email = AgentPreferences.getUserEmail(context) ?: ""
@@ -262,12 +324,21 @@ object PlanSyncManager {
                 refreshToken = refresh,
                 fallbackEmail = email,
             )
+            if (previousUserId != null && refreshed.userId != null && refreshed.userId != previousUserId) {
+                AgentPreferences.clearAuthSession(context)
+                throw IllegalStateException("Session account changed. Please sign in again.")
+            }
+            val effectiveUserId = refreshed.userId ?: previousUserId
             AgentPreferences.saveAuthSession(
                 context = context,
                 accessToken = refreshed.accessToken,
                 refreshToken = refreshed.refreshToken,
                 email = refreshed.email,
+                userId = effectiveUserId,
             )
+            if (!effectiveUserId.isNullOrBlank()) {
+                AgentPreferences.setRankSessionVerified(context, true)
+            }
             block(refreshed.accessToken)
         }
     }

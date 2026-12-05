@@ -206,7 +206,27 @@ test("shared fixtures: all canonical Rank client fixtures match TypeScript valid
   const raw = JSON.parse(await readFile(fixturePath, "utf8")) as {
     fixtures: Array<{ name: string; valid: boolean; payload: unknown }>;
   };
-  assert.ok(raw.fixtures.length >= 16);
+  assert.ok(raw.fixtures.length >= 30);
+
+  const requiredNames = new Set([
+    "valid_summary",
+    "valid_iso_offset_timestamp",
+    "timestamp_missing_timezone",
+    "timestamp_date_only",
+    "timestamp_nonexistent_date",
+    "timestamp_empty",
+    "invalid_timestamp",
+    "quest_missing_expires_at",
+    "missing_quest_expires_at",
+    "achievement_invalid_unlocked_at",
+    "season_invalid_starts_at",
+    "inverted_season_window",
+    "invalid_recent_achievement_cosmetic_title_vi",
+  ]);
+  const actualNames = new Set(raw.fixtures.map((f) => f.name));
+  for (const reqName of requiredNames) {
+    assert.ok(actualNames.has(reqName), `missing required Phase D fixture '${reqName}'`);
+  }
 
   for (const fixture of raw.fixtures) {
     const parsed = parseRankClientSummary(fixture.payload);

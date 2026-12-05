@@ -5,6 +5,7 @@ import { after, before, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import {
   RANK_CLIENT_CONTRACT_VERSION,
+  isValidRankIsoTimestamp,
   parseRankClientSummary,
 } from "@focusgate/shared-contracts";
 import type {
@@ -30,6 +31,7 @@ import {
 } from "../lib/data/rank-challenges-local.ts";
 import { loadRankOverviewReadOnlyLocal } from "../lib/data/rank-local.ts";
 import {
+  handleRankGetRequest,
   parseAuthorizationHeader,
   resolveRankApiGuard,
 } from "../lib/domain/rank-native-api.ts";
@@ -689,65 +691,69 @@ test("summary read path: native reads write zero seasons, quests, bosses, XP, or
   assert.deepEqual(afterRepeated, beforeReads, "repeated native reads must not materialize or mutate any rows");
 });
 
-test("end-to-end HTTP guard + PGlite device ownership matrix blocks revoked devices and bypass attempts", async () => {
+test("timestamp validation: enforces full ISO-8601 date-time with explicit UTC/offset", () => {
+  assert.equal(isValidRankIsoTimestamp("2026-12-05T08:00:00.000Z"), true);
+  assert.equal(isValidRankIsoTimestamp("2026-12-05T15:00:00+07:00"), true);
+  assert.equal(isValidRankIsoTimestamp("2026-12-05T14:32:38.917+00:00"), true);
+  assert.equal(isValidRankIsoTimestamp("2024-02-29T08:00:00Z"), true);
+
+  assert.equal(isValidRankIsoTimestamp("2026-12-05"), false);
+  assert.equal(isValidRankIsoTimestamp("2026-12-05T08:00:00"), false);
+  assert.equal(isValidRankIsoTimestamp("2026-02-30T08:00:00Z"), false);
+  assert.equal(isValidRankIsoTimestamp("2026-02-29T08:00:00Z"), false);
+  assert.equal(isValidRankIsoTimestamp("not-a-timestamp"), false);
+  assert.equal(isValidRankIsoTimestamp(""), false);
+  assert.equal(isValidRankIsoTimestamp("2026-12-05T08:00:00+20:00"), false);
+});
+
+test("production handleRankGetRequest + PGlite device ownership matrix blocks revoked devices and bypass attempts", async () => {
   const activeId = await deviceId("pixel-active");
   const revokedId = await deviceId("pixel-revoked");
   const foreignId = await deviceId("other-surface");
 
-  async function simulateGetRank(
+  async function callProductionRoute(
     request: Request,
     authResolver: {
       bearerUserId: string | null;
       cookieUserId: string | null;
     },
-  ): Promise<{ status: number; body: unknown }> {
-    const auth = parseAuthorizationHeader(request);
-    const authMode = auth.present ? "bearer" : "cookie";
+  ) {
+    const resolveAuthUser = (req: Request): string | null => {
+      const auth = parseAuthorizationHeader(req);
+      // Mirror api-auth.ts & data-client.ts: if Authorization header is present,
+      // authenticate ONLY via bearer token — never fall back to session cookie.
+      if (auth.present) {
+        return auth.token === "valid-u-new" ? authResolver.bearerUserId : null;
+      }
+      return authResolver.cookieUserId;
+    };
 
-    // Mirror api-auth.ts & data-client.ts: if Authorization header is present,
-    // authenticate ONLY via bearer token — never fall back to session cookie.
-    const authenticatedUserId = auth.present
-      ? auth.token === "valid-u-new"
-        ? authResolver.bearerUserId
-        : null
-      : authResolver.cookieUserId;
-
-    const authorized = Boolean(authenticatedUserId);
-    const sessionResolved = authorized;
-    const reqDeviceId = new URL(request.url).searchParams.get("deviceId");
-
-    let deviceAccess: Awaited<ReturnType<typeof checkRankDeviceAccessLocal>> = "ok";
-    if (authorized && sessionResolved && reqDeviceId) {
-      deviceAccess = await checkRankDeviceAccessLocal(db, authenticatedUserId!, reqDeviceId);
-    }
-
-    const guard = resolveRankApiGuard({
-      authorized,
-      sessionResolved,
-      authMode,
-      deviceId: reqDeviceId,
-      deviceAccess,
+    return handleRankGetRequest(request, {
+      isAuthorized: async (req) => Boolean(resolveAuthUser(req)),
+      resolveSession: async (req) => {
+        const userId = resolveAuthUser(req);
+        return { resolved: Boolean(userId), userId };
+      },
+      checkDeviceAccess: (_req, userId, reqDeviceId) =>
+        checkRankDeviceAccessLocal(db, userId!, reqDeviceId),
+      loadSummaryInputs: async (_req, userId) => readSummaryInputs(userId!),
+      formatDbError: (err) => (err instanceof Error ? err.message : "DB error"),
     });
-    if (guard.status !== 200) {
-      return { status: guard.status, body: { error: { code: guard.code } } };
-    }
-
-    const summary = buildRankClientSummary(await readSummaryInputs(authenticatedUserId!));
-    return { status: 200, body: summary };
   }
 
   // 1. Bearer valid + active owned device -> 200
-  const okBearer = await simulateGetRank(
+  const okBearer = await callProductionRoute(
     new Request(`http://localhost/api/agent/rank?deviceId=${activeId}`, {
       headers: { Authorization: "Bearer valid-u-new" },
     }),
     { bearerUserId: U_NEW, cookieUserId: null },
   );
   assert.equal(okBearer.status, 200);
+  assert.equal(okBearer.headers["Cache-Control"], "no-store, max-age=0");
   assert.equal(parseRankClientSummary(okBearer.body).ok, true);
 
   // 2. Bearer missing deviceId -> 400 (cannot bypass device check by omitting deviceId)
-  const missingDevice = await simulateGetRank(
+  const missingDevice = await callProductionRoute(
     new Request("http://localhost/api/agent/rank", {
       headers: { Authorization: "Bearer valid-u-new" },
     }),
@@ -756,7 +762,7 @@ test("end-to-end HTTP guard + PGlite device ownership matrix blocks revoked devi
   assert.equal(missingDevice.status, 400);
 
   // 3. Bearer malformed deviceId -> 400
-  const badDevice = await simulateGetRank(
+  const badDevice = await callProductionRoute(
     new Request("http://localhost/api/agent/rank?deviceId=not-a-uuid", {
       headers: { Authorization: "Bearer valid-u-new" },
     }),
@@ -765,7 +771,7 @@ test("end-to-end HTTP guard + PGlite device ownership matrix blocks revoked devi
   assert.equal(badDevice.status, 400);
 
   // 4. Bearer revoked device -> 403, and omitting deviceId still fails with 400 (never 200)
-  const revokedBearer = await simulateGetRank(
+  const revokedBearer = await callProductionRoute(
     new Request(`http://localhost/api/agent/rank?deviceId=${revokedId}`, {
       headers: { Authorization: "Bearer valid-u-new" },
     }),
@@ -773,7 +779,7 @@ test("end-to-end HTTP guard + PGlite device ownership matrix blocks revoked devi
   );
   assert.equal(revokedBearer.status, 403);
 
-  const revokedBypassAttempt = await simulateGetRank(
+  const revokedBypassAttempt = await callProductionRoute(
     new Request("http://localhost/api/agent/rank", {
       headers: { Authorization: "Bearer valid-u-new" },
     }),
@@ -782,7 +788,7 @@ test("end-to-end HTTP guard + PGlite device ownership matrix blocks revoked devi
   assert.equal(revokedBypassAttempt.status, 400);
 
   // 5. Bearer + foreign device -> 403 (even if attacker passes spoofed ?userId=U_OTHER)
-  const foreignBearer = await simulateGetRank(
+  const foreignBearer = await callProductionRoute(
     new Request(`http://localhost/api/agent/rank?deviceId=${foreignId}&userId=${U_OTHER}`, {
       headers: { Authorization: "Bearer valid-u-new" },
     }),
@@ -791,7 +797,7 @@ test("end-to-end HTTP guard + PGlite device ownership matrix blocks revoked devi
   assert.equal(foreignBearer.status, 403);
 
   // 6. Invalid Bearer token with valid cookie present -> 401 (no fallback to cookie)
-  const invalidBearerWithCookie = await simulateGetRank(
+  const invalidBearerWithCookie = await callProductionRoute(
     new Request(`http://localhost/api/agent/rank?deviceId=${activeId}`, {
       headers: { Authorization: "Bearer expired-or-tampered" },
     }),
@@ -799,16 +805,25 @@ test("end-to-end HTTP guard + PGlite device ownership matrix blocks revoked devi
   );
   assert.equal(invalidBearerWithCookie.status, 401);
 
-  // 7. Valid cookie session without deviceId -> 200
-  const okCookie = await simulateGetRank(
+  // 7. Malformed Authorization header with valid cookie present -> 401 (no fallback to cookie)
+  const emptyBearerWithCookie = await callProductionRoute(
+    new Request(`http://localhost/api/agent/rank?deviceId=${activeId}`, {
+      headers: { Authorization: "Bearer   " },
+    }),
+    { bearerUserId: U_NEW, cookieUserId: U_NEW },
+  );
+  assert.equal(emptyBearerWithCookie.status, 401);
+
+  // 8. Valid cookie session without deviceId -> 200
+  const okCookie = await callProductionRoute(
     new Request("http://localhost/api/agent/rank"),
     { bearerUserId: null, cookieUserId: U_NEW },
   );
   assert.equal(okCookie.status, 200);
   assert.equal(parseRankClientSummary(okCookie.body).ok, true);
 
-  // 8. Valid cookie session with revoked deviceId -> 403
-  const revokedCookie = await simulateGetRank(
+  // 9. Valid cookie session with revoked deviceId -> 403
+  const revokedCookie = await callProductionRoute(
     new Request(`http://localhost/api/agent/rank?deviceId=${revokedId}`),
     { bearerUserId: null, cookieUserId: U_NEW },
   );

@@ -20,6 +20,7 @@ public sealed class RankCacheStore
     };
 
     private readonly string _filePath;
+    private readonly object _fileLock = new();
 
     public RankCacheStore(string? filePath = null)
     {
@@ -52,19 +53,22 @@ public sealed class RankCacheStore
         // Validate before caching so only contract-compliant payloads enter disk.
         var summary = RankClientParser.Parse(rawJson);
 
-        var dir = Path.GetDirectoryName(_filePath);
-        if (!string.IsNullOrEmpty(dir))
+        lock (_fileLock)
         {
-            Directory.CreateDirectory(dir);
-        }
+            var dir = Path.GetDirectoryName(_filePath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
 
-        var envelope = new CachedRankEnvelope(
-            UserId: userId,
-            DeviceId: deviceId,
-            ContractVersion: summary.ContractVersion,
-            RawJson: rawJson,
-            FetchedAtUtc: fetchedAtUtc);
-        File.WriteAllText(_filePath, JsonSerializer.Serialize(envelope, JsonOptions));
+            var envelope = new CachedRankEnvelope(
+                UserId: userId,
+                DeviceId: deviceId,
+                ContractVersion: summary.ContractVersion,
+                RawJson: rawJson,
+                FetchedAtUtc: fetchedAtUtc);
+            File.WriteAllText(_filePath, JsonSerializer.Serialize(envelope, JsonOptions));
+        }
     }
 
     public StoredRankSnapshot? Load(string? expectedUserId, string? expectedDeviceId)
@@ -73,58 +77,115 @@ public sealed class RankCacheStore
         {
             return null;
         }
-        if (!File.Exists(_filePath)) return null;
 
-        try
+        lock (_fileLock)
         {
-            var content = File.ReadAllText(_filePath);
-            if (string.IsNullOrWhiteSpace(content)) return null;
+            if (!File.Exists(_filePath)) return null;
 
-            var envelope = JsonSerializer.Deserialize<CachedRankEnvelope>(content, JsonOptions);
-            if (envelope is null ||
-                string.IsNullOrWhiteSpace(envelope.UserId) ||
-                string.IsNullOrWhiteSpace(envelope.DeviceId) ||
-                string.IsNullOrWhiteSpace(envelope.RawJson) ||
-                envelope.FetchedAtUtc == default)
+            try
+            {
+                var content = File.ReadAllText(_filePath);
+                if (string.IsNullOrWhiteSpace(content)) return null;
+
+                var envelope = JsonSerializer.Deserialize<CachedRankEnvelope>(content, JsonOptions);
+                if (envelope is null ||
+                    string.IsNullOrWhiteSpace(envelope.UserId) ||
+                    string.IsNullOrWhiteSpace(envelope.DeviceId) ||
+                    string.IsNullOrWhiteSpace(envelope.RawJson) ||
+                    envelope.FetchedAtUtc == default)
+                {
+                    Clear();
+                    return null;
+                }
+
+                if (envelope.ContractVersion != RankClientParser.SupportedContractVersion)
+                {
+                    Clear();
+                    return null;
+                }
+
+                if (!string.Equals(envelope.UserId, expectedUserId, StringComparison.Ordinal) ||
+                    !string.Equals(envelope.DeviceId, expectedDeviceId, StringComparison.Ordinal))
+                {
+                    return null;
+                }
+
+                var summary = RankClientParser.Parse(envelope.RawJson);
+                return new StoredRankSnapshot(summary, envelope.FetchedAtUtc);
+            }
+            catch
             {
                 Clear();
                 return null;
             }
-
-            if (envelope.ContractVersion != RankClientParser.SupportedContractVersion)
-            {
-                Clear();
-                return null;
-            }
-
-            if (!string.Equals(envelope.UserId, expectedUserId, StringComparison.Ordinal) ||
-                !string.Equals(envelope.DeviceId, expectedDeviceId, StringComparison.Ordinal))
-            {
-                return null;
-            }
-
-            var summary = RankClientParser.Parse(envelope.RawJson);
-            return new StoredRankSnapshot(summary, envelope.FetchedAtUtc);
         }
-        catch
+    }
+
+    /// <summary>
+    /// Deletes the cached snapshot ONLY when the stored envelope belongs to
+    /// `(expectedUserId, expectedDeviceId)`. Never removes a newer session's cache.
+    /// </summary>
+    public bool ClearIfMatches(string? expectedUserId, string? expectedDeviceId)
+    {
+        if (string.IsNullOrWhiteSpace(expectedUserId) || string.IsNullOrWhiteSpace(expectedDeviceId))
         {
-            Clear();
-            return null;
+            return false;
+        }
+
+        lock (_fileLock)
+        {
+            if (!File.Exists(_filePath)) return false;
+
+            try
+            {
+                var content = File.ReadAllText(_filePath);
+                if (string.IsNullOrWhiteSpace(content))
+                {
+                    Clear();
+                    return true;
+                }
+
+                var envelope = JsonSerializer.Deserialize<CachedRankEnvelope>(content, JsonOptions);
+                if (envelope is null ||
+                    string.IsNullOrWhiteSpace(envelope.UserId) ||
+                    string.IsNullOrWhiteSpace(envelope.DeviceId))
+                {
+                    Clear();
+                    return true;
+                }
+
+                if (string.Equals(envelope.UserId, expectedUserId, StringComparison.Ordinal) &&
+                    string.Equals(envelope.DeviceId, expectedDeviceId, StringComparison.Ordinal))
+                {
+                    Clear();
+                    return true;
+                }
+
+                return false;
+            }
+            catch
+            {
+                Clear();
+                return true;
+            }
         }
     }
 
     public void Clear()
     {
-        try
+        lock (_fileLock)
         {
-            if (File.Exists(_filePath))
+            try
             {
-                File.Delete(_filePath);
+                if (File.Exists(_filePath))
+                {
+                    File.Delete(_filePath);
+                }
             }
-        }
-        catch
-        {
-            // Ignore cleanup error on locked temp files.
+            catch
+            {
+                // Ignore cleanup error on locked temp files.
+            }
         }
     }
 

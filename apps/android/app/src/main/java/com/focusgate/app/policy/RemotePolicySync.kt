@@ -27,12 +27,14 @@ data class RemoteDeviceRegistration(
     val name: String,
     val platform: String,
     val status: String,
+    val userId: String? = null,
 )
 
 data class SupabaseAuthSession(
     val accessToken: String,
     val refreshToken: String,
     val email: String,
+    val userId: String? = null,
 )
 
 data class RemotePlanTask(
@@ -302,6 +304,7 @@ class RemoteAgentSyncClient(
             name = obj["name"] as? String ?: deviceName,
             platform = obj["platform"] as? String ?: "android",
             status = obj["status"] as? String ?: "active",
+            userId = (obj["userId"] as? String)?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -505,10 +508,12 @@ class RemoteAgentSyncClient(
             ?: throw IOException("Missing refresh_token")
         val userObj = obj["user"] as? Map<*, *>
         val email = (userObj?.get("email") as? String)?.takeIf { it.isNotBlank() } ?: fallbackEmail
+        val userId = (userObj?.get("id") as? String)?.trim()?.takeIf { it.isNotEmpty() }
         return SupabaseAuthSession(
             accessToken = accessToken,
             refreshToken = refreshToken,
             email = email,
+            userId = userId,
         )
     }
 

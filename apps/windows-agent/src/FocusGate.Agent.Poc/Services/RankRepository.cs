@@ -29,6 +29,9 @@ public sealed class RankRepository
     public StoredRankSnapshot? Cached(string? userId, string? deviceId) =>
         _cache.Load(userId, deviceId);
 
+    public bool ClearCacheIfMatches(string? userId, string? deviceId) =>
+        _cache.ClearIfMatches(userId, deviceId);
+
     public void ClearCache() => _cache.Clear();
 
     public async Task<RankLoadResult> LoadAsync(
@@ -58,12 +61,16 @@ public sealed class RankRepository
         }
         catch (HttpRequestException ex)
         {
-            return ex.StatusCode switch
+            if (ex.StatusCode == HttpStatusCode.Unauthorized)
             {
-                HttpStatusCode.Unauthorized => RankLoadResult.Unauthorized("Unauthorized"),
-                HttpStatusCode.Forbidden => RankLoadResult.Revoked("Device revoked or unknown"),
-                _ => RankLoadResult.Failed($"Rank request failed ({(int?)ex.StatusCode ?? 0}): {ex.Message}"),
-            };
+                return RankLoadResult.Unauthorized("Unauthorized");
+            }
+            if (ex.StatusCode == HttpStatusCode.Forbidden)
+            {
+                _cache.ClearIfMatches(userId, deviceId);
+                return RankLoadResult.Revoked("Device revoked or unknown");
+            }
+            return RankLoadResult.Failed($"Rank request failed ({(int?)ex.StatusCode ?? 0}): {ex.Message}");
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {

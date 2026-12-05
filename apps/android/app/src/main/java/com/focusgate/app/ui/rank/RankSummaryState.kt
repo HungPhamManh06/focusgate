@@ -10,28 +10,39 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.focusgate.app.rank.HttpRankTransport
+import com.focusgate.app.rank.RankFreshness
 import com.focusgate.app.rank.RankLoadResult
 import com.focusgate.app.rank.RankRepository
 import com.focusgate.app.rank.RankSnapshot
 import com.focusgate.app.rank.RankSnapshotCache
-import com.focusgate.app.rank.RankFreshness
 import com.focusgate.app.util.AgentPreferences
+import com.focusgate.app.util.PlanSyncManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+enum class RankStatusKind {
+    NONE,
+    FRESH,
+    UNAUTHORIZED,
+    REVOKED,
+    FAILED,
+}
+
 /**
- * Holds the Rank card state for the home screen (Phase 8).
+ * Holds the Rank card state for the home screen (Phase 8/9).
  *
  * Deliberately separate from the usage-monitoring service and from the policy
  * refresh loop: Rank is loaded when the card first appears, when the app returns
- * to the foreground provider (`onResumeRefresh`), on an explicit tap, and never
- * on a timer. One snapshot is kept in memory, the last valid one on disk.
+ * to the foreground (`onResumeRefresh`), on an explicit tap, and never on a timer.
+ * Cached snapshots are exposed ONLY after session & identity verification.
  */
 @Stable
 class RankSummaryState(
     private val repository: RankRepository,
     private val accessTokenProvider: () -> String?,
     private val deviceIdProvider: () -> String?,
+    private val userIdProvider: () -> String? = { null },
+    private val sessionVerifiedProvider: () -> Boolean = { true },
 ) {
     var snapshot by mutableStateOf<RankSnapshot?>(null)
         private set
@@ -43,46 +54,74 @@ class RankSummaryState(
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    var statusKind by mutableStateOf(RankStatusKind.NONE)
+        private set
     var refreshCount by mutableIntStateOf(0)
         private set
+
+    private var requestGeneration: Long = 0L
 
     fun lastSyncLabel(): String? =
         if (fetchedAtMs > 0L) RankFreshness.lastSyncLabel(fetchedAtMs) else null
 
-    /** Shows the cached snapshot immediately, flagged stale when it is old. */
+    /**
+     * Loads a cached snapshot ONLY when session & `(userId, deviceId)` identity
+     * are already verified (never solely because `accessToken != null`).
+     */
     fun primeFromCache() {
-        val cached = repository.cached() ?: return
+        val token = accessTokenProvider()
+        val userId = userIdProvider()
+        val deviceId = deviceIdProvider()
+        if (token.isNullOrBlank() ||
+            userId.isNullOrBlank() ||
+            deviceId.isNullOrBlank() ||
+            !sessionVerifiedProvider()
+        ) {
+            return
+        }
+        val cached = repository.cached(userId, deviceId) ?: return
         snapshot = cached.snapshot
         fetchedAtMs = cached.fetchedAtMs
         stale = RankFreshness.isStale(cached.fetchedAtMs)
     }
 
-    /** Resets in-memory Rank state when signing out. */
+    /** Resets in-memory Rank state and invalidates any in-flight refresh on sign-out/switch. */
     fun clear() {
+        requestGeneration += 1L
         snapshot = null
         fetchedAtMs = 0L
         stale = false
         error = null
+        statusKind = RankStatusKind.NONE
         loading = false
     }
 
     /**
-     * Fetches once. Never throws: every failure becomes an `error` string while
-     * the previous snapshot (if any) stays on screen as stale data.
+     * Fetches once with an immutable identity snapshot and generation guard.
+     * Never throws: failures never emit fake zero XP.
      */
     suspend fun refresh() {
-        if (loading) return
+        val myGen = ++requestGeneration
+        val token = accessTokenProvider()
+        val userId = userIdProvider()
+        val deviceId = deviceIdProvider()
+
         loading = true
         try {
             val result = withContext(Dispatchers.IO) {
-                repository.load(accessTokenProvider(), deviceIdProvider())
+                repository.load(token, deviceId, userId)
             }
+            if (myGen != requestGeneration) {
+                return
+            }
+
             when (result) {
                 is RankLoadResult.Fresh -> {
                     snapshot = result.snapshot
                     fetchedAtMs = result.fetchedAtMs
                     stale = false
                     error = null
+                    statusKind = RankStatusKind.FRESH
                 }
 
                 is RankLoadResult.Unauthorized -> {
@@ -90,6 +129,7 @@ class RankSummaryState(
                     fetchedAtMs = 0L
                     stale = false
                     error = result.message
+                    statusKind = RankStatusKind.UNAUTHORIZED
                 }
 
                 is RankLoadResult.Revoked -> {
@@ -97,18 +137,43 @@ class RankSummaryState(
                     fetchedAtMs = 0L
                     stale = false
                     error = result.message
+                    statusKind = RankStatusKind.REVOKED
                 }
 
                 is RankLoadResult.Failed -> {
                     error = result.message
-                    if (snapshot != null) {
-                        stale = true
+                    statusKind = RankStatusKind.FAILED
+                    val canShowVerifiedCache =
+                        sessionVerifiedProvider() &&
+                            !token.isNullOrBlank() &&
+                            !userId.isNullOrBlank() &&
+                            !deviceId.isNullOrBlank()
+                    if (canShowVerifiedCache) {
+                        if (snapshot == null) {
+                            val cached = withContext(Dispatchers.IO) {
+                                repository.cached(userId, deviceId)
+                            }
+                            if (myGen != requestGeneration) return
+                            if (cached != null) {
+                                snapshot = cached.snapshot
+                                fetchedAtMs = cached.fetchedAtMs
+                                stale = true
+                            }
+                        } else {
+                            stale = true
+                        }
+                    } else {
+                        snapshot = null
+                        fetchedAtMs = 0L
+                        stale = false
                     }
                 }
             }
             refreshCount += 1
         } finally {
-            loading = false
+            if (myGen == requestGeneration) {
+                loading = false
+            }
         }
     }
 }
@@ -122,9 +187,24 @@ fun rememberRankSummaryState(context: Context): RankSummaryState {
                 transport = HttpRankTransport,
                 store = RankSnapshotCache(appContext),
                 baseUrl = AgentPreferences.DEFAULT_API_BASE_URL,
+                sessionRefresher = { PlanSyncManager.refreshRankAuthSession(appContext) },
+                onSessionInvalidated = {
+                    AgentPreferences.setRankSessionVerified(appContext, false)
+                },
+                onSessionVerified = { verifiedUserId ->
+                    if (!verifiedUserId.isNullOrBlank()) {
+                        AgentPreferences.setUserId(appContext, verifiedUserId)
+                    }
+                    AgentPreferences.setRankSessionVerified(appContext, true)
+                },
             ),
             accessTokenProvider = { AgentPreferences.getAccessToken(appContext) },
             deviceIdProvider = { AgentPreferences.getDeviceId(appContext) },
+            userIdProvider = { AgentPreferences.getUserId(appContext) },
+            sessionVerifiedProvider = {
+                AgentPreferences.isRankSessionVerified(appContext) &&
+                    !AgentPreferences.getUserId(appContext).isNullOrBlank()
+            },
         )
     }
 }

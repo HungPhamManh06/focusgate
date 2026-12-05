@@ -12,21 +12,86 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 class RankClientTest {
 
     private class MemoryStore(
         var entry: StoredRankSnapshot? = null,
+        var ownerUserId: String? = "user-1",
+        var ownerDeviceId: String? = "dev-1",
     ) : RankSnapshotStore {
         var lastRawJson: String? = null
         var writeCount = 0
+        var clearCount = 0
 
-        override fun read(): StoredRankSnapshot? = entry
+        override fun read(expectedUserId: String?, expectedDeviceId: String?): StoredRankSnapshot? {
+            if (expectedUserId.isNullOrBlank() || expectedDeviceId.isNullOrBlank()) return null
+            if (ownerUserId != expectedUserId || ownerDeviceId != expectedDeviceId) return null
+            return entry
+        }
 
-        override fun write(snapshot: RankSnapshot, rawJson: String, fetchedAtMs: Long) {
+        override fun write(
+            userId: String,
+            deviceId: String,
+            snapshot: RankSnapshot,
+            rawJson: String,
+            fetchedAtMs: Long,
+        ) {
+            ownerUserId = userId
+            ownerDeviceId = deviceId
             entry = StoredRankSnapshot(snapshot, fetchedAtMs)
             lastRawJson = rawJson
             writeCount += 1
+        }
+
+        override fun clearIfMatches(expectedUserId: String?, expectedDeviceId: String?): Boolean {
+            if (expectedUserId.isNullOrBlank() || expectedDeviceId.isNullOrBlank()) return false
+            if (ownerUserId == expectedUserId && ownerDeviceId == expectedDeviceId) {
+                entry = null
+                ownerUserId = null
+                ownerDeviceId = null
+                clearCount += 1
+                return true
+            }
+            return false
+        }
+    }
+
+    private class InMemoryKeyValueBacking : RankKeyValueBacking {
+        private val strings = mutableMapOf<String, String>()
+        private val longs = mutableMapOf<String, Long>()
+        private val ints = mutableMapOf<String, Int>()
+
+        override fun getString(key: String): String? = strings[key]
+        override fun getLong(key: String): Long = longs[key] ?: 0L
+        override fun getInt(key: String): Int = ints[key] ?: 0
+
+        fun putLegacyUnenveloped(rawJson: String, fetchedAtMs: Long) {
+            strings[RankSnapshotCache.KEY_SNAPSHOT_JSON] = rawJson
+            longs[RankSnapshotCache.KEY_FETCHED_AT_MS] = fetchedAtMs
+        }
+
+        override fun putSnapshot(
+            userId: String,
+            deviceId: String,
+            contractVersion: Int,
+            rawJson: String,
+            fetchedAtMs: Long,
+        ) {
+            strings[RankSnapshotCache.KEY_USER_ID] = userId
+            strings[RankSnapshotCache.KEY_DEVICE_ID] = deviceId
+            ints[RankSnapshotCache.KEY_CONTRACT_VERSION] = contractVersion
+            strings[RankSnapshotCache.KEY_SNAPSHOT_JSON] = rawJson
+            longs[RankSnapshotCache.KEY_FETCHED_AT_MS] = fetchedAtMs
+        }
+
+        override fun clear() {
+            strings.clear()
+            longs.clear()
+            ints.clear()
         }
     }
 
@@ -303,7 +368,7 @@ class RankClientTest {
             nowMs = { 1_700_000_000_000L },
         )
 
-        val result = repo.load(accessToken = "tok-123", deviceId = "dev-1")
+        val result = repo.load(accessToken = "tok-123", deviceId = "dev-1", userId = "user-1")
         assertTrue(result is RankLoadResult.Fresh)
         val fresh = result as RankLoadResult.Fresh
         assertEquals(640, fresh.snapshot.seasonXp)
@@ -311,7 +376,7 @@ class RankClientTest {
         assertEquals("https://focusgate.example/api/agent/rank?deviceId=dev-1", transport.calls[0].first)
         assertEquals("Bearer tok-123", transport.calls[0].second["Authorization"])
         assertEquals(1, store.writeCount)
-        assertNotNull(store.read())
+        assertNotNull(store.read("user-1", "dev-1"))
     }
 
     @Test
@@ -324,17 +389,17 @@ class RankClientTest {
             store = store,
             baseUrl = "https://focusgate.example",
         )
-        assertTrue(repo401.load("expired", "dev-1") is RankLoadResult.Unauthorized)
-        assertTrue(repo401.load(null, "dev-1") is RankLoadResult.Unauthorized)
+        assertTrue(repo401.load("expired", "dev-1", "user-1") is RankLoadResult.Unauthorized)
+        assertTrue(repo401.load(null, "dev-1", "user-1") is RankLoadResult.Unauthorized)
         assertEquals(0, store.writeCount)
-        assertEquals(640, store.read()?.snapshot?.seasonXp)
+        assertEquals(640, store.read("user-1", "dev-1")?.snapshot?.seasonXp)
 
         val repo403 = RankRepository(
             transport = FakeTransport { _, _ -> RankHttpResponse(403, """{"error":"revoked"}""") },
             store = store,
             baseUrl = "https://focusgate.example",
         )
-        assertTrue(repo403.load("tok", "dev-revoked") is RankLoadResult.Revoked)
+        assertTrue(repo403.load("tok", "dev-revoked", "user-1") is RankLoadResult.Revoked)
         assertEquals(0, store.writeCount)
     }
 
@@ -348,16 +413,16 @@ class RankClientTest {
             store = store,
             baseUrl = "https://focusgate.example",
         )
-        val failTimeout = repoTimeout.load("tok", "dev-1")
+        val failTimeout = repoTimeout.load("tok", "dev-1", "user-1")
         assertTrue(failTimeout is RankLoadResult.Failed)
-        assertEquals(640, store.read()?.snapshot?.seasonXp)
+        assertEquals(640, store.read("user-1", "dev-1")?.snapshot?.seasonXp)
 
         val repo500 = RankRepository(
             transport = FakeTransport { _, _ -> RankHttpResponse(503, """{"error":{"code":"rank_read_failed"}}""") },
             store = store,
             baseUrl = "https://focusgate.example",
         )
-        val fail500 = repo500.load("tok", "dev-1")
+        val fail500 = repo500.load("tok", "dev-1", "user-1")
         assertTrue(fail500 is RankLoadResult.Failed)
         assertEquals(0, store.writeCount)
     }
@@ -389,6 +454,7 @@ class RankClientTest {
             repository = repo,
             accessTokenProvider = { "tok" },
             deviceIdProvider = { "dev-1" },
+            userIdProvider = { "user-1" },
         )
 
         state.primeFromCache()
@@ -408,15 +474,17 @@ class RankClientTest {
         assertNotNull(state.error)
         assertEquals(2, state.refreshCount)
 
+        val revokedStore = MemoryStore(StoredRankSnapshot(cachedSnapshot, oldTime), "user-1", "dev-revoked")
         val revokedRepo = RankRepository(
             transport = FakeTransport { _, _ -> RankHttpResponse(403, """{"error":"revoked"}""") },
-            store = store,
+            store = revokedStore,
             baseUrl = "https://focusgate.example",
         )
         val revokedState = RankSummaryState(
             repository = revokedRepo,
             accessTokenProvider = { "tok" },
             deviceIdProvider = { "dev-revoked" },
+            userIdProvider = { "user-1" },
         )
         revokedState.primeFromCache()
         assertNotNull(revokedState.snapshot)
@@ -424,6 +492,212 @@ class RankClientTest {
         assertNull(revokedState.snapshot)
         assertFalse(revokedState.stale)
         assertNotNull(revokedState.error)
+        assertNull(revokedStore.read("user-1", "dev-revoked"))
+    }
+
+    @Test
+    fun `unverified session never exposes cache even when accessToken is present`() = runBlocking {
+        val backing = InMemoryKeyValueBacking()
+        val cache = RankSnapshotCache(backing)
+        val snap = RankSnapshotParser.parse(validPayload(seasonXp = 700, lifetimeXp = 1200))
+        cache.write("user-1", "dev-1", snap, validPayload(seasonXp = 700, lifetimeXp = 1200), 1_700_000_000_000L)
+
+        val repo = RankRepository(
+            transport = FakeTransport { _, _ -> throw IOException("offline") },
+            store = cache,
+            baseUrl = "https://focusgate.example",
+        )
+        val state = RankSummaryState(
+            repository = repo,
+            accessTokenProvider = { "stale-token" },
+            deviceIdProvider = { "dev-1" },
+            userIdProvider = { "user-1" },
+            sessionVerifiedProvider = { false },
+        )
+
+        state.primeFromCache()
+        assertNull(state.snapshot)
+
+        state.refresh()
+        assertNull(state.snapshot)
+        assertFalse(state.stale)
+    }
+
+    @Test
+    fun `401 clears UI immediately and refreshes once when same userId is verified`() = runBlocking {
+        val backing = InMemoryKeyValueBacking()
+        val cache = RankSnapshotCache(backing)
+        var verified = true
+        val repo = RankRepository(
+            transport = FakeTransport { _, headers ->
+                if (headers["Authorization"] == "Bearer expired") {
+                    RankHttpResponse(401, """{"error":"expired"}""")
+                } else {
+                    RankHttpResponse(200, validPayload(seasonXp = 820, lifetimeXp = 1500))
+                }
+            },
+            store = cache,
+            baseUrl = "https://focusgate.example",
+            nowMs = { 1_700_000_500_000L },
+            sessionRefresher = { RankRefreshedSession(accessToken = "fresh-tok", userId = "user-1") },
+            onSessionInvalidated = { verified = false },
+            onSessionVerified = { verified = true },
+        )
+
+        val state = RankSummaryState(
+            repository = repo,
+            accessTokenProvider = { "expired" },
+            deviceIdProvider = { "dev-1" },
+            userIdProvider = { "user-1" },
+            sessionVerifiedProvider = { verified },
+        )
+        state.refresh()
+        assertEquals(820, state.snapshot?.seasonXp)
+        assertTrue(verified)
+        assertEquals(820, cache.read("user-1", "dev-1")?.snapshot?.seasonXp)
+
+        // Mismatched userId during refresh must abort and never show cache
+        val mismatchRepo = RankRepository(
+            transport = FakeTransport { _, _ -> RankHttpResponse(401, """{"error":"expired"}""") },
+            store = cache,
+            baseUrl = "https://focusgate.example",
+            sessionRefresher = { RankRefreshedSession(accessToken = "other-tok", userId = "user-2") },
+            onSessionInvalidated = { verified = false },
+        )
+        val mismatchState = RankSummaryState(
+            repository = mismatchRepo,
+            accessTokenProvider = { "expired" },
+            deviceIdProvider = { "dev-1" },
+            userIdProvider = { "user-1" },
+            sessionVerifiedProvider = { verified },
+        )
+        mismatchState.refresh()
+        assertNull(mismatchState.snapshot)
+        assertFalse(verified)
+        assertEquals(com.focusgate.app.ui.rank.RankStatusKind.UNAUTHORIZED, mismatchState.statusKind)
+    }
+
+    @Test
+    fun `403 revoked deletes cache for that userId and deviceId so restart never restores it`() = runBlocking {
+        val backing = InMemoryKeyValueBacking()
+        val cache = RankSnapshotCache(backing)
+        val snap = RankSnapshotParser.parse(validPayload(seasonXp = 910, lifetimeXp = 1600))
+        cache.write("user-1", "dev-revoked", snap, validPayload(seasonXp = 910, lifetimeXp = 1600), 1_700_000_000_000L)
+
+        var verified = true
+        val repo = RankRepository(
+            transport = FakeTransport { _, _ -> RankHttpResponse(403, """{"error":"device_revoked"}""") },
+            store = cache,
+            baseUrl = "https://focusgate.example",
+            onSessionInvalidated = { verified = false },
+        )
+
+        val state = RankSummaryState(
+            repository = repo,
+            accessTokenProvider = { "tok" },
+            deviceIdProvider = { "dev-revoked" },
+            userIdProvider = { "user-1" },
+            sessionVerifiedProvider = { verified },
+        )
+        state.refresh()
+        assertNull(state.snapshot)
+        assertFalse(verified)
+        assertEquals(com.focusgate.app.ui.rank.RankStatusKind.REVOKED, state.statusKind)
+        assertNull(cache.read("user-1", "dev-revoked"))
+
+        // Simulated restart offline -> revoked snapshot never returns
+        val offlineRepo = RankRepository(
+            transport = FakeTransport { _, _ -> throw IOException("offline") },
+            store = cache,
+            baseUrl = "https://focusgate.example",
+        )
+        val restartedState = RankSummaryState(
+            repository = offlineRepo,
+            accessTokenProvider = { "tok" },
+            deviceIdProvider = { "dev-revoked" },
+            userIdProvider = { "user-1" },
+            sessionVerifiedProvider = { verified },
+        )
+        restartedState.primeFromCache()
+        restartedState.refresh()
+        assertNull(restartedState.snapshot)
+    }
+
+    @Test
+    fun `RankSnapshotCache isolates by userId and deviceId and clears legacy or conditional entries safely`() {
+        val backing = InMemoryKeyValueBacking()
+        val cache = RankSnapshotCache(backing)
+        val snapA = RankSnapshotParser.parse(validPayload(seasonXp = 640, lifetimeXp = 1200))
+        val snapB = RankSnapshotParser.parse(validPayload(seasonXp = 150, lifetimeXp = 300))
+
+        // Legacy un-enveloped cache without userId/deviceId is discarded
+        backing.putLegacyUnenveloped(validPayload(seasonXp = 640, lifetimeXp = 1200), 1_700_000_000_000L)
+        assertNull(cache.read("user-A", "dev-A1"))
+
+        // Account A cache cannot be read by Account B or another device
+        cache.write("user-A", "dev-A1", snapA, validPayload(seasonXp = 640, lifetimeXp = 1200), 1_700_000_000_000L)
+        assertEquals(640, cache.read("user-A", "dev-A1")?.snapshot?.seasonXp)
+        assertNull(cache.read("user-B", "dev-A1"))
+        assertNull(cache.read("user-A", "dev-A2"))
+        assertNull(cache.read(null, "dev-A1"))
+
+        // Account B signs in and caches; conditional clear for old (user-A, dev-A1) must NOT wipe user-B
+        cache.write("user-B", "dev-B1", snapB, validPayload(seasonXp = 150, lifetimeXp = 300), 1_700_000_100_000L)
+        assertFalse(cache.clearIfMatches("user-A", "dev-A1"))
+        assertEquals(150, cache.read("user-B", "dev-B1")?.snapshot?.seasonXp)
+        assertTrue(cache.clearIfMatches("user-B", "dev-B1"))
+        assertNull(cache.read("user-B", "dev-B1"))
+    }
+
+    @Test
+    fun `clear discards in-flight slow refresh result after sign-out`() = runBlocking {
+        val backing = InMemoryKeyValueBacking()
+        val cache = RankSnapshotCache(backing)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+
+        val repo = RankRepository(
+            transport = FakeTransport { _, _ ->
+                started.countDown()
+                release.await(2, TimeUnit.SECONDS)
+                RankHttpResponse(200, validPayload(seasonXp = 640, lifetimeXp = 1200))
+            },
+            store = cache,
+            baseUrl = "https://focusgate.example",
+        )
+        val state = RankSummaryState(
+            repository = repo,
+            accessTokenProvider = { "tok" },
+            deviceIdProvider = { "dev-1" },
+            userIdProvider = { "user-1" },
+        )
+
+        val job = thread {
+            runBlocking { state.refresh() }
+        }
+        assertTrue(started.await(2, TimeUnit.SECONDS))
+        state.clear()
+        release.countDown()
+        job.join(2_000)
+
+        assertNull(state.snapshot)
+        assertEquals(com.focusgate.app.ui.rank.RankStatusKind.NONE, state.statusKind)
+    }
+
+    @Test
+    fun `strict ISO-8601 timestamp validation rejects date-only, missing timezone, nonexistent dates, and empty`() {
+        assertTrue(RankSnapshotParser.isValidIsoTimestamp("2026-12-05T08:00:00.000Z"))
+        assertTrue(RankSnapshotParser.isValidIsoTimestamp("2026-12-05T15:00:00+07:00"))
+        assertTrue(RankSnapshotParser.isValidIsoTimestamp("2026-12-05T14:32:38.917+00:00"))
+        assertTrue(RankSnapshotParser.isValidIsoTimestamp("2024-02-29T08:00:00Z"))
+
+        assertFalse(RankSnapshotParser.isValidIsoTimestamp("2026-12-05"))
+        assertFalse(RankSnapshotParser.isValidIsoTimestamp("2026-12-05T08:00:00"))
+        assertFalse(RankSnapshotParser.isValidIsoTimestamp("2026-02-30T08:00:00Z"))
+        assertFalse(RankSnapshotParser.isValidIsoTimestamp("2026-02-29T08:00:00Z"))
+        assertFalse(RankSnapshotParser.isValidIsoTimestamp("not-a-timestamp"))
+        assertFalse(RankSnapshotParser.isValidIsoTimestamp(""))
+        assertFalse(RankSnapshotParser.isValidIsoTimestamp("2026-12-05T08:00:00+20:00"))
     }
 
     @Test
@@ -443,7 +717,7 @@ class RankClientTest {
         val root = RemotePolicySync.parseJsonObject(fixtureFile!!.readText())
         @Suppress("UNCHECKED_CAST")
         val fixtures = root["fixtures"] as List<Map<String, Any?>>
-        assertTrue(fixtures.size >= 16)
+        assertTrue(fixtures.size >= 30)
 
         for (entry in fixtures) {
             val name = entry["name"] as String

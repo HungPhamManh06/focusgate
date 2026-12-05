@@ -642,9 +642,9 @@ public sealed class DesktopAppForm : Form
             if (root.ValueKind != JsonValueKind.Object) return;
             if (root.TryGetProperty("signedOut", out var soEl) && soEl.ValueKind == JsonValueKind.True)
             {
-                if (_lastBridgedToken is not null && _onSignedOut is not null)
+                _lastBridgedToken = null;
+                if (_onSignedOut is not null)
                 {
-                    _lastBridgedToken = null;
                     await _onSignedOut();
                 }
                 return;

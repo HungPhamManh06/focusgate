@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace FocusGate.Agent.Poc.Services;
 
@@ -264,11 +265,11 @@ public static class RankClientParser
         var parsedStartsAt = DateTimeOffset.Parse(
             startsAt,
             CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+            DateTimeStyles.None);
         var parsedEndsAt = DateTimeOffset.Parse(
             endsAt,
             CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal);
+            DateTimeStyles.None);
         if (parsedEndsAt <= parsedStartsAt)
         {
             throw new RankContractException("season.endsAt must be after season.startsAt.");
@@ -557,7 +558,7 @@ public static class RankClientParser
             throw new RankContractException($"'{name}' must be a string or null.");
         }
         var value = prop.GetString();
-        return string.IsNullOrEmpty(value) ? null : value;
+        return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     }
 
     private static string RequireEnum(JsonElement parent, string name, HashSet<string> allowed)
@@ -581,14 +582,48 @@ public static class RankClientParser
         return value;
     }
 
+    private static readonly Regex StrictIsoTimestampRegex = new(
+        @"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,7}))?(Z|([+-])(\d{2}):(\d{2}))$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    public static bool IsValidIsoTimestamp(string value)
+    {
+        if (string.IsNullOrEmpty(value)) return false;
+
+        var match = StrictIsoTimestampRegex.Match(value);
+        if (!match.Success) return false;
+
+        var year = int.Parse(match.Groups[1].ValueSpan, CultureInfo.InvariantCulture);
+        var month = int.Parse(match.Groups[2].ValueSpan, CultureInfo.InvariantCulture);
+        var day = int.Parse(match.Groups[3].ValueSpan, CultureInfo.InvariantCulture);
+        var hour = int.Parse(match.Groups[4].ValueSpan, CultureInfo.InvariantCulture);
+        var minute = int.Parse(match.Groups[5].ValueSpan, CultureInfo.InvariantCulture);
+        var second = int.Parse(match.Groups[6].ValueSpan, CultureInfo.InvariantCulture);
+
+        if (year < 1 || month < 1 || month > 12) return false;
+        if (day < 1 || day > DateTime.DaysInMonth(year, month)) return false;
+        if (hour > 23 || minute > 59 || second > 59) return false;
+
+        if (match.Groups[9].Success)
+        {
+            var tzHour = int.Parse(match.Groups[10].ValueSpan, CultureInfo.InvariantCulture);
+            var tzMinute = int.Parse(match.Groups[11].ValueSpan, CultureInfo.InvariantCulture);
+            if (tzMinute > 59) return false;
+            var totalOffsetMinutes = tzHour * 60 + tzMinute;
+            if (totalOffsetMinutes > 14 * 60) return false;
+        }
+
+        return DateTimeOffset.TryParse(
+            value,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.None,
+            out _);
+    }
+
     private static string RequireNonEmptyIso(JsonElement parent, string name)
     {
         var value = RequireNonEmptyString(parent, name);
-        if (!DateTimeOffset.TryParse(
-                value,
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-                out _))
+        if (!IsValidIsoTimestamp(value))
         {
             throw new RankContractException($"Invalid ISO timestamp '{name}': {value}");
         }
