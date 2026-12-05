@@ -78,7 +78,7 @@ export function RankDomainGrid({
                     visual.text,
                   )}
                 >
-                  {rankTierLabel(domain.tier)}
+                  {rankTierLabel(domain.tier, isVi)}
                 </span>
               </div>
 

@@ -3,11 +3,15 @@ import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page-header";
 import { RankActivityFeed } from "@/components/domain/rank/rank-activity-feed";
+import { RankBossCard } from "@/components/domain/rank/rank-boss-card";
+import { RankChallengeHistory } from "@/components/domain/rank/rank-challenge-history";
 import { RankDomainGrid } from "@/components/domain/rank/rank-domain-grid";
 import { RankHeroCard } from "@/components/domain/rank/rank-hero-card";
 import { RankLadder } from "@/components/domain/rank/rank-ladder";
+import { RankQuestBoard } from "@/components/domain/rank/rank-quest-board";
 import { RankSeasonCard } from "@/components/domain/rank/rank-season-card";
 import { RankXpSplitCard } from "@/components/domain/rank/rank-xp-split-card";
+import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
 import { getRankOverview } from "@/lib/data/rank";
 import { getV2Settings } from "@/lib/data/v2-settings";
 
@@ -22,7 +26,11 @@ export const dynamic = "force-dynamic";
  * A failed read throws to the route error boundary rather than showing 0 XP.
  */
 export default async function RankPage() {
-  const [overview, settings] = await Promise.all([getRankOverview(), getV2Settings()]);
+  const [overview, challenges, settings] = await Promise.all([
+    getRankOverview(),
+    getRankChallengeOverview(),
+    getV2Settings(),
+  ]);
   const isVi = settings.language === "vi";
   const timezone = overview.season?.timezone ?? "UTC";
 
@@ -57,6 +65,30 @@ export default async function RankPage() {
         />
       </section>
 
+      <section className="mt-8" aria-labelledby="rank-challenges">
+        <div className="mb-3">
+          <h2 id="rank-challenges" className="font-display text-[24px] leading-tight">
+            {isVi ? "Thử thách mùa này" : "Season challenges"}
+          </h2>
+          <p className="mt-1 text-[12px] text-muted">
+            {isVi
+              ? "Nhiệm vụ ngày, tuần và trùm cá nhân. Tiến độ do máy chủ xác minh — không có nút nhận XP."
+              : "Daily, weekly and a personal boss. The server verifies every point of progress — there is no claim button."}
+          </p>
+        </div>
+
+        <div className="space-y-4">
+          <RankQuestBoard overview={challenges} isVi={isVi} />
+          {challenges.boss ? (
+            <RankBossCard
+              boss={challenges.boss}
+              isVi={isVi}
+              timezone={challenges.timezone}
+            />
+          ) : null}
+        </div>
+      </section>
+
       <section className="mt-8" aria-labelledby="rank-domains">
         <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
           <div>
@@ -76,6 +108,14 @@ export default async function RankPage() {
       <section className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <RankActivityFeed events={overview.recentEvents} isVi={isVi} timezone={timezone} />
         <RankLadder currentTier={overview.rank.tier} isVi={isVi} />
+      </section>
+
+      <section className="mt-8">
+        <RankChallengeHistory
+          history={challenges.history}
+          isVi={isVi}
+          timezone={challenges.timezone}
+        />
       </section>
     </div>
   );

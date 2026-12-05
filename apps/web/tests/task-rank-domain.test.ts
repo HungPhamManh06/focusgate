@@ -182,3 +182,75 @@ test("the task form rejects domains outside the canonical five", () => {
     assert.equal(parsed.success, false, `expected ${JSON.stringify(value)} to be rejected`);
   }
 });
+
+// ---------------------------------------------------------------------------
+// Phase 5 pre-flight: the inspector's Kind select had an `optional` value that
+// is not a TaskKind, so opening a Bonus task and saving silently corrupted (or
+// was rejected for) its kind. Regression coverage:
+//   * the canonical vocabulary is still must_do | should_do | bonus;
+//   * the inspector offers exactly those values;
+//   * a Bonus task survives an edit round-trip in the database.
+// ---------------------------------------------------------------------------
+
+test("the task form accepts every canonical kind and rejects `optional`", () => {
+  for (const kind of ["must_do", "should_do", "bonus"]) {
+    const parsed = taskFormSchema.safeParse(taskForm({ kind }));
+    assert.equal(parsed.success, true, `expected ${kind} to be accepted`);
+    assert.equal(parsed.success ? parsed.data.kind : null, kind);
+  }
+
+  const legacy = taskFormSchema.safeParse(taskForm({ kind: "optional" }));
+  assert.equal(legacy.success, false, "`optional` is not a TaskKind");
+});
+
+test("the task inspector Kind select only offers canonical TaskKind values", async () => {
+  const source = await readFile(
+    path.join(process.cwd(), "components", "domain", "task-inspector-drawer.tsx"),
+    "utf8",
+  );
+  const kindSelect = source.slice(source.indexOf('<Select name="kind"'));
+  const options = [...kindSelect.slice(0, 600).matchAll(/<option value="([^"]+)"/g)].map(
+    (match) => match[1],
+  );
+
+  assert.deepEqual(options, ["must_do", "should_do", "bonus"]);
+  assert.equal(source.includes('value="optional"'), false, "`optional` must not appear as a value");
+});
+
+test("a Bonus task keeps its kind through an edit and save", async () => {
+  await db.exec("begin");
+  let taskId: string;
+  try {
+    await db.query("select set_config('request.jwt.claim.sub', $1, true)", [USER_ID]);
+    await db.exec("set local role authenticated");
+    const created = await db.query<{ id: string; kind: string }>(
+      `insert into public.tasks
+         (user_id, title, category, kind, priority, estimated_minutes,
+          required_focus_minutes, rank_domain)
+       values ($1, 'Bonus task', 'other', 'bonus', 'low', 20, 0, 'personal')
+       returning id, kind::text as kind`,
+      [USER_ID],
+    );
+    assert.equal(created.rows[0]!.kind, "bonus");
+    taskId = created.rows[0]!.id;
+
+    // Exactly what the inspector submits: the same kind plus a new title.
+    const updated = await db.query<{ kind: string; title: string }>(
+      `update public.tasks set title = 'Bonus task (edited)', kind = 'bonus'
+        where id = $1 returning kind::text as kind, title`,
+      [taskId],
+    );
+    await db.exec("commit");
+    assert.equal(updated.rows[0]!.kind, "bonus");
+    assert.equal(updated.rows[0]!.title, "Bonus task (edited)");
+  } catch (error) {
+    await db.exec("rollback").catch(() => undefined);
+    throw error;
+  }
+
+  const stored = await db.query<{ kind: string }>(
+    "select kind::text as kind from public.tasks where id = $1",
+    [taskId],
+  );
+  assert.equal(stored.rows[0]!.kind, "bonus");
+});

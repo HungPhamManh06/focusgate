@@ -40,6 +40,11 @@ supabase/seed.sql                                                              d
 | `device_sync_states` | Offline cursors | `last_pulled_at`, `last_pushed_at`, `pending_changes` |
 | `rank_seasons` | LIFE RANK competitive windows | `season_number`, `starts_at`, `ends_at` (exclusive), `timezone_snapshot`, `status` |
 | `rank_xp_ledger` | Append-only XP history | `season_id`, `domain`, signed `xp`, `source`, `source_id`, unique `idempotency_key`, `earned_on` |
+| `rank_quest_templates` | Fixed system quest catalog (8 daily, 4 weekly) | `period`, `domain`, `metric`, `target`, `xp_reward`, `sort_order` |
+| `rank_quests` | Assigned quest instances | `user_id`, `season_id`, `period`, `period_key`, `progress`, `status`, `xp_granted`, unique `(user_id, period, period_key, template_id)` |
+| `rank_quest_contributions` | Verified source events per quest | unique `(quest_id, source_key)`, `amount` |
+| `rank_bosses` | One personal boss per user per season | unique `(user_id, season_id)`, `domain`, `target`, `progress`, `status`, `xp_granted` |
+| `rank_boss_contributions` | Verified focus events per boss | unique `(boss_id, source_key)`, `amount` |
 
 `tasks.rank_domain` (nullable, five LIFE RANK domains) is an explicit domain
 override; when it is NULL the task category is mapped (see §14).
@@ -479,3 +484,90 @@ timestamp or a non-array `domains`/`recentEvents` throws. A failed read
 therefore throws instead of rendering invented XP. Domain totals are rebuilt
 through `buildRankDomainStats`, the same aggregate helper the in-memory engine
 uses, so the SQL and event-list paths cannot drift apart.
+
+## 16. LIFE RANK quests and bosses (migration 0024)
+
+Additive: 0022 and 0023 are untouched. The only change to existing objects is
+`rank_xp_ledger_source_check`, which now also accepts `boss`, and a
+`create or replace` of `fn_rank_award_xp` that accepts it. Every cap and
+idempotency rule is identical.
+
+### 16.1 Tables
+
+| Table | Purpose |
+|---|---|
+| `rank_quest_templates` | The fixed catalog the engine assigns from. Rewards and targets exist only here; no client can choose one. |
+| `rank_quests` | One instance per `(user, period, period_key, template)`. Snapshots the template text so edits never rewrite history. |
+| `rank_quest_contributions` | Append-only verified source events; `unique (quest_id, source_key)` is the deduplication boundary. |
+| `rank_bosses` | One personal boss per `(user, season)`; `unique (user_id, season_id)`. |
+| `rank_boss_contributions` | Append-only boss damage; `unique (boss_id, source_key)`. |
+
+Key constraints: `progress <= target`, `starts_at < expires_at`, a completed
+row must have `completed_at` and a non-completed row must not, one active season
+per user still holds, and the composite `(season_id, user_id)` foreign key keeps
+a quest or boss from pointing at another user's season.
+
+### 16.2 Assignment
+
+`fn_rank_ensure_quests(user, season, period)`:
+
+1. takes a per-user/per-period advisory lock;
+2. expires rows whose window ended and rows bound to an older season;
+3. returns if an active assignment already covers `now()` — so a timezone change
+   mid-period never rewrites what the user is working on;
+4. derives the period window with `fn_rank_period_window` (local calendar
+   boundaries, Monday-based weeks) and returns if that `period_key` is already
+   assigned;
+5. rotates deterministically through the ordered catalog with
+   `hash(user, period_key, period)` and inserts `on conflict do nothing`.
+
+`fn_rank_ensure_boss(user, season)` inserts one boss per season, derived from a
+hash of `(user, season)`, and expires any active boss from another season.
+
+### 16.3 Progress
+
+`fn_rank_process_task_completion` and `fn_rank_process_focus_completion` run
+from AFTER triggers (`trg_rank_challenge_task_completion`,
+`trg_rank_challenge_focus_completion`) with the same WHEN clauses as the 0022 XP
+triggers. They select the active quests of the verified domain and metric, then
+call `fn_rank_quest_contribute` / `fn_rank_boss_contribute`.
+
+Each contribution function locks its row `FOR UPDATE`, inserts the source event
+under the unique key, and only then advances `progress`. Reaching the target
+flips the status, records `completed_at` / `defeated_at`, calls
+`fn_rank_award_xp` with source `quest` / `boss` and the row id, and stores the
+actual `xp` from the result in `xp_granted`. All of it is one transaction: a
+failed award rolls the completion back.
+
+### 16.4 Security
+
+- RLS on every new table; `authenticated` can `SELECT` its own rows only.
+- `INSERT/UPDATE/DELETE` is revoked from `authenticated` and `anon`, and a guard
+trigger rejects any write that did not set the transaction-local
+`focusgate.rank` flag.
+- `rpc_get_rank_challenges()` is the only client entry point: no arguments,
+`authenticated` only, reads and materialises the caller's own rows.
+- Every helper (`fn_rank_ensure_*`, `fn_rank_*_contribute`,
+`fn_rank_process_*`, `fn_rank_quest_payload`, the trigger functions) is revoked
+from `public`, `anon` and `authenticated`, and uses
+`set search_path = public, pg_temp`.
+- Rewards come only from `rank_quest_templates` / the boss constants; there is
+no function that accepts a progress amount, a damage amount or an XP amount
+from a client.
+
+### 16.5 Verification
+
+`scripts/verify-db.mjs` applies migration 0024 and checks the challenge schema,
+RLS, direct-write rejection, anon denial and internal-helper privileges.
+`apps/web/tests/rank-challenges.test.ts` exercises assignment, every metric,
+expiry, completion-once, cap behaviour, boss lifecycle and payload mapping on
+PGlite. PGlite is a single connection, so neither proves concurrent writes on
+two live connections.
+
+### 16.6 Economy note
+
+Quests and bosses share the existing 120 XP/day cap. The seasonal maximum is
+still `120 × 30 = 3,600` XP, below the 4,300 Grandmaster threshold; that
+limitation and the recommended fix are documented in
+`docs/RANK_ECONOMY_AUDIT.md`. Phase 5 does not change the cap, the season length
+or any threshold.

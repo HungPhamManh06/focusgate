@@ -226,6 +226,12 @@ session running after revocation.
 | … kind `should_do` | 10 |
 | … kind `bonus` | 5 |
 | `rpc_complete_focus_session` with `is_valid` and a linked task | `floor(creditedMinutes / 25) * 5` |
+| Quest reaching its target (source `quest`, source id = quest id) | template reward: 20 / 40 / 70 / 120 |
+| Season boss progress reaching its target (source `boss`) | 150 |
+
+Quest and boss rewards use the same engine, the same idempotency rules and the
+same 120 XP/day cap as task and focus XP. A reward can be paid partially or not
+at all; the challenge rows store the actual amount (`xp_granted`).
 
 There is no client-callable XP RPC. Completing the verified event is the only
 way to earn XP; the amount, domain and daily cap are decided by the backend.
@@ -285,6 +291,87 @@ sessions and invalid sessions award nothing. Clients read `rank_seasons` and
   `reward_ledger`.
 - The full history is paged by the server data layer
   (`getRankXpHistory(limit, cursor)`, at most 50 rows per page), not by this RPC.
+
+### `rpc_get_rank_challenges() → jsonb`
+
+One read for the challenge sections of `/rank`.
+
+```json
+{
+  "seasonId": "uuid",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "daily": [
+    {
+      "id": "uuid",
+      "title": "Study sprint",
+      "titleVi": "Chặng học tập",
+      "description": "Complete 3 study tasks today.",
+      "descriptionVi": "Hoàn thành 3 nhiệm vụ học tập hôm nay.",
+      "domain": "knowledge",
+      "difficulty": "easy",
+      "metric": "tasks_completed",
+      "target": 3,
+      "progress": 1,
+      "xpReward": 20,
+      "period": "daily",
+      "periodKey": "2026-12-04",
+      "seasonId": "uuid",
+      "startsAt": "2026-12-03T17:00:00Z",
+      "expiresAt": "2026-12-04T17:00:00Z",
+      "status": "active",
+      "completedAt": null,
+      "xpGranted": 0
+    }
+  ],
+  "weekly": [],
+  "boss": {
+    "id": "uuid",
+    "title": "The Iron Guardian",
+    "titleVi": "Vệ Binh Sắt",
+    "domain": "health",
+    "metric": "focus_minutes",
+    "target": 600,
+    "progress": 120,
+    "xpReward": 150,
+    "status": "active",
+    "startsAt": "2026-12-03T17:00:00Z",
+    "endsAt": "2027-01-02T17:00:00Z",
+    "defeatedAt": null,
+    "xpGranted": 0
+  },
+  "history": [],
+  "dailyXp": 35,
+  "dailyCap": 120,
+  "updatedAt": "2026-12-04T10:00:00Z"
+}
+```
+
+- No parameters: `auth.uid()` only. There is no user id to pass or spoof.
+- Idempotent: the call materialises the caller's current daily/weekly
+  assignments and season boss if missing (behind a per-user advisory lock).
+  Repeating it never creates a second batch and never awards XP by itself.
+- `daily` / `weekly` contain the current period's `active` and `completed`
+  quests. `history` contains at most twelve finished (completed or expired)
+  periods, newest first — the whole challenge ledger is never returned.
+- `progress` and `xpGranted` are database values. `xpReward` is the configured
+  reward; `xpGranted` is what the daily cap actually allowed (0 is possible).
+- Internal keys (idempotency keys, contribution source keys) are never exposed.
+- Execute is granted to `authenticated` only; `anon` is denied.
+
+### Challenge progress (never sent by a client)
+
+There is no progress, damage or claim RPC. Progress is written by database
+triggers on the same verified transitions that award rank XP:
+
+| Metric | Verified event |
+|---|---|
+| `tasks_completed` | `daily_plan_tasks.completed_at` NULL → NOT NULL |
+| `focus_minutes` | focus session → `completed` + `is_valid` + `credited_minutes > 0` + linked task |
+| `sessions` | same focus transition |
+| `days` | any of the above, once per local date |
+
+A contribution only counts when the task's effective domain matches the quest
+(or boss) domain, and the same source event can never contribute twice.
 
 ### Rank domain on tasks (`tasks.rank_domain`)
 

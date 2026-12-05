@@ -37,8 +37,8 @@ export function RankTierProgress({
               ? "Đỉnh bảng — không còn hạng cao hơn"
               : "Peak tier — no rank above"
             : isVi
-              ? `Còn ${xpToNextTier.toLocaleString("vi-VN")} XP → ${rankTierLabel(nextTier)}`
-              : `${xpToNextTier.toLocaleString("en-US")} XP → ${rankTierLabel(nextTier)}`}
+              ? `Còn ${xpToNextTier.toLocaleString("vi-VN")} XP → ${rankTierLabel(nextTier, true)}`
+              : `${xpToNextTier.toLocaleString("en-US")} XP → ${rankTierLabel(nextTier, false)}`}
         </span>
       </div>
     </div>

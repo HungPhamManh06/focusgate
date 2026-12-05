@@ -125,6 +125,40 @@ a link to the newest page — it is never silently replaced with page one. An
 empty first page shows the empty state; when `nextCursor` is null the footer
 says the history has ended.
 
+## 6.1. Challenge sections (`/rank`, Phase 5)
+
+`/rank` also calls `getRankChallengeOverview()` (`lib/data/rank-challenges.ts`,
+`server-only`) in the same `Promise.all` as the overview. A failed read throws;
+the page never renders an invented "no quests" state.
+
+| Component (`components/domain/rank/`) | Renders |
+|---|---|
+| `rank-quest-board.tsx` | daily quests (3) and weekly quests (2), plus today's XP usage against the cap |
+| `rank-quest-card.tsx` | title, domain, difficulty, progress/target with a bar, configured reward, actual granted XP, remaining time, completed/expired state |
+| `rank-boss-card.tsx` | boss name, domain, health ring, remaining HP, contribution, reward, defeated/expired state |
+| `rank-challenge-history.tsx` | up to twelve finished periods with the XP actually granted |
+| `rank-challenge-empty-state.tsx` | genuine empty states for a section |
+| `rank-challenge-format.ts` | remaining-time wording, percent, reward description |
+
+Rules the UI follows:
+
+- **No claim button.** Completion is automatic and verified by the database; the
+  cards are display-only server-rendered components.
+- **Actual, not promised, XP.** A completed quest shows `xpGranted`. When the
+  daily cap paid less, the card says `+10 / 40 XP (daily cap)`; when it paid
+  nothing it says `Daily XP cap reached`. An active quest shows its configured
+  reward as a goal, never as earned XP.
+- Progress bars use the server's `progress / target`; nothing is estimated
+  client-side. The daily header bar shows `dailyXp / dailyCap` for the day.
+- Titles and descriptions come from the snapshot with `titleVi` /
+  `descriptionVi`, chosen by `getV2Settings().language`, so both languages are
+  covered without duplicating translations in components.
+- Layout: one column on mobile, two to three columns from `sm`/`xl`; the boss
+  card stacks its ring above the numbers below `sm`.
+- Values are validated in `rank-challenges-local.ts` before rendering: an
+  unknown metric/domain/status, a non-integer target, a negative XP value, a
+  broken timestamp or a completed row without `completedAt` throws.
+
 ## 7. Task → Rank domain selector
 
 `tasks.rank_domain` is an optional override. The task form (`task-form-dialog`)
@@ -141,3 +175,18 @@ to `NULL`, so the category mapping decides. This is how a `study` task can feed
 - Inline rename, priority cycling, duplication and the reschedule actions all
   send the current value back, so editing another field never clears an
   override. Tasks created before Phase 4 keep `rank_domain = NULL`.
+- The Task Inspector's **Kind** select offers exactly the canonical values
+  `must_do | should_do | bonus`. (It previously offered an invalid `optional`
+  value, which could corrupt a Bonus task's kind on save; Phase 5 fixed it and
+  `tests/task-rank-domain.test.ts` covers the round-trip.)
+
+## 8. Local verification notes
+
+- `npm run db:verify` applies all 24 migrations to PGlite, including 0024
+  (quests, contributions, bosses, challenge RPC) and checks their RLS.
+- `apps/web/tests/rank-challenges.test.ts` exercises assignment, metrics,
+  expiry, cap behaviour and the boss lifecycle against real SQL. PGlite is a
+  single connection, so real multi-connection concurrency is not proven; the
+  unique indexes and advisory locks are inspected instead.
+- Supabase hosted behaviour has **not** been verified; only PGlite and the
+  local workspace ran here.

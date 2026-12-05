@@ -61,6 +61,13 @@ Grandmaster is open-ended: `nextTier`, `nextTierXp`, `xpToNextTier` and
 | Plan task completed, `should_do` | 10 |
 | Plan task completed, `bonus` | 5 |
 | Valid focus session with a linked task | `floor(creditedMinutes / 25) * 5` |
+| Quest completed (source `quest`, reward from its template) | 20 / 40 / 70 / 120 by difficulty |
+| Season boss defeated (source `boss`) | 150 |
+
+Quest and boss rewards are paid by the **same** `fn_rank_award_xp` engine, so
+they share the 120 XP/day allowance. A reward can therefore be paid partially,
+or not at all, on a day that is already full; the row records what was actually
+paid. See §10 and `docs/RANK_ECONOMY_AUDIT.md`.
 
 The ledger is append-only. A negative row can only be written as an
 `adjustment` by an audited server path (there is no client action for it), and a
@@ -136,8 +143,8 @@ truncating labels; the active destination is scrolled into view.
 ```bash
 npm run shared:typecheck
 npm run typecheck
-npm run test          # apps/web: engine, data layer, task domain
-npm run db:verify     # 197 RLS/reward/focus/rank checks on PGlite
+npm run test          # apps/web: engine, data layer, task domain, challenges
+npm run db:verify     # RLS/reward/focus/rank/challenge checks on PGlite
 npm run web:build
 ```
 
@@ -149,13 +156,100 @@ invalid payloads, negative adjustments, season vs lifetime separation, ties in
 covers automatic mapping, the English override, every override, NULL
 compatibility and invalid domains.
 
+`apps/web/tests/rank-challenges.test.ts` adds 26 checks: assignment determinism
+and replay, local-day and Monday-start periods, timezone-change stability, a new
+period after the previous one ends, every metric, domain filtering, invalid and
+cancelled sessions, duplicate source events, expiry, one-time completion, partial
+and fully capped rewards, boss damage/dedupe/defeat/rollover, RLS, direct-write
+rejection, anon denial and strict payload mapping.
+
 Known limit: PGlite is a single connection, so concurrency (two sessions
-awarding XP at once) is not proven here; the daily-cap logic and the advisory
-lock are verified logically and in `db:verify`. Nothing has been exercised on
-hosted Supabase yet — that needs a real project and credentials.
+awarding XP at once, or two real requests racing quest assignment) is not proven
+here; the daily-cap logic, the assignment lock and the unique indexes are
+verified logically and in `db:verify`. Nothing has been exercised on hosted
+Supabase yet — that needs a real project and credentials.
 
-## 9. Not in Phase 4
+## 9. Quests and bosses (Phase 5)
 
-Quests, weekly bosses, achievements, unlock rewards, multi-user leaderboards,
-seasonal reward distribution, any client XP award endpoint, XP formula changes
-and Reward Wallet changes.
+### Lifecycle
+
+```
+assignment (idempotent) → active → completed  (target reached, XP awarded once)
+                              ↘ expired     (period ended or season rolled over)
+```
+
+- Every quest belongs to one of the five domains and one metric.
+- `xpGranted` is what the database actually paid; `xpReward` is the template
+  reward. They differ when the daily cap is partly or fully used.
+- There is no claim action and no client-callable progress or XP endpoint.
+
+### Periods and timezone snapshots
+
+| Period | Window | Key |
+|---|---|---|
+| `daily` | one local calendar date | the local date, `YYYY-MM-DD` |
+| `weekly` | Monday 00:00 → next Monday 00:00 (local) | the Monday's local date |
+
+Both windows use the timezone snapshot taken at assignment time and are stored
+as absolute `starts_at` / `expires_at` (exclusive). Changing the profile zone
+does not rewrite an active assignment: the existing quests keep their own
+boundaries and period key; only the next assignment uses the new zone. The first
+local day after such a change can be a partial day — documented, not hidden.
+
+### Assignment
+
+- Templates live in `rank_quest_templates` (8 daily, 4 weekly). Three daily and
+two weekly quests are assigned from that fixed catalog.
+- Selection is deterministic: `hash(user_id, period_key, period)` picks a start
+offset in the ordered catalog, then walks it. The same user always receives the
+same set for the same period; two users get different sets.
+- `unique (user_id, period, period_key, template_id)` plus a per-user/per-period
+  advisory lock make assignment idempotent. A page refresh, a second device or a
+  replayed RPC never creates a new batch.
+- Templates are snapshotted onto the instance (title/description in EN and VI),
+  so editing a template never rewrites history.
+
+### Verified progress sources
+
+| Metric | Verified event | Amount |
+|---|---|---|
+| `tasks_completed` | `daily_plan_tasks.completed_at` NULL → NOT NULL | 1 |
+| `focus_minutes` | session → `completed`, `is_valid`, `credited_minutes > 0`, linked task | `credited_minutes` |
+| `sessions` | same transition | 1 |
+| `days` | any qualifying verified event | 1 per local date |
+
+A contribution only counts when the effective domain matches the quest domain,
+using the same `fn_rank_effective_domain` the XP trigger uses (task override,
+else category mapping, else the linked task's domain). Cancelled sessions,
+invalid sessions, unlinked sessions, expired quests and replayed events never
+contribute. Deduplication is a `unique (quest_id, source_key)` row, where the key
+is `task:<plan task id>`, `focus:<session id>` or `day:<local date>`.
+
+### Boss
+
+- One personal boss per user per **season** (`unique (user_id, season_id)`),
+  never global and never shared.
+- Metric is always `focus_minutes`; only verified credited minutes in the boss
+  domain deal damage. The domain and the title are derived deterministically
+  from `(user, season)`.
+- Target: 600 minutes. Reward: 150 XP (subject to the cap).
+- Defeat happens once, in the same transaction as the last contribution; the
+  award uses source `boss` with the boss id, so replaying is a no-op.
+- On season rollover the old boss becomes `expired` and a new boss starts at 0
+  progress. Old progress never carries over.
+
+### Read API
+
+`getRankChallengeOverview()` → `rpc_get_rank_challenges()` returns the current
+daily and weekly quests, the boss, the twelve most recent finished periods, and
+`dailyXp` / `dailyCap`. It takes no arguments, is `authenticated`-only and never
+writes XP by itself (it only materialises the caller's own assignments).
+
+## 10. Not in Phase 5
+
+Achievements and badges, titles and cosmetics, Reward Wallet integration,
+global or PvP leaderboards, multiplayer bosses, AI-generated quests,
+client-chosen rewards, client-side XP awarding, a new task manager and a new
+focus timer. The XP economy limitation (3,600 XP maximum vs a 4,300 Grandmaster
+threshold) is documented in `docs/RANK_ECONOMY_AUDIT.md` and is **not** changed
+here.

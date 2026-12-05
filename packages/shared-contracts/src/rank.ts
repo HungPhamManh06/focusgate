@@ -26,6 +26,15 @@ export type RankQuestDifficulty = "easy" | "medium" | "hard" | "epic";
 
 export type RankQuestMetric = "focus_minutes" | "tasks_completed" | "sessions" | "days";
 
+/** A quest instance is either a daily or a weekly challenge. */
+export type RankQuestPeriod = "daily" | "weekly";
+
+/** Lifecycle of one assigned quest. Expired quests never accept progress. */
+export type RankQuestStatus = "active" | "completed" | "expired";
+
+/** Lifecycle of a season boss. */
+export type RankBossStatus = "active" | "defeated" | "expired";
+
 /**
  * Where an XP event came from. Phase 1 only defines the vocabulary; awarding
  * XP is a Phase 2+ server responsibility.
@@ -37,6 +46,7 @@ export type RankXpSource =
   | "streak"
   | "achievement"
   | "season"
+  | "boss"
   | "adjustment";
 
 /** A 30-day competitive window. `endsAt` is exclusive. */
@@ -152,18 +162,81 @@ export interface RankOverview {
   updatedAt: string;
 }
 
+/**
+ * One assigned quest instance (Phase 5).
+ *
+ * `progress` and `xpGranted` are written by the database progress engine, never
+ * by a client. `xpReward` is the configured reward; `xpGranted` is what the
+ * server actually paid after the shared daily XP cap, so the two can differ
+ * (including `xpGranted = 0` when the cap was already used up).
+ */
 export interface RankQuest {
   id: string;
   title: string;
+  /** Vietnamese title; absent payloads fall back to `title`. */
+  titleVi?: string | null;
   description: string | null;
+  descriptionVi?: string | null;
   domain: RankDomain;
   difficulty: RankQuestDifficulty;
   metric: RankQuestMetric;
   /** How much of `metric` the quest requires. */
   target: number;
+  /** Verified progress towards `target`, capped at `target`. */
+  progress: number;
   xpReward: number;
+  period: RankQuestPeriod;
+  /** Stable period identity, e.g. `2026-12-04` (daily) or the Monday date (weekly). */
+  periodKey: string;
   seasonId: string | null;
-  expiresAt: string | null;
+  startsAt: string;
+  /** Exclusive: at this instant the quest is over. */
+  expiresAt: string;
+  status: RankQuestStatus;
+  completedAt: string | null;
+  /** XP the database actually awarded (0 until completed, or when fully capped). */
+  xpGranted: number;
+}
+
+/**
+ * The user's personal season boss. One per user per season, always focus-time
+ * driven: only verified `credited_minutes` in the boss domain deal damage.
+ */
+export interface RankBoss {
+  id: string;
+  title: string;
+  titleVi?: string | null;
+  description: string | null;
+  descriptionVi?: string | null;
+  domain: RankDomain;
+  metric: RankQuestMetric;
+  target: number;
+  progress: number;
+  xpReward: number;
+  status: RankBossStatus;
+  startsAt: string;
+  endsAt: string;
+  defeatedAt: string | null;
+  xpGranted: number;
+}
+
+/**
+ * One read for the challenge sections of the rank dashboard: the current daily
+ * and weekly assignments, the season boss, recently finished quests and the
+ * day's XP allowance. `dailyXp`/`dailyCap` explain a partial quest payout.
+ */
+export interface RankChallengeOverview {
+  userId: string;
+  seasonId: string;
+  timezone: string;
+  daily: RankQuest[];
+  weekly: RankQuest[];
+  boss: RankBoss | null;
+  /** Past-period quests, newest completion first. Bounded by the read RPC. */
+  history: RankQuest[];
+  dailyXp: number;
+  dailyCap: number;
+  updatedAt: string;
 }
 
 export interface RankAchievement {

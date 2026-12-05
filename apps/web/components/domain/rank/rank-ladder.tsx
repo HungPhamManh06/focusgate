@@ -2,6 +2,7 @@ import type { RankTier } from "@focusgate/shared-contracts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RANK_TIERS } from "@/lib/domain/rank-config";
 import { cn } from "@/lib/utils";
+import { rankTierLabel } from "./rank-labels";
 import { rankTierVisual } from "./rank-visuals";
 
 /**
@@ -47,7 +48,9 @@ export function RankLadder({
                     className={cn("size-2 shrink-0 rounded-full", current ? "" : "opacity-60")}
                     style={{ backgroundColor: visual.hex }}
                   />
-                  <span className={cn("truncate", current && visual.text)}>{tier.label}</span>
+                  <span className={cn("truncate", current && visual.text)}>
+                    {rankTierLabel(tier.tier, isVi)}
+                  </span>
                   {current ? (
                     <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.5 text-[9.5px] font-medium text-accent">
                       {isVi ? "Bạn" : "You"}

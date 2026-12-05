@@ -1,6 +1,9 @@
 import type {
   RankDomain,
   RankQuestDifficulty,
+  RankQuestMetric,
+  RankQuestPeriod,
+  RankQuestStatus,
   RankTier,
   RankXpSource,
 } from "@focusgate/shared-contracts";
@@ -61,11 +64,36 @@ export const RANK_XP_SOURCES: readonly RankXpSource[] = [
   "streak",
   "achievement",
   "season",
+  "boss",
   "adjustment",
 ];
 
 /** Default competitive season length. */
 export const DEFAULT_RANK_SEASON_DAYS = 30;
+
+/** Closed vocabularies a challenge payload is validated against. */
+export const RANK_QUEST_DIFFICULTIES: readonly RankQuestDifficulty[] = [
+  "easy",
+  "medium",
+  "hard",
+  "epic",
+];
+
+/** Metrics a verified database event can move. */
+export const RANK_QUEST_METRICS: readonly RankQuestMetric[] = [
+  "focus_minutes",
+  "tasks_completed",
+  "sessions",
+  "days",
+];
+
+export const RANK_QUEST_PERIODS: readonly RankQuestPeriod[] = ["daily", "weekly"];
+
+export const RANK_QUEST_STATUSES: readonly RankQuestStatus[] = [
+  "active",
+  "completed",
+  "expired",
+];
 
 /** Base XP per quest difficulty, before any seasonal multiplier. */
 export const RANK_QUEST_BASE_XP: Record<RankQuestDifficulty, number> = {
@@ -74,3 +102,11 @@ export const RANK_QUEST_BASE_XP: Record<RankQuestDifficulty, number> = {
   hard: 70,
   epic: 120,
 };
+
+/**
+ * Shared daily positive-XP cap, mirroring `c_daily_cap` in `fn_rank_award_xp`.
+ * Quest and boss rewards consume this same allowance, so a configured reward can
+ * be paid partially (or not at all) on a busy day. Display only: the database
+ * remains authoritative.
+ */
+export const RANK_DAILY_XP_CAP = 120;

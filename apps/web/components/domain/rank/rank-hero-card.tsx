@@ -23,7 +23,7 @@ export function RankHeroCard({
   const { rank, seasonXp, season } = overview;
   const tier = getRankTierConfig(rank.tier);
   const visual = rankTierVisual(rank.tier);
-  const nextTierLabel = rank.nextTier ? rankTierLabel(rank.nextTier) : null;
+  const nextTierLabel = rank.nextTier ? rankTierLabel(rank.nextTier, isVi) : null;
   const hasXp = seasonXp > 0;
 
   return (

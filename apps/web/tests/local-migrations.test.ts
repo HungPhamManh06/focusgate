@@ -140,6 +140,7 @@ test("Scenario A — Existing 0005 upgrade: supersedes 0006, applies 0007+0008, 
     "20260101000021_device_commands.sql",
     "20260101000022_rank_system.sql",
     "20260101000023_rank_read_api.sql",
+    "20260101000024_rank_challenges.sql",
   ]);
   assert.deepEqual(res.recovered, []);
 
@@ -269,6 +270,7 @@ test("Scenario B — Real existing 0006 upgrade: preserves 0006 marker as '1', r
     "20260101000021_device_commands.sql",
     "20260101000022_rank_system.sql",
     "20260101000023_rank_read_api.sql",
+    "20260101000024_rank_challenges.sql",
   ]);
 
   const marker0006 = await db.query<{ value: string }>(
@@ -360,6 +362,7 @@ test("Scenario C — Interrupted 0005 upgrade: recovers 0006 as 'superseded_by_0
     "20260101000021_device_commands.sql",
     "20260101000022_rank_system.sql",
     "20260101000023_rank_read_api.sql",
+    "20260101000024_rank_challenges.sql",
   ]);
 
   const marker0006 = await db.query<{ value: string }>(
@@ -447,6 +450,7 @@ test("Scenario D — Failure before 0007 completes: keeps pending_supersede, nev
     "20260101000021_device_commands.sql",
     "20260101000022_rank_system.sql",
     "20260101000023_rank_read_api.sql",
+    "20260101000024_rank_challenges.sql",
     ]);
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
@@ -499,6 +503,7 @@ test("Scenario E — Existing 0007 database & Fresh 0001..0008: applies 0008 onl
     "20260101000021_device_commands.sql",
     "20260101000022_rank_system.sql",
     "20260101000023_rank_read_api.sql",
+    "20260101000024_rank_challenges.sql",
   ]);
   assert.deepEqual(res0007.superseded, []);
 
@@ -507,10 +512,10 @@ test("Scenario E — Existing 0007 database & Fresh 0001..0008: applies 0008 onl
   assert.deepEqual(repeat0007.superseded, []);
   await db0007.close();
 
-  // 2. Fresh 0001..0022 installation
+  // 2. Fresh 0001..0024 installation
   const dbFresh = await createBootstrappedDb();
   const freshFirst = await applyLocalMigrations(dbFresh, MIGRATIONS_DIR);
-  assert.equal(freshFirst.applied.length, 23);
+  assert.equal(freshFirst.applied.length, 24);
   assert.deepEqual(freshFirst.superseded, []);
 
   const freshSecond = await applyLocalMigrations(dbFresh, MIGRATIONS_DIR);

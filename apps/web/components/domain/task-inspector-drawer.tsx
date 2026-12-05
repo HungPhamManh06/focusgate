@@ -135,7 +135,7 @@ export function TaskInspectorDrawer({
                 <Select name="kind" defaultValue={task.kind}>
                   <option value="must_do">{isVi ? "Bắt buộc" : "Must-do"}</option>
                   <option value="should_do">{isVi ? "Nên làm" : "Should-do"}</option>
-                  <option value="optional">{isVi ? "Tùy chọn" : "Optional"}</option>
+                  <option value="bonus">{isVi ? "Thưởng thêm" : "Bonus"}</option>
                 </Select>
               </div>
               <div>

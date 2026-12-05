@@ -41,6 +41,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000021_device_commands.sql",
   "supabase/migrations/20260101000022_rank_system.sql",
   "supabase/migrations/20260101000023_rank_read_api.sql",
+  "supabase/migrations/20260101000024_rank_challenges.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -2906,6 +2907,182 @@ check(
   "rank schema: one active season is enforced by a unique index",
   rankActiveIndex === 1,
   `indexes=${rankActiveIndex}`,
+);
+
+// ---------------------------------------------------------------------------
+// LIFE RANK quests and bosses (migration 0024)
+// ---------------------------------------------------------------------------
+// A read-only snapshot of the challenge sections for one signed-in user.
+async function rankChallenges(userId) {
+  return asUser(userId, async () => {
+    const res = await db.query("select public.rpc_get_rank_challenges() as res");
+    return res.rows[0].res;
+  });
+}
+
+const challengeUser = USER_RANK_READ;
+const challenges = await rankChallenges(challengeUser);
+check(
+  "rank challenges: a new account gets three daily quests, two weekly and a boss",
+  challenges.daily.length === 3 &&
+    challenges.weekly.length === 2 &&
+    challenges.boss &&
+    challenges.boss.status === "active" &&
+    challenges.boss.progress === 0,
+  JSON.stringify({
+    daily: challenges.daily?.length,
+    weekly: challenges.weekly?.length,
+    boss: challenges.boss?.status,
+  }),
+);
+check(
+  "rank challenges: quest windows are local-day and Monday-based",
+  challenges.daily.every(
+    (q) =>
+      q.period === "daily" &&
+      Date.parse(q.startsAt) < Date.parse(q.expiresAt) &&
+      new Date(`${challenges.weekly[0].periodKey}T00:00:00Z`).getUTCDay() === 1,
+  ),
+  JSON.stringify(challenges.weekly.map((q) => q.periodKey)),
+);
+check(
+  "rank challenges: internal keys and raw columns are not exposed",
+  !Object.prototype.hasOwnProperty.call(challenges.daily[0], "idempotency_key") &&
+    !Object.prototype.hasOwnProperty.call(challenges.daily[0], "idempotencyKey") &&
+    typeof challenges.daily[0].xpGranted === "number" &&
+    typeof challenges.daily[0].progress === "number" &&
+    typeof challenges.boss.xpGranted === "number",
+  JSON.stringify(Object.keys(challenges.daily[0])),
+);
+
+const challengeReplay = await rankChallenges(challengeUser);
+check(
+  "rank challenges: a repeated read never creates a new assignment",
+  JSON.stringify(challengeReplay.daily.map((q) => q.id)) ===
+    JSON.stringify(challenges.daily.map((q) => q.id)) &&
+    challengeReplay.boss.id === challenges.boss.id,
+  JSON.stringify(challengeReplay.daily.map((q) => q.id)),
+);
+
+const challengeRewardBefore = await asSuperuser(async () => {
+  const res = await db.query("select count(*)::int as n from public.reward_ledger");
+  return res.rows[0].n;
+});
+await rankChallenges(challengeUser);
+const challengeRewardAfter = await asSuperuser(async () => {
+  const res = await db.query("select count(*)::int as n from public.reward_ledger");
+  return res.rows[0].n;
+});
+check(
+  "rank challenges: the read never writes XP or the reward wallet",
+  challengeRewardAfter === challengeRewardBefore,
+  JSON.stringify({ before: challengeRewardBefore, after: challengeRewardAfter }),
+);
+
+await expectError(
+  "rank challenges: the RPC takes no user id (no cross-user argument surface)",
+  () => asUser(challengeUser, () => db.query("select public.rpc_get_rank_challenges($1)", [USER_RANK])),
+  "does not exist",
+);
+
+await expectError(
+  "rank challenges: clients cannot insert quests directly",
+  () => asUser(challengeUser, () => db.query(
+    `insert into public.rank_quests
+       (user_id, template_id, season_id, title_en, title_vi, description_en, description_vi,
+        domain, difficulty, metric, target, xp_reward, period, period_key,
+        starts_at, expires_at, timezone_snapshot)
+     select $1, id, (select id from public.rank_seasons where user_id = $1 limit 1),
+            'forged', 'forged', 'forged', 'forged', 'knowledge', 'easy',
+            'focus_minutes', 10, 20, 'daily', 'forged-key-0001',
+            now(), now() + interval '1 day', 'UTC'
+       from public.rank_quest_templates limit 1`,
+    [challengeUser],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank challenges: clients cannot update their quests",
+  () => asUser(challengeUser, () => db.query(
+    "update public.rank_quests set xp_granted = 9999 where user_id = $1",
+    [challengeUser],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank challenges: clients cannot modify their boss",
+  () => asUser(challengeUser, () => db.query(
+    "update public.rank_bosses set status = 'defeated' where user_id = $1",
+    [challengeUser],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank challenges: the assignment helper is internal",
+  () => asUser(challengeUser, () => db.query(
+    "select public.fn_rank_ensure_quests($1, (select id from public.rank_seasons where user_id = $1 limit 1), 'daily')",
+    [challengeUser],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank challenges: the progress helper is internal",
+  () => asUser(challengeUser, () => db.query(
+    "select public.fn_rank_quest_contribute($1, $1, 'forged-source-key', 999)",
+    [challengeUser],
+  )),
+  "permission denied",
+);
+
+await expectError(
+  "rank challenges: even a privileged writer must go through the challenge engine",
+  () => asSuperuser(() => db.query(
+    "update public.rank_bosses set progress = 600 where user_id = $1",
+    [challengeUser],
+  )),
+  "backend only",
+);
+
+await asUser(USER_RANK_OTHER, async () => {
+  const quests = await db.query(
+    "select count(*)::int as n from public.rank_quests where user_id = $1",
+    [challengeUser],
+  );
+  const bosses = await db.query(
+    "select count(*)::int as n from public.rank_bosses where user_id = $1",
+    [challengeUser],
+  );
+  check(
+    "rank challenges: RLS hides another user's quests and boss",
+    quests.rows[0].n === 0 && bosses.rows[0].n === 0,
+    `quests=${quests.rows[0].n}, bosses=${bosses.rows[0].n}`,
+  );
+});
+
+await db.exec("reset role; set role anon;");
+await expectError(
+  "rank challenges: anon cannot read the challenge overview",
+  () => db.query("select public.rpc_get_rank_challenges()"),
+  "permission denied",
+);
+await db.exec("reset role");
+
+const challengeIndexes = await asSuperuser(async () => {
+  const res = await db.query(
+    `select count(*)::int as n from pg_indexes
+      where schemaname = 'public'
+        and indexname in ('rank_bosses_one_per_season', 'rank_quests_period_unique')`,
+  );
+  return res.rows[0].n;
+});
+check(
+  "rank challenges: one boss per season and one quest batch are enforced by unique indexes",
+  challengeIndexes === 2,
+  `indexes=${challengeIndexes}`,
 );
 
 await db.close();
