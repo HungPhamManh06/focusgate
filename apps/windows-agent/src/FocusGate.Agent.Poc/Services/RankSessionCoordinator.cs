@@ -384,7 +384,8 @@ public sealed class RankSessionCoordinator : IDisposable
                     snapshot.AccessToken,
                     snapshot.UserId,
                     snapshot.DeviceId,
-                    requestCts.Token);
+                    requestCts.Token,
+                    canPersistCache: () => IsCurrentRequest(myGen, snapshot, requestCts.Token));
             }
             catch (OperationCanceledException)
             {
@@ -452,7 +453,8 @@ public sealed class RankSessionCoordinator : IDisposable
                                 refreshed.AccessToken,
                                 snapshot.UserId,
                                 snapshot.DeviceId,
-                                requestCts.Token);
+                                requestCts.Token,
+                                canPersistCache: () => IsCurrentRequest(myGen, snapshot, requestCts.Token));
                         }
                         catch (OperationCanceledException)
                         {
