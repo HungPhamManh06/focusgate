@@ -78,8 +78,8 @@ public sealed class TrayAgentContext : ApplicationContext
                 _credentials = null;
                 _credentialStore.Clear();
             },
-            refreshSessionAsync: (refreshToken, ct) =>
-                _syncClient.RefreshSessionAsync(
+            refreshSessionAsync: async (refreshToken, ct) =>
+                await _syncClient.RefreshSessionAsync(
                     AgentSyncClient.DefaultSupabaseUrl,
                     AgentSyncClient.DefaultSupabaseAnonKey,
                     refreshToken,
