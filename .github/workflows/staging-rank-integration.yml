@@ -12,6 +12,11 @@ name: Rank integration (hosted staging)
 #
 # The script never prints the connection string; it prints only host/database and
 # refuses production-looking hosts plus the known production project ref.
+#
+# Strict mode (RANK_REQUIRE_COMPLETE=yes) is mandatory here: a missing secret, an
+# unreadable migration history, a skipped check, a race that did not run or an
+# empty run all fail the job. A staging run can never finish green without having
+# verified something.
 on:
   workflow_dispatch:
 
@@ -23,6 +28,7 @@ jobs:
     name: Rank RPCs, read-only proof and concurrency (staging)
     runs-on: ubuntu-latest
     environment: staging
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
@@ -31,19 +37,65 @@ jobs:
           node-version: "22"
           cache: "npm"
 
-      - run: npm ci
-
-      - name: Require an explicitly staging environment
+      # Fail before installing anything when the Environment is incomplete. A
+      # missing secret must never reach the harness as "nothing to do": that is
+      # the shape of a fake green run.
+      - name: Require the staging Environment and its database secret
         env:
           SUPABASE_ENV: ${{ vars.SUPABASE_ENV }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
-          if [ "$SUPABASE_ENV" != "staging" ]; then
-            echo "::error::Set the 'staging' Environment variable SUPABASE_ENV=staging. Refusing to run against a database that is not marked as staging."
+          fail() {
+            echo "::error::$1"
             exit 1
+          }
+
+          if [ "$SUPABASE_ENV" != "staging" ]; then
+            fail "Set the 'staging' Environment variable SUPABASE_ENV=staging. Refusing to run against a database that is not explicitly marked as staging."
           fi
 
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            fail "The 'staging' Environment has no SUPABASE_DB_URL secret. This workflow only verifies a real staging database; without one it fails instead of reporting a pass."
+          fi
+
+          # The value is never echoed. Only a refusal decision is printed.
+          case "$SUPABASE_DB_URL" in
+            *dyfdeceiszmxozdqugon*)
+              fail "SUPABASE_DB_URL points at the known production project. Add the staging connection string to the 'staging' Environment instead."
+              ;;
+          esac
+
+          if printf '%s' "$SUPABASE_DB_URL" | grep -Eqi '(^|[/.@:-])(prod|production)([/.:@?&=-]|$)'; then
+            fail "SUPABASE_DB_URL looks like a production host or database. Staging verification must not run against production."
+          fi
+
+          echo "staging Environment confirmed: SUPABASE_ENV=staging, database secret present"
+
+      - run: npm ci
+
+      # Strict mode: the harness fails on any missing prerequisite, unreadable
+      # migration history, skipped check or race that did not run.
       - name: Verify migrations, Rank RPC grants, 0029 read-only behaviour and concurrency
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           RANK_INTEGRATION_CONFIRM: "yes"
-        run: npm run db:integration:supabase
+          RANK_REQUIRE_COMPLETE: "yes"
+        run: |
+          set +e
+          npm run db:integration:supabase 2>&1 | tee rank-integration.log
+          status=${PIPESTATUS[0]}
+          set -e
+
+          # Defence in depth: even if the strict flag were dropped from the
+          # script, an unverified run may never finish green.
+          if grep -Eq '^(NOT RUN|SKIP)' rank-integration.log; then
+            echo "::error::the harness reported NOT RUN or SKIP, so nothing is verified"
+            exit 1
+          fi
+
+          if [ "$status" -ne 0 ]; then
+            echo "::error::the harness reported a failed or unexecuted check"
+            exit "$status"
+          fi
+
+          echo "hosted staging verification completed with every check executed"

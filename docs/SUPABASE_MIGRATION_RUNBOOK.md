@@ -326,19 +326,34 @@ Prerequisites:
 - a role allowed to read `supabase_migrations.schema_migrations`.
 
 ```bash
-SUPABASE_DB_URL="postgresql://…" RANK_INTEGRATION_CONFIRM=yes \
+SUPABASE_DB_URL="postgresql://…" \
+RANK_INTEGRATION_CONFIRM=yes \
+RANK_REQUIRE_COMPLETE=yes \
   npm run db:integration:supabase
 ```
+
+`RANK_REQUIRE_COMPLETE=yes` is **strict hosted-staging mode** and is the only
+mode that counts as staging evidence. In strict mode the script exits non-zero
+when the URL or confirmation is missing, the migration history cannot be read,
+any check is skipped, fewer than five races ran, nothing was executed at all, or
+the target looks like production. Without the flag it is a local convenience
+run: `SKIP`/`NOT RUN` are printed and are never counted as `PASS`.
 
 `scripts/verify-rank-concurrency.mjs` then:
 
 1. refuses a production-looking host/database and the known production project
-   ref, and prints only host/database (never the connection string);
-2. checks migrations `0001`–`0029` are recorded in order (`SKIP`, never `PASS`,
-   on a plain PostgreSQL instance without the Supabase tracking table);
-3. checks every Rank RPC from `0022`–`0029` resolves, and that both `0029` RPCs
-   are executable by `authenticated` and revoked from `anon`;
-4. checks RLS is enabled on all 12 Rank tables and the write guards are attached;
+   ref in every mode (exit non-zero, never a silent skip), and prints only
+   host/database (never the connection string);
+2. checks migrations `0001`–`0029` are read from
+   `supabase_migrations.schema_migrations`, present, unique and in order; a
+   database without that table gives `SKIP` (which is a failure in strict mode);
+3. checks every client Rank RPC from `0022`–`0029` resolves **by signature**
+   (`to_regprocedure`), that all nine are executable by `authenticated` and
+   refused to `anon`, and that the internal reward/evaluation engine is
+   executable by neither;
+4. checks RLS is enabled on every `rank_*` table discovered in the catalogue, and
+   that all 12 write guards carry the `INSERT OR UPDATE OR DELETE` mask, then
+   proves an authenticated `DELETE` on its own unlocks removes nothing;
 5. calls both `0029` RPCs as an authenticated user with **no** Rank data and
    asserts an empty overview plus an empty challenge contract, that
    `rank_seasons` / `rank_quests` / `rank_bosses` / `rank_xp_ledger` are
@@ -346,17 +361,22 @@ SUPABASE_DB_URL="postgresql://…" RANK_INTEGRATION_CONFIRM=yes \
 6. repeats the before/after comparison for a populated account (season, 3 daily,
    2 weekly quests, one boss);
 7. runs the five real cross-connection races (daily cap, idempotency key, quest
-   assignment, quest contribution, achievement unlock) plus the RLS checks;
-8. deletes every fixture it created, whatever the outcome.
+   assignment, quest contribution, achievement unlock) plus the RLS checks, and
+   fails in strict mode if fewer than five ran;
+8. deletes every fixture it created, whatever the outcome, and then verifies the
+   fixture users and rank rows are actually gone.
 
-It exits non-zero only on a failed check. `NOT RUN` (exit code 0) is printed when
-`SUPABASE_DB_URL` or `RANK_INTEGRATION_CONFIRM=yes` is missing — that is not a
-PASS.
+Exit codes: `0` only when every check passed (local mode may also exit `0` after a
+clean `NOT RUN`, which is explicitly **not** a PASS); `1` for a failed check, a
+production target, a connection failure, or any strict-mode violation. `SKIP` and
+`NOT RUN` are always printed as such and are never counted as `PASS`.
 
-Optional CI: `.github/workflows/staging-rank-integration.yml` is
-`workflow_dispatch`-only, runs in a protected `staging` Environment, and refuses
-to start unless the Environment variable `SUPABASE_ENV=staging`. It runs this same
-script; it never applies migrations and never deploys.
+CI: `.github/workflows/staging-rank-integration.yml` is `workflow_dispatch`-only,
+runs in a protected `staging` Environment, and fails before `npm ci` when
+`SUPABASE_ENV` is not `staging`, when `SUPABASE_DB_URL` is empty, or when the URL
+names the production project ref or a production-looking host. It then runs this
+script with `RANK_REQUIRE_COMPLETE=yes` and additionally fails if the log contains
+a `NOT RUN`/`SKIP` line. It never applies migrations and never deploys.
 
 **A staging PASS is not a production PASS.** Production needs §9.2 repeated on the
 production project plus the manual device checks in

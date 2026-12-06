@@ -17,13 +17,14 @@ Status legend:
 |---|---|
 | `npm run lint` | PASS |
 | `npm run typecheck` (web + shared contracts) | PASS |
-| `npm run test` | PASS — every workspace suite, including `rank-diagnostics-classification.test.ts` (16 tests) |
-| `npm run db:verify` | PASS — 0001–0029 applied, **262 passed, 0 failed** |
+| `npm run test` | PASS — every workspace suite, including `rank-diagnostics-classification.test.ts` (16 tests) and `rank-integration-strict-mode.test.ts` (7 tests) |
+| `npm run db:verify` | PASS — 0001–0029 applied, **266 passed, 0 failed** (adds RLS on all 13 rank tables, 12 write guards with DELETE coverage, the 9-signature grant matrix and the internal-engine revoke) |
+| `RANK_REQUIRE_COMPLETE=yes` harness guards (no database) | PASS — strict mode exits 1 on a missing URL, a missing confirmation, an unreachable database, a production ref or a production-looking host; the credential is never printed |
 | `npm run web:build` | PASS — `/rank`, `/rank/history`, `/rank/achievements`, `/api/agent/rank` built |
 | `node --check scripts/verify-rank-concurrency.mjs` | PASS |
 | `npm run db:integration:supabase` | **NOT RUN** — no `SUPABASE_DB_URL` for a staging project |
 | Windows Agent `dotnet test apps/windows-agent/FocusGate.Agent.slnx -c Release` | PASS — 27/27, including `RankClientTests` (one `MSB3277` WindowsBase version warning) |
-| Android `gradlew testPersonalDebugUnitTest testManagedDebugUnitTest` | **NOT RUN in Phase 9** — this machine has JDK 27 only; CI runs JDK 17. Physical devices NOT RUN. |
+| Android `:app:testPersonalDebugUnitTest --tests com.focusgate.app.rank.RankClientTest` | **NOT RUN** — attempted in Phase 9 and the build failed immediately: Gradle 8.13 launches on JDK 27 but the Android Gradle Plugin rejects it (`What went wrong: 27.0.1.0.3`). Needs JDK 17/21 (CI uses 17). Physical devices NOT RUN. |
 | Hosted staging: history, grants, 0029 read-only proof, concurrency | **NOT RUN** — needs a staging project |
 | Rank screens at 320/768/1440 px | **NOT RUN in Phase 9** (Phase 7–8: MANUAL, local dev server) |
 
@@ -207,24 +208,53 @@ staging verification are different results** — see runbook §9.5.
 - [ ] Apply migrations `0001`–`0029` with
       [SUPABASE_MIGRATION_RUNBOOK.md](./SUPABASE_MIGRATION_RUNBOOK.md).
 - [ ] Record the staging project ref and confirm it is not the production ref.
-- [ ] Run the runbook §9.2 SQL: migration history (29 rows), all eight Rank RPCs,
-      and the grant matrix. Every `to_regprocedure` must be non-null.
+- [ ] Run the runbook §9.2 SQL: migration history (29 rows), the nine client
+      Rank RPC signatures, and the grant matrix. Every `to_regprocedure` must be
+      non-null.
 - [ ] Run `database lint` / `supabase db advisors` and clear new security findings.
 
-### 9.2 Automated: `db:integration:supabase`
+### 9.2 Automated: `db:integration:supabase` (strict mode)
 
-- [ ] `SUPABASE_DB_URL=… RANK_INTEGRATION_CONFIRM=yes npm run db:integration:supabase`
-      → PASS on every check, including: migrations `0001`–`0029` in order, all
-      Rank RPCs from `0022`–`0029`, `0029` grants (`authenticated` yes, `anon`
-      no), RLS + guards, the empty-account read-only proof, the populated
-      read-only proof, the contract shape, the five races and the RLS matrix.
-- [ ] The script printed `SKIP` for a check that did not apply (e.g. no
-      `supabase_migrations` table). A `SKIP` is not a PASS; resolve or record it.
+Hosted staging is verified in **strict mode only**. Strict mode is what makes a
+missing prerequisite or a skipped check a failure instead of a green run:
+
+```bash
+SUPABASE_DB_URL="postgresql://…" \
+RANK_INTEGRATION_CONFIRM=yes \
+RANK_REQUIRE_COMPLETE=yes \
+  npm run db:integration:supabase
+```
+
+- [ ] Every check prints `PASS`; the summary line ends with
+      `[strict hosted staging]` and `0 failed`.
+- [ ] Migrations `0001`–`0029` are read from
+      `supabase_migrations.schema_migrations` on the staging project itself — not
+      inferred from the repository — and are present, unique and in order.
+- [ ] All nine client Rank RPCs resolve **by signature** and are executable by
+      `authenticated` and refused to `anon`; the internal reward/evaluation
+      engine is executable by neither role.
+- [ ] RLS is on for every `rank_*` table (13 today) and all 12 write guards
+      cover `INSERT OR UPDATE OR DELETE`; an authenticated `DELETE` on its own
+      unlocks removes nothing.
+- [ ] Both `0029` read-only RPCs return the empty contract for a fresh account
+      and the populated contract for an account with a season, 3 daily quests, 2
+      weekly quests and a boss, with an identical before/after snapshot of
+      seasons, quests, bosses, ledger and cosmetics.
+- [ ] The five races (daily cap, idempotency key, quest assignment, quest
+      contribution, achievement unlock) all ran; strict mode fails if fewer than
+      five execute.
+- [ ] The final `cleanup` check confirms every fixture user and rank row was
+      deleted, including after a failure.
+- [ ] There is **no** `SKIP` or `NOT RUN` line in the output. In strict mode
+      either one fails the run; do not hand-waive it as "environmental".
 - [ ] The output contains no connection string, password, JWT or service-role key
       (the script prints host/database only).
-- [ ] Optional CI: dispatch
-      `.github/workflows/staging-rank-integration.yml` from the protected
-      `staging` Environment (`SUPABASE_ENV=staging` + `SUPABASE_DB_URL`).
+- [ ] CI: dispatch `.github/workflows/staging-rank-integration.yml` from the
+      protected `staging` Environment. It fails before installing anything when
+      `SUPABASE_ENV` is not `staging`, when `SUPABASE_DB_URL` is empty, or when
+      the URL names the production project ref or a production-looking host, and
+      it runs the harness with `RANK_REQUIRE_COMPLETE=yes` plus an independent
+      `NOT RUN`/`SKIP` grep.
 
 ### 9.3 Manual on staging
 
@@ -315,6 +345,10 @@ row is **NOT** a pass, and nothing in this table may be filled in from a mock te
 | 5 | Staging migration history is `0001`–`0029`, in order | runbook §9.2a; harness history check | **NOT RUN** |
 | 6 | Release docs separate local, staging and production evidence | this file, runbook §9.5, roadmap Phase 9 | DONE |
 | 7 | Android and Windows smoke-tested against staging | §9.4 | **NOT RUN** |
+| 8 | The staging harness cannot report a false PASS: strict mode fails on a missing secret/confirmation, an unreachable database, an unreadable migration history, any `SKIP`, a race that did not run, a production target, or zero executed checks | `apps/web/tests/rank-integration-strict-mode.test.ts`, workflow guards | LOCAL PASS / HOSTED **NOT RUN** |
+| 9 | RLS on every `rank_*` table, all 12 write guards cover `INSERT/UPDATE/DELETE`, only `authenticated` can call client RPCs and the reward engine is revoked | `db:verify` (266 checks); harness | LOCAL PASS / HOSTED **NOT RUN** |
+| 10 | Cross-platform Rank payload agreement (season, XP, domains, quests, boss, achievements, equipped identity) | `rank-cross-platform.test.ts`, Android `RankClientTest`, Windows `RankClientTests` | LOCAL PASS; MANUAL **NOT RUN** |
+| 11 | Rank screens render loading/empty/error/authenticated states at 320/768/1440 px | §9.4, §7–§8 | MANUAL **NOT RUN** |
 
 ### Production gate
 
@@ -324,7 +358,8 @@ Production may be updated only when **all** of these hold:
 2. §9.1–§9.2 are executed on the staging project with every check PASS, no
    unresolved `SKIP`, and no `NOT RUN` left in the blocking rows above;
 3. the production project's own history is `0001`–`0029` and the `to_regprocedure`
-   query in §10 returns all eight functions — verified on production itself;
+   query in §10 returns all eight read functions (plus `rpc_equip_rank_unlock`)
+   — verified on production itself;
 4. the owner has seen the staging evidence and approved the production migration;
 5. a backup/snapshot exists and §11 rollback is understood.
 

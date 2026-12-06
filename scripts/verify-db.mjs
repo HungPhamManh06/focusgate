@@ -4009,6 +4009,152 @@ check(
   `${JSON.stringify(roBefore)} vs ${JSON.stringify(roAfter)}`,
 );
 
+// ---------------------------------------------------------------------------
+// Phase 9 – the deployed Rank security surface (shape checks)
+// ---------------------------------------------------------------------------
+// These inspect the schema the migrations actually produced, not the GRANT
+// statements they contain: RLS on every rank table, a write guard that covers
+// DELETE on every guarded table, and the grant boundary between the API roles
+// and the internal reward engine.
+const rankSecurity = await asSuperuser(async () => {
+  const rls = await db.query(
+    `select c.relname, c.relrowsecurity
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'rank\\_%'
+      order by c.relname`,
+  );
+  // tgtype bits: 4 = INSERT, 8 = DELETE, 16 = UPDATE. Reading the bits is
+  // stable across PostgreSQL versions, unlike parsing pg_get_triggerdef output.
+  const guards = await db.query(
+    `select c.relname, (t.tgtype & 28) as write_mask
+       from pg_trigger t
+       join pg_class c on c.oid = t.tgrelid
+       join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public'
+        and not t.tgisinternal
+        and c.relname like 'rank\\_%'
+        and position('no_direct_write' in t.tgname) > 0`,
+  );
+  return { rls: rls.rows, guards: guards.rows };
+});
+
+const rlsWithout = rankSecurity.rls
+  .filter((row) => !row.relrowsecurity)
+  .map((row) => row.relname);
+check(
+  "rank security: every rank table has row level security enabled",
+  rankSecurity.rls.length >= 12 && rlsWithout.length === 0,
+  rlsWithout.length
+    ? `without RLS: ${rlsWithout.join(", ")}`
+    : `${rankSecurity.rls.length} tables`,
+);
+
+const guardedRankTables = [
+  "rank_seasons",
+  "rank_xp_ledger",
+  "rank_quests",
+  "rank_quest_contributions",
+  "rank_bosses",
+  "rank_boss_contributions",
+  "rank_achievement_definitions",
+  "rank_unlock_definitions",
+  "rank_achievement_unlocks",
+  "rank_user_achievements",
+  "rank_user_unlocks",
+  "rank_profile_cosmetics",
+];
+const guardProblems = [];
+for (const table of guardedRankTables) {
+  const row = rankSecurity.guards.find((candidate) => candidate.relname === table);
+  if (!row) {
+    guardProblems.push(`${table}: no write guard`);
+  } else if (Number(row.write_mask) !== 28) {
+    guardProblems.push(`${table}: write mask ${row.write_mask} (needs INSERT+UPDATE+DELETE)`);
+  }
+}
+check(
+  "rank security: every guarded rank table blocks INSERT, UPDATE and DELETE",
+  guardProblems.length === 0,
+  guardProblems.join("; ") || `${guardedRankTables.length} guards`,
+);
+
+const clientRankRpcSignatures = [
+  "public.rpc_ensure_current_rank_season()",
+  "public.rpc_get_rank_overview()",
+  "public.rpc_get_rank_challenges()",
+  "public.rpc_get_rank_achievements()",
+  "public.rpc_get_rank_equipped_identity()",
+  "public.rpc_get_rank_recent_achievements(integer)",
+  "public.rpc_equip_rank_unlock(uuid,text)",
+  "public.rpc_get_rank_overview_readonly()",
+  "public.rpc_get_rank_challenges_readonly()",
+];
+const clientRankGrants = await asSuperuser(async () => {
+  const rows = [];
+  for (const signature of clientRankRpcSignatures) {
+    const res = await db.query(
+      `select
+         has_function_privilege('authenticated'::name, $1::text, 'execute'::text) as authenticated,
+         has_function_privilege('anon'::name, $1::text, 'execute'::text) as anon`,
+      [signature],
+    );
+    rows.push({ signature, ...res.rows[0] });
+  }
+  return rows;
+});
+const clientGrantProblems = clientRankGrants.filter(
+  (row) => row.authenticated !== true || row.anon !== false,
+);
+check(
+  "rank security: every client-facing rank RPC is authenticated-only",
+  clientGrantProblems.length === 0,
+  clientGrantProblems
+    .map((row) => `${row.signature} (authenticated=${row.authenticated}, anon=${row.anon})`)
+    .join("; ") || `${clientRankGrants.length} signatures`,
+);
+
+const internalRankSignatures = [
+  "public.fn_rank_net_xp(uuid,uuid,text)",
+  "public.fn_rank_award_xp(uuid,text,integer,text,uuid,text,jsonb)",
+  "public.fn_rank_ensure_season(uuid)",
+  "public.fn_rank_ensure_quests(uuid,uuid,text)",
+  "public.fn_rank_ensure_boss(uuid,uuid)",
+  "public.fn_rank_quest_contribute(uuid,uuid,text,integer)",
+  "public.fn_rank_boss_contribute(uuid,uuid,text,integer)",
+  "public.fn_rank_evaluate_achievements(uuid)",
+  "public.fn_rank_achievement_checkpoint()",
+  "public.fn_rank_process_task_completion(uuid,text,uuid,timestamptz)",
+  "public.fn_rank_process_focus_completion(uuid,text,uuid,integer,timestamptz)",
+];
+const internalRankProblems = await asSuperuser(async () => {
+  const problems = [];
+  for (const signature of internalRankSignatures) {
+    const present = await db.query("select to_regprocedure($1::text) is not null as present", [
+      signature,
+    ]);
+    if (present.rows[0].present !== true) {
+      problems.push(`${signature}: missing`);
+      continue;
+    }
+    const res = await db.query(
+      `select
+         has_function_privilege('authenticated'::name, $1::text, 'execute'::text) as authenticated,
+         has_function_privilege('anon'::name, $1::text, 'execute'::text) as anon`,
+      [signature],
+    );
+    if (res.rows[0].authenticated !== false || res.rows[0].anon !== false) {
+      problems.push(`${signature}: executable by an API role`);
+    }
+  }
+  return problems;
+});
+check(
+  "rank security: the internal reward/evaluation engine is not executable by API roles",
+  internalRankProblems.length === 0,
+  internalRankProblems.join("; ") || `${internalRankSignatures.length} internal functions`,
+);
+
 await db.close();
 
 console.log(`\n${passes} passed, ${failures} failed.`);

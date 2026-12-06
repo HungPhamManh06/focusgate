@@ -119,7 +119,7 @@ sync and spending.
 Acceptance: release checklist signed; rollback plan documented; observability in
 place; privacy policy published; Play data-safety declaration matches reality.
 
-## Phase 9 – Hosted staging verification & Rank reliability (local work complete, staging NOT RUN)
+## Phase 9 – Hosted staging verification & Rank reliability (code complete, staging NOT RUN)
 
 **Goal:** make the Rank read path trustworthy outside PGlite: correct failure
 diagnosis, complete `0022`–`0029` verification, and a repeatable staging gate.
@@ -133,20 +133,32 @@ Delivered:
   identifies exactly one RPC.
 - Next.js `onRequestError` entries carry the same class.
 - `scripts/verify-rank-concurrency.mjs` now checks migration history
-  (`0001`–`0029`), all eight Rank RPCs, the `0029` grants, and proves both
-  read-only RPCs write nothing for an empty account and for a populated one,
-  against the payload Android/Windows validate.
+  (`0001`–`0029`), all nine client Rank RPCs by signature, the full grant
+  matrix, the internal-engine revoke, RLS and the 12 write guards (including a
+  live `DELETE` probe), and proves both read-only RPCs write nothing for an empty
+  account and for a populated one, against the payload Android/Windows validate.
+- **Strict mode** (`RANK_REQUIRE_COMPLETE=yes`): a missing URL or confirmation, an
+  unreadable migration history, any `SKIP`, fewer than five executed races, zero
+  executed checks, an unreachable database or a production target all exit
+  non-zero. `NOT RUN`/`SKIP` can never be mistaken for a pass.
 - Manual-only `.github/workflows/staging-rank-integration.yml`
-  (`workflow_dispatch`, protected `staging` Environment, `SUPABASE_ENV=staging`
-  required).
-- Runbook §9.5 documents the staging procedure and the local/hosted distinction.
+  (`workflow_dispatch`, protected `staging` Environment, `SUPABASE_ENV=staging`):
+  it refuses to start without a non-empty `SUPABASE_DB_URL`, refuses the
+  production project ref and production-looking hosts before `npm ci`, runs the
+  harness in strict mode, and fails if the log still contains `NOT RUN`/`SKIP`.
+- `apps/web/tests/rank-integration-strict-mode.test.ts` pins that contract down
+  locally (7 tests, no database needed).
+- Runbook §9.5 documents the staging procedure, the strict-mode exit semantics
+  and the local/hosted distinction.
 
-Verified locally: diagnostics classification tests, `npm run lint`,
-`npm run typecheck`, `npm run test`, `npm run db:verify` (262 checks),
-`npm run web:build`.
+Verified locally: diagnostics classification tests, the strict-mode contract
+tests, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run db:verify`
+(266 checks), `npm run web:build`, Windows `dotnet test` (27/27).
 
-Still **NOT RUN**: hosted staging (`SUPABASE_DB_URL` +
-`RANK_INTEGRATION_CONFIRM=yes`), and physical Android/Windows device smoke tests.
+Still **NOT RUN**: hosted staging (`SUPABASE_DB_URL` + `RANK_INTEGRATION_CONFIRM=yes`
++ `RANK_REQUIRE_COMPLETE=yes`), the Android unit tests on this machine (JDK 27
+only; Gradle 8.13 needs JDK 17/21), and physical Android/Windows device smoke
+tests.
 
 ## Cross-cutting engineering standards
 
@@ -175,10 +187,11 @@ Still **NOT RUN**: hosted staging (`SUPABASE_DB_URL` +
 - **Hosted staging verification (blocking for production):** apply migrations
   `0001`–`0029` to a Supabase **staging** project with
   `docs/SUPABASE_MIGRATION_RUNBOOK.md`, then run
-  `SUPABASE_DB_URL="…" RANK_INTEGRATION_CONFIRM=yes npm run db:integration:supabase`
-  (or dispatch `.github/workflows/staging-rank-integration.yml`). The script
-  refuses production-looking hosts and the production project ref, prints no
-  credentials, and cleans up its fixtures.
+  `SUPABASE_DB_URL="…" RANK_INTEGRATION_CONFIRM=yes RANK_REQUIRE_COMPLETE=yes npm run db:integration:supabase`
+  (or dispatch `.github/workflows/staging-rank-integration.yml`). Strict mode
+  fails on anything unverified; the script refuses production-looking hosts and
+  the production project ref, prints no credentials, and verifies its own
+  cleanup.
 - **Physical device smoke tests:** Android and Windows agent against that staging
   project (see `docs/RELEASE_CHECKLIST.md` §7–§9). Nothing here substitutes for a
   real device.

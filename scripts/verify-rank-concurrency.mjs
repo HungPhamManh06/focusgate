@@ -19,7 +19,12 @@
  *   * never prints the connection string or any credential — only host/db name;
  *   * creates its own throwaway users (`rank-integration+…@focusgate.invalid`),
  *     and deletes every row it created in dependency order before exiting;
- *   * exits non-zero only when a check actually fails.
+ *   * runs in strict hosted-staging mode when RANK_REQUIRE_COMPLETE=yes — the
+ *     mode the staging workflow uses — where a missing prerequisite, an
+ *     unreadable migration history, a skipped check or a race that never ran
+ *     fails the process instead of being reported as a pass;
+ *   * exits non-zero when a check fails, when the target looks like production,
+ *     or when strict mode could not verify something.
  *
  * What it asserts:
  *   1. migration history (`supabase_migrations.schema_migrations`) is 0001–0029;
@@ -39,6 +44,12 @@ import pg from "pg";
 const { Client } = pg;
 
 const CONFIRM = process.env.RANK_INTEGRATION_CONFIRM === "yes";
+/**
+ * Strict hosted-staging mode. The staging workflow sets this so that nothing can
+ * be reported as a pass unless it actually ran: no silent `NOT RUN`, no tolerated
+ * `SKIP`, no half-executed race suite.
+ */
+const STRICT = process.env.RANK_REQUIRE_COMPLETE === "yes";
 const RAW_URL = process.env.SUPABASE_DB_URL ?? process.env.RANK_INTEGRATION_DB_URL ?? "";
 
 const RUN_ID = Date.now().toString(36);
@@ -58,6 +69,8 @@ const EXPECTED_MIGRATIONS = Array.from(
 let passes = 0;
 let failures = 0;
 let skips = 0;
+let strictViolations = 0;
+let racesExecuted = 0;
 
 function check(name, ok, detail = "") {
   if (ok) passes += 1;
@@ -70,17 +83,39 @@ function notRun(reason) {
   console.log("NOT RUN  rank concurrency verification");
   console.log(`         ${reason}`);
   console.log("         Nothing was verified against a real database; this is not a PASS.");
+  if (STRICT) {
+    console.log("FAIL  strict hosted staging mode requires an executed verification run");
+    process.exit(1);
+  }
   process.exit(0);
 }
 
 /**
+ * A refusal is an error in every mode. It must never leave a zero exit code,
+ * otherwise a refused production target would look like a clean run.
+ */
+function refuse(reason) {
+  failures += 1;
+  console.log(`FAIL  refusing to run — ${reason}`);
+  console.log("         Nothing was verified against a real database; this is not a PASS.");
+  process.exit(1);
+}
+
+/**
  * A check that does not apply to this database (for example, migration history
- * on a plain PostgreSQL instance). Printed, never counted as PASS.
+ * on a plain PostgreSQL instance). Printed, never counted as PASS. In strict
+ * hosted-staging mode a skipped required check fails the run at the end.
  */
 function skip(name, detail = "") {
   skips += 1;
   const suffix = detail ? ` — ${String(detail).split("\n")[0]}` : "";
   console.log(`SKIP  ${name}${suffix}`);
+  if (STRICT) {
+    strictViolations += 1;
+    console.log(
+      "      strict hosted staging mode: a skipped check is unverified, so this run cannot pass",
+    );
+  }
 }
 
 if (!RAW_URL) {
@@ -104,21 +139,24 @@ const database = target.pathname.replace(/^\//, "") || "postgres";
 const host = target.hostname;
 
 if (/(^|[.-])(prod|production)([.-]|$)/i.test(host) || /prod/i.test(database)) {
-  notRun(
-    `Refusing to run against ${host}/${database}: the host or database name looks like production.`,
+  refuse(
+    `target ${host}/${database}: the host or database name looks like production`,
   );
 }
 
-if (PRODUCTION_PROJECT_REFS.some((ref) => host.includes(ref))) {
-  notRun(
-    `Refusing to run against ${host}/${database}: it is the production Supabase project, not staging.`,
-  );
+// The ref may appear in the host, the user or the database name depending on how
+// the connection string was written, so scan the whole value — never print it.
+if (PRODUCTION_PROJECT_REFS.some((ref) => RAW_URL.includes(ref))) {
+  refuse(`target ${host}/${database}: it is the production Supabase project, not staging`);
 }
 
 const ssl =
   host === "localhost" || host === "127.0.0.1" ? false : { rejectUnauthorized: false };
 
 console.log("FocusGate LIFE RANK concurrency verification (real PostgreSQL)");
+console.log(
+  `mode: ${STRICT ? "strict hosted staging (RANK_REQUIRE_COMPLETE=yes)" : "local (skips allowed, never a PASS)"}`,
+);
 console.log(`target: ${host}/${database} (credentials are never printed)`);
 console.log("");
 
@@ -262,7 +300,13 @@ async function readChallengesReadOnly(client, userId) {
 // 1. Schema, RLS and permissions actually deployed
 // ---------------------------------------------------------------------------
 
-const setup = await connect();
+const setup = await connect().catch((error) => {
+  console.log(
+    `FAIL  could not connect to ${host}/${database}: ${String(error?.message ?? error).split("\n")[0]}`,
+  );
+  console.log("      (nothing was verified; check the staging URL and network access)");
+  process.exit(1);
+});
 let exitCode = 0;
 
 try {
@@ -302,23 +346,24 @@ try {
     `overview_readonly=${flags.overview_readonly} challenges_readonly=${flags.challenges_readonly}`,
   );
 
+  // Discovered, not hard-coded: every `rank_*` table that exists must have RLS,
+  // so a future Rank table cannot be added without protection and still pass.
   const rls = await setup.query(
     `select c.relname, c.relrowsecurity
        from pg_class c
        join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public'
-        and c.relname in (
-          'rank_seasons', 'rank_xp_ledger', 'rank_quests', 'rank_quest_contributions',
-          'rank_bosses', 'rank_boss_contributions', 'rank_achievement_definitions',
-          'rank_unlock_definitions', 'rank_achievement_unlocks', 'rank_user_achievements',
-          'rank_user_unlocks', 'rank_profile_cosmetics'
-        )`,
+        and c.relkind = 'r'
+        and c.relname like 'rank\\_%'
+      order by c.relname`,
   );
   const withoutRls = rls.rows.filter((row) => !row.relrowsecurity).map((row) => row.relname);
   check(
     "security: every LIFE RANK table has row level security enabled",
-    rls.rows.length === 12 && withoutRls.length === 0,
-    withoutRls.length ? `missing: ${withoutRls.join(", ")}` : `${rls.rows.length} tables`,
+    rls.rows.length >= 12 && withoutRls.length === 0,
+    withoutRls.length
+      ? `without RLS: ${withoutRls.join(", ")}`
+      : `${rls.rows.length} tables: ${rls.rows.map((row) => row.relname).join(", ")}`,
   );
 
   const privileges = await setup.query(
@@ -357,23 +402,122 @@ try {
     }),
   );
 
-  const guards = await setup.query(
-    `select count(*)::int as n
+  // The full client-facing matrix, signature by signature, so an overload or a
+  // stray `grant ... to anon` cannot hide behind one representative function.
+  const clientRpcSignatures = [
+    "public.rpc_ensure_current_rank_season()",
+    "public.rpc_get_rank_overview()",
+    "public.rpc_get_rank_challenges()",
+    "public.rpc_get_rank_achievements()",
+    "public.rpc_get_rank_equipped_identity()",
+    "public.rpc_get_rank_recent_achievements(integer)",
+    "public.rpc_equip_rank_unlock(uuid,text)",
+    "public.rpc_get_rank_overview_readonly()",
+    "public.rpc_get_rank_challenges_readonly()",
+  ];
+  const clientGrantProblems = [];
+  for (const signature of clientRpcSignatures) {
+    const grants = await setup.query(
+      `select
+         has_function_privilege('authenticated'::name, $1::text, 'execute'::text) as authenticated,
+         has_function_privilege('anon'::name, $1::text, 'execute'::text) as anon`,
+      [signature],
+    );
+    const row = grants.rows[0];
+    if (row.authenticated !== true || row.anon !== false) {
+      clientGrantProblems.push(
+        `${signature} (authenticated=${row.authenticated}, anon=${row.anon})`,
+      );
+    }
+  }
+  check(
+    "security: every client-facing Rank RPC is executable by authenticated and refused to anon",
+    clientGrantProblems.length === 0,
+    clientGrantProblems.join("; ") || `${clientRpcSignatures.length} signatures`,
+  );
+
+  // The reward/evaluation engine must not be callable through the API roles: XP
+  // is awarded by triggers and SECURITY DEFINER helpers only.
+  const internalSignatures = [
+    "public.fn_rank_net_xp(uuid,uuid,text)",
+    "public.fn_rank_award_xp(uuid,text,integer,text,uuid,text,jsonb)",
+    "public.fn_rank_ensure_season(uuid)",
+    "public.fn_rank_ensure_quests(uuid,uuid,text)",
+    "public.fn_rank_ensure_boss(uuid,uuid)",
+    "public.fn_rank_quest_contribute(uuid,uuid,text,integer)",
+    "public.fn_rank_boss_contribute(uuid,uuid,text,integer)",
+    "public.fn_rank_evaluate_achievements(uuid)",
+    "public.fn_rank_achievement_checkpoint()",
+    "public.fn_rank_process_task_completion(uuid,text,uuid,timestamptz)",
+    "public.fn_rank_process_focus_completion(uuid,text,uuid,integer,timestamptz)",
+  ];
+  const internalProblems = [];
+  for (const signature of internalSignatures) {
+    const present = await setup.query("select to_regprocedure($1::text) is not null as present", [
+      signature,
+    ]);
+    if (present.rows[0].present !== true) {
+      internalProblems.push(`${signature}: missing`);
+      continue;
+    }
+    const grants = await setup.query(
+      `select
+         has_function_privilege('authenticated'::name, $1::text, 'execute'::text) as authenticated,
+         has_function_privilege('anon'::name, $1::text, 'execute'::text) as anon`,
+      [signature],
+    );
+    if (grants.rows[0].authenticated !== false || grants.rows[0].anon !== false) {
+      internalProblems.push(`${signature}: still executable by an API role`);
+    }
+  }
+  check(
+    "security: the internal reward/evaluation engine is not executable by authenticated or anon",
+    internalProblems.length === 0,
+    internalProblems.join("; ") || `${internalSignatures.length} internal functions`,
+  );
+
+  // Every guarded table must carry its guard for all three write verbs. A guard
+  // that only covers INSERT/UPDATE is the exact 0027 bug this list prevents.
+  const guardedTables = [
+    "rank_seasons",
+    "rank_xp_ledger",
+    "rank_quests",
+    "rank_quest_contributions",
+    "rank_bosses",
+    "rank_boss_contributions",
+    "rank_achievement_definitions",
+    "rank_unlock_definitions",
+    "rank_achievement_unlocks",
+    "rank_user_achievements",
+    "rank_user_unlocks",
+    "rank_profile_cosmetics",
+  ];
+  // tgtype bits: 4 = INSERT, 8 = DELETE, 16 = UPDATE. The bits are stable across
+  // PostgreSQL versions, unlike parsing pg_get_triggerdef output.
+  const guardRows = await setup.query(
+    `select c.relname, (t.tgtype & 28) as write_mask
        from pg_trigger t
        join pg_class c on c.oid = t.tgrelid
        join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'public'
         and not t.tgisinternal
-        and t.tgname in (
-          'trg_rank_profile_cosmetics_no_direct_write',
-          'trg_rank_user_unlocks_no_direct_write',
-          'trg_rank_user_achievements_no_direct_write'
-        )`,
+        and c.relname = any($1::text[])
+        and position('no_direct_write' in t.tgname) > 0`,
+    [guardedTables],
   );
+  const guardProblems = [];
+  for (const table of guardedTables) {
+    const row = guardRows.rows.find((candidate) => candidate.relname === table);
+    if (!row) {
+      guardProblems.push(`${table}: no write guard`);
+    } else if (Number(row.write_mask) !== 28) {
+      guardProblems.push(`${table}: write mask ${row.write_mask} (needs INSERT+UPDATE+DELETE)`);
+    }
+  }
   check(
-    "security: write guards (including DELETE) are attached to the inventory tables",
-    guards.rows[0].n === 3,
-    `triggers=${guards.rows[0].n}`,
+    "security: every Rank table carries a write guard covering INSERT, UPDATE and DELETE",
+    guardProblems.length === 0,
+    guardProblems.join("; ") || `${guardedTables.length} guards`,
   );
 
   // -------------------------------------------------------------------------
@@ -421,8 +565,10 @@ try {
     [USER_C, "c"],
   ]) {
     await setup.query(
-      `insert into auth.users (id, email, raw_user_meta_data)
-       values ($1, $2, '{"display_name":"Concurrency"}'::jsonb)`,
+      `insert into auth.users
+         (id, aud, role, email, encrypted_password, email_confirmed_at, raw_user_meta_data)
+       values ($1, 'authenticated', 'authenticated', $2, '', now(),
+               '{"display_name":"Concurrency"}'::jsonb)`,
       [userId, `rank-integration+${suffix}-${RUN_ID}@focusgate.invalid`],
     );
     await setup.query("update public.profiles set timezone = 'UTC' where id = $1", [userId]);
@@ -518,6 +664,7 @@ try {
       capTotal.rows[0].total === 120,
       `total=${capTotal.rows[0].total}`,
     );
+    racesExecuted += 1;
 
     // -----------------------------------------------------------------------
     // 4. Duplicate award race
@@ -547,6 +694,7 @@ try {
       duplicateRows.rows[0].n === 1,
       `rows=${duplicateRows.rows[0].n}`,
     );
+    racesExecuted += 1;
 
     // -----------------------------------------------------------------------
     // 5. Quest assignment race
@@ -566,6 +714,7 @@ try {
       byPeriod.daily === 3 && byPeriod.weekly === 2,
       JSON.stringify(byPeriod),
     );
+    racesExecuted += 1;
 
     // -----------------------------------------------------------------------
     // 5b. Migration 0029 populated reads match the native contract
@@ -681,6 +830,7 @@ try {
       contributionState.rows[0].contributions === 1 && contributionState.rows[0].progress === 1,
       JSON.stringify(contributionState.rows[0]),
     );
+    racesExecuted += 1;
 
     // -----------------------------------------------------------------------
     // 7. Achievement unlock race
@@ -743,6 +893,7 @@ try {
       diamondReward.rewards <= 1 && diamondReward.paid <= diamondReward.reward,
       JSON.stringify(diamondReward),
     );
+    racesExecuted += 1;
     // -----------------------------------------------------------------------
     // 8. Row level security with the real `authenticated` role
     // -----------------------------------------------------------------------
@@ -806,6 +957,30 @@ try {
       equipForeignError ?? "the call unexpectedly succeeded",
     );
 
+    // A guard that only covers INSERT/UPDATE would let an authenticated user
+    // delete their ledger, quests or unlocks. Prove the DELETE path is blocked -
+    // either the guard raises, or RLS removes nothing and the row survives.
+    let deleteGuardError = null;
+    let deleteGuardDeleted = 0;
+    try {
+      const deleted = await asAuthenticated(connA, USER_B, () =>
+        connA.query("delete from public.rank_user_unlocks where user_id = $1", [USER_B]),
+      );
+      deleteGuardDeleted = deleted.rowCount ?? 0;
+    } catch (error) {
+      deleteGuardError = String(error?.message ?? error).split("\n")[0];
+    }
+    const unlocksLeft = await setup.query(
+      "select count(*)::int as n from public.rank_user_unlocks where user_id = $1",
+      [USER_B],
+    );
+    check(
+      "security: an authenticated session cannot delete its own rank unlocks",
+      (Boolean(deleteGuardError) || deleteGuardDeleted === 0) && unlocksLeft.rows[0].n > 0,
+      deleteGuardError ??
+        `deleted=${deleteGuardDeleted}, remaining=${unlocksLeft.rows[0].n}`,
+    );
+
     let anonError = null;
     try {
       await asAnon(connA, () => connA.query("select public.rpc_get_rank_challenges()"));
@@ -859,10 +1034,53 @@ try {
   exitCode = 1;
 } finally {
   await cleanup(setup).catch(() => undefined);
+
+  // "Deletes every fixture it created" is itself a claim: verify it, including
+  // after a failure in the middle of the suite.
+  const leftovers = await setup
+    .query(
+      `select
+         (select count(*)::int from public.rank_seasons where user_id = any($1::uuid[])) as seasons,
+         (select count(*)::int from public.rank_quests where user_id = any($1::uuid[])) as quests,
+         (select count(*)::int from public.rank_bosses where user_id = any($1::uuid[])) as bosses,
+         (select count(*)::int from public.rank_xp_ledger where user_id = any($1::uuid[])) as ledger,
+         (select count(*)::int from public.rank_user_achievements where user_id = any($1::uuid[])) as achievements,
+         (select count(*)::int from public.rank_user_unlocks where user_id = any($1::uuid[])) as unlocks,
+         (select count(*)::int from public.rank_profile_cosmetics where user_id = any($1::uuid[])) as cosmetics,
+         (select count(*)::int from public.profiles where id = any($1::uuid[])) as profiles,
+         (select count(*)::int from auth.users where id = any($1::uuid[])) as users`,
+      [TEST_USERS],
+    )
+    .catch(() => null);
+  const leftoverCounts = leftovers?.rows?.[0] ?? null;
+  check(
+    "cleanup: every fixture user and rank row created by this run was deleted",
+    Boolean(leftoverCounts) && Object.values(leftoverCounts).every((value) => value === 0),
+    leftoverCounts ? JSON.stringify(leftoverCounts) : "cleanup verification query failed",
+  );
+
   await setup.end().catch(() => undefined);
 }
 
+if (STRICT && racesExecuted < 5) {
+  failures += 1;
+  console.log(`FAIL  strict hosted staging mode executed ${racesExecuted} of 5 concurrency races`);
+}
+
+if (passes === 0) {
+  failures += 1;
+  console.log("FAIL  no check ran: nothing was verified, this is not a PASS");
+}
+
+if (STRICT && strictViolations > 0) {
+  failures += 1;
+  console.log(
+    `FAIL  strict hosted staging mode: ${strictViolations} check(s) were skipped and are therefore unverified`,
+  );
+}
+
 console.log(
-  `\n${passes} passed, ${failures} failed${skips > 0 ? `, ${skips} skipped (not verified)` : ""}.`,
+  `\n${passes} passed, ${failures} failed${skips > 0 ? `, ${skips} skipped (not verified)` : ""}` +
+    ` [${STRICT ? "strict hosted staging" : "local mode"}].`,
 );
-process.exit(failures === 0 ? exitCode : 1);
+process.exit(failures === 0 && exitCode === 0 ? 0 : 1);
