@@ -176,3 +176,81 @@ If Step 7 (`supabase migration repair --status applied 20260101000006 --remote`)
    supabase db push --remote
    ```
    Both `0007` and `0008` are wrapped in `BEGIN ... COMMIT` and are idempotent, so re-running `supabase db push --remote` is safe.
+
+---
+
+## 9. Migrations `0009`–`0029` (including the LIFE RANK series)
+
+Sections 1–8 cover the `0005` → `0008` focus-session hardening. Everything after
+that is a normal forward push — there is no conditional repair step:
+
+```bash
+supabase migration list --remote     # confirm which of 0009–0029 are pending
+supabase db push --remote
+supabase migration list --remote     # expect 20260101000001 – 20260101000029
+```
+
+### 9.1. Why this matters for `/rank`
+
+The rank screens are **server-rendered**: `/rank`, `/rank/history` and
+`/rank/achievements` call SECURITY DEFINER read RPCs during the request. If the
+hosted database is behind the deployed code, the RPC is absent and every request
+for those routes fails the same way — the localized `(app)` error boundary
+("This screen could not load.") with a stable digest, while the rest of the shell
+keeps working. That looks like an application bug but is a provisioning gap.
+
+| Read RPC | Introduced by | Used by |
+|---|---|---|
+| `rpc_ensure_current_rank_season()` | `0022` | season bootstrap |
+| `rpc_get_rank_overview()` | `0023` | `/rank` |
+| `rpc_get_rank_challenges()` | `0024` | `/rank` |
+| `rpc_get_rank_achievements()` | `0026` | `/rank`, `/rank/achievements` |
+| `rpc_get_rank_equipped_identity()` | `0028` | app shell (masked if missing) |
+| `rpc_get_rank_recent_achievements(integer)` | `0028` | native summary / `/api/agent/rank` |
+| `rpc_get_rank_overview_readonly()` | `0029` | native summary / `/api/agent/rank` |
+| `rpc_get_rank_challenges_readonly()` | `0029` | native summary / `/api/agent/rank` |
+
+`/rank` needs `0022`–`0027` to render at all; the app shell degrades gracefully
+without `0028`, but `/api/agent/rank` and the native clients need it.
+
+### 9.2. Post-push verification (read-only)
+
+Run in the Supabase SQL editor against the target project:
+
+```sql
+-- Every rank read RPC must resolve to a function; a null means drift.
+select to_regprocedure('public.rpc_get_rank_overview()')            as overview,
+       to_regprocedure('public.rpc_get_rank_challenges()')          as challenges,
+       to_regprocedure('public.rpc_get_rank_achievements()')        as achievements,
+       to_regprocedure('public.rpc_get_rank_equipped_identity()')   as equipped_identity,
+       to_regprocedure('public.rpc_get_rank_recent_achievements(integer)') as recent;
+```
+
+If the functions exist but PostgREST still reports `PGRST202`, its schema cache
+is stale — reload it (Dashboard → Settings → API → *Reload schema*, or
+`notify pgrst, 'reload schema';`) and retry. Do **not** run `supabase db reset`.
+
+### 9.3. Diagnosing the failure without Vercel log access
+
+The server logs one JSON line per failed rank loader, tagged
+`focusgate.rank.error`. When the failure is schema drift the entry carries:
+
+```json
+{ "tag": "focusgate.rank.error", "route": "/rank", "step": "getRankOverview",
+  "errorCode": "PGRST202",
+  "schemaDrift": { "requiredMigration": "20260101000023",
+                   "runbook": "docs/SUPABASE_MIGRATION_RUNBOOK.md" } }
+```
+
+`step` names the loader, `errorCode`/`errorDetails`/`errorHint` carry the
+PostgREST code and messages (credentials, JWTs and emails redacted), and
+`requiredMigration` names the file to apply. The digest printed by the error
+boundary is Next.js' hash of the server message, so it identifies the failure but
+does not name it — use the structured line.
+
+### 9.4. Fresh hosted database
+
+On a brand-new project with no data, `supabase db push --remote` applies
+`0001`–`0029` in order; no repair step is needed because there are no legacy rows
+for `0006` to rewrite. Afterwards, re-run §9.2 and the post-deploy smoke test in
+`docs/RELEASE_CHECKLIST.md` §10.

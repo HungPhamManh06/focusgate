@@ -143,5 +143,5 @@ place; privacy policy published; Play data-safety declaration matches reality.
 
 ## Immediate next step
 
-- **Hosted staging verification:** Apply migrations `0001`–`0028` to a Supabase staging project and run `npm run db:integration:supabase` (`verify-rank-concurrency.mjs`) + physical Android/Windows manual smoke tests.
+- **Hosted staging verification:** Apply migrations `0001`–`0029` to a Supabase staging project and run `npm run db:integration:supabase` (`verify-rank-concurrency.mjs`) + physical Android/Windows manual smoke tests.
 - **Completed locally through Phase 8:** Web LIFE RANK (Phases 1–7) and cross-platform read-only summaries on Android & Windows (`GET /api/agent/rank`, consolidated `rpc_get_rank_equipped_identity`, offline cache + strict validation) are verified locally; see `docs/RELEASE_CHECKLIST.md` and `docs/RANK.md`.

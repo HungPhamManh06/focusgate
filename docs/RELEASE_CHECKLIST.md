@@ -29,11 +29,12 @@ not prove cross-connection concurrency, and it is not a Supabase environment.
 
 ## 1. Database migration
 
-- [ ] Migrations `0001`–`0027` apply cleanly to a **new** database
-      (`supabase db reset` or a fresh PGlite run — LOCAL: `npm run db:verify`).
-- [ ] Migrations `0001`–`0027` apply cleanly **on top of** a database already at
-      0026 (upgrade path). LOCAL: `apps/web/tests/local-migrations.test.ts`
-      (Scenario E asserts 27 applied, then a repeated run applies 0).
+- [ ] Migrations `0001`–`0029` apply cleanly to a **new** database
+      (fresh PGlite run — LOCAL: `npm run db:verify`).
+- [ ] Migrations `0001`–`0029` apply cleanly **on top of** a database already at
+      0007 (upgrade path). LOCAL: `apps/web/tests/local-migrations.test.ts`
+      (Scenario E asserts `0008`–`0029` applied in order — including `0022`–`0029`
+      — then a repeated run applies 0).
 - [ ] No earlier migration was edited. `git diff --stat 0022..0026` must be empty
       for this phase; 0027 is the only new file.
 - [ ] `20260101000025_rank_challenge_integrity.sql` did not rewrite history: it
@@ -182,7 +183,7 @@ Do this before any production migration. Nothing in §2–§5 counts as verified
 hosted Supabase until it is done.
 
 - [ ] Create/point at a **staging** project; never run this against production.
-- [ ] Apply migrations `0001`–`0027` with the runbook.
+- [ ] Apply migrations `0001`–`0029` with the runbook.
 - [ ] Run `database lint` / `supabase db advisors` and clear new security findings.
 - [ ] `SUPABASE_DB_URL=… RANK_INTEGRATION_CONFIRM=yes npm run db:integration:supabase`
       → all five races PASS plus the RLS/privilege/trigger checks. The script
@@ -210,13 +211,28 @@ hosted Supabase until it is done.
 - [ ] Post-deploy smoke: open `/rank`, `/rank/history`, `/rank/achievements` as a
       real account, check the browser console and network responses, and confirm
       no 500 from the rank RPCs.
+- [ ] The deployed database is at the **same** migration as the deployed code.
+      Check with `supabase migration list --remote` (expect `20260101000001` –
+      `20260101000029`) and, in the SQL editor:
+      ```sql
+      select to_regprocedure('public.rpc_get_rank_overview()'),
+             to_regprocedure('public.rpc_get_rank_challenges()'),
+             to_regprocedure('public.rpc_get_rank_achievements()'),
+             to_regprocedure('public.rpc_get_rank_equipped_identity()'),
+             to_regprocedure('public.rpc_get_rank_recent_achievements(integer)');
+      ```
+      A `null` result means the database is behind: server-rendered rank reads
+      throw, the `(app)` boundary shows "This screen could not load." and the
+      server log carries a `focusgate.rank.error` line with
+      `schemaDrift.requiredMigration`. Apply the missing migration with
+      `docs/SUPABASE_MIGRATION_RUNBOOK.md` — **never** `supabase db reset`.
 
 ## 11. Rollback
 
 1. **Web:** roll back to the previous Vercel deployment. Rank reads are
    server-rendered, so a rollback is immediate and needs no data change.
 2. **Database:** migrations are forward-only; never truncate user data and never
-   edit `0001`–`0027` in place.
+   edit `0001`–`0029` in place.
    - 0027 only *changes function bodies* (evaluator, cosmetics guard) and adds one
      helper. Rolling back means re-applying the 0026 definitions in a new
      forward migration, which restores the gross-XP filter and the broken DELETE

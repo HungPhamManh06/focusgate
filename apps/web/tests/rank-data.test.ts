@@ -16,7 +16,12 @@ import {
   toRankInteger,
 } from "../lib/data/rank-local.ts";
 import { formatDate, formatDateLong, formatTime } from "../lib/data/format.ts";
-import { createRankRpcError, loadRankWithDiagnostics } from "../lib/data/rank-diagnostics.ts";
+import {
+  buildNextRequestErrorEntry,
+  createRankRpcError,
+  isRankSchemaDriftError,
+  loadRankWithDiagnostics,
+} from "../lib/data/rank-diagnostics.ts";
 import { getAppErrorCopy } from "../lib/domain/app-error-copy.ts";
 
 /**
@@ -799,4 +804,143 @@ test("error boundary: getAppErrorCopy localizes vi/en and never surfaces raw int
   assert.equal(enCopy.retryLabel, "Try again");
   assert.equal(enCopy.dashboardLabel, "Back to dashboard");
   assert.equal(enCopy.digest, "3948416280");
+});
+
+test("diagnostics: getV2Settings failure identifies its step and never returns fake settings", async () => {
+  const logs: string[] = [];
+  const authError = createRankRpcError({
+    message: "Unauthorized: please sign in.",
+    code: "42501",
+  });
+
+  await assert.rejects(
+    () =>
+      loadRankWithDiagnostics(
+        "/rank",
+        "supabase",
+        {
+          getRankOverview: async () => ({ seasonXp: 0 }),
+          getRankChallengeOverview: async () => ({ daily: [] }),
+          getRankAchievementOverview: async () => ({ unlockedCount: 0 }),
+          getV2Settings: async () => {
+            throw authError;
+          },
+        },
+        (line) => logs.push(line),
+      ),
+    (err: unknown) => err === authError,
+  );
+
+  assert.equal(logs.length, 1);
+  const parsed = JSON.parse(logs[0]!) as Record<string, unknown>;
+  assert.equal(parsed.step, "getV2Settings");
+  assert.equal(parsed.errorCode, "42501");
+});
+
+test("instrumentation: component render errors are observable while redacting secrets and omitting headers", () => {
+  const renderErr = Object.assign(
+    new Error(
+      "RankHeroCard failed for user@example.com with Bearer top-secret-jwt and postgres://user:pass@db.internal:5432/app",
+    ),
+    { digest: "1137926162", code: "ERR_RENDER" },
+  );
+
+  const entry = buildNextRequestErrorEntry(
+    renderErr,
+    {
+      path: "/rank?access_token=secret-query-token",
+      method: "GET",
+      headers: {
+        cookie: "sb-prod-auth-token=super-secret-cookie",
+        authorization: "Bearer should-never-appear",
+      },
+    },
+    {
+      routerKind: "App Router",
+      routePath: "/rank",
+      routeType: "render",
+      renderSource: "react-server-components",
+    },
+  );
+
+  const serialized = JSON.stringify(entry);
+  assert.equal(entry.tag, "focusgate.next.request_error");
+  assert.equal(entry.path, "/rank");
+  assert.equal(entry.routePath, "/rank");
+  assert.equal(entry.renderSource, "react-server-components");
+  assert.equal(entry.digest, "1137926162");
+  assert.equal(entry.errorCode, "ERR_RENDER");
+  assert.ok(typeof entry.stack === "string" && entry.stack.length > 0);
+  assert.doesNotMatch(
+    serialized,
+    /user@example\.com|top-secret-jwt|pass@db\.internal|secret-query-token|super-secret-cookie|should-never-appear/,
+  );
+  assert.equal("headers" in entry, false);
+});
+
+test("diagnostics: a missing hosted RPC is reported as schema drift with the migration to apply", async () => {
+  // Exactly what PostgREST returns when the deployed database is behind the
+  // deployed code: the function does not exist, so every /rank request 500s.
+  const rpcError = createRankRpcError({
+    message: "Could not find the function public.rpc_get_rank_overview() in the schema cache",
+    code: "PGRST202",
+    hint: "Perhaps you meant to call the function public.rpc_get_rank_overview_readonly",
+  });
+
+  assert.equal(isRankSchemaDriftError(rpcError), true);
+
+  const logs: string[] = [];
+  await assert.rejects(
+    () =>
+      loadRankWithDiagnostics(
+        "/rank",
+        "supabase",
+        {
+          getRankOverview: async () => {
+            throw rpcError;
+          },
+          getRankChallengeOverview: async () => ({ daily: [] }),
+          getRankAchievementOverview: async () => ({ unlockedCount: 0 }),
+          getV2Settings: async () => ({ language: "vi" }),
+        },
+        (line) => logs.push(line),
+      ),
+    (err: unknown) => err === rpcError,
+  );
+
+  const parsed = JSON.parse(logs[0]!) as Record<string, unknown>;
+  assert.notEqual(parsed.schemaDrift, null, "schema drift must be surfaced");
+  const drift = parsed.schemaDrift as unknown as {
+    requiredMigration: string | null;
+    runbook: string;
+  };
+  assert.equal(drift.requiredMigration, "20260101000023");
+  assert.equal(drift.runbook, "docs/SUPABASE_MIGRATION_RUNBOOK.md");
+  assert.equal(parsed.step, "getRankOverview");
+  assert.equal(parsed.errorCode, "PGRST202");
+});
+
+test("diagnostics: ordinary rank failures are not mislabelled as schema drift", async () => {
+  assert.equal(isRankSchemaDriftError(new Error("Rank overview query returned no data.")), false);
+  assert.equal(isRankSchemaDriftError(createRankRpcError({ message: "timeout", code: "57014" })), false);
+  assert.equal(isRankSchemaDriftError(null), false);
+
+  const logs: string[] = [];
+  await assert.rejects(
+    () =>
+      loadRankWithDiagnostics(
+        "/rank",
+        "supabase",
+        {
+          getRankOverview: async () => {
+            throw new Error("Rank overview query returned no data.");
+          },
+        },
+        (line) => logs.push(line),
+      ),
+    /Rank overview query returned no data/,
+  );
+
+  const parsed = JSON.parse(logs[0]!) as Record<string, unknown>;
+  assert.equal(parsed.schemaDrift, null);
 });
