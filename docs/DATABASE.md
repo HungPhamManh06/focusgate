@@ -761,7 +761,7 @@ achievement cascades its unlock, which cascades the equipped row.
 
 ### 20.4 Verification
 
-- `scripts/verify-db.mjs` applies 0001–0027 and adds: the evaluator no longer
+- `scripts/verify-db.mjs` applies 0001–0029 and adds: the evaluator no longer
   contains `l.xp > 0`; four net-XP scenarios (season below/at threshold, domain
   net, lifetime net across seasons); the backend can delete a cosmetics row; a
   client cannot; deleting an equipped unlock clears the row; deleting an

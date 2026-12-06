@@ -21,7 +21,7 @@
  *   * exits non-zero only when a check actually fails.
  *
  * What it does not do: it never touches an end-user account, never deploys and
- * never runs a migration. Apply migrations 0001–0028 first (Supabase CLI or the
+ * never runs a migration. Apply migrations 0001–0029 first (Supabase CLI or the
  * runbook).
  */
 import pg from "pg";

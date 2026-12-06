@@ -1096,3 +1096,31 @@ test("regression: full /rank page data sequence succeeds in local PGlite with As
     /\d+/,
   );
 });
+
+test("regression: new zero-XP user and empty challenges/achievements payloads load cleanly", async () => {
+  const result = await loadRankWithDiagnostics("/rank", "local", {
+    overview: () => readOverview(U_BAD_TZ),
+    challenges: () =>
+      Promise.resolve({
+        userId: U_BAD_TZ,
+        seasonId: "00000000-0000-4000-8000-000000000001",
+        timezone: "UTC",
+        daily: [],
+        weekly: [],
+        boss: null,
+        history: [],
+        dailyXp: 0,
+        dailyCap: 120,
+        updatedAt: "2026-12-05T00:00:00Z",
+      }),
+    achievements: () => readAchievements(U_BAD_TZ),
+  });
+
+  assert.equal(result.overview.seasonXp, 0);
+  assert.equal(result.overview.rank.tier, "iron");
+  assert.deepEqual(result.challenges.daily, []);
+  assert.deepEqual(result.challenges.weekly, []);
+  assert.equal(result.challenges.boss, null);
+  assert.equal(result.achievements.unlockedCount, 0);
+  assert.deepEqual(result.achievements.recent, []);
+});
