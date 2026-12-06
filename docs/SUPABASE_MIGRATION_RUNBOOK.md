@@ -351,9 +351,13 @@ run: `SKIP`/`NOT RUN` are printed and are never counted as `PASS`.
    (`to_regprocedure`), that all nine are executable by `authenticated` and
    refused to `anon`, and that the internal reward/evaluation engine is
    executable by neither;
-4. checks RLS is enabled on every `rank_*` table discovered in the catalogue, and
-   that all 12 write guards carry the `INSERT OR UPDATE OR DELETE` mask, then
-   proves an authenticated `DELETE` on its own unlocks removes nothing;
+4. compares the live catalogue with the reviewed inventory in
+   `scripts/rank-schema-contract.mjs`: all 13 `rank_*` tables must exist with RLS
+   enabled, and no unreviewed `rank_*` table may appear. It then checks that the
+   12 guarded tables (all except `rank_quest_templates`, a catalog that is
+   already unreadable and unwritable to the API roles) carry the
+   `INSERT OR UPDATE OR DELETE` mask, and proves an authenticated `DELETE` on its
+   own unlocks removes nothing;
 5. calls both `0029` RPCs as an authenticated user with **no** Rank data and
    asserts an empty overview plus an empty challenge contract, that
    `rank_seasons` / `rank_quests` / `rank_bosses` / `rank_xp_ledger` are
@@ -363,8 +367,15 @@ run: `SKIP`/`NOT RUN` are printed and are never counted as `PASS`.
 7. runs the five real cross-connection races (daily cap, idempotency key, quest
    assignment, quest contribution, achievement unlock) plus the RLS checks, and
    fails in strict mode if fewer than five ran;
-8. deletes every fixture it created, whatever the outcome, and then verifies the
-   fixture users and rank rows are actually gone.
+8. proves cosmetics isolation with a fixture created through
+   `rpc_equip_rank_unlock`: both test users own a `rank_profile_cosmetics` row
+   (confirmed as owner), `authenticated` user A reads its own row and none of
+   user B's, and the SELECT policy is checked to compare `user_id` with
+   `auth.uid()`;
+9. deletes every fixture it created, whatever the outcome, and then verifies all
+   eleven fixture tables — including `rank_quest_contributions` and
+   `rank_boss_contributions` — are empty for the test users. A cleanup error or a
+   failed verification query fails the run; it is never swallowed.
 
 Exit codes: `0` only when every check passed (local mode may also exit `0` after a
 clean `NOT RUN`, which is explicitly **not** a PASS); `1` for a failed check, a

@@ -132,11 +132,23 @@ Delivered:
   timeout stays a timeout, and a migration is named only when a message
   identifies exactly one RPC.
 - Next.js `onRequestError` entries carry the same class.
+- `scripts/rank-schema-contract.mjs` holds the reviewed Rank schema contract —
+  the exact 13-table inventory, the 12 guarded tables and the grant audit — and
+  is the single source both verifiers compare the live catalogue against. A new,
+  missing or unprotected `rank_*` table fails instead of passing a count check.
 - `scripts/verify-rank-concurrency.mjs` now checks migration history
   (`0001`–`0029`), all nine client Rank RPCs by signature, the full grant
   matrix, the internal-engine revoke, RLS and the 12 write guards (including a
   live `DELETE` probe), and proves both read-only RPCs write nothing for an empty
   account and for a populated one, against the payload Android/Windows validate.
+- Cosmetics isolation is proven with a real fixture: both fixture users own a
+  `rank_profile_cosmetics` row created through `rpc_equip_rank_unlock` and
+  confirmed as owner, then `authenticated` user A reads its own row, reads none of
+  user B's, and the SELECT policy is checked against `auth.uid()`. PGlite runs
+  the same isolation; only the multi-connection races need staging.
+- Cleanup now reports its own outcome (a cleanup error fails the run) and the
+  final leftovers query counts all eleven fixture tables, including
+  `rank_quest_contributions` and `rank_boss_contributions`.
 - **Strict mode** (`RANK_REQUIRE_COMPLETE=yes`): a missing URL or confirmation, an
   unreadable migration history, any `SKIP`, fewer than five executed races, zero
   executed checks, an unreachable database or a production target all exit
@@ -146,14 +158,20 @@ Delivered:
   it refuses to start without a non-empty `SUPABASE_DB_URL`, refuses the
   production project ref and production-looking hosts before `npm ci`, runs the
   harness in strict mode, and fails if the log still contains `NOT RUN`/`SKIP`.
-- `apps/web/tests/rank-integration-strict-mode.test.ts` pins that contract down
-  locally (7 tests, no database needed).
+- `apps/web/tests/rank-integration-strict-mode.test.ts` (7 tests) and
+  `apps/web/tests/rank-schema-contract.test.ts` (10 tests) pin that contract down
+  locally, with no database needed: a disabled RLS, a new table, a missing guard,
+  a guard without `DELETE`, an `anon` grant and an exposed internal function each
+  produce a named failure.
 - Runbook §9.5 documents the staging procedure, the strict-mode exit semantics
   and the local/hosted distinction.
 
-Verified locally: diagnostics classification tests, the strict-mode contract
-tests, `npm run lint`, `npm run typecheck`, `npm run test`, `npm run db:verify`
-(266 checks), `npm run web:build`, Windows `dotnet test` (27/27).
+Verified locally: diagnostics classification tests, the strict-mode and schema
+contract tests, `npm run lint`, `npm run typecheck`, `npm run test` (280 tests),
+`npm run db:verify` (268 checks, including cosmetics cross-user isolation under
+the real `authenticated` role), `npm run web:build`, Windows `dotnet test`
+(27/27). The contribution-table cleanup and the cosmetics assertions on a hosted
+database remain **NOT RUN** until staging is executed.
 
 Still **NOT RUN**: hosted staging (`SUPABASE_DB_URL` + `RANK_INTEGRATION_CONFIRM=yes`
 + `RANK_REQUIRE_COMPLETE=yes`), the Android unit tests on this machine (JDK 27

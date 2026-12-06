@@ -17,8 +17,8 @@ Status legend:
 |---|---|
 | `npm run lint` | PASS |
 | `npm run typecheck` (web + shared contracts) | PASS |
-| `npm run test` | PASS — every workspace suite, including `rank-diagnostics-classification.test.ts` (16 tests) and `rank-integration-strict-mode.test.ts` (7 tests) |
-| `npm run db:verify` | PASS — 0001–0029 applied, **266 passed, 0 failed** (adds RLS on all 13 rank tables, 12 write guards with DELETE coverage, the 9-signature grant matrix and the internal-engine revoke) |
+| `npm run test` | PASS — 280 tests, 0 fail; includes `rank-diagnostics-classification.test.ts` (16), `rank-integration-strict-mode.test.ts` (7) and `rank-schema-contract.test.ts` (10) |
+| `npm run db:verify` | PASS — 0001–0029 applied, **268 passed, 0 failed** (exact 13-table inventory, RLS on all of them, the 12 write guards with DELETE coverage, the 9-signature grant matrix, the internal-engine revoke, and cosmetics cross-user isolation under the real `authenticated` role) |
 | `RANK_REQUIRE_COMPLETE=yes` harness guards (no database) | PASS — strict mode exits 1 on a missing URL, a missing confirmation, an unreachable database, a production ref or a production-looking host; the credential is never printed |
 | `npm run web:build` | PASS — `/rank`, `/rank/history`, `/rank/achievements`, `/api/agent/rank` built |
 | `node --check scripts/verify-rank-concurrency.mjs` | PASS |
@@ -61,14 +61,22 @@ Mock and PGlite tests are never evidence that a hosted deployment works.
 
 ## 2. Database security
 
-- [ ] RLS enabled on all 12 LIFE RANK tables (6 in 0022–0024, 6 in 0026).
+- [ ] RLS enabled on all **13** `rank_*` tables (7 from `0022`–`0024`, 6 from
+      `0026`). The 13th, `rank_quest_templates`, is a system catalog: RLS on with
+      no policy and no grant to `authenticated`/`anon`, so it is readable only
+      through `SECURITY DEFINER` functions.
       LOCAL: `db:verify`; HOSTED: `db:integration:supabase` step 1.
+      Both checks compare the live catalogue with the reviewed inventory in
+      `scripts/rank-schema-contract.mjs` — a new, missing or unprotected table
+      fails, so this is not a `>= 12` count.
 - [ ] Catalog tables are readable by `authenticated`; user-owned tables only show
       the caller's rows (`user_id = auth.uid()`).
 - [ ] `INSERT/UPDATE/DELETE/TRUNCATE` revoked from `authenticated` and `anon` on
       every rank table.
-- [ ] Every rank table has a guard trigger; `fn_rank_cosmetics_guard` returns
-      `OLD` on `DELETE` (0027) so cascades work.
+- [ ] **12** of the 13 tables carry a `*_no_direct_write` guard covering
+      `INSERT OR UPDATE OR DELETE`; `rank_quest_templates` needs none because
+      both API roles can neither read nor write it. `fn_rank_cosmetics_guard`
+      returns `OLD` on `DELETE` (0027) so cascades work.
 - [ ] `anon` cannot execute any rank RPC (`rpc_get_rank_overview`,
       `rpc_ensure_current_rank_season`, `rpc_get_rank_challenges`,
       `rpc_get_rank_achievements`, `rpc_equip_rank_unlock`,
@@ -233,9 +241,16 @@ RANK_REQUIRE_COMPLETE=yes \
 - [ ] All nine client Rank RPCs resolve **by signature** and are executable by
       `authenticated` and refused to `anon`; the internal reward/evaluation
       engine is executable by neither role.
-- [ ] RLS is on for every `rank_*` table (13 today) and all 12 write guards
-      cover `INSERT OR UPDATE OR DELETE`; an authenticated `DELETE` on its own
-      unlocks removes nothing.
+- [ ] RLS is on for all 13 `rank_*` tables (exact inventory, not a count) and
+      all 12 write guards cover `INSERT OR UPDATE OR DELETE`; an authenticated
+      `DELETE` on its own unlocks removes nothing.
+- [ ] Cosmetics are isolated with a real fixture: both fixture users own a
+      `rank_profile_cosmetics` row (created through `rpc_equip_rank_unlock`, then
+      confirmed as owner), `authenticated` user A reads its own row, reads none
+      of user B's, and its unfiltered count equals its own; the SELECT policy
+      compares `user_id` with `auth.uid()`.
+      Assertions: `rls: user A can read own rank cosmetics` and
+      `rls: user A cannot read user B rank cosmetics`.
 - [ ] Both `0029` read-only RPCs return the empty contract for a fresh account
       and the populated contract for an account with a season, 3 daily quests, 2
       weekly quests and a boss, with an identical before/after snapshot of
@@ -243,8 +258,13 @@ RANK_REQUIRE_COMPLETE=yes \
 - [ ] The five races (daily cap, idempotency key, quest assignment, quest
       contribution, achievement unlock) all ran; strict mode fails if fewer than
       five execute.
-- [ ] The final `cleanup` check confirms every fixture user and rank row was
-      deleted, including after a failure.
+- [ ] Cleanup runs even after a failed race and reports its own outcome
+      (`cleanup: fixture deletion ran to completion`); a cleanup error fails the
+      run instead of being printed as a warning.
+- [ ] The final `cleanup: every fixture user and rank row created by this run was
+      deleted` check counts all eleven fixture tables — including
+      `rank_quest_contributions` and `rank_boss_contributions` — and fails if the
+      verification query itself errors or any count is non-zero.
 - [ ] There is **no** `SKIP` or `NOT RUN` line in the output. In strict mode
       either one fails the run; do not hand-waive it as "environmental".
 - [ ] The output contains no connection string, password, JWT or service-role key
@@ -346,7 +366,9 @@ row is **NOT** a pass, and nothing in this table may be filled in from a mock te
 | 6 | Release docs separate local, staging and production evidence | this file, runbook §9.5, roadmap Phase 9 | DONE |
 | 7 | Android and Windows smoke-tested against staging | §9.4 | **NOT RUN** |
 | 8 | The staging harness cannot report a false PASS: strict mode fails on a missing secret/confirmation, an unreachable database, an unreadable migration history, any `SKIP`, a race that did not run, a production target, or zero executed checks | `apps/web/tests/rank-integration-strict-mode.test.ts`, workflow guards | LOCAL PASS / HOSTED **NOT RUN** |
-| 9 | RLS on every `rank_*` table, all 12 write guards cover `INSERT/UPDATE/DELETE`, only `authenticated` can call client RPCs and the reward engine is revoked | `db:verify` (266 checks); harness | LOCAL PASS / HOSTED **NOT RUN** |
+| 9 | RLS on the exact 13-table inventory, all 12 write guards cover `INSERT/UPDATE/DELETE`, only `authenticated` can call client RPCs and the reward engine is revoked | `db:verify` (268 checks); harness | LOCAL PASS / HOSTED **NOT RUN** |
+| 12 | Cosmetics are isolated per user: A reads its own `rank_profile_cosmetics` row and sees none of B's, proven against a real fixture and the real `authenticated` role | `db:verify` (PGlite RLS); harness `rls: user A …` assertions | LOCAL PASS / HOSTED **NOT RUN** |
+| 13 | Cleanup verification counts every fixture table it deletes, including both contribution tables, and fails when cleanup or the verification query errors | harness `cleanup:` checks | **NOT RUN** (needs staging) |
 | 10 | Cross-platform Rank payload agreement (season, XP, domains, quests, boss, achievements, equipped identity) | `rank-cross-platform.test.ts`, Android `RankClientTest`, Windows `RankClientTests` | LOCAL PASS; MANUAL **NOT RUN** |
 | 11 | Rank screens render loading/empty/error/authenticated states at 320/768/1440 px | §9.4, §7–§8 | MANUAL **NOT RUN** |
 

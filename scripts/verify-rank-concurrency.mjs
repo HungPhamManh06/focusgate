@@ -29,17 +29,29 @@
  * What it asserts:
  *   1. migration history (`supabase_migrations.schema_migrations`) is 0001–0029;
  *   2. every Rank RPC from 0022–0029 resolves, with the right EXECUTE grants;
- *   3. RLS is on for every rank table and write guards are attached;
+ *   3. the deployed tables match the reviewed inventory in
+ *      `rank-schema-contract.mjs` (13 tables, RLS on all of them), and the 12
+ *      guarded tables each carry INSERT+UPDATE+DELETE;
  *   4. migrations 0029's read-only RPCs create and change no rows, including for
  *      a user with no season, quests or boss;
  *   5. the concurrency races (cap, idempotency key, quest assignment, quest
- *      contribution, achievement unlock) hold across real connections.
+ *      contribution, achievement unlock) hold across real connections;
+ *   6. user A cannot read user B's cosmetics (from a real fixture), and every
+ *      fixture this run created is deleted and verified gone.
  *
  * What it does not do: it never touches an end-user account, never deploys and
  * never runs a migration. Apply migrations 0001–0029 first (Supabase CLI or the
  * runbook).
  */
 import pg from "pg";
+
+import {
+  RANK_GUARDED_TABLES,
+  RANK_TABLES,
+  rankExecuteGrantProblems,
+  rankGuardProblems,
+  rankInventoryProblems,
+} from "./rank-schema-contract.mjs";
 
 const { Client } = pg;
 
@@ -237,9 +249,14 @@ async function seedXp(client, userId, seasonId, xp, domain = "personal") {
   }
 }
 
+/**
+ * Deletes every row this run created and reports whether that worked. A cleanup
+ * failure must fail the run: leaving fixtures behind in a shared staging
+ * database is a real problem, not a warning to print and forget.
+ */
 async function cleanup(client) {
-  await client.query("begin");
   try {
+    await client.query("begin");
     await client.query("select set_config('focusgate.rank', 'on', true)");
     for (const table of [
       "public.rank_boss_contributions",
@@ -257,9 +274,10 @@ async function cleanup(client) {
     await client.query("delete from public.profiles where id = any($1::uuid[])", [TEST_USERS]);
     await client.query("delete from auth.users where id = any($1::uuid[])", [TEST_USERS]);
     await client.query("commit");
+    return { ok: true };
   } catch (error) {
     await client.query("rollback").catch(() => undefined);
-    console.log(`         cleanup warning: ${String(error?.message ?? error).split("\n")[0]}`);
+    return { ok: false, message: String(error?.message ?? error).split("\n")[0] };
   }
 }
 
@@ -310,7 +328,10 @@ const setup = await connect().catch((error) => {
 let exitCode = 0;
 
 try {
-  await cleanup(setup);
+  const preflightCleanup = await cleanup(setup);
+  if (!preflightCleanup.ok) {
+    console.log(`         pre-run cleanup warning: ${preflightCleanup.message}`);
+  }
 
   const schema = await setup.query(
     `select
@@ -357,13 +378,15 @@ try {
         and c.relname like 'rank\\_%'
       order by c.relname`,
   );
-  const withoutRls = rls.rows.filter((row) => !row.relrowsecurity).map((row) => row.relname);
+  // Compared with the reviewed inventory rather than a count: a new `rank_*`
+  // table, a missing one or disabled RLS all fail, and the detail names the
+  // drift so the fix is obvious. See scripts/rank-schema-contract.mjs.
+  const inventoryProblems = rankInventoryProblems(rls.rows);
   check(
-    "security: every LIFE RANK table has row level security enabled",
-    rls.rows.length >= 12 && withoutRls.length === 0,
-    withoutRls.length
-      ? `without RLS: ${withoutRls.join(", ")}`
-      : `${rls.rows.length} tables: ${rls.rows.map((row) => row.relname).join(", ")}`,
+    `security: all ${RANK_TABLES.length} LIFE RANK tables exist with row level security enabled`,
+    inventoryProblems.length === 0,
+    inventoryProblems.join("; ") ||
+      `${rls.rows.length} tables: ${rls.rows.map((row) => row.relname).join(", ")}`,
   );
 
   const privileges = await setup.query(
@@ -415,7 +438,7 @@ try {
     "public.rpc_get_rank_overview_readonly()",
     "public.rpc_get_rank_challenges_readonly()",
   ];
-  const clientGrantProblems = [];
+  const clientGrantRows = [];
   for (const signature of clientRpcSignatures) {
     const grants = await setup.query(
       `select
@@ -423,13 +446,11 @@ try {
          has_function_privilege('anon'::name, $1::text, 'execute'::text) as anon`,
       [signature],
     );
-    const row = grants.rows[0];
-    if (row.authenticated !== true || row.anon !== false) {
-      clientGrantProblems.push(
-        `${signature} (authenticated=${row.authenticated}, anon=${row.anon})`,
-      );
-    }
+    clientGrantRows.push({ signature, ...grants.rows[0] });
   }
+  const clientGrantProblems = rankExecuteGrantProblems(clientGrantRows, {
+    apiRoleAllowed: true,
+  });
   check(
     "security: every client-facing Rank RPC is executable by authenticated and refused to anon",
     clientGrantProblems.length === 0,
@@ -451,13 +472,13 @@ try {
     "public.fn_rank_process_task_completion(uuid,text,uuid,timestamptz)",
     "public.fn_rank_process_focus_completion(uuid,text,uuid,integer,timestamptz)",
   ];
-  const internalProblems = [];
+  const internalGrantRows = [];
   for (const signature of internalSignatures) {
     const present = await setup.query("select to_regprocedure($1::text) is not null as present", [
       signature,
     ]);
     if (present.rows[0].present !== true) {
-      internalProblems.push(`${signature}: missing`);
+      internalGrantRows.push({ signature, present: false, authenticated: false, anon: false });
       continue;
     }
     const grants = await setup.query(
@@ -466,10 +487,11 @@ try {
          has_function_privilege('anon'::name, $1::text, 'execute'::text) as anon`,
       [signature],
     );
-    if (grants.rows[0].authenticated !== false || grants.rows[0].anon !== false) {
-      internalProblems.push(`${signature}: still executable by an API role`);
-    }
+    internalGrantRows.push({ signature, ...grants.rows[0] });
   }
+  const internalProblems = rankExecuteGrantProblems(internalGrantRows, {
+    apiRoleAllowed: false,
+  });
   check(
     "security: the internal reward/evaluation engine is not executable by authenticated or anon",
     internalProblems.length === 0,
@@ -478,22 +500,10 @@ try {
 
   // Every guarded table must carry its guard for all three write verbs. A guard
   // that only covers INSERT/UPDATE is the exact 0027 bug this list prevents.
-  const guardedTables = [
-    "rank_seasons",
-    "rank_xp_ledger",
-    "rank_quests",
-    "rank_quest_contributions",
-    "rank_bosses",
-    "rank_boss_contributions",
-    "rank_achievement_definitions",
-    "rank_unlock_definitions",
-    "rank_achievement_unlocks",
-    "rank_user_achievements",
-    "rank_user_unlocks",
-    "rank_profile_cosmetics",
-  ];
   // tgtype bits: 4 = INSERT, 8 = DELETE, 16 = UPDATE. The bits are stable across
-  // PostgreSQL versions, unlike parsing pg_get_triggerdef output.
+  // PostgreSQL versions, unlike parsing pg_get_triggerdef output. The query is
+  // scoped to every rank table (not only the guarded ones), so a guard that
+  // appears on the system catalog is reported as drift instead of passing.
   const guardRows = await setup.query(
     `select c.relname, (t.tgtype & 28) as write_mask
        from pg_trigger t
@@ -503,21 +513,13 @@ try {
         and not t.tgisinternal
         and c.relname = any($1::text[])
         and position('no_direct_write' in t.tgname) > 0`,
-    [guardedTables],
+    [RANK_TABLES],
   );
-  const guardProblems = [];
-  for (const table of guardedTables) {
-    const row = guardRows.rows.find((candidate) => candidate.relname === table);
-    if (!row) {
-      guardProblems.push(`${table}: no write guard`);
-    } else if (Number(row.write_mask) !== 28) {
-      guardProblems.push(`${table}: write mask ${row.write_mask} (needs INSERT+UPDATE+DELETE)`);
-    }
-  }
+  const guardProblems = rankGuardProblems(guardRows.rows);
   check(
-    "security: every Rank table carries a write guard covering INSERT, UPDATE and DELETE",
+    `security: the ${RANK_GUARDED_TABLES.length} guarded Rank tables block INSERT, UPDATE and DELETE`,
     guardProblems.length === 0,
-    guardProblems.join("; ") || `${guardedTables.length} guards`,
+    guardProblems.join("; ") || `${guardRows.rows.length} guards`,
   );
 
   // -------------------------------------------------------------------------
@@ -897,6 +899,88 @@ try {
     // -----------------------------------------------------------------------
     // 8. Row level security with the real `authenticated` role
     // -----------------------------------------------------------------------
+    // Cosmetics first. "A cannot read B's cosmetics" is only evidence when B
+    // actually owns a row, so the fixture is created through the product's own
+    // `rpc_equip_rank_unlock` (equipping an owned unlock, or clearing a slot —
+    // which still creates the profile's cosmetics row) and then confirmed with
+    // the database owner, before anything is read as `authenticated`.
+    const ownedUnlock = (
+      await setup.query(
+        `select id, unlock_type from public.rank_user_unlocks
+          where user_id = $1 order by unlock_type limit 1`,
+        [USER_B],
+      )
+    ).rows[0];
+    await asAuthenticated(connB, USER_B, () =>
+      connB.query("select public.rpc_equip_rank_unlock($1::uuid, $2)", [
+        ownedUnlock?.id ?? null,
+        ownedUnlock?.unlock_type ?? "badge",
+      ]),
+    );
+    await asAuthenticated(connA, USER_A, () =>
+      connA.query("select public.rpc_equip_rank_unlock(null::uuid, 'badge')"),
+    );
+
+    const cosmeticFixtures = (
+      await setup.query(
+        `select
+           (select count(*)::int from public.rank_profile_cosmetics where user_id = $1) as user_a,
+           (select count(*)::int from public.rank_profile_cosmetics where user_id = $2) as user_b`,
+        [USER_A, USER_B],
+      )
+    ).rows[0];
+    check(
+      "fixture: user A and user B each own a rank cosmetic row before the isolation check",
+      cosmeticFixtures.user_a > 0 && cosmeticFixtures.user_b > 0,
+      JSON.stringify(cosmeticFixtures),
+    );
+
+    // Structure as well as behaviour: the table is user-scoped and its SELECT
+    // policy compares user_id with auth.uid().
+    const cosmeticPolicy = (
+      await setup.query(
+        `select qual from pg_policies
+          where schemaname = 'public'
+            and tablename = 'rank_profile_cosmetics'
+            and cmd in ('SELECT', 'ALL')`,
+      )
+    ).rows.find((row) => String(row.qual ?? "").includes("auth.uid()"));
+    check(
+      "rls: rank_profile_cosmetics restricts SELECT to auth.uid()",
+      Boolean(cosmeticPolicy),
+      cosmeticPolicy?.qual ?? "no SELECT policy scoped to auth.uid()",
+    );
+
+    const cosmeticRead = await asAuthenticated(connA, USER_A, async () => {
+      const own = await connA.query(
+        "select count(*)::int as n from public.rank_profile_cosmetics where user_id = $1",
+        [USER_A],
+      );
+      const foreign = await connA.query(
+        "select count(*)::int as n from public.rank_profile_cosmetics where user_id = $1",
+        [USER_B],
+      );
+      // Unfiltered: with RLS on, A may only ever see A's own row.
+      const visible = await connA.query(
+        "select count(*)::int as n from public.rank_profile_cosmetics",
+      );
+      return {
+        own: own.rows[0].n,
+        foreign: foreign.rows[0].n,
+        visible: visible.rows[0].n,
+      };
+    });
+    check(
+      "rls: user A can read own rank cosmetics",
+      cosmeticRead.own > 0 && cosmeticRead.visible === cosmeticRead.own,
+      JSON.stringify(cosmeticRead),
+    );
+    check(
+      "rls: user A cannot read user B rank cosmetics",
+      cosmeticRead.foreign === 0,
+      JSON.stringify(cosmeticRead),
+    );
+
     const foreignFixtures = (
       await setup.query(
         `select
@@ -925,6 +1009,7 @@ try {
         ["quests", "public.rank_quests"],
         ["bosses", "public.rank_bosses"],
         ["ledger", "public.rank_xp_ledger"],
+        ["cosmetics", "public.rank_profile_cosmetics"],
       ]) {
         const res = await connA.query(
           `select count(*)::int as n from ${table} where user_id = $1`,
@@ -1033,16 +1118,37 @@ try {
   console.log("      (a failure here means the deployed schema or the harness needs attention)");
   exitCode = 1;
 } finally {
-  await cleanup(setup).catch(() => undefined);
+  const finalCleanup = await cleanup(setup);
+  check(
+    "cleanup: fixture deletion ran to completion",
+    finalCleanup.ok,
+    finalCleanup.ok ? "" : finalCleanup.message,
+  );
 
   // "Deletes every fixture it created" is itself a claim: verify it, including
-  // after a failure in the middle of the suite.
+  // after a failure in the middle of the suite. Every table `cleanup()` touches
+  // is counted, including both contribution tables.
+  const leftoverKeys = [
+    "seasons",
+    "quests",
+    "quest_contributions",
+    "bosses",
+    "boss_contributions",
+    "ledger",
+    "achievements",
+    "unlocks",
+    "cosmetics",
+    "profiles",
+    "users",
+  ];
   const leftovers = await setup
     .query(
       `select
          (select count(*)::int from public.rank_seasons where user_id = any($1::uuid[])) as seasons,
          (select count(*)::int from public.rank_quests where user_id = any($1::uuid[])) as quests,
+         (select count(*)::int from public.rank_quest_contributions where user_id = any($1::uuid[])) as quest_contributions,
          (select count(*)::int from public.rank_bosses where user_id = any($1::uuid[])) as bosses,
+         (select count(*)::int from public.rank_boss_contributions where user_id = any($1::uuid[])) as boss_contributions,
          (select count(*)::int from public.rank_xp_ledger where user_id = any($1::uuid[])) as ledger,
          (select count(*)::int from public.rank_user_achievements where user_id = any($1::uuid[])) as achievements,
          (select count(*)::int from public.rank_user_unlocks where user_id = any($1::uuid[])) as unlocks,
@@ -1055,7 +1161,8 @@ try {
   const leftoverCounts = leftovers?.rows?.[0] ?? null;
   check(
     "cleanup: every fixture user and rank row created by this run was deleted",
-    Boolean(leftoverCounts) && Object.values(leftoverCounts).every((value) => value === 0),
+    Boolean(leftoverCounts) &&
+      leftoverKeys.every((key) => leftoverCounts[key] === 0),
     leftoverCounts ? JSON.stringify(leftoverCounts) : "cleanup verification query failed",
   );
 

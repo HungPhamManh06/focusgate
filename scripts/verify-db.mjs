@@ -16,6 +16,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 
+import {
+  RANK_GUARDED_TABLES,
+  RANK_TABLES,
+  rankExecuteGrantProblems,
+  rankGuardProblems,
+  rankInventoryProblems,
+} from "./rank-schema-contract.mjs";
+
 const ROOT = process.cwd();
 const MIGRATIONS = [
   "supabase/migrations/20260101000001_init.sql",
@@ -4010,6 +4018,61 @@ check(
 );
 
 // ---------------------------------------------------------------------------
+// Cosmetics isolation — rank_profile_cosmetics is per-profile state
+// ---------------------------------------------------------------------------
+// The fixture is created through the product RPC (clearing a slot still
+// materialises the profile's cosmetics row) and confirmed as owner, so the
+// cross-user read below is evidence and not an empty-table tautology.
+const cosmeticFixture = await asSuperuser(async () => {
+  await asUser(USER_A, () =>
+    db.query("select public.rpc_equip_rank_unlock(null::uuid, 'badge')"),
+  );
+  await asUser(USER_B, () =>
+    db.query("select public.rpc_equip_rank_unlock(null::uuid, 'title')"),
+  );
+  const res = await db.query(
+    `select
+       (select count(*)::int from public.rank_profile_cosmetics where user_id = $1) as user_a,
+       (select count(*)::int from public.rank_profile_cosmetics where user_id = $2) as user_b`,
+    [USER_A, USER_B],
+  );
+  return res.rows[0];
+});
+check(
+  "rank cosmetics: both fixture users own a cosmetics row before the isolation check",
+  cosmeticFixture.user_a > 0 && cosmeticFixture.user_b > 0,
+  JSON.stringify(cosmeticFixture),
+);
+
+const cosmeticIsolation = await asSuperuser(() =>
+  asUser(USER_A, async () => {
+    const own = await db.query(
+      "select count(*)::int as n from public.rank_profile_cosmetics where user_id = $1",
+      [USER_A],
+    );
+    const foreign = await db.query(
+      "select count(*)::int as n from public.rank_profile_cosmetics where user_id = $1",
+      [USER_B],
+    );
+    const visible = await db.query(
+      "select count(*)::int as n from public.rank_profile_cosmetics",
+    );
+    return {
+      own: own.rows[0].n,
+      foreign: foreign.rows[0].n,
+      visible: visible.rows[0].n,
+    };
+  }),
+);
+check(
+  "rank cosmetics: user A reads own cosmetics and no other user's cosmetics",
+  cosmeticIsolation.own > 0 &&
+    cosmeticIsolation.visible === cosmeticIsolation.own &&
+    cosmeticIsolation.foreign === 0,
+  JSON.stringify(cosmeticIsolation),
+);
+
+// ---------------------------------------------------------------------------
 // Phase 9 – the deployed Rank security surface (shape checks)
 // ---------------------------------------------------------------------------
 // These inspect the schema the migrations actually produced, not the GRANT
@@ -4039,44 +4102,23 @@ const rankSecurity = await asSuperuser(async () => {
   return { rls: rls.rows, guards: guards.rows };
 });
 
-const rlsWithout = rankSecurity.rls
-  .filter((row) => !row.relrowsecurity)
-  .map((row) => row.relname);
+// Compared with the reviewed inventory (scripts/rank-schema-contract.mjs), never
+// with a count: a new rank table, a dropped one or disabled RLS fails here.
+const rankInventoryDrift = rankInventoryProblems(rankSecurity.rls);
 check(
-  "rank security: every rank table has row level security enabled",
-  rankSecurity.rls.length >= 12 && rlsWithout.length === 0,
-  rlsWithout.length
-    ? `without RLS: ${rlsWithout.join(", ")}`
-    : `${rankSecurity.rls.length} tables`,
+  `rank security: all ${RANK_TABLES.length} rank tables exist with row level security enabled`,
+  rankInventoryDrift.length === 0,
+  rankInventoryDrift.join("; ") || `${rankSecurity.rls.length} tables`,
 );
 
-const guardedRankTables = [
-  "rank_seasons",
-  "rank_xp_ledger",
-  "rank_quests",
-  "rank_quest_contributions",
-  "rank_bosses",
-  "rank_boss_contributions",
-  "rank_achievement_definitions",
-  "rank_unlock_definitions",
-  "rank_achievement_unlocks",
-  "rank_user_achievements",
-  "rank_user_unlocks",
-  "rank_profile_cosmetics",
-];
-const guardProblems = [];
-for (const table of guardedRankTables) {
-  const row = rankSecurity.guards.find((candidate) => candidate.relname === table);
-  if (!row) {
-    guardProblems.push(`${table}: no write guard`);
-  } else if (Number(row.write_mask) !== 28) {
-    guardProblems.push(`${table}: write mask ${row.write_mask} (needs INSERT+UPDATE+DELETE)`);
-  }
-}
+// rank_quest_templates is deliberately absent: it is a system catalog that is
+// already unreadable and unwritable to the API roles (RLS on, no policy, no
+// grant), so it needs RLS but not a write guard.
+const guardProblems = rankGuardProblems(rankSecurity.guards);
 check(
-  "rank security: every guarded rank table blocks INSERT, UPDATE and DELETE",
+  `rank security: the ${RANK_GUARDED_TABLES.length} guarded rank tables block INSERT, UPDATE and DELETE`,
   guardProblems.length === 0,
-  guardProblems.join("; ") || `${guardedRankTables.length} guards`,
+  guardProblems.join("; ") || `${rankSecurity.guards.length} guards`,
 );
 
 const clientRankRpcSignatures = [
@@ -4103,15 +4145,13 @@ const clientRankGrants = await asSuperuser(async () => {
   }
   return rows;
 });
-const clientGrantProblems = clientRankGrants.filter(
-  (row) => row.authenticated !== true || row.anon !== false,
-);
+const clientGrantProblems = rankExecuteGrantProblems(clientRankGrants, {
+  apiRoleAllowed: true,
+});
 check(
   "rank security: every client-facing rank RPC is authenticated-only",
   clientGrantProblems.length === 0,
-  clientGrantProblems
-    .map((row) => `${row.signature} (authenticated=${row.authenticated}, anon=${row.anon})`)
-    .join("; ") || `${clientRankGrants.length} signatures`,
+  clientGrantProblems.join("; ") || `${clientRankGrants.length} signatures`,
 );
 
 const internalRankSignatures = [
@@ -4128,13 +4168,13 @@ const internalRankSignatures = [
   "public.fn_rank_process_focus_completion(uuid,text,uuid,integer,timestamptz)",
 ];
 const internalRankProblems = await asSuperuser(async () => {
-  const problems = [];
+  const rows = [];
   for (const signature of internalRankSignatures) {
     const present = await db.query("select to_regprocedure($1::text) is not null as present", [
       signature,
     ]);
     if (present.rows[0].present !== true) {
-      problems.push(`${signature}: missing`);
+      rows.push({ signature, present: false, authenticated: false, anon: false });
       continue;
     }
     const res = await db.query(
@@ -4143,11 +4183,9 @@ const internalRankProblems = await asSuperuser(async () => {
          has_function_privilege('anon'::name, $1::text, 'execute'::text) as anon`,
       [signature],
     );
-    if (res.rows[0].authenticated !== false || res.rows[0].anon !== false) {
-      problems.push(`${signature}: executable by an API role`);
-    }
+    rows.push({ signature, ...res.rows[0] });
   }
-  return problems;
+  return rankExecuteGrantProblems(rows, { apiRoleAllowed: false });
 });
 check(
   "rank security: the internal reward/evaluation engine is not executable by API roles",
