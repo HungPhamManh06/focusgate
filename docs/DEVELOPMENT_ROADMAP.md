@@ -119,6 +119,35 @@ sync and spending.
 Acceptance: release checklist signed; rollback plan documented; observability in
 place; privacy policy published; Play data-safety declaration matches reality.
 
+## Phase 9 – Hosted staging verification & Rank reliability (local work complete, staging NOT RUN)
+
+**Goal:** make the Rank read path trustworthy outside PGlite: correct failure
+diagnosis, complete `0022`–`0029` verification, and a repeatable staging gate.
+
+Delivered:
+
+- Rank diagnostics split into six classes (`schema_missing`,
+  `schema_cache_stale`, `permission_denied`, `authentication`, `timeout`,
+  `unknown`). `42501` is no longer assumed to be schema drift, an ordinary
+  timeout stays a timeout, and a migration is named only when a message
+  identifies exactly one RPC.
+- Next.js `onRequestError` entries carry the same class.
+- `scripts/verify-rank-concurrency.mjs` now checks migration history
+  (`0001`–`0029`), all eight Rank RPCs, the `0029` grants, and proves both
+  read-only RPCs write nothing for an empty account and for a populated one,
+  against the payload Android/Windows validate.
+- Manual-only `.github/workflows/staging-rank-integration.yml`
+  (`workflow_dispatch`, protected `staging` Environment, `SUPABASE_ENV=staging`
+  required).
+- Runbook §9.5 documents the staging procedure and the local/hosted distinction.
+
+Verified locally: diagnostics classification tests, `npm run lint`,
+`npm run typecheck`, `npm run test`, `npm run db:verify` (262 checks),
+`npm run web:build`.
+
+Still **NOT RUN**: hosted staging (`SUPABASE_DB_URL` +
+`RANK_INTEGRATION_CONFIRM=yes`), and physical Android/Windows device smoke tests.
+
 ## Cross-cutting engineering standards
 
 - TypeScript strict; C# nullable enabled; Kotlin null-safety; no warnings ignored.
@@ -143,5 +172,20 @@ place; privacy policy published; Play data-safety declaration matches reality.
 
 ## Immediate next step
 
-- **Hosted staging verification:** Apply migrations `0001`–`0029` to a Supabase staging project and run `npm run db:integration:supabase` (`verify-rank-concurrency.mjs`) + physical Android/Windows manual smoke tests.
-- **Completed locally through Phase 8:** Web LIFE RANK (Phases 1–7) and cross-platform read-only summaries on Android & Windows (`GET /api/agent/rank`, consolidated `rpc_get_rank_equipped_identity`, offline cache + strict validation) are verified locally; see `docs/RELEASE_CHECKLIST.md` and `docs/RANK.md`.
+- **Hosted staging verification (blocking for production):** apply migrations
+  `0001`–`0029` to a Supabase **staging** project with
+  `docs/SUPABASE_MIGRATION_RUNBOOK.md`, then run
+  `SUPABASE_DB_URL="…" RANK_INTEGRATION_CONFIRM=yes npm run db:integration:supabase`
+  (or dispatch `.github/workflows/staging-rank-integration.yml`). The script
+  refuses production-looking hosts and the production project ref, prints no
+  credentials, and cleans up its fixtures.
+- **Physical device smoke tests:** Android and Windows agent against that staging
+  project (see `docs/RELEASE_CHECKLIST.md` §7–§9). Nothing here substitutes for a
+  real device.
+- **Completed locally through Phase 9.1–9.2:** Web LIFE RANK (Phases 1–7),
+  cross-platform read-only summaries (`GET /api/agent/rank`), Rank failure
+  classification, and full local verification of the `0022`–`0029` RPCs —
+  including proof that `0029`'s read-only RPCs write nothing. See
+  `docs/RELEASE_CHECKLIST.md` and `docs/RANK.md`.
+- **Not verified anywhere yet:** hosted staging concurrency, staging RLS with
+  real accounts, and production. Do not treat a local PASS as either.

@@ -3963,7 +3963,9 @@ const roBefore = await asSuperuser(async () => {
     `select
        (select count(*)::int from public.rank_seasons where user_id = $1) as seasons,
        (select count(*)::int from public.rank_quests where user_id = $1) as quests,
-       (select count(*)::int from public.rank_bosses where user_id = $1) as bosses`,
+       (select count(*)::int from public.rank_bosses where user_id = $1) as bosses,
+       (select count(*)::int from public.rank_xp_ledger where user_id = $1) as ledger,
+       (select count(*)::int from public.rank_profile_cosmetics where user_id = $1) as cosmetics`,
     [USER_PURE_READ],
   );
   return res.rows[0];
@@ -3981,19 +3983,29 @@ const roAfter = await asSuperuser(async () => {
     `select
        (select count(*)::int from public.rank_seasons where user_id = $1) as seasons,
        (select count(*)::int from public.rank_quests where user_id = $1) as quests,
-       (select count(*)::int from public.rank_bosses where user_id = $1) as bosses`,
+       (select count(*)::int from public.rank_bosses where user_id = $1) as bosses,
+       (select count(*)::int from public.rank_xp_ledger where user_id = $1) as ledger,
+       (select count(*)::int from public.rank_profile_cosmetics where user_id = $1) as cosmetics`,
     [USER_PURE_READ],
   );
   return res.rows[0];
 });
 check(
-  "rank pure native reads: calling readonly overview and challenges creates zero season, quest, or boss rows",
+  "rank pure native reads: calling readonly overview and challenges creates no season, quest, boss, ledger or cosmetic row",
   roBefore.seasons === 0 &&
     roAfter.seasons === 0 &&
     roAfter.quests === 0 &&
     roAfter.bosses === 0 &&
+    roAfter.ledger === 0 &&
+    roAfter.cosmetics === 0 &&
+    JSON.stringify(roBefore) === JSON.stringify(roAfter) &&
     roOv?.season === null &&
-    roCh?.seasonId === "none",
+    roOv?.seasonXp === 0 &&
+    Array.isArray(roOv?.domains) &&
+    roOv.domains.length === 5 &&
+    roCh?.seasonId === "none" &&
+    roCh?.boss === null &&
+    roCh?.dailyCap === 120,
   `${JSON.stringify(roBefore)} vs ${JSON.stringify(roAfter)}`,
 );
 

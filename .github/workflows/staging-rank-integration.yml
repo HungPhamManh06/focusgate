@@ -1,0 +1,49 @@
+name: Rank integration (hosted staging)
+
+# Manual-only. This job writes throwaway fixtures into a real PostgreSQL database
+# and deletes them again, so it must never run on a pull request, on a push, or
+# against production.
+#
+# Setup (one time, by the repository owner):
+#   1. Create a GitHub Environment named `staging` with required reviewers.
+#   2. Add the Environment variable SUPABASE_ENV=staging.
+#   3. Add the Environment secret SUPABASE_DB_URL for the *staging* Supabase
+#      project. Never add the production connection string here.
+#
+# The script never prints the connection string; it prints only host/database and
+# refuses production-looking hosts plus the known production project ref.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rank-integration:
+    name: Rank RPCs, read-only proof and concurrency (staging)
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - run: npm ci
+
+      - name: Require an explicitly staging environment
+        env:
+          SUPABASE_ENV: ${{ vars.SUPABASE_ENV }}
+        run: |
+          if [ "$SUPABASE_ENV" != "staging" ]; then
+            echo "::error::Set the 'staging' Environment variable SUPABASE_ENV=staging. Refusing to run against a database that is not marked as staging."
+            exit 1
+          fi
+
+      - name: Verify migrations, Rank RPC grants, 0029 read-only behaviour and concurrency
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          RANK_INTEGRATION_CONFIRM: "yes"
+        run: npm run db:integration:supabase

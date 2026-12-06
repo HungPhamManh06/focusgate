@@ -1,31 +1,35 @@
 # FocusGate Release & Operations Checklist
 
-Scope: the LIFE RANK progression system (Phases 1–7) inside the wider FocusGate
-release. Every item states how it is verified; items that need a real Supabase
-project are marked **NOT RUN** rather than assumed.
+Scope: the LIFE RANK progression system (Phases 1–9) inside the wider FocusGate
+release. Every item states how it is verified; anything that needs a real
+Supabase project or a physical device is marked **NOT RUN** rather than assumed.
 
 Status legend:
 
 - **LOCAL** — executed on this workstation (PGlite + local workspace + builds).
 - **HOSTED** — requires a staging Supabase project / device; not executable here.
 - **MANUAL** — a human must look at it (visual or account-level check).
+- **NOT RUN** — not executed anywhere yet. Never a PASS.
 
-## 0. What was actually executed for Phase 7 & Phase 8
+## 0. What was actually executed for Phase 9
 
 | Command | Result |
 |---|---|
-| `npm run shared:typecheck` | PASS |
-| `npm run typecheck` | PASS |
-| `npm run test` | PASS (all suites, including `rank-integration.test.ts`, `rank-client-api.test.ts`, `rank-cross-platform.test.ts`) |
-| `npm run db:verify` | PASS (0001–0029 applied; 0 failed) |
-| `npm run web:build` | PASS |
-| `npm run db:integration:supabase` | **NOT RUN** — no `SUPABASE_DB_URL` |
-| Android `testPersonalDebugUnitTest` / `testManagedDebugUnitTest` / `assemblePersonalDebug` / `assembleManagedDebug` | PASS (JDK 17 + SDK 36; physical devices NOT RUN) |
-| Windows Agent `dotnet test apps/windows-agent/FocusGate.Agent.slnx -c Release` | PASS (15/15 passed, including `RankClientTests`) |
-| Rank screens (desktop 1440 px, mobile 320 px) | MANUAL — local dev server |
+| `npm run lint` | PASS |
+| `npm run typecheck` (web + shared contracts) | PASS |
+| `npm run test` | PASS — every workspace suite, including `rank-diagnostics-classification.test.ts` (16 tests) |
+| `npm run db:verify` | PASS — 0001–0029 applied, **262 passed, 0 failed** |
+| `npm run web:build` | PASS — `/rank`, `/rank/history`, `/rank/achievements`, `/api/agent/rank` built |
+| `node --check scripts/verify-rank-concurrency.mjs` | PASS |
+| `npm run db:integration:supabase` | **NOT RUN** — no `SUPABASE_DB_URL` for a staging project |
+| Windows Agent `dotnet test apps/windows-agent/FocusGate.Agent.slnx -c Release` | PASS — 27/27, including `RankClientTests` (one `MSB3277` WindowsBase version warning) |
+| Android `gradlew testPersonalDebugUnitTest testManagedDebugUnitTest` | **NOT RUN in Phase 9** — this machine has JDK 27 only; CI runs JDK 17. Physical devices NOT RUN. |
+| Hosted staging: history, grants, 0029 read-only proof, concurrency | **NOT RUN** — needs a staging project |
+| Rank screens at 320/768/1440 px | **NOT RUN in Phase 9** (Phase 7–8: MANUAL, local dev server) |
 
 PGlite proves SQL correctness, RLS and idempotency on **one** connection. It does
 not prove cross-connection concurrency, and it is not a Supabase environment.
+Mock and PGlite tests are never evidence that a hosted deployment works.
 
 ## 1. Database migration
 
@@ -44,8 +48,13 @@ not prove cross-connection concurrency, and it is not a Supabase environment.
 - [ ] `20260101000027_rank_release_integrity.sql` replaced
       `fn_rank_evaluate_achievements` and `fn_rank_cosmetics_guard`, added
       `fn_rank_net_xp`, and re-asserted privileges.
-- [ ] Migration ordering is verified by `supabase migration list --linked`
-      (HOSTED) before applying.
+- [ ] `20260101000029_rank_pure_native_read.sql` added
+      `rpc_get_rank_overview_readonly()` and `rpc_get_rank_challenges_readonly()`
+      as pure reads, granted to `authenticated` only, and edited no earlier
+      migration.
+- [ ] Migration ordering is verified by `supabase migration list --remote`
+      (HOSTED) before applying; expect `20260101000001`–`20260101000029`, 29 rows,
+      no gap.
 - [ ] Apply with the runbook ([SUPABASE_MIGRATION_RUNBOOK.md](./SUPABASE_MIGRATION_RUNBOOK.md)),
       never by pasting arbitrary SQL into the dashboard.
 
@@ -61,7 +70,16 @@ not prove cross-connection concurrency, and it is not a Supabase environment.
       `OLD` on `DELETE` (0027) so cascades work.
 - [ ] `anon` cannot execute any rank RPC (`rpc_get_rank_overview`,
       `rpc_ensure_current_rank_season`, `rpc_get_rank_challenges`,
-      `rpc_get_rank_achievements`, `rpc_equip_rank_unlock`).
+      `rpc_get_rank_achievements`, `rpc_equip_rank_unlock`,
+      `rpc_get_rank_overview_readonly`, `rpc_get_rank_challenges_readonly`).
+      LOCAL: `db:verify`; HOSTED: both the privilege query in runbook §9.2c and
+      an actual `anon` call in `db:integration:supabase`.
+- [ ] `authenticated` still holds EXECUTE on both `0029` read-only RPCs
+      (HOSTED: `has_function_privilege(...)` → `true`).
+- [ ] Both `0029` RPCs are write-free: calling them creates no `rank_seasons`,
+      `rank_quests`, `rank_bosses`, `rank_xp_ledger` or cosmetic row, for an empty
+      account and for a populated one. LOCAL: `db:verify`; HOSTED:
+      `db:integration:supabase` compares a before/after snapshot.
 - [ ] Internal functions are revoked from `authenticated`: `fn_rank_award_xp`,
       `fn_rank_net_xp`, `fn_rank_evaluate_achievements`, `fn_rank_ensure_season`,
       `fn_rank_ensure_quests`, `fn_rank_ensure_boss`, every trigger function.
@@ -180,20 +198,53 @@ not prove cross-connection concurrency, and it is not a Supabase environment.
 ## 9. Supabase staging
 
 Do this before any production migration. Nothing in §2–§5 counts as verified on
-hosted Supabase until it is done.
+hosted Supabase until it is done. **Local (PGlite) verification and hosted
+staging verification are different results** — see runbook §9.5.
+
+### 9.1 Preparation
 
 - [ ] Create/point at a **staging** project; never run this against production.
-- [ ] Apply migrations `0001`–`0029` with the runbook.
+- [ ] Apply migrations `0001`–`0029` with
+      [SUPABASE_MIGRATION_RUNBOOK.md](./SUPABASE_MIGRATION_RUNBOOK.md).
+- [ ] Record the staging project ref and confirm it is not the production ref.
+- [ ] Run the runbook §9.2 SQL: migration history (29 rows), all eight Rank RPCs,
+      and the grant matrix. Every `to_regprocedure` must be non-null.
 - [ ] Run `database lint` / `supabase db advisors` and clear new security findings.
+
+### 9.2 Automated: `db:integration:supabase`
+
 - [ ] `SUPABASE_DB_URL=… RANK_INTEGRATION_CONFIRM=yes npm run db:integration:supabase`
-      → all five races PASS plus the RLS/privilege/trigger checks. The script
-      refuses production-looking hosts and prints NOT RUN without both variables.
-- [ ] Sign in two real accounts and repeat the isolation checks from §2 by hand
-      (or with the app): each sees only its own rank state and cosmetics.
+      → PASS on every check, including: migrations `0001`–`0029` in order, all
+      Rank RPCs from `0022`–`0029`, `0029` grants (`authenticated` yes, `anon`
+      no), RLS + guards, the empty-account read-only proof, the populated
+      read-only proof, the contract shape, the five races and the RLS matrix.
+- [ ] The script printed `SKIP` for a check that did not apply (e.g. no
+      `supabase_migrations` table). A `SKIP` is not a PASS; resolve or record it.
+- [ ] The output contains no connection string, password, JWT or service-role key
+      (the script prints host/database only).
+- [ ] Optional CI: dispatch
+      `.github/workflows/staging-rank-integration.yml` from the protected
+      `staging` Environment (`SUPABASE_ENV=staging` + `SUPABASE_DB_URL`).
+
+### 9.3 Manual on staging
+
+- [ ] Sign in two real accounts and repeat the isolation checks from §2 by hand:
+      each sees only its own rank state and cosmetics.
 - [ ] Exercise a real task completion and a real focus session through the web app
       and confirm XP, quest progress, boss damage and achievements.
 - [ ] Confirm the connection string and any key used for staging never appear in
       logs, commits, the web bundle or chat.
+
+### 9.4 Device smoke tests (MANUAL, NOT RUN until a device is used)
+
+| Surface | Check | Status |
+|---|---|---|
+| Android | Sign in, read overview/challenges/identity, offline cache, empty-Rank state, revoked device | NOT RUN |
+| Windows | Read Rank summary, bearer auth, cache, network interruption, another user's data unreachable | NOT RUN |
+| Web | `/rank`, `/rank/history`, `/rank/achievements`, `/api/agent/rank` against staging | NOT RUN |
+
+Unit tests for both clients pass locally (§7–§8), but they use stubs: they do not
+prove the hosted integration.
 
 ## 10. Deployment
 
@@ -215,11 +266,14 @@ hosted Supabase until it is done.
       Check with `supabase migration list --remote` (expect `20260101000001` –
       `20260101000029`) and, in the SQL editor:
       ```sql
-      select to_regprocedure('public.rpc_get_rank_overview()'),
+      select to_regprocedure('public.rpc_ensure_current_rank_season()'),
+             to_regprocedure('public.rpc_get_rank_overview()'),
              to_regprocedure('public.rpc_get_rank_challenges()'),
              to_regprocedure('public.rpc_get_rank_achievements()'),
              to_regprocedure('public.rpc_get_rank_equipped_identity()'),
-             to_regprocedure('public.rpc_get_rank_recent_achievements(integer)');
+             to_regprocedure('public.rpc_get_rank_recent_achievements(integer)'),
+             to_regprocedure('public.rpc_get_rank_overview_readonly()'),
+             to_regprocedure('public.rpc_get_rank_challenges_readonly()');
       ```
       A `null` result means the database is behind: server-rendered rank reads
       throw, the `(app)` boundary shows "This screen could not load." and the
@@ -246,3 +300,33 @@ hosted Supabase until it is done.
    to stop sync and cancel open sessions immediately.
 5. **Emergency stop:** unpublish/pause the web deployment; the database stays
    intact and no rank data is lost.
+
+## 12. Phase 9 definition of done
+
+Phase 9 is complete only when every row below is genuinely verified. An unchecked
+row is **NOT** a pass, and nothing in this table may be filled in from a mock test.
+
+| # | Requirement | Evidence | Status |
+|---|---|---|---|
+| 1 | Rank diagnostics classify failures correctly: `42501` is never assumed to be drift, permission ≠ authentication ≠ missing schema, stale cache ≠ missing function, timeouts stay timeouts, secrets are redacted | `apps/web/tests/rank-diagnostics-classification.test.ts` (16 tests) | LOCAL PASS |
+| 2 | All Rank RPCs from `0022`–`0029` resolve and carry the expected grants | `db:verify`; harness preflight | LOCAL PASS / HOSTED **NOT RUN** |
+| 3 | `0029` overview + challenges are proven read-only, empty and populated accounts | `db:verify`; harness before/after snapshot | LOCAL PASS / HOSTED **NOT RUN** |
+| 4 | Concurrency and idempotency hold on real, independent connections | `npm run db:integration:supabase` | **NOT RUN** |
+| 5 | Staging migration history is `0001`–`0029`, in order | runbook §9.2a; harness history check | **NOT RUN** |
+| 6 | Release docs separate local, staging and production evidence | this file, runbook §9.5, roadmap Phase 9 | DONE |
+| 7 | Android and Windows smoke-tested against staging | §9.4 | **NOT RUN** |
+
+### Production gate
+
+Production may be updated only when **all** of these hold:
+
+1. §1–§5 pass on **staging** with recorded output — not "should pass";
+2. §9.1–§9.2 are executed on the staging project with every check PASS, no
+   unresolved `SKIP`, and no `NOT RUN` left in the blocking rows above;
+3. the production project's own history is `0001`–`0029` and the `to_regprocedure`
+   query in §10 returns all eight functions — verified on production itself;
+4. the owner has seen the staging evidence and approved the production migration;
+5. a backup/snapshot exists and §11 rollback is understood.
+
+A staging PASS is **not** a production PASS: they are different databases, and
+only §10 repeated on production verifies production.

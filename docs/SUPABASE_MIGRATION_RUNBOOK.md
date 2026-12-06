@@ -1,4 +1,4 @@
-# FocusGate — Supabase Hosted Migration Runbook (`0005` → `0008`)
+# FocusGate — Supabase Hosted Migration Runbook (`0001` → `0029`)
 
 > [!CAUTION]
 > **NEVER run `supabase db reset` on a production or staging Supabase database.** `db reset` drops and recreates the database, destroying all user data. Always use non-destructive forward migrations (`supabase migration list --remote`, `supabase migration repair --remote`, `supabase db push --remote`).
@@ -215,15 +215,57 @@ without `0028`, but `/api/agent/rank` and the native clients need it.
 
 ### 9.2. Post-push verification (read-only)
 
-Run in the Supabase SQL editor against the target project:
+Run in the Supabase SQL editor against the target project.
+
+**a. Migration history is complete and ordered.** A project behind the deployed
+code is the most common cause of a 500 on `/rank`.
 
 ```sql
--- Every rank read RPC must resolve to a function; a null means drift.
-select to_regprocedure('public.rpc_get_rank_overview()')            as overview,
-       to_regprocedure('public.rpc_get_rank_challenges()')          as challenges,
-       to_regprocedure('public.rpc_get_rank_achievements()')        as achievements,
-       to_regprocedure('public.rpc_get_rank_equipped_identity()')   as equipped_identity,
-       to_regprocedure('public.rpc_get_rank_recent_achievements(integer)') as recent;
+select version, name
+  from supabase_migrations.schema_migrations
+ where version like '2026010100%'
+ order by version;
+-- Expect 29 rows: 20260101000001 … 20260101000029, with no gap.
+```
+
+**b. Every Rank RPC resolves.** A `null` means the deployed schema is behind.
+
+```sql
+select to_regprocedure('public.rpc_ensure_current_rank_season()')          as ensure_season,
+       to_regprocedure('public.rpc_get_rank_overview()')                    as overview,
+       to_regprocedure('public.rpc_get_rank_challenges()')                  as challenges,
+       to_regprocedure('public.rpc_get_rank_achievements()')                as achievements,
+       to_regprocedure('public.rpc_get_rank_equipped_identity()')           as equipped_identity,
+       to_regprocedure('public.rpc_get_rank_recent_achievements(integer)')  as recent,
+       to_regprocedure('public.rpc_get_rank_overview_readonly()')           as overview_readonly,
+       to_regprocedure('public.rpc_get_rank_challenges_readonly()')         as challenges_readonly;
+```
+
+**c. Grants match the contract** — `authenticated` may execute the read RPCs,
+`anon` may not:
+
+```sql
+select
+  has_function_privilege('authenticated', 'public.rpc_get_rank_overview_readonly()', 'execute')   as auth_overview_ro,
+  has_function_privilege('anon',          'public.rpc_get_rank_overview_readonly()', 'execute')   as anon_overview_ro,
+  has_function_privilege('authenticated', 'public.rpc_get_rank_challenges_readonly()', 'execute') as auth_challenges_ro,
+  has_function_privilege('anon',          'public.rpc_get_rank_challenges_readonly()', 'execute') as anon_challenges_ro;
+-- Expected: true, false, true, false.
+```
+
+**d. 0029 is write-free.** Calling both read-only RPCs must create no season,
+quest or boss. For an account with no Rank data, the counts before and after the
+calls are identical:
+
+```sql
+-- signed in as a user with no Rank rows yet
+select count(*) from public.rank_seasons where user_id = auth.uid();   -- before
+select public.rpc_get_rank_overview_readonly();
+select public.rpc_get_rank_challenges_readonly();
+select (select count(*) from public.rank_seasons where user_id = auth.uid()) as seasons,
+       (select count(*) from public.rank_quests   where user_id = auth.uid()) as quests,
+       (select count(*) from public.rank_bosses   where user_id = auth.uid()) as bosses;
+-- Expected afterwards: 0, 0, 0 — the read-only RPCs materialise nothing.
 ```
 
 If the functions exist but PostgREST still reports `PGRST202`, its schema cache
@@ -237,20 +279,85 @@ The server logs one JSON line per failed rank loader, tagged
 
 ```json
 { "tag": "focusgate.rank.error", "route": "/rank", "step": "getRankOverview",
-  "errorCode": "PGRST202",
+  "errorClass": "schema_missing", "errorCode": "PGRST202",
   "schemaDrift": { "requiredMigration": "20260101000023",
+                   "remedy": "apply_migration",
                    "runbook": "docs/SUPABASE_MIGRATION_RUNBOOK.md" } }
 ```
 
 `step` names the loader, `errorCode`/`errorDetails`/`errorHint` carry the
 PostgREST code and messages (credentials, JWTs and emails redacted), and
-`requiredMigration` names the file to apply. The digest printed by the error
-boundary is Next.js' hash of the server message, so it identifies the failure but
-does not name it — use the structured line.
+`errorClass` says what kind of failure it is:
+
+| `errorClass` | Meaning | `schemaDrift` | Remedy |
+|---|---|---|---|
+| `schema_missing` | A function, table or column is absent (`PGRST202`, `PGRST205`, `42883`, `42P01`, `42703`) | present; `requiredMigration` set only when one RPC is named | apply the migration |
+| `schema_cache_stale` | PostgREST cannot read its schema cache (`PGRST002`) | present; no migration named | reload the schema cache |
+| `permission_denied` | `42501` with a denied grant / RLS policy | `null` | fix the grant |
+| `authentication` | No usable session (`not_authenticated`, expired JWT, 401) | `null` | sign in again |
+| `timeout` | Statement or connection timeout (`57014`, `PGRST003`) | `null` | retry / investigate load |
+| `unknown` | Anything else | `null` | application bug |
+
+A bare `42501` is **not** drift: it can mean a revoked grant or no session, and
+only `schema_missing`/`schema_cache_stale` carry a `schemaDrift` object. When a
+message does not identify exactly one RPC, `requiredMigration` is `null` rather
+than guessed. The digest printed by the error boundary is Next.js' hash of the
+server message, so it identifies the failure but does not name it — use the
+structured line.
 
 ### 9.4. Fresh hosted database
 
 On a brand-new project with no data, `supabase db push --remote` applies
 `0001`–`0029` in order; no repair step is needed because there are no legacy rows
 for `0006` to rewrite. Afterwards, re-run §9.2 and the post-deploy smoke test in
+`docs/RELEASE_CHECKLIST.md` §10.
+
+### 9.5. Hosted staging verification (repeatable)
+
+`npm run db:verify` runs the migrations under PGlite: one connection, no PostgREST
+and no Supabase. It proves SQL correctness — it does not prove a hosted
+deployment.
+
+Prerequisites:
+
+- a **staging** Supabase project (never production) with `0001`–`0029` applied
+  through this runbook;
+- `SUPABASE_DB_URL` for that project (session pooler or direct connection);
+- a role allowed to read `supabase_migrations.schema_migrations`.
+
+```bash
+SUPABASE_DB_URL="postgresql://…" RANK_INTEGRATION_CONFIRM=yes \
+  npm run db:integration:supabase
+```
+
+`scripts/verify-rank-concurrency.mjs` then:
+
+1. refuses a production-looking host/database and the known production project
+   ref, and prints only host/database (never the connection string);
+2. checks migrations `0001`–`0029` are recorded in order (`SKIP`, never `PASS`,
+   on a plain PostgreSQL instance without the Supabase tracking table);
+3. checks every Rank RPC from `0022`–`0029` resolves, and that both `0029` RPCs
+   are executable by `authenticated` and revoked from `anon`;
+4. checks RLS is enabled on all 12 Rank tables and the write guards are attached;
+5. calls both `0029` RPCs as an authenticated user with **no** Rank data and
+   asserts an empty overview plus an empty challenge contract, that
+   `rank_seasons` / `rank_quests` / `rank_bosses` / `rank_xp_ledger` are
+   unchanged, and that the payload carries the fields Android/Windows validate;
+6. repeats the before/after comparison for a populated account (season, 3 daily,
+   2 weekly quests, one boss);
+7. runs the five real cross-connection races (daily cap, idempotency key, quest
+   assignment, quest contribution, achievement unlock) plus the RLS checks;
+8. deletes every fixture it created, whatever the outcome.
+
+It exits non-zero only on a failed check. `NOT RUN` (exit code 0) is printed when
+`SUPABASE_DB_URL` or `RANK_INTEGRATION_CONFIRM=yes` is missing — that is not a
+PASS.
+
+Optional CI: `.github/workflows/staging-rank-integration.yml` is
+`workflow_dispatch`-only, runs in a protected `staging` Environment, and refuses
+to start unless the Environment variable `SUPABASE_ENV=staging`. It runs this same
+script; it never applies migrations and never deploys.
+
+**A staging PASS is not a production PASS.** Production needs §9.2 repeated on the
+production project plus the manual device checks in
 `docs/RELEASE_CHECKLIST.md` §10.
