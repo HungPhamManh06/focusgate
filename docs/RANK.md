@@ -156,6 +156,16 @@ Components live in `apps/web/components/domain/rank/`. `rank-config.ts` owns
 tier names/thresholds; `rank-visuals.tsx` owns tier colours and the shield
 emblem; all copy follows `getV2Settings().language`.
 
+A task completion now reports what LIFE RANK actually paid, read from the ledger
+row the trigger wrote: `+15 XP → Career`, `0 XP` when the 120 XP daily cap is
+full, "already counted" when a reopened task is completed again, and "not in
+today's plan" — with an **Add to today** action — when the completion earns
+nothing. The quick-add box routes `#english` / `#tienganh` (and `#study` /
+`#hoc`) to the right domain instead of hardcoding Work → Career, the Task
+Inspector shows the same "Counts toward" preview as the create form, and a
+verified focus session states what it is worth (`floor(credited / 25) * 5`) or
+why it is worth nothing.
+
 States covered: a brand-new account (0 XP, Iron, no events), a domain with no
 XP, Grandmaster, no recent events, empty history, end of history, malformed
 cursor, missing season and a thrown read (route error boundary). No screen
@@ -181,7 +191,21 @@ fallback. `apps/web/tests/rank-data.test.ts` covers decimals, numeric strings,
 invalid payloads, negative adjustments, season vs lifetime separation, ties in
 `(created_at, id)`, pagination and RLS isolation. `apps/web/tests/task-rank-domain.test.ts`
 covers automatic mapping, the English override, every override, NULL
-compatibility and invalid domains.
+compatibility and invalid domains, plus the fact that both the create form and
+the Task Inspector render the shared selector outside `<details>`.
+
+`apps/web/tests/rank-award-feedback.test.ts` pins what the UI says after a task
+completion: the paid amount and domain, `0 XP` on a full cap, "already counted"
+for a repeat, and `rank_outside_plan` when the task is not in today's plan.
+`quick-add-rank.test.ts` pins tag routing and the unchanged default, and
+`rank-focus-xp.test.ts` compares the display mirror with migration `0022`'s
+expression and with a real `focus_session` ledger row.
+
+`rank-challenges.test.ts` counts quests per `period`: on a Monday the daily and
+weekly windows share the same local `period_key`, so a key-only count reported
+five rows where the batch holds three. The assertion was wrong, not the database
+(`fn_rank_ensure_quests` and the unique constraint both filter on `period`), and
+a fixed-Monday test now pins the collision so it cannot come back.
 
 `apps/web/tests/rank-challenges.test.ts` adds 26 checks: assignment determinism
 and replay, local-day and Monday-start periods, timezone-change stability, a new

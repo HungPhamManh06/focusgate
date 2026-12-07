@@ -15,9 +15,9 @@ Status legend:
 
 | Command | Result |
 |---|---|
-| `npm run lint` | PASS |
+| `npm run lint` | PASS (exit 0) — but neither workspace defines a `lint` script, so the command runs nothing. It is not evidence of linting; treat it as a no-op until one is added. |
 | `npm run typecheck` (web + shared contracts) | PASS |
-| `npm run test` | PASS — 280 tests, 0 fail; includes `rank-diagnostics-classification.test.ts` (16), `rank-integration-strict-mode.test.ts` (7) and `rank-schema-contract.test.ts` (10) |
+| `npm run test` | PASS — 303 tests, 0 fail; includes `rank-diagnostics-classification.test.ts` (16), `rank-integration-strict-mode.test.ts` (7), `rank-schema-contract.test.ts` (10), `rank-award-feedback.test.ts` (6), `quick-add-rank.test.ts` (6), `rank-focus-xp.test.ts` (3) and three ledger-level completion-feedback tests in `rank-integration.test.ts`. The suite was red on Mondays before this run: `rank-challenges.test.ts` counted quests by `period_key` only, and daily/weekly share that key on a Monday. Fixed in the assertion, not the database. |
 | `npm run db:verify` | PASS — 0001–0029 applied, **268 passed, 0 failed** (exact 13-table inventory, RLS on all of them, the 12 write guards with DELETE coverage, the 9-signature grant matrix, the internal-engine revoke, and cosmetics cross-user isolation under the real `authenticated` role) |
 | `RANK_REQUIRE_COMPLETE=yes` harness guards (no database) | PASS — strict mode exits 1 on a missing URL, a missing confirmation, an unreachable database, a production ref or a production-looking host; the credential is never printed |
 | `npm run web:build` | PASS — `/rank`, `/rank/history`, `/rank/achievements`, `/api/agent/rank` built |
