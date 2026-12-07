@@ -26,6 +26,8 @@ import {
 } from "@/lib/actions/focus";
 import { formatMinutes } from "@/lib/data/format";
 import type { FocusSession } from "@/lib/data/types";
+import { rankFocusXp } from "@/lib/domain/rank-focus-xp";
+import { RANK_DAILY_XP_CAP } from "@/lib/domain/rank-config";
 import {
   computeFocusTimerState,
   executeFocusCancelFlow,
@@ -47,6 +49,36 @@ import type { SoundPreset } from "@/lib/domain/soundscapes";
 import { ProgressRing } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+
+/**
+ * What LIFE RANK will pay for a verified session, using the same rule as the
+ * trigger. Display only: the database decides, and the shared daily cap can
+ * still reduce the amount. A short or unlinked session earns nothing, so the
+ * screen says why instead of staying silent.
+ */
+function buildRankFocusHint(
+  submission: FocusSubmissionState,
+  linkedTask: boolean,
+  isVi: boolean,
+): string | null {
+  if (submission.status !== "verified" || !submission.verification.isValid) {
+    return null;
+  }
+  if (!linkedTask) {
+    return isVi
+      ? "Phiên không gắn nhiệm vụ nên không cộng XP Rank."
+      : "No task linked, so this session earns no LIFE RANK XP.";
+  }
+  const xp = rankFocusXp(submission.verification.creditedMinutes);
+  if (xp <= 0) {
+    return isVi
+      ? "Phiên chưa đạt mốc 25 phút tập trung hợp lệ nên chưa có XP Rank."
+      : "Below the first 25 credited minutes, so this session earns no LIFE RANK XP.";
+  }
+  return isVi
+    ? `XP Rank của phiên: +${xp} XP (hạn mức ${RANK_DAILY_XP_CAP} XP/ngày có thể cắt bớt).`
+    : `LIFE RANK value: +${xp} XP (the ${RANK_DAILY_XP_CAP} XP/day cap may reduce it).`;
+}
 
 export function FocusTimer({
   session,
@@ -241,6 +273,7 @@ export function FocusTimer({
   }, [timerState.clockDisplay, session.taskTitle, optimisticSession.status, isVi]);
 
   const uiLabels = getFocusSubmissionUiLabels(submission, pending);
+  const rankFocusHint = buildRankFocusHint(submission, session.taskId !== null, isVi);
 
   function performComplete() {
     if (inFlightRef.current) return;
@@ -798,6 +831,9 @@ export function FocusTimer({
                       : `Session not eligible for credit (${submission.verification.actualMinutes}m actual)`}
                 </p>
                 <p className="mt-0.5 text-[11.5px] leading-relaxed">{submission.message}</p>
+                {rankFocusHint ? (
+                  <p className="mt-1.5 text-[11px] leading-relaxed">{rankFocusHint}</p>
+                ) : null}
               </div>
             </div>
           ) : submission.status === "complete_error" ? (
