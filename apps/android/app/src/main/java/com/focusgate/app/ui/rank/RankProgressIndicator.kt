@@ -12,9 +12,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -30,6 +32,7 @@ fun RankProgressIndicator(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.primary,
     showLabel: Boolean = true,
+    barHeight: Dp = 7.dp,
 ) {
     val safePercent = percent.coerceIn(0, 100)
     Column(modifier = modifier) {
@@ -37,11 +40,12 @@ fun RankProgressIndicator(
             progress = { safePercent / 100f },
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
+                .height(barHeight)
                 .clip(RoundedCornerShape(999.dp))
                 .semantics { contentDescription = label },
             color = color,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+            strokeCap = StrokeCap.Round,
         )
         if (showLabel) {
             Spacer(Modifier.height(4.dp))

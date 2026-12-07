@@ -39,6 +39,13 @@ const METRIC_ICONS: Record<RankQuestMetric, LucideIcon> = {
   days: Clock,
 };
 
+const DIFFICULTY_TONE: Record<RankQuest["difficulty"], string> = {
+  easy: "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
+  medium: "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  hard: "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
+  epic: "border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300",
+};
+
 /**
  * One assigned quest. Progress, target, reward and XP actually granted all come
  * from the server payload; the card only formats them.
@@ -51,16 +58,17 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
   const percent = challengePercent(quest.progress, quest.target);
   const reward = describeQuestReward(quest, isVi);
   const unit = rankMetricUnit(quest.metric, isVi);
+  const remaining = formatChallengeRemaining(quest.expiresAt, isVi);
 
   return (
     <article
       className={cn(
-        "relative flex flex-col overflow-hidden rounded-[16px] border bg-surface p-4 transition-colors",
+        "relative flex flex-col overflow-hidden rounded-[16px] border bg-surface p-4 transition-all duration-200",
         completed
           ? "border-success/35 bg-success-soft/25"
           : expired
             ? "border-line bg-surface-2/40 opacity-80"
-            : "border-line hover:border-accent/35",
+            : "border-line hover:-translate-y-0.5 hover:border-accent/35 hover:shadow-sm",
       )}
     >
       <div className="flex items-start justify-between gap-2">
@@ -77,9 +85,17 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
             <h3 className="truncate text-[13px] font-semibold leading-tight">
               {rankChallengeTitle(quest.title, quest.titleVi, isVi)}
             </h3>
-            <p className="mt-0.5 truncate text-[10.5px] text-muted">
-              {rankDomainLabel(quest.domain, isVi)} · {rankDifficultyLabel(quest.difficulty, isVi)}
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+              <span className="text-muted">{rankDomainLabel(quest.domain, isVi)}</span>
+              <span
+                className={cn(
+                  "rounded-full border px-1.5 py-px font-medium",
+                  DIFFICULTY_TONE[quest.difficulty],
+                )}
+              >
+                {rankDifficultyLabel(quest.difficulty, isVi)}
+              </span>
+            </div>
           </div>
         </div>
         {completed ? (
@@ -136,12 +152,15 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
         >
           {reward.label}
         </span>
-        <span className="text-[10px] tabular-nums text-muted">
-          {completed && quest.completedAt
-            ? isVi
-              ? "Hoàn thành"
-              : "Completed"
-            : formatChallengeRemaining(quest.expiresAt, isVi)}
+        <span className="inline-flex items-center gap-1 text-[10px] tabular-nums text-muted">
+          {completed && quest.completedAt ? (
+            isVi ? "Hoàn thành" : "Completed"
+          ) : (
+            <>
+              <Clock className="size-3 opacity-70" aria-hidden />
+              {isVi ? `Còn ${remaining}` : `${remaining} left`}
+            </>
+          )}
         </span>
       </div>
     </article>

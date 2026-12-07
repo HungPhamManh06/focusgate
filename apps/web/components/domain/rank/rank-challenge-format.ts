@@ -68,3 +68,33 @@ export function describeQuestReward(
 
   return { label: `+${quest.xpReward} XP`, tone: "pending" };
 }
+
+/**
+ * Formats a quest's calendar window (`startsAt`..`expiresAt`, where `expiresAt`
+ * is exclusive midnight of the next period) so expired history rows clearly show
+ * which past day or week they belonged to.
+ */
+export function formatQuestPeriodWindow(
+  quest: { period: "daily" | "weekly"; startsAt: string; expiresAt: string },
+  timezone: string,
+  isVi: boolean,
+): string {
+  const startMs = Date.parse(quest.startsAt);
+  const endMs = Date.parse(quest.expiresAt);
+  if (Number.isNaN(startMs)) return "";
+
+  const locale = isVi ? "vi-VN" : "en-US";
+  const fmt = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    timeZone: timezone || "UTC",
+  });
+
+  if (quest.period === "daily" || Number.isNaN(endMs) || endMs <= startMs) {
+    return fmt.format(new Date(startMs));
+  }
+
+  // `expiresAt` is exclusive (Monday 00:00 of next week); subtract 1ms to land on Sunday.
+  const inclusiveEnd = new Date(endMs - 1);
+  return `${fmt.format(new Date(startMs))} – ${fmt.format(inclusiveEnd)}`;
+}

@@ -1,5 +1,7 @@
 package com.focusgate.app.ui.rank
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -7,9 +9,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -34,38 +39,29 @@ fun RankChallengeSummary(
     isVi: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val dailyComplete = challenges.dailyTotal > 0 && challenges.dailyCompleted >= challenges.dailyTotal
+    val weeklyComplete = challenges.weeklyTotal > 0 && challenges.weeklyCompleted >= challenges.weeklyTotal
+
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = if (isVi) "Nhiệm vụ ngày" else "Daily quests",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            QuestStatPill(
+                label = if (isVi) "Nhiệm vụ ngày" else "Daily quests",
+                value = "${challenges.dailyCompleted}/${challenges.dailyTotal}",
+                highlighted = dailyComplete,
                 modifier = Modifier.weight(1f),
             )
-            Text(
-                text = "${challenges.dailyCompleted}/${challenges.dailyTotal}",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        Spacer(Modifier.height(3.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = if (isVi) "Nhiệm vụ tuần" else "Weekly quests",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            QuestStatPill(
+                label = if (isVi) "Nhiệm vụ tuần" else "Weekly quests",
+                value = "${challenges.weeklyCompleted}/${challenges.weeklyTotal}",
+                highlighted = weeklyComplete,
                 modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = "${challenges.weeklyCompleted}/${challenges.weeklyTotal}",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
             )
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(8.dp))
         if (boss == null) {
             Text(
                 text = if (isVi) "Chưa có trùm mùa này" else "No season boss yet",
@@ -79,30 +75,54 @@ fun RankChallengeSummary(
             } else {
                 "$bossTitle: ${boss.progress} of ${boss.target} minutes, ${boss.percent}%"
             }
-            Column(modifier = Modifier.semantics { contentDescription = bossLabel }) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = bossTitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "${boss.percent}%",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+            val bossMinutes = if (isVi) {
+                "${boss.progress}/${boss.target} phút"
+            } else {
+                "${boss.progress}/${boss.target}m"
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = bossLabel },
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.36f),
+                border = BorderStroke(
+                    width = 0.75.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = 0.20f),
+                ),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = bossTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "$bossMinutes · ${boss.percent}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    RankProgressIndicator(
+                        percent = boss.percent,
+                        label = bossLabel,
+                        showLabel = false,
+                        barHeight = 5.dp,
                     )
                 }
-                Spacer(Modifier.height(3.dp))
-                RankProgressIndicator(
-                    percent = boss.percent,
-                    label = bossLabel,
-                    showLabel = false,
-                )
             }
         }
 
@@ -114,6 +134,61 @@ fun RankChallengeSummary(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuestStatPill(
+    label: String,
+    value: String,
+    highlighted: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(10.dp),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.40f)
+        },
+        border = BorderStroke(
+            width = 0.75.dp,
+            color = if (highlighted) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
+            },
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (highlighted) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
