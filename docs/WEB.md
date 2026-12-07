@@ -231,6 +231,13 @@ Health | Personal`; `Automatic` submits `rankDomain=auto`, which the server maps
 to `NULL`, so the category mapping decides. This is how a `study` task can feed
 **English** XP.
 
+On the task form the selector is always visible (it is no longer hidden inside
+"More details"), and a live badge reads **"Counts toward: …"** / **"Sẽ cộng
+vào: …"** for the effective domain. The preview uses
+`lib/domain/rank-task-domain.ts`, and `tests/task-rank-domain.test.ts` asserts it
+equals `fn_rank_domain_from_category` / `fn_rank_effective_domain` in the real
+migrations, so the badge can never promise a domain the trigger would not use.
+
 - `taskFormSchema` accepts only `auto` + the five canonical domains; anything
   else is rejected before it reaches the database (which also has a check
   constraint).

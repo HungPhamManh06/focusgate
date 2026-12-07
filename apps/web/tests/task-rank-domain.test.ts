@@ -4,6 +4,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { applyLocalMigrations } from "../lib/db/migrations.ts";
+import { effectiveRankDomain, rankDomainFromCategory } from "../lib/domain/rank-task-domain.ts";
 import { taskFormSchema } from "../lib/validation.ts";
 
 /**
@@ -181,6 +182,60 @@ test("the task form rejects domains outside the canonical five", () => {
     const parsed = taskFormSchema.safeParse(taskForm({ rankDomain: value }));
     assert.equal(parsed.success, false, `expected ${JSON.stringify(value)} to be rejected`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// "Counts toward" preview: the form mirrors the database mapping, so the badge
+// can never promise a domain the XP trigger would not use.
+// ---------------------------------------------------------------------------
+
+test("the form preview matches the database category mapping", async () => {
+  for (const category of ["work", "study", "health", "personal", "finance", "other"]) {
+    assert.equal(
+      rankDomainFromCategory(category as Parameters<typeof rankDomainFromCategory>[0]),
+      await categoryDomain(category),
+      `preview drifted for ${category}`,
+    );
+  }
+});
+
+test("the form preview resolves an override exactly like the database", async () => {
+  assert.equal(effectiveRankDomain(null, "work"), await effectiveDomain(null, "work"));
+  assert.equal(effectiveRankDomain("english", "study"), await effectiveDomain("english", "study"));
+  assert.equal(effectiveRankDomain("health", "work"), await effectiveDomain("health", "work"));
+});
+
+// ---------------------------------------------------------------------------
+// The LIFE RANK domain selector used to live inside the collapsed "More
+// details" block, so a new task was always saved as Automatic (study →
+// knowledge, work → career) and an English task could never reach English XP.
+// Regression coverage: the selector and its "Counts toward" badge are rendered
+// outside the details element.
+// ---------------------------------------------------------------------------
+
+test("the task form shows the domain selector and its preview outside More details", async () => {
+  const source = await readFile(
+    path.join(process.cwd(), "app", "(app)", "tasks", "task-form-dialog.tsx"),
+    "utf8",
+  );
+
+  const detailsStart = source.indexOf("<details");
+  const detailsEnd = source.indexOf("</details>");
+  assert.ok(detailsStart > 0 && detailsEnd > detailsStart, "the form still has a details block");
+
+  const domainSelect = source.indexOf('name="rankDomain"');
+  assert.ok(domainSelect > 0, "the form has a rankDomain select");
+  assert.ok(
+    domainSelect < detailsStart,
+    "the rankDomain select must be visible without expanding More details",
+  );
+  assert.equal(
+    source.slice(detailsStart, detailsEnd).includes('name="rankDomain"'),
+    false,
+    "the rankDomain select must not be duplicated inside More details",
+  );
+  assert.equal(source.includes("Sẽ cộng vào"), true, "the effective-domain preview is missing");
+  assert.equal(source.includes("effectiveRankDomain"), true, "the preview must use the shared mapping");
 });
 
 // ---------------------------------------------------------------------------

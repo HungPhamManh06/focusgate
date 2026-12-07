@@ -1,17 +1,28 @@
 "use client";
 
 import { Loader2, Pencil, Plus, X } from "lucide-react";
+import type { RankDomain } from "@focusgate/shared-contracts";
 import { useActionState, useCallback, useEffect, useState } from "react";
 import { createTaskAction, updateTaskAction } from "@/lib/actions/tasks";
 import { EMPTY_ACTION_STATE } from "@/lib/actions/types";
-import type { Task } from "@/lib/data/types";
+import type { Task, TaskCategory } from "@/lib/data/types";
 import { isoToDateInput } from "@/lib/validation";
 import { useLocale } from "@/components/i18n/language-provider";
+import { rankDomainLabel } from "@/components/domain/rank/rank-labels";
+import { effectiveRankDomain } from "@/lib/domain/rank-task-domain";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDialogAccessibility } from "@/components/ui/confirm-dialog";
 import { FieldHint, Input, Label, Select, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+
+const RANK_DOMAIN_OPTIONS: readonly RankDomain[] = [
+  "knowledge",
+  "english",
+  "career",
+  "health",
+  "personal",
+];
 
 export function TaskFormDialog({
   task,
@@ -24,6 +35,8 @@ export function TaskFormDialog({
 }) {
   const isVi = useLocale() === "vi";
   const [open, setOpen] = useState(false);
+  const [category, setCategory] = useState<TaskCategory>(task?.category ?? "work");
+  const [rankDomain, setRankDomain] = useState<"auto" | RankDomain>(task?.rankDomain ?? "auto");
   const [state, formAction, pending] = useActionState(
     task ? updateTaskAction : createTaskAction,
     EMPTY_ACTION_STATE,
@@ -37,6 +50,20 @@ export function TaskFormDialog({
     toast.push("success", state.success);
     setOpen(false);
   }, [state.success, toast]);
+
+  // Every open starts from the stored task, so a previous edit never leaks into
+  // the next one.
+  useEffect(() => {
+    if (!open) return;
+    setCategory(task?.category ?? "work");
+    setRankDomain(task?.rankDomain ?? "auto");
+  }, [open, task?.category, task?.rankDomain]);
+
+  // Mirrors `fn_rank_effective_domain`; the database still owns the award.
+  const effectiveDomain = effectiveRankDomain(
+    rankDomain === "auto" ? null : rankDomain,
+    category,
+  );
 
   const isEdit = trigger === "edit";
 
@@ -176,6 +203,47 @@ export function TaskFormDialog({
                   : "Default is 0 so you can check off tasks without a timer. Set > 0 only if a task must be backed by focused minutes."}
               </p>
 
+              <div className="rounded-xl border border-line bg-surface-2/40 px-3.5 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                  <Label htmlFor="rankDomain" className="mb-0">
+                    {isVi ? "Lĩnh vực LIFE RANK" : "LIFE RANK domain"}
+                  </Label>
+                  <span
+                    id="rank-domain-preview"
+                    aria-live="polite"
+                    className="inline-flex items-center rounded-full border border-accent/25 bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent"
+                  >
+                    {isVi
+                      ? `Sẽ cộng vào: ${rankDomainLabel(effectiveDomain, true)}`
+                      : `Counts toward: ${rankDomainLabel(effectiveDomain, false)}`}
+                  </span>
+                </div>
+                <Select
+                  id="rankDomain"
+                  name="rankDomain"
+                  className="mt-2"
+                  aria-describedby="rank-domain-preview rank-domain-hint"
+                  value={rankDomain}
+                  onChange={(event) =>
+                    setRankDomain(event.target.value as "auto" | RankDomain)
+                  }
+                >
+                  <option value="auto">
+                    {isVi ? "Tự động (theo danh mục)" : "Automatic (from category)"}
+                  </option>
+                  {RANK_DOMAIN_OPTIONS.map((domain) => (
+                    <option key={domain} value={domain}>
+                      {rankDomainLabel(domain, isVi)}
+                    </option>
+                  ))}
+                </Select>
+                <FieldHint id="rank-domain-hint">
+                  {isVi
+                    ? "Tự động: học tập → Kiến thức, công việc → Sự nghiệp, sức khỏe → Sức khỏe, còn lại → Cá nhân. Chọn Tiếng Anh để nhiệm vụ học tập vẫn cộng XP vào Tiếng Anh."
+                    : "Automatic: study → Knowledge, work → Career, health → Health, everything else → Personal. Pick English so a study task still feeds English XP."}
+                </FieldHint>
+              </div>
+
               <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5 text-[12.5px] font-medium text-ink">
                 <input
                   type="checkbox"
@@ -193,7 +261,7 @@ export function TaskFormDialog({
               <details
                 className="rounded-xl border border-line bg-surface-2/40 px-3.5 py-2.5"
                 open={Boolean(
-                  task?.description || task?.dueDate || task?.rankDomain || (task && task.category !== "work")
+                  task?.description || task?.dueDate || (task && task.category !== "work")
                 )}
               >
                 <summary className="cursor-pointer select-none text-[12px] font-medium text-ink">
@@ -220,7 +288,12 @@ export function TaskFormDialog({
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <Label htmlFor="category">{isVi ? "Danh mục" : "Category"}</Label>
-                      <Select id="category" name="category" defaultValue={task?.category ?? "work"}>
+                      <Select
+                        id="category"
+                        name="category"
+                        value={category}
+                        onChange={(event) => setCategory(event.target.value as TaskCategory)}
+                      >
                         <option value="work">{isVi ? "Công việc" : "Work"}</option>
                         <option value="study">{isVi ? "Học tập" : "Study"}</option>
                         <option value="health">{isVi ? "Sức khỏe" : "Health"}</option>
@@ -240,30 +313,6 @@ export function TaskFormDialog({
                     </div>
                   </div>
 
-                  <div>
-                    <Label htmlFor="rankDomain">
-                      {isVi ? "Lĩnh vực LIFE RANK" : "LIFE RANK domain"}
-                    </Label>
-                    <Select
-                      id="rankDomain"
-                      name="rankDomain"
-                      defaultValue={task?.rankDomain ?? "auto"}
-                    >
-                      <option value="auto">
-                        {isVi ? "Tự động (theo danh mục)" : "Automatic (from category)"}
-                      </option>
-                      <option value="knowledge">{isVi ? "Kiến thức" : "Knowledge"}</option>
-                      <option value="english">{isVi ? "Tiếng Anh" : "English"}</option>
-                      <option value="career">{isVi ? "Sự nghiệp" : "Career"}</option>
-                      <option value="health">{isVi ? "Sức khỏe" : "Health"}</option>
-                      <option value="personal">{isVi ? "Cá nhân" : "Personal"}</option>
-                    </Select>
-                    <FieldHint>
-                      {isVi
-                        ? "Tự động: học tập → Kiến thức, công việc → Sự nghiệp, sức khỏe → Sức khỏe, còn lại → Cá nhân. Chọn Tiếng Anh để một nhiệm vụ học tập vẫn cộng XP vào Tiếng Anh."
-                        : "Automatic: study → Knowledge, work → Career, health → Health, everything else → Personal. Pick English so a study task still feeds English XP."}
-                    </FieldHint>
-                  </div>
                 </div>
               </details>
 
