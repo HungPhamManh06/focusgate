@@ -2,7 +2,10 @@
 
 import { Calendar, Check, Clock, Copy, Plus, Repeat, Save, Trash2, X } from "lucide-react";
 import { useActionState, useEffect, useState, useTransition } from "react";
+import type { RankDomain } from "@focusgate/shared-contracts";
 import { createTaskAction, updateTaskAction } from "@/lib/actions/tasks";
+import { RANK_DOMAIN_OPTIONS, effectiveRankDomain } from "@/lib/domain/rank-task-domain";
+import { rankDomainLabel } from "@/components/domain/rank/rank-labels";
 import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/actions/types";
 import type { Task } from "@/lib/data/types";
 import { useLocale } from "@/components/i18n/language-provider";
@@ -27,7 +30,17 @@ export function TaskInspectorDrawer({
   const [dupPending, startDupTransition] = useTransition();
   const [subtasks, setSubtasks] = useState<Array<{ id: string; text: string; done: boolean }>>([]);
   const [newSubtask, setNewSubtask] = useState("");
+  const [category, setCategory] = useState(task.category);
+  const [rankDomain, setRankDomain] = useState<"auto" | RankDomain>(task.rankDomain ?? "auto");
   const subKey = `focusgate:subtasks:${task.id}`;
+
+  // Every open starts from the stored task, exactly like the create form, so a
+  // previous edit never leaks into the next preview.
+  useEffect(() => {
+    if (!open) return;
+    setCategory(task.category);
+    setRankDomain(task.rankDomain ?? "auto");
+  }, [open, task.category, task.rankDomain]);
 
   useEffect(() => {
     if (!open) return;
@@ -73,6 +86,10 @@ export function TaskInspectorDrawer({
   if (!open) return null;
 
   const dueDateValue = task.dueDate ? task.dueDate.slice(0, 10) : "";
+  const effectiveDomain = effectiveRankDomain(
+    rankDomain === "auto" ? null : rankDomain,
+    category,
+  );
 
   return (
     <div
@@ -142,7 +159,11 @@ export function TaskInspectorDrawer({
                 <label className="mb-1 block text-[11.5px] font-medium text-muted">
                   {isVi ? "Danh mục" : "Category"}
                 </label>
-                <Select name="category" defaultValue={task.category}>
+                <Select
+                  name="category"
+                  value={category}
+                  onChange={(event) => setCategory(event.target.value as Task["category"])}
+                >
                   <option value="work">{isVi ? "Công việc" : "Work"}</option>
                   <option value="study">{isVi ? "Học tập" : "Study"}</option>
                   <option value="health">{isVi ? "Sức khỏe" : "Health"}</option>
@@ -153,22 +174,47 @@ export function TaskInspectorDrawer({
               </div>
             </div>
 
-            <div>
-              <label className="mb-1 block text-[11.5px] font-medium text-muted">
-                {isVi ? "Lĩnh vực LIFE RANK" : "LIFE RANK domain"}
-              </label>
-              <Select name="rankDomain" defaultValue={task.rankDomain ?? "auto"}>
-                <option value="auto">{isVi ? "Tự động (theo danh mục)" : "Automatic (from category)"}</option>
-                <option value="knowledge">{isVi ? "Kiến thức" : "Knowledge"}</option>
-                <option value="english">{isVi ? "Tiếng Anh" : "English"}</option>
-                <option value="career">{isVi ? "Sự nghiệp" : "Career"}</option>
-                <option value="health">{isVi ? "Sức khỏe" : "Health"}</option>
-                <option value="personal">{isVi ? "Cá nhân" : "Personal"}</option>
+            <div className="rounded-xl border border-line bg-surface-2/40 px-3.5 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+                <label htmlFor="inspector-rank-domain" className="text-[11.5px] font-medium text-muted">
+                  {isVi ? "Lĩnh vực LIFE RANK" : "LIFE RANK domain"}
+                </label>
+                <span
+                  id="inspector-rank-domain-preview"
+                  aria-live="polite"
+                  className="inline-flex items-center rounded-full border border-accent/25 bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent"
+                >
+                  {isVi
+                    ? `Sẽ cộng vào: ${rankDomainLabel(effectiveDomain, true)}`
+                    : `Counts toward: ${rankDomainLabel(effectiveDomain, false)}`}
+                </span>
+              </div>
+              <Select
+                id="inspector-rank-domain"
+                name="rankDomain"
+                className="mt-2"
+                aria-describedby="inspector-rank-domain-preview inspector-rank-domain-hint"
+                value={rankDomain}
+                onChange={(event) =>
+                  setRankDomain(event.target.value as "auto" | RankDomain)
+                }
+              >
+                <option value="auto">
+                  {isVi ? "Tự động (theo danh mục)" : "Automatic (from category)"}
+                </option>
+                {RANK_DOMAIN_OPTIONS.map((domain) => (
+                  <option key={domain} value={domain}>
+                    {rankDomainLabel(domain, isVi)}
+                  </option>
+                ))}
               </Select>
-              <p className="mt-1.5 text-[10.5px] leading-relaxed text-muted">
+              <p
+                id="inspector-rank-domain-hint"
+                className="mt-1.5 text-[10.5px] leading-relaxed text-muted"
+              >
                 {isVi
-                  ? "XP đã cấp trước đó không thay đổi; lựa chọn này áp dụng cho các lần hoàn thành tiếp theo."
-                  : "XP already awarded does not change; this choice applies to the next completions."}
+                  ? "Tự động: học tập → Kiến thức, công việc → Sự nghiệp, sức khỏe → Sức khỏe, còn lại → Cá nhân. XP đã cấp trước đó không thay đổi."
+                  : "Automatic: study → Knowledge, work → Career, health → Health, everything else → Personal. XP already awarded does not change."}
               </p>
             </div>
 

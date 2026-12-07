@@ -239,6 +239,28 @@ test("the task form shows the domain selector and its preview outside More detai
 });
 
 // ---------------------------------------------------------------------------
+// The inspector had its own copy of the six domain options and no preview, so
+// it could show a different word for the same database decision. It now reads
+// the shared list and the shared mapping.
+// ---------------------------------------------------------------------------
+
+test("the task inspector uses the shared domain options and previews the effective domain", async () => {
+  const source = await readFile(
+    path.join(process.cwd(), "components", "domain", "task-inspector-drawer.tsx"),
+    "utf8",
+  );
+
+  assert.equal(source.includes("RANK_DOMAIN_OPTIONS"), true, "the inspector must use the shared list");
+  assert.equal(source.includes("effectiveRankDomain"), true, "the inspector must preview the mapping");
+  assert.equal(source.includes("Sẽ cộng vào"), true, "the inspector preview is missing");
+  assert.equal(
+    source.includes('option value="english"'),
+    false,
+    "the inspector must not hardcode a second copy of the domain options",
+  );
+});
+
+// ---------------------------------------------------------------------------
 // Phase 5 pre-flight: the inspector's Kind select had an `optional` value that
 // is not a TaskKind, so opening a Bonus task and saving silently corrupted (or
 // was rejected for) its kind. Regression coverage:

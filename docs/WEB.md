@@ -237,6 +237,14 @@ vào: …"** for the effective domain. The preview uses
 `lib/domain/rank-task-domain.ts`, and `tests/task-rank-domain.test.ts` asserts it
 equals `fn_rank_domain_from_category` / `fn_rank_effective_domain` in the real
 migrations, so the badge can never promise a domain the trigger would not use.
+The Task Inspector renders the same preview from the same module.
+
+Quick-add routes tags through `lib/domain/quick-add-rank.ts`: `#english` /
+`#tienganh` (or `#study` / `#hoc`) pick the domain before the task is saved,
+and no tag keeps the old default (Work → Career). After a completion the toast
+reports the LIFE RANK XP the database actually paid, says `0 XP` when the daily
+cap is full, and offers **Add to today** when the task was outside today's plan
+(which awards nothing).
 
 - `taskFormSchema` accepts only `auto` + the five canonical domains; anything
   else is rejected before it reaches the database (which also has a check

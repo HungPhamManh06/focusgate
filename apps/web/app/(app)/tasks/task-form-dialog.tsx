@@ -9,20 +9,12 @@ import type { Task, TaskCategory } from "@/lib/data/types";
 import { isoToDateInput } from "@/lib/validation";
 import { useLocale } from "@/components/i18n/language-provider";
 import { rankDomainLabel } from "@/components/domain/rank/rank-labels";
-import { effectiveRankDomain } from "@/lib/domain/rank-task-domain";
+import { RANK_DOMAIN_OPTIONS, effectiveRankDomain } from "@/lib/domain/rank-task-domain";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDialogAccessibility } from "@/components/ui/confirm-dialog";
 import { FieldHint, Input, Label, Select, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-
-const RANK_DOMAIN_OPTIONS: readonly RankDomain[] = [
-  "knowledge",
-  "english",
-  "career",
-  "health",
-  "personal",
-];
 
 export function TaskFormDialog({
   task,

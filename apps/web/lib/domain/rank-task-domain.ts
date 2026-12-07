@@ -19,6 +19,18 @@ export const CATEGORY_RANK_DOMAIN: Record<TaskCategory, RankDomain> = {
   other: "personal",
 };
 
+/**
+ * The five domains in display order, shared by the task form and the inspector
+ * so neither screen can drift from `fn_rank_effective_domain`.
+ */
+export const RANK_DOMAIN_OPTIONS: readonly RankDomain[] = [
+  "knowledge",
+  "english",
+  "career",
+  "health",
+  "personal",
+];
+
 /** Domain a task with no override lands in. Unknown categories fall back to personal. */
 export function rankDomainFromCategory(category: TaskCategory): RankDomain {
   return CATEGORY_RANK_DOMAIN[category] ?? "personal";
