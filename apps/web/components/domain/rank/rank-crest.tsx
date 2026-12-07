@@ -12,16 +12,16 @@ import { cn } from "@/lib/utils";
  */
 
 const CREST_SRC: Record<RankTier, string> = {
-  iron: "/rank/iron.png",
-  bronze: "/rank/bronze.png",
-  silver: "/rank/silver.png",
-  gold: "/rank/gold.png",
-  platinum: "/rank/platinum.png",
-  emerald: "/rank/emerald.png",
-  diamond: "/rank/diamond.png",
-  master: "/rank/master.png",
-  grandmaster: "/rank/grandmaster.png",
-  challenger: "/rank/challenger.png",
+  iron: "/rank/iron.png?v=2",
+  bronze: "/rank/bronze.png?v=2",
+  silver: "/rank/silver.png?v=2",
+  gold: "/rank/gold.png?v=2",
+  platinum: "/rank/platinum.png?v=2",
+  emerald: "/rank/emerald.png?v=2",
+  diamond: "/rank/diamond.png?v=2",
+  master: "/rank/master.png?v=2",
+  grandmaster: "/rank/grandmaster.png?v=2",
+  challenger: "/rank/challenger.png?v=2",
 };
 
 export function RankCrest({
