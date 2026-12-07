@@ -5,11 +5,14 @@ export function Progress({
   className,
   tone = "accent",
   label = "Progress",
+  indicatorStyle,
 }: {
   value: number;
   className?: string;
   tone?: "accent" | "success" | "warning" | "ink";
   label?: string;
+  /** Inline fill override (e.g. a rank tier colour); the value stays the same. */
+  indicatorStyle?: React.CSSProperties;
 }) {
   const safe = Math.min(100, Math.max(0, value));
   const tones = {
@@ -30,7 +33,7 @@ export function Progress({
     >
       <div
         className={cn("h-full rounded-full transition-[width] duration-500 ease-out", tones[tone])}
-        style={{ width: `${safe}%` }}
+        style={{ width: `${safe}%`, ...indicatorStyle }}
       />
     </div>
   );

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -226,10 +227,11 @@ private fun RankCardContent(
 
     Row(verticalAlignment = Alignment.CenterVertically) {
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = CircleShape,
             color = tierColor.copy(alpha = 0.16f),
+            border = BorderStroke(1.dp, tierColor.copy(alpha = 0.42f)),
             modifier = Modifier
-                .size(38.dp)
+                .size(42.dp)
                 .semantics {
                     contentDescription = if (isVi) {
                         "Hạng hiện tại: $tierLabel"
@@ -239,10 +241,11 @@ private fun RankCardContent(
                 },
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text(
-                    text = RankLabels.tierEmblem(snapshot.tier.tier),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = tierColor,
+                RankCrest(
+                    tier = snapshot.tier.tier,
+                    modifier = Modifier
+                        .width(28.dp)
+                        .height(18.dp),
                 )
             }
         }

@@ -44,18 +44,6 @@ object RankLabels {
         else -> Color(0xFF6B7280)
     }
 
-    fun tierEmblem(tier: String): String = when (tier) {
-        "iron" -> "◆"
-        "bronze" -> "◆"
-        "silver" -> "◆"
-        "gold" -> "◆"
-        "platinum" -> "✦"
-        "diamond" -> "✦"
-        "master" -> "✧"
-        "grandmaster" -> "✧"
-        else -> "◆"
-    }
-
     /** Colour for a cosmetic icon supplied by the server (`#rrggbb`). */
     fun parseColor(raw: String?): Color? {
         if (raw == null || !raw.startsWith("#") || raw.length != 7) return null

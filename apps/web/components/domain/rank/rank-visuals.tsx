@@ -1,5 +1,6 @@
 import type { RankTier } from "@focusgate/shared-contracts";
 import { cn } from "@/lib/utils";
+import { RankCrest } from "./rank-crest";
 
 /**
  * Presentation of the Iron → Grandmaster ladder.
@@ -71,76 +72,122 @@ export function rankTierVisual(tier: RankTier): RankTierVisual {
   return TIER_VISUALS[tier] ?? TIER_VISUALS.iron;
 }
 
+const TIER_ORDER: readonly RankTier[] = [
+  "iron",
+  "bronze",
+  "silver",
+  "gold",
+  "platinum",
+  "diamond",
+  "master",
+  "grandmaster",
+];
+
+/** 0-based ladder position (iron = 0, grandmaster = 7). */
+export function rankTierIndexOf(tier: RankTier): number {
+  return Math.max(0, TIER_ORDER.indexOf(tier));
+}
+
+export type RankMedalState = "locked" | "reached" | "current" | "next";
+
 /**
- * Shield emblem with one pip per reached tier (1 at Iron … 8 at Grandmaster),
- * drawn with `currentColor` so light and dark themes both work without a
- * per-instance SVG gradient id.
+ * A circular tier medal: the tier colour tints the disc and the shield inside,
+ * one pip per reached tier, and an optional ring showing progress towards the
+ * next tier. `state` only changes emphasis — the tier itself is still decided
+ * by the engine.
  */
-export function RankEmblem({
+export function RankMedal({
   tier,
   size = 72,
+  state = "current",
+  progress,
   className,
 }: {
   tier: RankTier;
   size?: number;
+  state?: RankMedalState;
+  /** 0–100 towards the next tier. Omit for a plain medal. */
+  progress?: number | null;
   className?: string;
 }) {
   const visual = rankTierVisual(tier);
-  const pips = tierIndexOf(tier) + 1;
-  const spacing = 22 / pips;
+  const ringWidth = Math.round(Math.min(6, Math.max(2, size * 0.05)));
+  const ringRadius = size / 2 - ringWidth / 2 - 1;
+  const circumference = 2 * Math.PI * ringRadius;
+  const safeProgress =
+    progress === null || progress === undefined ? null : Math.min(100, Math.max(0, progress));
+  const swing = safeProgress === null ? circumference : circumference - (safeProgress / 100) * circumference;
+  const showRing = safeProgress !== null || state === "reached";
+  const locked = state === "locked";
+  const inset = ringWidth + 1;
+  const tint = (percent: number) => `color-mix(in srgb, ${visual.hex} ${percent}%, transparent)`;
 
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-[20px] border",
-        visual.border,
-        visual.soft,
-        visual.text,
+        "relative inline-flex shrink-0 items-center justify-center",
+        locked && "opacity-70",
         className,
       )}
       style={{ width: size, height: size }}
       aria-hidden
     >
-      <svg viewBox="0 0 40 44" width={size * 0.55} height={size * 0.6} fill="none">
-        <path
-          d="M20 2.5 36.5 9v13.4C36.5 33 29.7 40 20 42.5 10.3 40 3.5 33 3.5 22.4V9L20 2.5Z"
-          fill="currentColor"
-          fillOpacity="0.16"
-          stroke="currentColor"
-          strokeWidth="1.6"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M20 8.2 31.4 12.9v9.4c0 6.1-4.4 10.8-11.4 12.9-7-2.1-11.4-6.8-11.4-12.9v-9.4L20 8.2Z"
-          stroke="currentColor"
-          strokeOpacity="0.45"
-          strokeWidth="1.1"
-          strokeLinejoin="round"
-        />
-        {Array.from({ length: pips }, (_, index) => (
+      {showRing ? (
+        <svg
+          className="absolute inset-0 -rotate-90"
+          width={size}
+          height={size}
+          viewBox={`0 0 ${size} ${size}`}
+          fill="none"
+        >
           <circle
-            key={index}
-            cx={20 - 11 + spacing / 2 + index * spacing}
-            cy="30"
-            r="1.35"
-            fill="currentColor"
+            cx={size / 2}
+            cy={size / 2}
+            r={ringRadius}
+            stroke="var(--line)"
+            strokeWidth={ringWidth}
           />
-        ))}
-      </svg>
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={ringRadius}
+            stroke={visual.hex}
+            strokeWidth={ringWidth}
+            strokeLinecap="round"
+            strokeDasharray={circumference}
+            strokeDashoffset={swing}
+            strokeOpacity={state === "reached" ? 0.5 : 1}
+            className="transition-[stroke-dashoffset] duration-700 ease-out"
+          />
+        </svg>
+      ) : null}
+
+      <span
+        className={cn(
+          "absolute flex items-center justify-center rounded-full",
+          state === "next" && "border-dashed",
+        )}
+        style={{
+          inset,
+          backgroundImage: `radial-gradient(120% 130% at 32% 12%, ${tint(34)}, var(--surface) 76%)`,
+          border: `1px solid ${tint(state === "next" ? 55 : 42)}`,
+          boxShadow:
+            state === "current"
+              ? `inset 0 1px 0 rgba(255,255,255,0.4), 0 10px 22px -14px ${tint(80)}`
+              : "inset 0 1px 0 rgba(255,255,255,0.24)",
+          color: visual.hex,
+        }}
+      >
+        <span
+          className="relative flex items-center justify-center"
+          style={{
+            width: size * (size < 48 ? 0.92 : 0.8),
+            height: size * (size < 48 ? 0.76 : 0.63),
+          }}
+        >
+          <RankCrest tier={tier} className="h-full w-full" />
+        </span>
+      </span>
     </span>
   );
-}
-
-function tierIndexOf(tier: RankTier): number {
-  const order: RankTier[] = [
-    "iron",
-    "bronze",
-    "silver",
-    "gold",
-    "platinum",
-    "diamond",
-    "master",
-    "grandmaster",
-  ];
-  return Math.max(0, order.indexOf(tier));
 }

@@ -1,22 +1,32 @@
-import type { RankTier } from "@focusgate/shared-contracts";
+import type { RankProgress } from "@focusgate/shared-contracts";
+import { Check, Lock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { RANK_TIERS } from "@/lib/domain/rank-config";
 import { cn } from "@/lib/utils";
 import { rankTierLabel } from "./rank-labels";
-import { rankTierVisual } from "./rank-visuals";
+import { RankMedal, rankTierIndexOf, rankTierVisual } from "./rank-visuals";
 
 /**
- * The ladder as configured in `rank-config.ts` (highest tier first). Thresholds
- * are read from the config, so retuning the ladder never needs a UI change.
+ * The ladder as a milestone journey (highest tier first). Thresholds come from
+ * `rank-config.ts`, so retuning the ladder never needs a UI change. Every gap
+ * to a tier is `tier.minXp - rank.xp`, i.e. the same numbers the engine uses.
  */
 export function RankLadder({
-  currentTier,
+  rank,
   isVi,
 }: {
-  currentTier: RankTier;
+  rank: RankProgress;
   isVi: boolean;
 }) {
   const tiers = [...RANK_TIERS].reverse();
+  const locale = isVi ? "vi-VN" : "en-US";
+  const currentIndex = rankTierIndexOf(rank.tier);
+  const peakXp = RANK_TIERS[RANK_TIERS.length - 1]?.minXp ?? 0;
+  const percentToPeak =
+    peakXp > 0 ? Math.min(100, Math.max(0, Math.round((rank.xp / peakXp) * 100))) : 100;
+  const tint = (hex: string, percentValue: number) =>
+    `color-mix(in srgb, ${hex} ${percentValue}%, transparent)`;
 
   return (
     <Card>
@@ -24,44 +34,130 @@ export function RankLadder({
         <div>
           <CardTitle>{isVi ? "Bảng xếp hạng" : "The ladder"}</CardTitle>
           <p className="mt-1 text-[12px] text-muted">
-            {isVi ? "8 hạng, tính bằng XP mùa." : "Eight tiers, decided by season XP."}
+            {isVi ? "8 mốc, tính bằng XP mùa." : "Eight tiers, decided by season XP."}
           </p>
         </div>
+        <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[10.5px] font-medium text-muted tabular-nums">
+          {rank.isMaxTier
+            ? isVi
+              ? "Đỉnh bảng"
+              : "Peak"
+            : isVi
+              ? `${percentToPeak}% tới đỉnh`
+              : `${percentToPeak}% to peak`}
+        </span>
       </CardHeader>
       <CardContent className="pt-4">
-        <ol className="space-y-1">
-          {tiers.map((tier) => {
+        <ol>
+          {tiers.map((tier, index) => {
             const visual = rankTierVisual(tier.tier);
-            const current = tier.tier === currentTier;
+            const tierIndex = rankTierIndexOf(tier.tier);
+            const isCurrent = tierIndex === currentIndex;
+            const isReached = tierIndex < currentIndex;
+            const isNext = tierIndex === currentIndex + 1;
+            const gap = Math.max(0, tier.minXp - rank.xp);
+            const last = index === tiers.length - 1;
+
             return (
-              <li
-                key={tier.tier}
-                aria-current={current ? "true" : undefined}
-                className={cn(
-                  "flex items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-[12px] transition-colors",
-                  current ? "bg-surface-2 font-semibold text-ink" : "text-ink-soft",
-                )}
-              >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span
-                    aria-hidden
-                    className={cn("size-2 shrink-0 rounded-full", current ? "" : "opacity-60")}
-                    style={{ backgroundColor: visual.hex }}
+              <li key={tier.tier} aria-current={isCurrent ? "true" : undefined} className="flex gap-3">
+                <div className="flex flex-col items-center">
+                  <RankMedal
+                    tier={tier.tier}
+                    size={isCurrent ? 52 : 44}
+                    state={isReached ? "reached" : isCurrent ? "current" : isNext ? "next" : "locked"}
                   />
-                  <span className={cn("truncate", current && visual.text)}>
-                    {rankTierLabel(tier.tier, isVi)}
-                  </span>
-                  {current ? (
-                    <span className="shrink-0 rounded-full bg-accent-soft px-1.5 py-0.5 text-[9.5px] font-medium text-accent">
-                      {isVi ? "Bạn" : "You"}
-                    </span>
+                  {!last ? (
+                    <span
+                      aria-hidden
+                      className="mt-1 w-px flex-1 rounded-full"
+                      style={{
+                        backgroundColor:
+                          isReached || isCurrent ? tint(visual.hex, 40) : tint(visual.hex, 22),
+                      }}
+                    />
                   ) : null}
-                </span>
-                <span className="shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
-                  {tier.maxXp === null
-                    ? `${tier.minXp.toLocaleString("en-US")}+`
-                    : `${tier.minXp.toLocaleString("en-US")}–${tier.maxXp.toLocaleString("en-US")}`}
-                </span>
+                </div>
+
+                <div className={cn("min-w-0 flex-1", !last && "pb-3.5")}>
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                    <span
+                      className={cn(
+                        "min-w-0 truncate",
+                        isCurrent
+                          ? "text-[13.5px] font-semibold text-ink"
+                          : isReached
+                            ? "text-[12.5px] text-ink-soft"
+                            : "text-[12.5px] text-muted",
+                      )}
+                    >
+                      <span className={cn(isCurrent && visual.text)}>
+                        {rankTierLabel(tier.tier, isVi)}
+                      </span>
+                    </span>
+
+                    {isCurrent ? (
+                      <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.08em] text-accent uppercase">
+                        {isVi ? "Bạn" : "You"}
+                      </span>
+                    ) : isReached ? (
+                      <span className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-muted">
+                        <Check className="size-3" aria-hidden />
+                        {isVi ? "Đã đạt" : "Reached"}
+                      </span>
+                    ) : (
+                      <span
+                        className={cn(
+                          "flex shrink-0 items-center gap-1 text-[10.5px] tabular-nums",
+                          isNext ? cn("font-semibold", visual.text) : "text-muted",
+                        )}
+                      >
+                        {isNext ? null : <Lock className="size-2.5 opacity-70" aria-hidden />}
+                        {isVi ? `${gap.toLocaleString(locale)} XP nữa` : `${gap.toLocaleString(locale)} XP`}
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="mt-0.5 font-mono text-[10px] text-muted tabular-nums">
+                    {tier.maxXp === null
+                      ? `${tier.minXp.toLocaleString("en-US")}+ XP`
+                      : `${tier.minXp.toLocaleString("en-US")}–${tier.maxXp.toLocaleString("en-US")} XP`}
+                  </p>
+
+                  {isCurrent ? (
+                    <div className="mt-2">
+                      {rank.tierSpanXp === null || rank.isMaxTier ? (
+                        <p className="text-[10.5px] text-muted">
+                          {isVi
+                            ? "Đỉnh bảng — không còn mốc cao hơn."
+                            : "Peak tier — no milestone above."}
+                        </p>
+                      ) : (
+                        <>
+                          <Progress
+                            value={rank.percentToNextTier}
+                            label={isVi ? "Tiến độ mốc hiện tại" : "Current milestone progress"}
+                            className="h-1.5"
+                            indicatorStyle={{
+                              background: visual.hex,
+                              boxShadow: `0 0 10px ${tint(visual.hex, 55)}`,
+                            }}
+                          />
+                          <p className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-[10px] text-muted tabular-nums">
+                            <span>
+                              {rank.tierXp.toLocaleString(locale)} /{" "}
+                              {rank.tierSpanXp.toLocaleString(locale)} XP
+                            </span>
+                            <span>
+                              {isVi
+                                ? `còn ${(rank.xpToNextTier ?? 0).toLocaleString(locale)} XP`
+                                : `${(rank.xpToNextTier ?? 0).toLocaleString(locale)} XP left`}
+                            </span>
+                          </p>
+                        </>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
               </li>
             );
           })}

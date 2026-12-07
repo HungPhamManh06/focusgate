@@ -126,7 +126,7 @@ export default async function RankPage() {
 
       <section className="mt-8 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <RankActivityFeed events={overview.recentEvents} isVi={isVi} timezone={timezone} />
-        <RankLadder currentTier={overview.rank.tier} isVi={isVi} />
+        <RankLadder rank={overview.rank} isVi={isVi} />
       </section>
 
       <section className="mt-8">

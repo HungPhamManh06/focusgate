@@ -1,15 +1,16 @@
 import type { RankOverview } from "@focusgate/shared-contracts";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Trophy } from "lucide-react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
-import { getRankTierConfig } from "@/lib/domain/rank-config";
+import { RANK_TIERS } from "@/lib/domain/rank-config";
 import { cn } from "@/lib/utils";
 import { rankTierLabel } from "./rank-labels";
 import { RankTierProgress } from "./rank-tier-progress";
-import { RankEmblem, rankTierVisual } from "./rank-visuals";
+import { RankMedal, rankTierVisual } from "./rank-visuals";
 
 /**
- * The rank hero: current tier, season XP and the distance to the next tier.
+ * The rank hero: current tier, season XP, the distance to the next tier and a
+ * preview of the milestone ahead.
  * Everything is read from `overview.rank`, which the engine derives from
  * `seasonXp`; the thresholds are never repeated here.
  */
@@ -21,54 +22,171 @@ export function RankHeroCard({
   isVi: boolean;
 }) {
   const { rank, seasonXp, season } = overview;
-  const tier = getRankTierConfig(rank.tier);
   const visual = rankTierVisual(rank.tier);
+  const nextVisual = rank.nextTier ? rankTierVisual(rank.nextTier) : null;
+  const tierLabel = rankTierLabel(rank.tier, isVi);
   const nextTierLabel = rank.nextTier ? rankTierLabel(rank.nextTier, isVi) : null;
+  const locale = isVi ? "vi-VN" : "en-US";
+  const percent = Math.min(100, Math.max(0, Math.round(rank.percentToNextTier)));
+  const totalTiers = RANK_TIERS.length;
+  const peakXp = RANK_TIERS[totalTiers - 1]?.minXp ?? 0;
   const hasXp = seasonXp > 0;
+  const tint = (hex: string, percentValue: number) =>
+    `color-mix(in srgb, ${hex} ${percentValue}%, transparent)`;
 
   return (
-    <section className="surface-card relative mt-6 overflow-hidden p-5 sm:p-7">
+    <section className="surface-card relative mt-6 overflow-hidden">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0"
         style={{
-          backgroundImage: `radial-gradient(115% 140% at 10% -20%, ${visual.hex}33, transparent 62%)`,
+          backgroundImage: [
+            `radial-gradient(110% 150% at 6% -35%, ${tint(visual.hex, 22)}, transparent 62%)`,
+            nextVisual
+              ? `radial-gradient(85% 140% at 98% -25%, ${tint(nextVisual.hex, 14)}, transparent 60%)`
+              : "",
+          ]
+            .filter(Boolean)
+            .join(", "),
         }}
       />
 
-      <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-10">
+      <div className="relative grid gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.92fr)_minmax(0,1fr)] lg:items-center lg:gap-8 lg:p-7">
         <div className="flex min-w-0 items-center gap-4 sm:gap-5">
-          <RankEmblem tier={rank.tier} size={76} />
+          <RankMedal
+            tier={rank.tier}
+            size={92}
+            state="current"
+            progress={rank.isMaxTier ? 100 : percent}
+          />
           <div className="min-w-0">
-            <p className="label-xs text-muted">{isVi ? "Hạng hiện tại" : "Current rank"}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="label-xs text-muted">{isVi ? "Hạng hiện tại" : "Current rank"}</p>
+              <span
+                className={cn(
+                  "rounded-full border px-2 py-0.5 text-[10px] font-medium tabular-nums",
+                  visual.border,
+                  visual.soft,
+                  visual.text,
+                )}
+              >
+                {isVi
+                  ? `Mốc ${rank.tierIndex + 1}/${totalTiers}`
+                  : `Tier ${rank.tierIndex + 1}/${totalTiers}`}
+              </span>
+            </div>
             <h2
               className={cn(
-                "mt-1 font-display text-[38px] leading-[0.95] tracking-[-0.02em] sm:text-[46px]",
+                "mt-1 font-display text-[36px] leading-[0.95] tracking-[-0.02em] sm:text-[44px]",
                 visual.text,
               )}
             >
-              {tier.label}
+              {tierLabel}
             </h2>
-            <p className="mt-2 text-[12px] leading-relaxed text-ink-soft">
-              {rank.isMaxTier
+            <p className="mt-2 text-[11.5px] leading-relaxed text-ink-soft">
+              {rank.isMaxTier || rank.tierSpanXp === null
                 ? isVi
-                  ? "Bạn đã ở đỉnh bảng xếp hạng."
-                  : "You are at the peak of the ladder."
-                : nextTierLabel
-                  ? isVi
-                    ? `Còn ${(rank.xpToNextTier ?? 0).toLocaleString("vi-VN")} XP để lên ${nextTierLabel}.`
-                    : `${(rank.xpToNextTier ?? 0).toLocaleString("en-US")} XP to ${nextTierLabel}.`
-                  : null}
+                  ? `${peakXp.toLocaleString(locale)} XP — mốc cao nhất của bảng.`
+                  : `${peakXp.toLocaleString(locale)} XP — the top of the ladder.`
+                : isVi
+                  ? `${rank.tierXp.toLocaleString(locale)} / ${rank.tierSpanXp.toLocaleString(locale)} XP trong mốc này`
+                  : `${rank.tierXp.toLocaleString(locale)} / ${rank.tierSpanXp.toLocaleString(locale)} XP in this tier`}
             </p>
           </div>
         </div>
 
-        <div className="w-full shrink-0 lg:max-w-[340px]">
+        {rank.nextTier && nextVisual && nextTierLabel ? (
+          <div
+            className={cn(
+              "order-3 rounded-2xl border px-4 py-3.5 lg:order-2 lg:h-full lg:px-4 lg:py-4",
+              nextVisual.border,
+            )}
+            style={{
+              backgroundImage: `linear-gradient(150deg, ${tint(nextVisual.hex, 14)}, ${tint(
+                nextVisual.hex,
+                3,
+              )})`,
+            }}
+          >
+            <div className="flex items-center gap-3">
+              <RankMedal tier={rank.nextTier} size={44} state="next" />
+              <div className="min-w-0">
+                <p className="label-xs text-muted">
+                  {isVi ? "Mốc tiếp theo" : "Next milestone"}
+                </p>
+                <p
+                  className={cn(
+                    "mt-0.5 truncate font-display text-[20px] leading-tight",
+                    nextVisual.text,
+                  )}
+                >
+                  {nextTierLabel}
+                </p>
+              </div>
+              <span className="ml-auto shrink-0 rounded-full border border-line/80 bg-surface/70 px-2 py-0.5 font-mono text-[10px] text-muted tabular-nums">
+                {(rank.nextTierXp ?? 0).toLocaleString(locale)} XP
+              </span>
+            </div>
+            <p className="mt-2.5 text-[11.5px] leading-relaxed text-ink-soft">
+              {isVi ? (
+                <>
+                  Còn{" "}
+                  <strong className={cn("font-semibold tabular-nums", nextVisual.text)}>
+                    {(rank.xpToNextTier ?? 0).toLocaleString(locale)} XP
+                  </strong>{" "}
+                  nữa để mở khoá.
+                </>
+              ) : (
+                <>
+                  <strong className={cn("font-semibold tabular-nums", nextVisual.text)}>
+                    {(rank.xpToNextTier ?? 0).toLocaleString(locale)} XP
+                  </strong>{" "}
+                  to unlock.
+                </>
+              )}
+            </p>
+          </div>
+        ) : (
+          <div
+            className={cn(
+              "order-3 flex items-center gap-3 rounded-2xl border px-4 py-3.5 lg:order-2 lg:h-full lg:px-4 lg:py-4",
+              visual.border,
+            )}
+            style={{
+              backgroundImage: `linear-gradient(150deg, ${tint(visual.hex, 16)}, ${tint(
+                visual.hex,
+                3,
+              )})`,
+            }}
+          >
+            <span
+              className={cn(
+                "flex size-11 shrink-0 items-center justify-center rounded-full border",
+                visual.border,
+                visual.soft,
+                visual.text,
+              )}
+            >
+              <Trophy className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="label-xs text-muted">{isVi ? "Đỉnh bảng" : "Peak"}</p>
+              <p className={cn("mt-0.5 font-display text-[18px] leading-tight", visual.text)}>
+                {isVi ? "Không còn mốc cao hơn" : "No tier above"}
+              </p>
+              <p className="mt-1 text-[10.5px] text-ink-soft">
+                {isVi ? "Giữ vị trí này tới hết mùa." : "Hold it until the season ends."}
+              </p>
+            </div>
+          </div>
+        )}
+
+        <div className="order-2 w-full lg:order-3">
           <div className="flex items-end justify-between gap-3">
             <div>
               <p className="label-xs text-muted">{isVi ? "XP mùa này" : "Season XP"}</p>
               <p className="mt-1.5 font-display text-[40px] leading-none tracking-[-0.02em] tabular-nums">
-                {seasonXp.toLocaleString(isVi ? "vi-VN" : "en-US")}
+                {seasonXp.toLocaleString(locale)}
               </p>
             </div>
             <span
@@ -83,7 +201,9 @@ export function RankHeroCard({
                 ? isVi
                   ? "Hạng tối đa"
                   : "Max tier"
-                : `${rank.tierXp.toLocaleString("en-US")} / ${(rank.tierSpanXp ?? 0).toLocaleString("en-US")} XP`}
+                : `${rank.tierXp.toLocaleString("en-US")} / ${(
+                    rank.tierSpanXp ?? 0
+                  ).toLocaleString("en-US")} XP`}
             </span>
           </div>
 
@@ -93,6 +213,7 @@ export function RankHeroCard({
               xpToNextTier={rank.xpToNextTier}
               nextTier={rank.nextTier}
               isVi={isVi}
+              hex={visual.hex}
             />
           </div>
 
@@ -113,7 +234,7 @@ export function RankHeroCard({
       </div>
 
       {!hasXp ? (
-        <div className="relative mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line bg-surface/70 px-4 py-3">
+        <div className="relative mx-5 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-line bg-surface/70 px-4 py-3 sm:mx-6 sm:mb-6">
           <p className="text-[11.5px] leading-relaxed text-muted">
             {isVi
               ? "Mùa này chưa có XP. Hoàn thành nhiệm vụ trong kế hoạch hôm nay để bắt đầu leo hạng."
