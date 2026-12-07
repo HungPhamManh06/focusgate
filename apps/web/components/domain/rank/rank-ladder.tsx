@@ -34,7 +34,9 @@ export function RankLadder({
         <div>
           <CardTitle>{isVi ? "Bảng xếp hạng" : "The ladder"}</CardTitle>
           <p className="mt-1 text-[12px] text-muted">
-            {isVi ? "8 mốc, tính bằng XP mùa." : "Eight tiers, decided by season XP."}
+            {isVi
+              ? `${RANK_TIERS.length} mốc, tính bằng XP mùa.`
+              : `${RANK_TIERS.length} tiers, decided by season XP.`}
           </p>
         </div>
         <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[10.5px] font-medium text-muted tabular-nums">

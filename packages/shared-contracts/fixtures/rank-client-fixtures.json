@@ -113,12 +113,12 @@
         "contractVersion": 1,
         "seasonXp": 25000,
         "lifetimeXp": 40000,
-        "tier": { "tier": "grandmaster", "tierIndex": 7, "nextTier": null, "xpToNextTier": null, "percentToNextTier": 100, "isMaxTier": true },
+        "tier": { "tier": "challenger", "tierIndex": 9, "nextTier": null, "xpToNextTier": null, "percentToNextTier": 100, "isMaxTier": true },
         "season": null,
         "domains": [
-          { "domain": "knowledge", "xp": 15000, "tier": "grandmaster", "nextTier": null, "xpToNextTier": null, "percentToNextTier": 100 },
-          { "domain": "english", "xp": 5000, "tier": "platinum", "nextTier": "diamond", "xpToNextTier": 1000, "percentToNextTier": 80 },
-          { "domain": "career", "xp": 3000, "tier": "gold", "nextTier": "platinum", "xpToNextTier": 500, "percentToNextTier": 75 },
+          { "domain": "knowledge", "xp": 15000, "tier": "challenger", "nextTier": null, "xpToNextTier": null, "percentToNextTier": 100 },
+          { "domain": "english", "xp": 5000, "tier": "emerald", "nextTier": "diamond", "xpToNextTier": 1000, "percentToNextTier": 80 },
+          { "domain": "career", "xp": 3000, "tier": "platinum", "nextTier": "emerald", "xpToNextTier": 500, "percentToNextTier": 75 },
           { "domain": "health", "xp": 1500, "tier": "silver", "nextTier": "gold", "xpToNextTier": 200, "percentToNextTier": 60 },
           { "domain": "personal", "xp": 500, "tier": "bronze", "nextTier": "silver", "xpToNextTier": 100, "percentToNextTier": 50 }
         ],
@@ -182,7 +182,7 @@
         "contractVersion": 1,
         "seasonXp": 0,
         "lifetimeXp": 0,
-        "tier": { "tier": "emerald", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
+        "tier": { "tier": "obsidian", "tierIndex": 0, "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0, "isMaxTier": false },
         "season": null,
         "domains": [
           { "domain": "knowledge", "xp": 0, "tier": "iron", "nextTier": "bronze", "xpToNextTier": 100, "percentToNextTier": 0 },

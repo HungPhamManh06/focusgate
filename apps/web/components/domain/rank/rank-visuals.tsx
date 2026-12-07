@@ -48,11 +48,17 @@ const TIER_VISUALS: Record<RankTier, RankTierVisual> = {
     border: "border-teal-500/40",
     soft: "bg-teal-500/10",
   },
+  emerald: {
+    hex: "#10b981",
+    text: "text-emerald-700 dark:text-emerald-300",
+    border: "border-emerald-500/45",
+    soft: "bg-emerald-500/12",
+  },
   diamond: {
-    hex: "#0284c7",
-    text: "text-sky-700 dark:text-sky-300",
-    border: "border-sky-500/40",
-    soft: "bg-sky-500/10",
+    hex: "#2563eb",
+    text: "text-blue-700 dark:text-sky-300",
+    border: "border-blue-500/40",
+    soft: "bg-blue-500/10",
   },
   master: {
     hex: "#a21caf",
@@ -66,6 +72,12 @@ const TIER_VISUALS: Record<RankTier, RankTierVisual> = {
     border: "border-rose-500/40",
     soft: "bg-rose-500/10",
   },
+  challenger: {
+    hex: "#f59e0b",
+    text: "text-amber-600 dark:text-amber-300",
+    border: "border-sky-400/55",
+    soft: "bg-amber-400/15",
+  },
 };
 
 export function rankTierVisual(tier: RankTier): RankTierVisual {
@@ -78,12 +90,14 @@ const TIER_ORDER: readonly RankTier[] = [
   "silver",
   "gold",
   "platinum",
+  "emerald",
   "diamond",
   "master",
   "grandmaster",
+  "challenger",
 ];
 
-/** 0-based ladder position (iron = 0, grandmaster = 7). */
+/** 0-based ladder position (iron = 0, challenger = 9). */
 export function rankTierIndexOf(tier: RankTier): number {
   return Math.max(0, TIER_ORDER.indexOf(tier));
 }
@@ -169,11 +183,14 @@ export function RankMedal({
         )}
         style={{
           inset,
-          backgroundImage: `radial-gradient(120% 130% at 32% 12%, ${tint(34)}, var(--surface) 76%)`,
+          backgroundImage:
+            tier === "challenger"
+              ? "radial-gradient(125% 130% at 30% 15%, rgba(56, 189, 248, 0.34), rgba(245, 158, 11, 0.18) 54%, var(--surface) 84%)"
+              : `radial-gradient(120% 130% at 32% 12%, ${tint(30)}, var(--surface) 78%)`,
           border: `1px solid ${tint(state === "next" ? 55 : 42)}`,
           boxShadow:
             state === "current"
-              ? `inset 0 1px 0 rgba(255,255,255,0.4), 0 10px 22px -14px ${tint(80)}`
+              ? `inset 0 1px 0 rgba(255,255,255,0.45), 0 10px 24px -12px ${tint(85)}`
               : "inset 0 1px 0 rgba(255,255,255,0.24)",
           color: visual.hex,
         }}
@@ -181,8 +198,12 @@ export function RankMedal({
         <span
           className="relative flex items-center justify-center"
           style={{
-            width: size * (size < 48 ? 0.92 : 0.8),
-            height: size * (size < 48 ? 0.76 : 0.63),
+            width: size * (size < 48 ? 0.98 : 0.9),
+            height: size * (size < 48 ? 0.82 : 0.74),
+            filter:
+              state === "locked"
+                ? "grayscale(0.25)"
+                : `drop-shadow(0 2px 5px ${tint(45)})`,
           }}
         >
           <RankCrest tier={tier} className="h-full w-full" />

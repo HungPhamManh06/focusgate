@@ -389,9 +389,9 @@ test("catalog: the seeded definitions are closed, curated and internally consist
   assert.equal(badType.rows[0]!.n, 0);
 });
 
-test("catalog: rank_reached covers the new Grandmaster threshold", async () => {
-  const grandmaster = RANK_TIERS[RANK_TIERS.length - 1]!;
-  assert.equal(grandmaster.tier, "grandmaster");
+test("catalog: rank_reached covers the Grandmaster threshold", async () => {
+  const grandmaster = RANK_TIERS.find((entry) => entry.tier === "grandmaster");
+  assert.ok(grandmaster);
   assert.equal(grandmaster.minXp, 3200);
 
   const row = await db.query<{ target: number }>(

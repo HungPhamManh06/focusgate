@@ -40,9 +40,11 @@ export const RANK_CLIENT_TIER_IDS = [
   "silver",
   "gold",
   "platinum",
+  "emerald",
   "diamond",
   "master",
   "grandmaster",
+  "challenger",
 ] as const satisfies readonly RankTier[];
 
 /** The five canonical domains, in the order the web dashboard renders them. */

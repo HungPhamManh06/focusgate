@@ -18,9 +18,11 @@ export type RankTier =
   | "silver"
   | "gold"
   | "platinum"
+  | "emerald"
   | "diamond"
   | "master"
-  | "grandmaster";
+  | "grandmaster"
+  | "challenger";
 
 export type RankQuestDifficulty = "easy" | "medium" | "hard" | "epic";
 

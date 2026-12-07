@@ -17,9 +17,11 @@ object RankLabels {
         "silver" -> if (isVi) "Bạc" else "Silver"
         "gold" -> if (isVi) "Vàng" else "Gold"
         "platinum" -> if (isVi) "Bạch kim" else "Platinum"
+        "emerald" -> if (isVi) "Lục bảo" else "Emerald"
         "diamond" -> if (isVi) "Kim cương" else "Diamond"
         "master" -> if (isVi) "Cao thủ" else "Master"
         "grandmaster" -> if (isVi) "Đại cao thủ" else "Grandmaster"
+        "challenger" -> if (isVi) "Thách đấu" else "Challenger"
         else -> tier
     }
 
@@ -38,9 +40,11 @@ object RankLabels {
         "silver" -> Color(0xFF94A3B8)
         "gold" -> Color(0xFFD4A017)
         "platinum" -> Color(0xFF14B8A6)
+        "emerald" -> Color(0xFF10B981)
         "diamond" -> Color(0xFF38BDF8)
         "master" -> Color(0xFFA78BFA)
-        "grandmaster" -> Color(0xFFF59E0B)
+        "grandmaster" -> Color(0xFFE11D48)
+        "challenger" -> Color(0xFFF59E0B)
         else -> Color(0xFF6B7280)
     }
 

@@ -17,9 +17,11 @@ const CREST_SRC: Record<RankTier, string> = {
   silver: "/rank/silver.png",
   gold: "/rank/gold.png",
   platinum: "/rank/platinum.png",
+  emerald: "/rank/emerald.png",
   diamond: "/rank/diamond.png",
   master: "/rank/master.png",
   grandmaster: "/rank/grandmaster.png",
+  challenger: "/rank/challenger.png",
 };
 
 export function RankCrest({

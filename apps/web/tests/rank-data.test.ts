@@ -285,13 +285,13 @@ test("local: the five domains aggregate the current season with consistent share
   assert.equal(byDomain.get("knowledge")?.tier, "iron");
 });
 
-test("local: a Grandmaster overview has no next tier and keeps empty domains at zero", async () => {
+test("local: a Challenger overview has no next tier and keeps empty domains at zero", async () => {
   const seasonId = await ensureSeason(USER_GRANDMASTER);
-  await seedRankXp(USER_GRANDMASTER, seasonId, [{ domain: "knowledge", xp: 3200 }]);
+  await seedRankXp(USER_GRANDMASTER, seasonId, [{ domain: "knowledge", xp: 3500 }]);
 
   const overview = await readOverview(USER_GRANDMASTER);
 
-  assert.equal(overview.rank.tier, "grandmaster");
+  assert.equal(overview.rank.tier, "challenger");
   assert.equal(overview.rank.isMaxTier, true);
   assert.equal(overview.rank.nextTier, null);
   assert.equal(overview.rank.nextTierXp, null);
@@ -614,9 +614,9 @@ test("supabase: the RPC payload maps onto the shared contracts", () => {
   assert.equal(overview.lifetimeXp, 2850);
   // Rank follows season XP, never lifetime XP.
   assert.equal(overview.rank.xp, 1250);
-  assert.equal(overview.rank.tier, "gold");
-  assert.equal(overview.rank.nextTier, "platinum");
-  assert.equal(overview.rank.xpToNextTier, 150);
+  assert.equal(overview.rank.tier, "platinum");
+  assert.equal(overview.rank.nextTier, "emerald");
+  assert.equal(overview.rank.xpToNextTier, 350);
 
   assert.deepEqual(
     overview.domains.map((domain) => [domain.domain, domain.xp, domain.eventCount]),

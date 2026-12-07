@@ -39,9 +39,11 @@ const TIER_LABELS_VI: Record<RankTier, string> = {
   silver: "Bạc",
   gold: "Vàng",
   platinum: "Bạch kim",
+  emerald: "Lục bảo",
   diamond: "Kim cương",
   master: "Cao thủ",
   grandmaster: "Đại cao thủ",
+  challenger: "Thách đấu",
 };
 
 const DIFFICULTY_LABELS: Record<RankQuestDifficulty, { en: string; vi: string }> = {

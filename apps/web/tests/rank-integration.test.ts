@@ -831,9 +831,9 @@ test("economy: net season XP maps onto every configured tier threshold", async (
   }
 
   const maxed = await readOverview(U_TIERS);
-  assert.equal(maxed.rank.tier, "grandmaster");
+  assert.equal(maxed.rank.tier, "challenger");
   assert.equal(maxed.rank.isMaxTier, true);
-  assert.equal(getRankTierConfig("grandmaster").minXp, maxed.seasonXp);
+  assert.equal(getRankTierConfig("challenger").minXp, maxed.seasonXp);
 });
 
 test("economy: a negative adjustment lowers season and lifetime XP together", async () => {

@@ -31,12 +31,14 @@ export interface RankTierConfig {
 export const RANK_TIERS: readonly RankTierConfig[] = [
   { tier: "iron", label: "Iron", minXp: 0, maxXp: 199 },
   { tier: "bronze", label: "Bronze", minXp: 200, maxXp: 449 },
-  { tier: "silver", label: "Silver", minXp: 450, maxXp: 849 },
-  { tier: "gold", label: "Gold", minXp: 850, maxXp: 1399 },
-  { tier: "platinum", label: "Platinum", minXp: 1400, maxXp: 2099 },
-  { tier: "diamond", label: "Diamond", minXp: 2100, maxXp: 2699 },
-  { tier: "master", label: "Master", minXp: 2700, maxXp: 3199 },
-  { tier: "grandmaster", label: "Grandmaster", minXp: 3200, maxXp: null },
+  { tier: "silver", label: "Silver", minXp: 450, maxXp: 799 },
+  { tier: "gold", label: "Gold", minXp: 800, maxXp: 1199 },
+  { tier: "platinum", label: "Platinum", minXp: 1200, maxXp: 1599 },
+  { tier: "emerald", label: "Emerald", minXp: 1600, maxXp: 2099 },
+  { tier: "diamond", label: "Diamond", minXp: 2100, maxXp: 2649 },
+  { tier: "master", label: "Master", minXp: 2650, maxXp: 3199 },
+  { tier: "grandmaster", label: "Grandmaster", minXp: 3200, maxXp: 3499 },
+  { tier: "challenger", label: "Challenger", minXp: 3500, maxXp: null },
 ];
 
 /** The configured entry for a tier (also the single source of tier labels). */

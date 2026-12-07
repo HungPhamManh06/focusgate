@@ -55,6 +55,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000027_rank_release_integrity.sql",
   "supabase/migrations/20260101000028_rank_native_reads.sql",
   "supabase/migrations/20260101000029_rank_pure_native_read.sql",
+  "supabase/migrations/20260101000030_rank_tft_10_tiers.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";

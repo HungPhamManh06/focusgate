@@ -115,7 +115,8 @@ object RankSnapshotParser {
     const val MAX_RECENT_ACHIEVEMENTS = 5
 
     val TIERS = listOf(
-        "iron", "bronze", "silver", "gold", "platinum", "diamond", "master", "grandmaster",
+        "iron", "bronze", "silver", "gold", "platinum",
+        "emerald", "diamond", "master", "grandmaster", "challenger",
     )
     val DOMAINS = listOf("knowledge", "english", "career", "health", "personal")
     val PERIODS = setOf("daily", "weekly")

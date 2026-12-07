@@ -144,7 +144,8 @@ public static class RankClientParser
 
     private static readonly string[] Tiers =
     [
-        "iron", "bronze", "silver", "gold", "platinum", "diamond", "master", "grandmaster",
+        "iron", "bronze", "silver", "gold", "platinum",
+        "emerald", "diamond", "master", "grandmaster", "challenger",
     ];
 
     private static readonly HashSet<string> TierSet = new(Tiers, StringComparer.Ordinal);
@@ -640,9 +641,11 @@ public static class RankDisplayFormatter
         "silver" => isVi ? "Bạc" : "Silver",
         "gold" => isVi ? "Vàng" : "Gold",
         "platinum" => isVi ? "Bạch kim" : "Platinum",
+        "emerald" => isVi ? "Lục bảo" : "Emerald",
         "diamond" => isVi ? "Kim cương" : "Diamond",
         "master" => isVi ? "Cao thủ" : "Master",
         "grandmaster" => isVi ? "Đại cao thủ" : "Grandmaster",
+        "challenger" => isVi ? "Thách đấu" : "Challenger",
         _ => tier,
     };
 
@@ -658,7 +661,8 @@ public static class RankDisplayFormatter
 
     public static string TierEmblem(string tier) => tier switch
     {
-        "platinum" or "diamond" => "✦",
+        "challenger" => "♛",
+        "platinum" or "emerald" or "diamond" => "✦",
         "master" or "grandmaster" => "✧",
         _ => "◆",
     };
@@ -670,9 +674,11 @@ public static class RankDisplayFormatter
         "silver" => Color.FromArgb(203, 213, 225),
         "gold" => Color.FromArgb(234, 179, 8),
         "platinum" => Color.FromArgb(45, 212, 191),
+        "emerald" => Color.FromArgb(16, 185, 129),
         "diamond" => Color.FromArgb(56, 189, 248),
         "master" => Color.FromArgb(167, 139, 250),
-        "grandmaster" => Color.FromArgb(245, 158, 11),
+        "grandmaster" => Color.FromArgb(225, 29, 72),
+        "challenger" => Color.FromArgb(245, 158, 11),
         _ => Color.FromArgb(148, 163, 184),
     };
 }
