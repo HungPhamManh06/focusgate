@@ -1,5 +1,5 @@
 import type { RankBoss } from "@focusgate/shared-contracts";
-import { ShieldCheck, Skull, Swords } from "lucide-react";
+import { Flame, ShieldCheck, Skull, Swords } from "lucide-react";
 import { ProgressRing } from "@/components/ui/progress";
 import { formatDate } from "@/lib/data/format";
 import { cn } from "@/lib/utils";
@@ -73,20 +73,27 @@ export function RankBossCard({
             >
               {rankChallengeTitle(boss.title, boss.titleVi, isVi)}
             </h2>
-            <p className="mt-1 text-[11.5px] text-muted">
-              {rankDomainLabel(boss.domain, isVi)} ·{" "}
-              {defeated
-                ? isVi
-                  ? "Đã bị hạ gục"
-                  : "Defeated"
-                : expired
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted">
+              <span className="inline-flex items-center gap-1 rounded-full border border-danger/30 bg-danger/10 px-2 py-0.5 text-[10px] font-medium text-danger">
+                <Flame className="size-3" aria-hidden />
+                {isVi
+                  ? `Khắc hệ: ${rankDomainLabel(boss.domain, true)} ×1.5`
+                  : `Weakness: ${rankDomainLabel(boss.domain, false)} ×1.5`}
+              </span>
+              <span>
+                {defeated
                   ? isVi
-                    ? "Hết hạn theo mùa"
-                    : "Expired with the season"
-                  : isVi
-                    ? "Đang hoạt động"
-                    : "Active"}
-            </p>
+                    ? "Đã bị hạ gục"
+                    : "Defeated"
+                  : expired
+                    ? isVi
+                      ? "Hết hạn theo mùa"
+                      : "Expired with the season"
+                    : isVi
+                      ? "Đang hoạt động"
+                      : "Active"}
+              </span>
+            </div>
             {boss.description ? (
               <p className="mt-2 max-w-md text-[11.5px] leading-relaxed text-ink-soft">
                 {rankChallengeTitle(boss.description, boss.descriptionVi, isVi)}

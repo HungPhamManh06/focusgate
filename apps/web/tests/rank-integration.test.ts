@@ -545,7 +545,7 @@ test("journey: a valid linked session pays XP, advances matching quests and dama
   assert.equal(focusRows[0]!.source_id, session.sessionId);
 
   const after = await readChallenges(U_FOCUS);
-  assert.equal(after.boss!.progress, 50, "credited minutes damage the boss");
+  assert.equal(after.boss!.progress, 75, "50 credited minutes in weakness domain deal 1.5x (75) damage");
 
   for (const quest of [...after.daily, ...after.weekly]) {
     if (quest.domain !== boss.domain) continue;

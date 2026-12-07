@@ -699,22 +699,23 @@ test("rewards: a fully capped quest is recorded as completed with zero XP", asyn
 // Boss
 // ---------------------------------------------------------------------------
 
-test("boss: one per season, damaged only by verified sessions in its domain", async () => {
+test("boss: one per season, damaged by any verified focus session with 1.5x weakness bonus", async () => {
   const overview = await readChallenges(USER_BOSS);
   const boss = overview.boss!;
   assert.equal(boss.metric, "focus_minutes");
 
+  // Matching weakness domain deals 1.5x damage (30 * 1.5 = 45).
   await completeFocusSession(USER_BOSS, boss.domain, 30);
   const damaged = await readChallenges(USER_BOSS);
   assert.equal(damaged.boss!.id, boss.id);
-  assert.equal(damaged.boss!.progress, 30);
+  assert.equal(damaged.boss!.progress, 45);
 
-  // A session in another domain deals no damage, however long it is.
+  // A verified session in another domain still deals 1x damage (+40 => 85).
   const otherDomain = ["knowledge", "english", "career", "health", "personal"].find(
     (domain) => domain !== boss.domain,
   )!;
   await completeFocusSession(USER_BOSS, otherDomain, 40);
-  assert.equal((await readChallenges(USER_BOSS)).boss!.progress, 30);
+  assert.equal((await readChallenges(USER_BOSS)).boss!.progress, 85);
 });
 
 test("boss: a session cannot damage it twice", async () => {
@@ -722,8 +723,9 @@ test("boss: a session cannot damage it twice", async () => {
   const boss = overview.boss!;
   const sessionId = await completeFocusSession(USER_BOSS_DOMAIN, boss.domain, 25);
 
+  // 25 minutes in weakness domain => round(25 * 1.5) = 38.
   const before = (await readChallenges(USER_BOSS_DOMAIN)).boss!.progress;
-  assert.equal(before, 25);
+  assert.equal(before, 38);
 
   await asWriter(async () => {
     await db.query("select public.fn_rank_process_focus_completion($1, $2, $3, 25, now())", [
@@ -732,7 +734,7 @@ test("boss: a session cannot damage it twice", async () => {
       sessionId,
     ]);
   });
-  assert.equal((await readChallenges(USER_BOSS_DOMAIN)).boss!.progress, 25);
+  assert.equal((await readChallenges(USER_BOSS_DOMAIN)).boss!.progress, 38);
 });
 
 test("boss: defeat happens once and the reward is idempotent", async () => {
@@ -788,7 +790,7 @@ test("boss: a season rollover expires the old boss and starts a fresh one", asyn
   const oldBoss = before.boss!;
   await completeFocusSession(USER_BOSS_ROLLOVER, oldBoss.domain, 25);
   const damaged = await readChallenges(USER_BOSS_ROLLOVER);
-  assert.equal(damaged.boss!.progress, 25);
+  assert.equal(damaged.boss!.progress, 38);
 
   // Close the season without waiting 30 days.
   await asWriter(async () => {
@@ -809,7 +811,7 @@ test("boss: a season rollover expires the old boss and starts a fresh one", asyn
     [oldBoss.id],
   );
   assert.equal(old.rows[0]!.status, "expired");
-  assert.equal(old.rows[0]!.progress, 25);
+  assert.equal(old.rows[0]!.progress, 38);
 });
 
 // ---------------------------------------------------------------------------
@@ -1079,8 +1081,8 @@ test("pre-event: a focus session completed before /rank creates and damages the 
   const boss = bosses.rows[0]!;
   assert.equal(boss.target, 600);
   assert.equal(boss.status, "active");
-  // Exactly one of the five 30-minute sessions matched the boss domain.
-  assert.equal(boss.progress, 30, "only the matching domain deals damage");
+  // 4 off-domain sessions * 30 (1x) + 1 weakness-domain session * 45 (1.5x) = 165.
+  assert.equal(boss.progress, 165, "all domains deal 1x damage and the weakness domain deals 1.5x");
 });
 
 // ---------------------------------------------------------------------------
