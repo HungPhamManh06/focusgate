@@ -1130,10 +1130,14 @@ test("uniqueness: an old season's period key does not block a new season", async
     assert.equal(quest.progress, 0, "old-season progress never carries over");
   }
 
+  // `period` is part of the count: on a Monday the daily and weekly windows
+  // share the same local `period_key`, so counting by key alone reported 5
+  // where this batch holds 3 daily quests. The database always matched on
+  // `period`; the assertion did not, and failed every Monday.
   const counts = await db.query<{ season: string; n: number }>(
     `select season_id::text as season, count(*)::int as n
        from public.rank_quests
-      where user_id = $1 and period_key = $2
+      where user_id = $1 and period_key = $2 and period = 'daily'
       group by season_id
       order by season_id = $3 desc`,
     [USER_SEASON_KEY, periodKey, overview.seasonId],
@@ -1141,6 +1145,37 @@ test("uniqueness: an old season's period key does not block a new season", async
   const bySeason = new Map(counts.rows.map((row) => [row.season, row.n]));
   assert.equal(bySeason.get(overview.seasonId), 3);
   assert.equal(bySeason.get(oldSeasonId), 1);
+});
+
+// ---------------------------------------------------------------------------
+// Monday collision: daily and weekly quests share a period key on Mondays, so
+// any query that groups by `period_key` alone mixes the two batches. The
+// uniqueness constraint includes `period`, and `fn_rank_ensure_quests` filters
+// on it; this test pins both facts without depending on today's weekday.
+// ---------------------------------------------------------------------------
+
+test("period windows: a Monday daily key equals the weekly key, a Tuesday does not", async () => {
+  const monday = await db.query<{ period: string; period_key: string }>(
+    `select 'daily' as period, period_key
+       from public.fn_rank_period_window('daily', 'UTC', '2026-12-07T12:00:00Z'::timestamptz)
+     union all
+     select 'weekly', period_key
+       from public.fn_rank_period_window('weekly', 'UTC', '2026-12-07T12:00:00Z'::timestamptz)`,
+  );
+  const mondayKeys = new Map(monday.rows.map((row) => [row.period, row.period_key]));
+  assert.equal(mondayKeys.get("daily"), "2026-12-07");
+  assert.equal(mondayKeys.get("daily"), mondayKeys.get("weekly"));
+
+  const tuesday = await db.query<{ period: string; period_key: string }>(
+    `select 'daily' as period, period_key
+       from public.fn_rank_period_window('daily', 'UTC', '2026-12-08T12:00:00Z'::timestamptz)
+     union all
+     select 'weekly', period_key
+       from public.fn_rank_period_window('weekly', 'UTC', '2026-12-08T12:00:00Z'::timestamptz)`,
+  );
+  const tuesdayKeys = new Map(tuesday.rows.map((row) => [row.period, row.period_key]));
+  assert.equal(tuesdayKeys.get("daily"), "2026-12-08");
+  assert.notEqual(tuesdayKeys.get("daily"), tuesdayKeys.get("weekly"));
 });
 
 // ---------------------------------------------------------------------------
