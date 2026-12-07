@@ -56,6 +56,11 @@ const U_SECURITY_A = user("08");
 const U_SECURITY_B = user("09");
 const U_PERF = user("0a");
 const U_BAD_TZ = user("0b");
+const U_FEEDBACK_MUST = user("0c");
+const U_FEEDBACK_SHOULD = user("0d");
+const U_FEEDBACK_BONUS = user("0e");
+const U_FEEDBACK_REPEAT = user("0f");
+const U_FEEDBACK_CAP = user("10");
 
 const ALL_USERS = [
   U_JOURNEY,
@@ -69,6 +74,11 @@ const ALL_USERS = [
   U_SECURITY_B,
   U_PERF,
   U_BAD_TZ,
+  U_FEEDBACK_MUST,
+  U_FEEDBACK_SHOULD,
+  U_FEEDBACK_BONUS,
+  U_FEEDBACK_REPEAT,
+  U_FEEDBACK_CAP,
 ];
 
 let db: PGlite;
@@ -1123,4 +1133,61 @@ test("regression: new zero-XP user and empty challenges/achievements payloads lo
   assert.equal(result.challenges.boss, null);
   assert.equal(result.achievements.unlockedCount, 0);
   assert.deepEqual(result.achievements.recent, []);
+});
+
+// ---------------------------------------------------------------------------
+// B10 — completion feedback: the toast reports the ledger row, not a guess
+// ---------------------------------------------------------------------------
+
+test("feedback: a plan task pays 15 / 10 / 5 by its stored kind", async () => {
+  const cases = [
+    { userId: U_FEEDBACK_MUST, kind: "must_do" as const, xp: 15 },
+    { userId: U_FEEDBACK_SHOULD, kind: "should_do" as const, xp: 10 },
+    { userId: U_FEEDBACK_BONUS, kind: "bonus" as const, xp: 5 },
+  ];
+
+  for (const item of cases) {
+    const { planTaskId } = await createPlanTask(item.userId, "knowledge", item.kind);
+    await completeTask(item.userId, planTaskId);
+
+    const rows = (await ledgerRows(item.userId, "task_completion")).filter(
+      (row) => row.source_id === planTaskId,
+    );
+    assert.equal(rows.length, 1, `${item.kind} wrote one ledger row`);
+    assert.equal(rows[0]!.xp, item.xp, `${item.kind} pays ${item.xp}`);
+  }
+});
+
+test("feedback: completing the same plan task twice never adds a second row", async () => {
+  const { planTaskId } = await createPlanTask(U_FEEDBACK_REPEAT, "career");
+  await completeTask(U_FEEDBACK_REPEAT, planTaskId);
+
+  const first = await ledgerRows(U_FEEDBACK_REPEAT, "task_completion");
+  assert.equal(first.length, 1);
+
+  // `trg_rank_task_completion` only fires on NULL -> NOT NULL, so a
+  // reopen/re-complete cycle cannot pay twice. This row presence is what the
+  // toast reports as "already counted".
+  await completeTask(U_FEEDBACK_REPEAT, planTaskId);
+
+  const after = await ledgerRows(U_FEEDBACK_REPEAT, "task_completion");
+  assert.equal(after.length, 1);
+  assert.equal(after[0]!.xp, first[0]!.xp);
+});
+
+test("feedback: a full day writes no task_completion row, which is what 'capped' means", async () => {
+  await completeTasks(U_FEEDBACK_CAP, "personal", 8);
+  const filled = await positiveToday(U_FEEDBACK_CAP);
+  assert.equal(filled.total, RANK_DAILY_XP_CAP);
+
+  const { planTaskId } = await createPlanTask(U_FEEDBACK_CAP, "personal");
+  await completeTask(U_FEEDBACK_CAP, planTaskId);
+
+  const rows = await ledgerRows(U_FEEDBACK_CAP, "task_completion");
+  assert.equal(
+    rows.some((row) => row.source_id === planTaskId),
+    false,
+    "the capped completion paid nothing",
+  );
+  assert.equal((await positiveToday(U_FEEDBACK_CAP)).total, RANK_DAILY_XP_CAP);
 });

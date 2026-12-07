@@ -10,6 +10,8 @@ import {
   unwrapSupabase,
 } from "@/lib/supabase/data-client";
 import { toIso } from "./format";
+import type { TaskCompletionOutcome } from "@/lib/domain/rank-award-feedback";
+import { resolveTaskCompletionOutcome } from "@/lib/domain/rank-award-feedback";
 import type { Task, TaskCategory, TaskKind, TaskPriority, TaskStatus } from "./types";
 
 export interface TaskFilters {
@@ -520,8 +522,12 @@ export async function deleteTask(id: string): Promise<void> {
 /**
  * Completing a task that belongs to an active daily plan goes through the
  * backend RPC so focus coverage is verified. Other tasks are simple toggles.
+ *
+ * The result now carries what the rank trigger actually paid: the ledger row for
+ * this plan task, or `capped` when the daily allowance swallowed the award. The
+ * caller never guesses XP — a task outside today's plan reports no award.
  */
-export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
+export async function completeTask(id: string): Promise<TaskCompletionOutcome> {
   const ctx = await getSupabaseContext();
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
@@ -529,7 +535,9 @@ export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
     const planTasks = unwrapSupabase(
       await ctx.supabase
         .from("daily_plan_tasks")
-        .select("id, daily_plans!inner(status, plan_date), tasks!inner(required_focus_minutes)")
+        .select(
+          "id, completed_at, daily_plans!inner(status, plan_date), tasks!inner(required_focus_minutes)",
+        )
         .eq("user_id", ctx.userId)
         .eq("task_id", id)
         .eq("daily_plans.status", "active")
@@ -537,11 +545,13 @@ export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
         .limit(1),
     ) as Array<{
       id: string;
+      completed_at: string | null;
       tasks: { required_focus_minutes: number } | Array<{ required_focus_minutes: number }>;
     }>;
 
     const activePlanTask = planTasks[0];
     if (activePlanTask) {
+      const wasComplete = activePlanTask.completed_at !== null;
       const taskReq = Array.isArray(activePlanTask.tasks)
         ? activePlanTask.tasks[0]?.required_focus_minutes
         : activePlanTask.tasks?.required_focus_minutes;
@@ -558,7 +568,25 @@ export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
         .eq("id", id)
         .eq("user_id", ctx.userId)
         .is("completed_at", null);
-      return { viaPlan: true };
+
+      // The trigger wrote (or refused) this completion's ledger row inside the
+      // RPC transaction, so reading it now reports the paid amount instead of
+      // assuming the configured one.
+      const { data: ledgerRow, error: ledgerError } = await ctx.supabase
+        .from("rank_xp_ledger")
+        .select("xp, domain")
+        .eq("user_id", ctx.userId)
+        .eq("source", "task_completion")
+        .eq("source_id", activePlanTask.id)
+        .maybeSingle();
+
+      const row = ledgerRow as { xp: number; domain: RankDomain } | null;
+      return resolveTaskCompletionOutcome({
+        viaPlan: true,
+        planTaskWasComplete: wasComplete,
+        ledgerReadFailed: Boolean(ledgerError),
+        ledger: row ? { xp: Number(row.xp), domain: row.domain } : null,
+      });
     }
 
     assertSupabaseOk(
@@ -569,12 +597,20 @@ export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
         .eq("user_id", ctx.userId)
         .neq("status", "completed"),
     );
-    return { viaPlan: false };
+    return resolveTaskCompletionOutcome({
+      viaPlan: false,
+      planTaskWasComplete: false,
+      ledger: null,
+    });
   }
 
   return withUser(async (db) => {
-    const planTask = await db.query<{ id: string; task_req: number }>(
-      `select pt.id, t.required_focus_minutes as task_req
+    const planTask = await db.query<{
+      id: string;
+      completed_at: string | null;
+      task_req: number;
+    }>(
+      `select pt.id, pt.completed_at, t.required_focus_minutes as task_req
        from public.daily_plan_tasks pt
        join public.daily_plans p on p.id = pt.plan_id
        join public.profiles pr on pr.id = p.user_id
@@ -589,6 +625,7 @@ export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
 
     const activePlanTask = planTask.rows[0];
     if (activePlanTask) {
+      const wasComplete = activePlanTask.completed_at !== null;
       const rpcName =
         activePlanTask.task_req === 0
           ? "public.rpc_complete_plan_task_direct"
@@ -599,7 +636,19 @@ export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
          where id = $1 and user_id = $2`,
         [id, LOCAL_USER_ID],
       );
-      return { viaPlan: true };
+      const ledger = await db.query<{ xp: number; domain: RankDomain }>(
+        `select xp, domain from public.rank_xp_ledger
+          where user_id = $1 and source = 'task_completion' and source_id = $2
+          order by created_at desc
+          limit 1`,
+        [LOCAL_USER_ID, activePlanTask.id],
+      );
+      const row = ledger.rows[0] ?? null;
+      return resolveTaskCompletionOutcome({
+        viaPlan: true,
+        planTaskWasComplete: wasComplete,
+        ledger: row ? { xp: Number(row.xp), domain: row.domain } : null,
+      });
     }
 
     await db.query(
@@ -607,7 +656,11 @@ export async function completeTask(id: string): Promise<{ viaPlan: boolean }> {
        where id = $1 and user_id = $2 and status <> 'completed'`,
       [id, LOCAL_USER_ID],
     );
-    return { viaPlan: false };
+    return resolveTaskCompletionOutcome({
+      viaPlan: false,
+      planTaskWasComplete: false,
+      ledger: null,
+    });
   });
 }
 

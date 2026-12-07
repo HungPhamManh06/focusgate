@@ -1,6 +1,12 @@
 export interface ActionState {
   error?: string;
   success?: string;
+  /**
+   * A machine-readable follow-up for the client. `rank_outside_plan` means the
+   * task was completed but awarded no LIFE RANK XP, so the UI can offer to add
+   * it to today's plan instead of silently accepting a zero.
+   */
+  code?: "rank_outside_plan";
 }
 
 export const EMPTY_ACTION_STATE: ActionState = {};

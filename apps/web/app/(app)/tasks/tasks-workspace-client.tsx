@@ -205,10 +205,14 @@ export function TasksWorkspaceClient({
     if (targets.length === 0) return;
     startTransition(async () => {
       let ok = 0;
+      let outsidePlan = 0;
       for (const task of targets) {
         if (action === "complete" && task.status !== "completed") {
-          const res = await completeTaskAction(task.id);
-          if (!res.error) ok += 1;
+          const res = await completeTaskAction(task.id, isVi ? "vi" : "en");
+          if (!res.error) {
+            ok += 1;
+            if (res.code === "rank_outside_plan") outsidePlan += 1;
+          }
         } else if (action === "today" && !planTaskByTaskId.has(task.id) && task.status !== "completed") {
           const res = await addSuggestedTaskToTodayPlanAction({
             planId,
@@ -223,7 +227,17 @@ export function TasksWorkspaceClient({
       }
       toast.push(
         "success",
-        isVi ? `Đã cập nhật ${ok}/${targets.length} nhiệm vụ.` : `Updated ${ok}/${targets.length} tasks.`,
+        isVi
+          ? `Đã cập nhật ${ok}/${targets.length} nhiệm vụ.${
+              outsidePlan > 0
+                ? ` ${outsidePlan} việc ngoài kế hoạch hôm nay chưa cộng XP Rank.`
+                : ""
+            }`
+          : `Updated ${ok}/${targets.length} tasks.${
+              outsidePlan > 0
+                ? ` ${outsidePlan} outside today's plan earned no LIFE RANK XP.`
+                : ""
+            }`,
       );
       clearSelection();
     });

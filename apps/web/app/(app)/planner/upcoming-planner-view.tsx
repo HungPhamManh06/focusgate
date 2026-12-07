@@ -144,9 +144,13 @@ export function UpcomingPlannerView({
   function handleComplete(task: Task) {
     if (pending) return;
     startTransition(async () => {
-      const res = await completeTaskAction(task.id);
+      const res = await completeTaskAction(task.id, isVi ? "vi" : "en");
       if (res.error) toast.push("error", res.error);
-      else toast.push("success", isVi ? `Đã hoàn thành "${task.title}"!` : `Completed "${task.title}"!`);
+      else
+        toast.push(
+          "success",
+          res.success ?? (isVi ? `Đã hoàn thành "${task.title}"!` : `Completed "${task.title}"!`),
+        );
     });
   }
 

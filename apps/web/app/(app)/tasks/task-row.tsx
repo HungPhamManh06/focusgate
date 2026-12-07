@@ -170,12 +170,34 @@ export function TaskRow({
     startTransition(async () => {
       const result = prevCompleted
         ? await reopenTaskAction(task.id)
-        : await completeTaskAction(task.id);
+        : await completeTaskAction(task.id, isVi ? "vi" : "en");
       if (result.error) {
         setOptimisticCompleted(prevCompleted);
         toast.push("error", result.error);
       } else if (result.success) {
-        if (!prevCompleted) {
+        if (!prevCompleted && result.code === "rank_outside_plan") {
+          // Completing outside today's plan earns no LIFE RANK XP. Offer the fix
+          // instead of an Undo the user did not ask for.
+          toast.push("success", result.success, {
+            label: isVi ? "Thêm vào hôm nay" : "Add to today",
+            onClick: () => {
+              startTransition(async () => {
+                const added = await addSuggestedTaskToTodayPlanAction({
+                  planId,
+                  taskId: task.id,
+                  kind: task.kind,
+                });
+                if (added.error) {
+                  toast.push("error", added.error);
+                  return;
+                }
+                const done = await completeTaskAction(task.id, isVi ? "vi" : "en");
+                if (done.error) toast.push("error", done.error);
+                else if (done.success) toast.push("success", done.success);
+              });
+            },
+          });
+        } else if (!prevCompleted) {
           toast.push("success", result.success, {
             label: isVi ? "Hoàn tác" : "Undo",
             onClick: () => {

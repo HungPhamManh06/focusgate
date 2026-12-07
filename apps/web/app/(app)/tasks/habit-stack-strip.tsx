@@ -29,17 +29,22 @@ export function HabitStackStrip({ habits }: { habits: Task[] }) {
     setOptimisticMap((prev) => ({ ...prev, [task.id]: nextDone }));
     startTransition(async () => {
       const res = nextDone
-        ? await completeTaskAction(task.id)
+        ? await completeTaskAction(task.id, isVi ? "vi" : "en")
         : await reopenTaskAction(task.id);
       if (res.error) {
         setOptimisticMap((prev) => ({ ...prev, [task.id]: !nextDone }));
         toast.push("error", res.error);
-      } else if (nextDone && doneCount + 1 === habits.length) {
+      } else if (nextDone) {
+        const finalHabit = doneCount + 1 === habits.length;
+        const celebration = isVi
+          ? "🎉 Hoàn thành trọn chuỗi thói quen hôm nay!"
+          : "🎉 Completed today's entire habit stack!";
+        // The completion message carries the LIFE RANK outcome (or says it was
+        // outside today's plan), so a habit never looks like it paid XP when it
+        // did not.
         toast.push(
           "success",
-          isVi
-            ? "🎉 Hoàn thành trọn chuỗi thói quen hôm nay!"
-            : "🎉 Completed today's entire habit stack!",
+          finalHabit && res.success ? `${celebration} ${res.success}` : (res.success ?? celebration),
         );
       }
     });
