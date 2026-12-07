@@ -9,8 +9,9 @@ import {
   updateTask,
   type TaskInput,
 } from "@/lib/data/tasks";
+import { addPlanTask, ensureTodayPlan } from "@/lib/data/planner";
 import type { TaskKind } from "@/lib/data/types";
-import { describeTaskCompletion } from "@/lib/domain/rank-award-feedback";
+import { RANK_OUTSIDE_PLAN_CODE, describeTaskCompletion } from "@/lib/domain/rank-award-feedback";
 import { RANK_DAILY_XP_CAP } from "@/lib/domain/rank-config";
 import { parseQuickAddRank } from "@/lib/domain/quick-add-rank";
 import { extractDateIso, parseNaturalDateFromTitle } from "@/lib/domain/upcoming-schedule";
@@ -20,6 +21,7 @@ import { grantEarnedTime } from "@/lib/data/v2-settings";
 import {
   dateInputToIso,
   taskFormSchema,
+  taskKinds,
   type TaskFormValues,
 } from "@/lib/validation";
 import { revalidateWorkspace } from "./shared";
@@ -119,6 +121,54 @@ export async function completeTaskAction(
       dailyCap: RANK_DAILY_XP_CAP,
       domainLabel: (domain) => rankDomainLabel(domain, isVi),
     });
+    return { success: copy.message, ...(copy.code ? { code: copy.code } : {}) };
+  } catch (error) {
+    return { error: friendlyDbError(error) };
+  }
+}
+
+/**
+ * Plans a task the user already finished, then completes it again.
+ *
+ * `rpc_add_plan_task` refuses tasks that are already `completed`, so the
+ * "Add to today" follow-up offered by the completion toast cannot just call the
+ * planner: it has to reopen the task, plan it, and complete it in that order.
+ * The second completion goes through the plan path, so the trigger now writes
+ * the ledger row and the toast can report the XP that was actually awarded.
+ *
+ * Earned Time is granted by the first completion only; reopening does not
+ * revoke it, so this action deliberately does not grant it again.
+ */
+export async function planCompletedTaskForTodayAction(input: {
+  planId: string | null;
+  taskId: string;
+  kind: TaskKind;
+  locale?: "en" | "vi";
+}): Promise<ActionState> {
+  const isVi = input.locale === "vi";
+  if (!taskKinds.includes(input.kind)) return { error: "Choose a valid task type." };
+  if (!input.taskId) return { error: "Task id is required." };
+
+  try {
+    await reopenTask(input.taskId);
+    const planId = input.planId ?? (await ensureTodayPlan());
+    await addPlanTask(planId, input.taskId, input.kind);
+    const result = await completeTask(input.taskId);
+    revalidateWorkspace();
+    const copy = describeTaskCompletion(result, {
+      isVi,
+      dailyCap: RANK_DAILY_XP_CAP,
+      domainLabel: (domain) => rankDomainLabel(domain, isVi),
+    });
+    if (copy.code === RANK_OUTSIDE_PLAN_CODE) {
+      // The plan exists but is not active yet, so the trigger still pays nothing.
+      // Say what actually happened instead of repeating "not in today's plan".
+      return {
+        success: isVi
+          ? "Đã thêm vào kế hoạch hôm nay. XP Rank chỉ cộng khi kế hoạch đã khóa nên hiện chưa cộng XP."
+          : "Added to today's plan. LIFE RANK XP is only paid on a locked (active) plan, so no XP was added yet.",
+      };
+    }
     return { success: copy.message, ...(copy.code ? { code: copy.code } : {}) };
   } catch (error) {
     return { error: friendlyDbError(error) };

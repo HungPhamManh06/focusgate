@@ -7,6 +7,7 @@ import { addSuggestedTaskToTodayPlanAction } from "@/lib/actions/planner";
 import {
   completeTaskAction,
   deleteTaskAction,
+  planCompletedTaskForTodayAction,
   reopenTaskAction,
   updateTaskAction,
 } from "@/lib/actions/tasks";
@@ -182,18 +183,17 @@ export function TaskRow({
             label: isVi ? "Thêm vào hôm nay" : "Add to today",
             onClick: () => {
               startTransition(async () => {
-                const added = await addSuggestedTaskToTodayPlanAction({
+                const added = await planCompletedTaskForTodayAction({
                   planId,
                   taskId: task.id,
                   kind: task.kind,
+                  locale: isVi ? "vi" : "en",
                 });
                 if (added.error) {
                   toast.push("error", added.error);
                   return;
                 }
-                const done = await completeTaskAction(task.id, isVi ? "vi" : "en");
-                if (done.error) toast.push("error", done.error);
-                else if (done.success) toast.push("success", done.success);
+                if (added.success) toast.push("success", added.success);
               });
             },
           });
