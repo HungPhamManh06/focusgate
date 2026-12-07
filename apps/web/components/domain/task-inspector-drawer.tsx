@@ -354,7 +354,7 @@ export function TaskInspectorDrawer({
             </div>
           </div>
 
-          <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-4">
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
             <Button
               type="button"
               variant="outline"
@@ -385,7 +385,7 @@ export function TaskInspectorDrawer({
               <Copy className="size-3.5" />
               {isVi ? "Nhân bản" : "Duplicate"}
             </Button>
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={onClose}>
                 {isVi ? "Hủy" : "Cancel"}
               </Button>
