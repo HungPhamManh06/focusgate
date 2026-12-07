@@ -10,6 +10,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
+import { RankCrest } from "./rank-crest";
 import { rankDomainLabel, rankTierLabel } from "./rank-labels";
 import { RankTierProgress } from "./rank-tier-progress";
 import { rankTierVisual } from "./rank-visuals";
@@ -41,10 +42,15 @@ export function RankDomainGrid({
         const Icon = DOMAIN_ICONS[domain.domain];
         const visual = rankTierVisual(domain.tier);
         const hasXp = domain.xp > 0;
+        const sheen = `radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, ${visual.hex} ${hasXp ? 12 : 5}%, transparent), transparent 68%)`;
 
         return (
-          <Card key={domain.domain} className="transition-colors hover:border-accent/30">
-            <CardContent className="p-4 sm:p-5">
+          <Card
+            key={domain.domain}
+            className="relative overflow-hidden transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/35 hover:shadow-sm"
+            style={{ backgroundImage: sheen }}
+          >
+            <CardContent className="relative p-4 sm:p-5">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">
                   <span
@@ -72,12 +78,15 @@ export function RankDomainGrid({
                 </div>
                 <span
                   className={cn(
-                    "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium",
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-1.5 text-[10px] font-medium",
                     visual.border,
                     visual.soft,
                     visual.text,
                   )}
                 >
+                  <span className="relative inline-block size-4 shrink-0" aria-hidden>
+                    <RankCrest tier={domain.tier} />
+                  </span>
                   {rankTierLabel(domain.tier, isVi)}
                 </span>
               </div>
@@ -96,6 +105,7 @@ export function RankDomainGrid({
                     xpToNextTier={domain.xpToNextTier}
                     nextTier={domain.nextTier}
                     isVi={isVi}
+                    hex={visual.hex}
                     label={isVi ? `Tiến độ ${rankDomainLabel(domain.domain, true)}` : `${rankDomainLabel(domain.domain, false)} progress`}
                   />
                 ) : (

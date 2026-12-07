@@ -1,6 +1,7 @@
 package com.focusgate.app.ui.rank
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,7 +20,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -55,14 +57,44 @@ fun RankSummaryCard(
     statusKind: RankStatusKind = RankStatusKind.NONE,
 ) {
     val tr = { en: String, vi: String -> if (isVi) vi else en }
+    val activeTier = snapshot?.tier?.tier
+    val activeTierColor = activeTier?.let { RankLabels.tierColor(it) }
+    val isChallenger = activeTier == "challenger"
+    val cardBorderColor = when {
+        isChallenger -> Color(0xFF38BDF8).copy(alpha = 0.55f)
+        activeTierColor != null -> activeTierColor.copy(alpha = 0.30f)
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    }
+    val cardGradientModifier = when {
+        isChallenger -> Modifier.background(
+            Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFFF59E0B).copy(alpha = 0.14f),
+                    Color(0xFF38BDF8).copy(alpha = 0.08f),
+                    Color.Transparent,
+                ),
+            ),
+        )
+        activeTierColor != null -> Modifier.background(
+            Brush.verticalGradient(
+                colors = listOf(
+                    activeTierColor.copy(alpha = 0.10f),
+                    Color.Transparent,
+                ),
+            ),
+        )
+        else -> Modifier
+    }
 
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, cardBorderColor),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+        Column(
+            modifier = cardGradientModifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = tr("LIFE RANK", "LIFE RANK"),
@@ -226,12 +258,16 @@ private fun RankCardContent(
     val season = snapshot.season
 
     Row(verticalAlignment = Alignment.CenterVertically) {
+        val isChallenger = snapshot.tier.tier == "challenger"
         Surface(
             shape = CircleShape,
-            color = tierColor.copy(alpha = 0.16f),
-            border = BorderStroke(1.dp, tierColor.copy(alpha = 0.42f)),
+            color = tierColor.copy(alpha = if (isChallenger) 0.20f else 0.14f),
+            border = BorderStroke(
+                width = if (isChallenger) 1.5.dp else 1.dp,
+                color = if (isChallenger) Color(0xFF38BDF8).copy(alpha = 0.72f) else tierColor.copy(alpha = 0.45f),
+            ),
             modifier = Modifier
-                .size(42.dp)
+                .size(52.dp)
                 .semantics {
                     contentDescription = if (isVi) {
                         "Hạng hiện tại: $tierLabel"
@@ -244,12 +280,12 @@ private fun RankCardContent(
                 RankCrest(
                     tier = snapshot.tier.tier,
                     modifier = Modifier
-                        .width(28.dp)
-                        .height(18.dp),
+                        .width(38.dp)
+                        .height(28.dp),
                 )
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = tierLabel,

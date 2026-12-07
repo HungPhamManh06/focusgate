@@ -31,20 +31,33 @@ export function RankHeroCard({
   const totalTiers = RANK_TIERS.length;
   const peakXp = RANK_TIERS[totalTiers - 1]?.minXp ?? 0;
   const hasXp = seasonXp > 0;
+  const isChallenger = rank.tier === "challenger";
   const tint = (hex: string, percentValue: number) =>
     `color-mix(in srgb, ${hex} ${percentValue}%, transparent)`;
 
   return (
-    <section className="surface-card relative mt-6 overflow-hidden">
+    <section
+      className="surface-card relative mt-6 overflow-hidden"
+      style={
+        isChallenger
+          ? {
+              borderColor: tint("#38BDF8", 42),
+              boxShadow: `0 0 0 1px ${tint("#F59E0B", 22)}, 0 12px 32px -18px ${tint("#38BDF8", 35)}`,
+            }
+          : undefined
+      }
+    >
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0"
         style={{
           backgroundImage: [
-            `radial-gradient(110% 150% at 6% -35%, ${tint(visual.hex, 22)}, transparent 62%)`,
-            nextVisual
-              ? `radial-gradient(85% 140% at 98% -25%, ${tint(nextVisual.hex, 14)}, transparent 60%)`
-              : "",
+            `radial-gradient(110% 150% at 6% -35%, ${tint(visual.hex, isChallenger ? 26 : 22)}, transparent 62%)`,
+            isChallenger
+              ? `radial-gradient(90% 145% at 96% -20%, ${tint("#38BDF8", 22)}, transparent 60%)`
+              : nextVisual
+                ? `radial-gradient(85% 140% at 98% -25%, ${tint(nextVisual.hex, 14)}, transparent 60%)`
+                : "",
           ]
             .filter(Boolean)
             .join(", "),
@@ -98,18 +111,18 @@ export function RankHeroCard({
         {rank.nextTier && nextVisual && nextTierLabel ? (
           <div
             className={cn(
-              "order-3 rounded-2xl border px-4 py-3.5 lg:order-2 lg:h-full lg:px-4 lg:py-4",
+              "order-3 rounded-2xl border bg-surface/65 px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-[2px] lg:order-2 lg:h-full lg:px-4 lg:py-4",
               nextVisual.border,
             )}
             style={{
-              backgroundImage: `linear-gradient(150deg, ${tint(nextVisual.hex, 14)}, ${tint(
+              backgroundImage: `linear-gradient(150deg, ${tint(nextVisual.hex, 15)}, ${tint(
                 nextVisual.hex,
                 3,
               )})`,
             }}
           >
             <div className="flex items-center gap-3">
-              <RankMedal tier={rank.nextTier} size={44} state="next" />
+              <RankMedal tier={rank.nextTier} size={46} state="next" />
               <div className="min-w-0">
                 <p className="label-xs text-muted">
                   {isVi ? "Mốc tiếp theo" : "Next milestone"}
@@ -123,7 +136,7 @@ export function RankHeroCard({
                   {nextTierLabel}
                 </p>
               </div>
-              <span className="ml-auto shrink-0 rounded-full border border-line/80 bg-surface/70 px-2 py-0.5 font-mono text-[10px] text-muted tabular-nums">
+              <span className="ml-auto shrink-0 rounded-full border border-line/80 bg-surface/85 px-2.5 py-0.5 font-mono text-[10px] font-medium text-ink-soft tabular-nums">
                 {(rank.nextTierXp ?? 0).toLocaleString(locale)} XP
               </span>
             </div>
@@ -149,14 +162,13 @@ export function RankHeroCard({
         ) : (
           <div
             className={cn(
-              "order-3 flex items-center gap-3 rounded-2xl border px-4 py-3.5 lg:order-2 lg:h-full lg:px-4 lg:py-4",
+              "order-3 flex items-center gap-3 rounded-2xl border bg-surface/65 px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-[2px] lg:order-2 lg:h-full lg:px-4 lg:py-4",
               visual.border,
             )}
             style={{
-              backgroundImage: `linear-gradient(150deg, ${tint(visual.hex, 16)}, ${tint(
-                visual.hex,
-                3,
-              )})`,
+              backgroundImage: isChallenger
+                ? `linear-gradient(145deg, ${tint("#F59E0B", 16)}, ${tint("#38BDF8", 12)})`
+                : `linear-gradient(150deg, ${tint(visual.hex, 16)}, ${tint(visual.hex, 3)})`,
             }}
           >
             <span

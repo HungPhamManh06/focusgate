@@ -57,11 +57,28 @@ export function RankLadder({
             const isCurrent = tierIndex === currentIndex;
             const isReached = tierIndex < currentIndex;
             const isNext = tierIndex === currentIndex + 1;
+            const isApex =
+              tier.tier === "master" || tier.tier === "grandmaster" || tier.tier === "challenger";
             const gap = Math.max(0, tier.minXp - rank.xp);
             const last = index === tiers.length - 1;
 
             return (
-              <li key={tier.tier} aria-current={isCurrent ? "true" : undefined} className="flex gap-3">
+              <li
+                key={tier.tier}
+                aria-current={isCurrent ? "true" : undefined}
+                className={cn(
+                  "flex gap-3 transition-colors",
+                  isCurrent && "-mx-2.5 rounded-2xl border px-2.5 py-2.5",
+                )}
+                style={
+                  isCurrent
+                    ? {
+                        backgroundColor: tint(visual.hex, 9),
+                        borderColor: tint(visual.hex, 26),
+                      }
+                    : undefined
+                }
+              >
                 <div className="flex flex-col items-center">
                   <RankMedal
                     tier={tier.tier}
@@ -80,7 +97,7 @@ export function RankLadder({
                   ) : null}
                 </div>
 
-                <div className={cn("min-w-0 flex-1", !last && "pb-3.5")}>
+                <div className={cn("min-w-0 flex-1", !last && (isCurrent ? "pb-1" : "pb-3.5"))}>
                   <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
                     <span
                       className={cn(
@@ -89,10 +106,12 @@ export function RankLadder({
                           ? "text-[13.5px] font-semibold text-ink"
                           : isReached
                             ? "text-[12.5px] text-ink-soft"
-                            : "text-[12.5px] text-muted",
+                            : isApex
+                              ? "text-[12.5px] font-medium"
+                              : "text-[12.5px] text-muted",
                       )}
                     >
-                      <span className={cn(isCurrent && visual.text)}>
+                      <span className={cn((isCurrent || isApex) && visual.text)}>
                         {rankTierLabel(tier.tier, isVi)}
                       </span>
                     </span>
