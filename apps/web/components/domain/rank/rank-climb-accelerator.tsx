@@ -28,7 +28,10 @@ export function RankClimbAccelerator({
   const nextVisual = rank.nextTier ? rankTierVisual(rank.nextTier) : rankTierVisual(rank.tier);
   const nextLabel = rank.nextTier ? rankTierLabel(rank.nextTier, isVi) : rankTierLabel(rank.tier, isVi);
 
-  const dailyRemainingCap = Math.max(0, challenges.dailyCap - challenges.dailyXp);
+  const isUnlimitedCap = challenges.dailyCap <= 0;
+  const dailyRemainingCap = isUnlimitedCap
+    ? null
+    : Math.max(0, challenges.dailyCap - challenges.dailyXp);
   const openDailyXp = challenges.daily
     .filter((q) => q.status === "active")
     .reduce((sum, q) => sum + q.xpReward, 0);
@@ -62,17 +65,29 @@ export function RankClimbAccelerator({
           <div className="rounded-xl border border-line/80 bg-surface-2/45 px-3.5 py-2.5">
             <p className="label-xs flex items-center gap-1.5 text-muted">
               <Flame className="size-3 text-accent" aria-hidden />
-              {isVi ? "Có thể kiếm hôm nay" : "Earnable today"}
+              {isUnlimitedCap
+                ? isVi
+                  ? "XP đã kiếm hôm nay"
+                  : "Earned today"
+                : isVi
+                  ? "Có thể kiếm hôm nay"
+                  : "Earnable today"}
             </p>
             <p className="mt-1 font-display text-[19px] leading-tight tabular-nums text-ink">
-              {dailyRemainingCap > 0
-                ? `+${dailyRemainingCap.toLocaleString(locale)} XP`
-                : isVi
-                  ? "Đã chạm trần ngày"
-                  : "Daily cap reached"}
+              {isUnlimitedCap
+                ? `+${challenges.dailyXp.toLocaleString(locale)} XP`
+                : dailyRemainingCap && dailyRemainingCap > 0
+                  ? `+${dailyRemainingCap.toLocaleString(locale)} XP`
+                  : isVi
+                    ? "Đã chạm trần ngày"
+                    : "Daily cap reached"}
             </p>
             <p className="mt-0.5 text-[10px] text-muted tabular-nums">
-              {challenges.dailyXp}/{challenges.dailyCap} XP {isVi ? "hôm nay" : "today"}
+              {isUnlimitedCap
+                ? isVi
+                  ? "Không giới hạn XP mỗi ngày"
+                  : "Unlimited daily XP"
+                : `${challenges.dailyXp}/${challenges.dailyCap} XP ${isVi ? "hôm nay" : "today"}`}
             </p>
           </div>
 

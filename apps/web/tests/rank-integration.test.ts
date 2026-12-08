@@ -485,7 +485,7 @@ test("journey: /rank and /rank/achievements read consistent server state and equ
 
   assert.equal(challenges.daily.length, 3);
   assert.equal(challenges.weekly.length, 2);
-  assert.equal(challenges.dailyCap, RANK_DAILY_XP_CAP);
+  assert.equal(challenges.dailyCap, 0);
   assert.equal(challenges.dailyXp, 35);
 
   assert.equal(achievements.unlockedCount, 1);
@@ -660,9 +660,10 @@ test("journey: 1,000 credited minutes unlock Deep Focus, its title, and defeat t
   const titleUnlock = byKey.get("deep-focus")!.unlock;
   assert.equal(titleUnlock?.type, "title", "Deep Focus grants a title");
 
-  // Every award shared one 120 XP day, so nothing exceeded the cap.
+  // With unlimited daily XP (migration 0032), every verified session, boss defeat,
+  // and achievement pays its full XP in the same day.
   const today = await positiveToday(U_FOCUS);
-  assert.equal(today.total, RANK_DAILY_XP_CAP);
+  assert.ok(today.total > RANK_DAILY_XP_CAP, `expected > ${RANK_DAILY_XP_CAP}, got ${today.total}`);
 
   const equipped = await asUser(U_FOCUS, (tx) =>
     equipRankUnlockLocal(tx, titleUnlock!.id, "title"),
@@ -705,28 +706,26 @@ test("journey: a daily quest completes once, pays at most once and never double-
   assert.equal((await ledgerRows(U_QUEST_DAILY, "quest")).length, 1);
 });
 
-test("journey: a weekly quest completes through the same engine and obeys the daily cap", async () => {
+test("journey: a weekly quest completes through the same engine and pays full XP past 120 XP", async () => {
   const initial = await readChallenges(U_QUEST_WEEKLY);
 
-  // Fill today's allowance first, so the quest reward is necessarily capped.
   await completeTasks(U_QUEST_WEEKLY, "personal", 12);
-  const cappedDay = await positiveToday(U_QUEST_WEEKLY);
-  assert.equal(cappedDay.total, RANK_DAILY_XP_CAP);
+  const busyDay = await positiveToday(U_QUEST_WEEKLY);
+  assert.ok(busyDay.total >= 12 * 15);
 
   const quest = pickDrivable(initial.weekly);
   await driveQuest(U_QUEST_WEEKLY, quest);
 
   const after = await readChallenges(U_QUEST_WEEKLY);
   const completed = after.weekly.find((entry) => entry.id === quest.id)!;
-  assert.equal(completed.status, "completed", "the quest still completes");
-  assert.equal(completed.xpGranted, 0, "but a full day pays nothing");
+  assert.equal(completed.status, "completed", "the quest completes");
+  assert.equal(completed.xpGranted, completed.xpReward, "pays full quest reward with no daily cap");
 
-  // Only this quest's own ledger row matters here: a different quest may have
-  // completed earlier, while the day still had allowance.
   const rows = (await ledgerRows(U_QUEST_WEEKLY, "quest")).filter(
     (row) => row.source_id === quest.id,
   );
-  assert.equal(rows.length, 0);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.xp, completed.xpReward);
 });
 
 test("journey: an expired quest window closes the batch and its progress never carries", async () => {
@@ -793,23 +792,19 @@ test("journey: a season rollover expires quests and the next season starts from 
 // B5 — XP economy
 // ---------------------------------------------------------------------------
 
-test("economy: the 120 XP daily cap is shared by tasks, quests and achievements", async () => {
+test("economy: unlimited daily XP pays full rewards for every completed task and achievement", async () => {
   await completeTasks(U_CAP, "personal", 8);
 
   const today = await positiveToday(U_CAP);
   const taskRows = await ledgerRows(U_CAP, "task_completion");
   const achievementRows = await ledgerRows(U_CAP, "achievement");
 
-  assert.equal(today.total, RANK_DAILY_XP_CAP);
-  assert.ok(taskRows.length <= 8);
-  assert.equal(achievementRows[0]!.xp, 20, "the achievement was paid while allowance remained");
+  assert.equal(taskRows.length, 8);
+  assert.equal(achievementRows[0]!.xp, 20, "the achievement was paid in full");
 
   const taskSum = taskRows.reduce((sum, row) => sum + row.xp, 0);
-  assert.ok(taskSum < 8 * 15, `the cap truncated the task awards (${taskSum})`);
-  assert.ok(
-    taskRows.some((row) => row.xp < 15),
-    "at least one task award was partial",
-  );
+  assert.equal(taskSum, 8 * 15, `every task paid its full 15 XP (${taskSum})`);
+  assert.ok(today.total >= 8 * 15 + 20, `daily total includes all tasks + achievements (${today.total})`);
 });
 
 test("economy: net season XP maps onto every configured tier threshold", async () => {
@@ -1175,19 +1170,19 @@ test("feedback: completing the same plan task twice never adds a second row", as
   assert.equal(after[0]!.xp, first[0]!.xp);
 });
 
-test("feedback: a full day writes no task_completion row, which is what 'capped' means", async () => {
+test("feedback: completing more tasks past 120 XP still writes task_completion rows under unlimited daily XP", async () => {
   await completeTasks(U_FEEDBACK_CAP, "personal", 8);
   const filled = await positiveToday(U_FEEDBACK_CAP);
-  assert.equal(filled.total, RANK_DAILY_XP_CAP);
+  assert.ok(filled.total >= 8 * 15);
 
   const { planTaskId } = await createPlanTask(U_FEEDBACK_CAP, "personal");
   await completeTask(U_FEEDBACK_CAP, planTaskId);
 
   const rows = await ledgerRows(U_FEEDBACK_CAP, "task_completion");
   assert.equal(
-    rows.some((row) => row.source_id === planTaskId),
-    false,
-    "the capped completion paid nothing",
+    rows.some((row) => row.source_id === planTaskId && row.xp === 15),
+    true,
+    "the 9th task paid its full 15 XP with no daily cap",
   );
-  assert.equal((await positiveToday(U_FEEDBACK_CAP)).total, RANK_DAILY_XP_CAP);
+  assert.equal((await positiveToday(U_FEEDBACK_CAP)).total, filled.total + 15);
 });

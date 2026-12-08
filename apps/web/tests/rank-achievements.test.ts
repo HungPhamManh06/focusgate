@@ -575,9 +575,7 @@ test("evaluation: a season achievement unlocks per season, a lifetime one only o
   assert.equal(new Set(instances.map((row) => row.season_id)).size, 2);
 });
 
-test("evaluation: a capped day unlocks the achievement and keeps the cosmetic", async () => {
-  // 90 XP already earns today; the task adds 15 (105) and leaves 15 of the
-  // achievement's 20 XP payable.
+test("evaluation: unlimited daily XP pays full achievement XP and keeps the cosmetic", async () => {
   const seasonId = await ensureSeasonId(USER_PARTIAL);
   await seedLedgerXp(USER_PARTIAL, seasonId, 90, "personal", 0);
   await completeFirstTask(USER_PARTIAL);
@@ -586,19 +584,18 @@ test("evaluation: a capped day unlocks the achievement and keeps the cosmetic", 
   const entry = overview.achievements.find((item) => item.definition.key === "first-step")!;
   assert.equal(entry.progress.status, "unlocked");
   assert.equal(entry.progress.xpReward, 20);
-  assert.equal(entry.progress.xpGranted, 15, "partial payout is recorded honestly");
-  assert.ok(entry.unlock, "the badge is granted even on a partial payout");
+  assert.equal(entry.progress.xpGranted, 20, "full achievement XP is paid with no daily cap");
+  assert.ok(entry.unlock, "the badge is granted");
 
-  // A fully exhausted day still unlocks, with 0 actual XP.
   const fullSeason = await ensureSeasonId(USER_FULL);
   await seedLedgerXp(USER_FULL, fullSeason, 120, "personal", 0);
   await completeFirstTask(USER_FULL);
 
-  const capped = await readAchievements(USER_FULL);
-  const cappedEntry = capped.achievements.find((item) => item.definition.key === "first-step")!;
-  assert.equal(cappedEntry.progress.status, "unlocked");
-  assert.equal(cappedEntry.progress.xpGranted, 0);
-  assert.ok(cappedEntry.unlock);
+  const unlimited = await readAchievements(USER_FULL);
+  const unlimitedEntry = unlimited.achievements.find((item) => item.definition.key === "first-step")!;
+  assert.equal(unlimitedEntry.progress.status, "unlocked");
+  assert.equal(unlimitedEntry.progress.xpGranted, 20);
+  assert.ok(unlimitedEntry.unlock);
 
   const unlocks = await db.query<{ n: number }>(
     "select count(*)::int as n from public.rank_user_unlocks where user_id = $1",

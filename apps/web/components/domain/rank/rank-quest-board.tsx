@@ -44,21 +44,29 @@ export function RankQuestBoard({
           <span
             className="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-1 text-[10px] font-medium text-muted tabular-nums"
             title={
-              isVi
-                ? "Giới hạn XP dương mỗi ngày, dùng chung với XP nhiệm vụ và trùm"
-                : "Daily positive XP cap, shared with quest and boss rewards"
+              overview.dailyCap > 0
+                ? isVi
+                  ? "Giới hạn XP dương mỗi ngày, dùng chung với XP nhiệm vụ và trùm"
+                  : "Daily positive XP cap, shared with quest and boss rewards"
+                : isVi
+                  ? "Tổng XP dương đã kiếm hôm nay (không giới hạn)"
+                  : "Total positive XP earned today (unlimited)"
             }
           >
-            {isVi ? "Hôm nay" : "Today"} {overview.dailyXp}/{overview.dailyCap} XP
+            {overview.dailyCap > 0
+              ? `${isVi ? "Hôm nay" : "Today"} ${overview.dailyXp}/${overview.dailyCap} XP`
+              : `${isVi ? "Hôm nay" : "Today"} +${overview.dailyXp} XP`}
           </span>
         </CardHeader>
         <CardContent className="pt-4">
-          <div className="mb-3 h-1 overflow-hidden rounded-full bg-line/70">
-            <div
-              className="h-full rounded-full bg-accent/70 transition-[width] duration-500 ease-out"
-              style={{ width: `${capPercent}%` }}
-            />
-          </div>
+          {overview.dailyCap > 0 ? (
+            <div className="mb-3 h-1 overflow-hidden rounded-full bg-line/70">
+              <div
+                className="h-full rounded-full bg-accent/70 transition-[width] duration-500 ease-out"
+                style={{ width: `${capPercent}%` }}
+              />
+            </div>
+          ) : null}
           {overview.daily.length === 0 ? (
             <RankChallengeEmptyState period="daily" isVi={isVi} />
           ) : (

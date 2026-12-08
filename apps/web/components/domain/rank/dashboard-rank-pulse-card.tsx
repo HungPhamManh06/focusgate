@@ -32,7 +32,9 @@ export function DashboardRankPulseCard({
   const bossRemaining = boss ? Math.max(0, boss.target - boss.progress) : 0;
   const dailyDone = challenges ? challenges.daily.filter((q) => q.status === "completed").length : 0;
   const dailyTotal = challenges?.daily.length ?? 0;
-  const dailyRemainingCap = challenges ? Math.max(0, challenges.dailyCap - challenges.dailyXp) : 0;
+  const isUnlimitedCap = (challenges?.dailyCap ?? 0) <= 0;
+  const dailyRemainingCap =
+    challenges && !isUnlimitedCap ? Math.max(0, challenges.dailyCap - challenges.dailyXp) : 0;
 
   return (
     <section
@@ -141,13 +143,17 @@ export function DashboardRankPulseCard({
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 font-medium text-ink-soft">
                 <Flame className="size-3 text-accent" aria-hidden />
-                {dailyRemainingCap > 0
+                {isUnlimitedCap
                   ? isVi
-                    ? `Còn +${dailyRemainingCap} XP`
-                    : `+${dailyRemainingCap} XP left`
-                  : isVi
-                    ? "Đủ trần ngày"
-                    : "Cap met"}
+                    ? `Hôm nay +${challenges.dailyXp} XP`
+                    : `Today +${challenges.dailyXp} XP`
+                  : dailyRemainingCap > 0
+                    ? isVi
+                      ? `Còn +${dailyRemainingCap} XP`
+                      : `+${dailyRemainingCap} XP left`
+                    : isVi
+                      ? "Đủ trần ngày"
+                      : "Cap met"}
               </span>
             </div>
           ) : null}

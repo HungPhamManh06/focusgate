@@ -28,7 +28,8 @@ export function FocusStakesCard({
     .sort((a, b) => challengePercent(b.progress, b.target) - challengePercent(a.progress, a.target))
     .slice(0, 2);
 
-  const remainingCap = Math.max(0, challenges.dailyCap - challenges.dailyXp);
+  const isUnlimitedCap = challenges.dailyCap <= 0;
+  const remainingCap = isUnlimitedCap ? 0 : Math.max(0, challenges.dailyCap - challenges.dailyXp);
   const bossRemaining = boss ? Math.max(0, boss.target - boss.progress) : 0;
   const bossPercent = boss ? challengePercent(boss.progress, boss.target) : 0;
 
@@ -47,13 +48,17 @@ export function FocusStakesCard({
         <div className="flex items-center gap-2 text-[10.5px]">
           <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 font-medium text-ink-soft tabular-nums">
             <Flame className="size-3 text-accent" aria-hidden />
-            {remainingCap > 0
+            {isUnlimitedCap
               ? isVi
-                ? `Còn +${remainingCap} XP hôm nay`
-                : `+${remainingCap} XP earnable today`
-              : isVi
-                ? "Đã đủ trần XP ngày"
-                : "Daily XP cap met"}
+                ? `Hôm nay +${challenges.dailyXp} XP`
+                : `Today +${challenges.dailyXp} XP`
+              : remainingCap > 0
+                ? isVi
+                  ? `Còn +${remainingCap} XP hôm nay`
+                  : `+${remainingCap} XP earnable today`
+                : isVi
+                  ? "Đã đủ trần XP ngày"
+                  : "Daily XP cap met"}
           </span>
           <Link
             href="/rank"

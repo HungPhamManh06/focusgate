@@ -625,7 +625,7 @@ try {
         emptyChallenges?.boss === null &&
         Array.isArray(emptyChallenges?.history) &&
         emptyChallenges.dailyXp === 0 &&
-        emptyChallenges.dailyCap === 120,
+        emptyChallenges.dailyCap === 0,
       JSON.stringify(emptyChallenges)?.slice(0, 160),
     );
 
@@ -662,8 +662,8 @@ try {
       [USER_A],
     );
     check(
-      "race: two simultaneous 100 XP awards cannot exceed the 120 XP daily cap",
-      capTotal.rows[0].total === 120,
+      "race: two simultaneous distinct 100 XP awards both succeed under unlimited daily XP",
+      capTotal.rows[0].total === 200,
       `total=${capTotal.rows[0].total}`,
     );
     racesExecuted += 1;
@@ -785,7 +785,7 @@ try {
         typeof populatedChallenges.boss.progress === "number" &&
         typeof populatedChallenges.boss.xpReward === "number" &&
         typeof populatedChallenges.boss.status === "string" &&
-        populatedChallenges.dailyCap === 120,
+        populatedChallenges.dailyCap === 0,
       JSON.stringify(populatedChallenges)?.slice(0, 160),
     );
 

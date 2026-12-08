@@ -229,7 +229,7 @@ export function mapRankChallengeOverview(payload: unknown, userId: string): Rank
     dailyCap:
       payload.dailyCap === null || payload.dailyCap === undefined
         ? RANK_CHALLENGE_DAILY_CAP_FALLBACK
-        : toTarget(payload.dailyCap, "overview.dailyCap"),
+        : toNonNegative(payload.dailyCap, "overview.dailyCap"),
     updatedAt:
       payload.updatedAt === null || payload.updatedAt === undefined
         ? new Date().toISOString()

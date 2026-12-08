@@ -7,6 +7,7 @@ import { Progress, ProgressRing } from "@/components/ui/progress";
 import { formatDate } from "@/lib/data/format";
 import { cn } from "@/lib/utils";
 import { challengePercent, describeQuestReward, formatChallengeRemaining } from "./rank-challenge-format";
+import { RankBossTargetEditor } from "./rank-boss-target-editor";
 import { rankChallengeTitle, rankDomainLabel } from "./rank-labels";
 
 /**
@@ -156,11 +157,20 @@ export function RankBossCard({
             />
           </div>
 
-          <p className="mt-2 text-[10.5px] tabular-nums text-muted">
-            {boss.progress.toLocaleString(isVi ? "vi-VN" : "en-US")} /{" "}
-            {boss.target.toLocaleString(isVi ? "vi-VN" : "en-US")}{" "}
-            {isVi ? "phút tập trung hợp lệ" : "verified focus minutes"}
-          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10.5px] tabular-nums text-muted">
+              {boss.progress.toLocaleString(isVi ? "vi-VN" : "en-US")} /{" "}
+              {boss.target.toLocaleString(isVi ? "vi-VN" : "en-US")}{" "}
+              {isVi ? "phút tập trung hợp lệ" : "verified focus minutes"}
+            </p>
+            {!defeated && !expired ? (
+              <RankBossTargetEditor
+                currentTarget={boss.target}
+                currentProgress={boss.progress}
+                isVi={isVi}
+              />
+            ) : null}
+          </div>
 
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
             <p className="text-[10px] text-muted">

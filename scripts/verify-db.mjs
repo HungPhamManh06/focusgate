@@ -57,6 +57,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000029_rank_pure_native_read.sql",
   "supabase/migrations/20260101000030_rank_tft_10_tiers.sql",
   "supabase/migrations/20260101000031_rank_boss_universal_damage.sql",
+  "supabase/migrations/20260101000032_rank_unlimited_xp_and_boss_target.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -2281,8 +2282,8 @@ await asUser(USER_RANK_CAP, async () => {
 const cappedLedger = await rankLedger(USER_RANK_CAP);
 const cappedRow = cappedLedger.find((row) => row.source_id === capMustDoPlanTask);
 check(
-  "rank: a 15 XP event awards only the 10 XP left in the daily cap",
-  cappedRow?.xp === 10,
+  "rank: unlimited daily XP awards the full 15 XP even past 120 XP in one day",
+  cappedRow?.xp === 15,
   JSON.stringify(cappedRow ?? {}),
 );
 
@@ -2292,9 +2293,9 @@ await asUser(USER_RANK_CAP, async () => {
 const capReachedLedger = await rankLedger(USER_RANK_CAP);
 const capReachedTotal = capReachedLedger.reduce((sum, row) => sum + Math.max(row.xp, 0), 0);
 check(
-  "rank: no XP is awarded once the 120 XP daily cap is reached",
-  capReachedTotal === 120 &&
-    capReachedLedger.filter((row) => row.source === "task_completion").length === 1,
+  "rank: subsequent tasks continue awarding full XP with no daily cap",
+  capReachedTotal >= 135 &&
+    capReachedLedger.filter((row) => row.source === "task_completion").length === 2,
   `total=${capReachedTotal}, rows=${capReachedLedger.length}`,
 );
 
@@ -2334,9 +2335,9 @@ await asUser(USER_RANK_CAP, async () => {
 const afterConcurrent = await rankLedger(USER_RANK_CAP);
 const concurrentTotal = afterConcurrent.reduce((sum, row) => sum + Math.max(row.xp, 0), 0);
 check(
-  "rank: concurrent completion attempts never exceed the cap or double-award an event",
-  concurrentTotal === 120 &&
-    afterConcurrent.filter((row) => row.source === "task_completion").length === 1,
+  "rank: concurrent completion attempts award each distinct task once without double-awarding",
+  concurrentTotal >= 165 &&
+    afterConcurrent.filter((row) => row.source === "task_completion").length === 4,
   `total=${concurrentTotal}, taskRows=${afterConcurrent.filter((row) => row.source === "task_completion").length}`,
 );
 
@@ -2544,10 +2545,8 @@ const capTzUtcTotal = capTzAfter
   .filter((row) => row.source_id === capTzFirstTask || row.source_id === capTzSecondTask)
   .reduce((sum, row) => sum + row.xp, 0);
 check(
-  "rank cap: rows from the season's snapshot do count and the cap still truncates",
-  // First Step's 20 XP now consumes part of the same 120 XP allowance, so the
-  // second task is fully capped instead of paying its remaining 5.
-  capTzSecond === undefined && capTzUtcTotal === 15,
+  "rank cap: unlimited daily XP awards full 15 XP for the second task as well",
+  capTzSecond?.xp === 15 && capTzUtcTotal === 30,
   JSON.stringify(capTzAfter),
 );
 
@@ -4015,7 +4014,7 @@ check(
     roOv.domains.length === 5 &&
     roCh?.seasonId === "none" &&
     roCh?.boss === null &&
-    roCh?.dailyCap === 120,
+    roCh?.dailyCap === 0,
   `${JSON.stringify(roBefore)} vs ${JSON.stringify(roAfter)}`,
 );
 
@@ -4133,6 +4132,7 @@ const clientRankRpcSignatures = [
   "public.rpc_equip_rank_unlock(uuid,text)",
   "public.rpc_get_rank_overview_readonly()",
   "public.rpc_get_rank_challenges_readonly()",
+  "public.rpc_set_rank_boss_target(integer)",
 ];
 const clientRankGrants = await asSuperuser(async () => {
   const rows = [];

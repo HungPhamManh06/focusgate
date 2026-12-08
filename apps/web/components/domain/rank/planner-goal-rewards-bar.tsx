@@ -19,7 +19,8 @@ export function PlannerGoalRewardsBar({
 }) {
   const dailyDone = challenges.daily.filter((q) => q.status === "completed").length;
   const dailyTotal = challenges.daily.length;
-  const remainingCap = Math.max(0, challenges.dailyCap - challenges.dailyXp);
+  const isUnlimitedCap = challenges.dailyCap <= 0;
+  const remainingCap = isUnlimitedCap ? 0 : Math.max(0, challenges.dailyCap - challenges.dailyXp);
 
   // Pick the active daily quest closest to completion (Goal-Gradient effect).
   const spotlightQuest =
@@ -49,13 +50,17 @@ export function PlannerGoalRewardsBar({
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-ink-soft tabular-nums">
               <Flame className="size-3 text-accent" aria-hidden />
-              {remainingCap > 0
+              {isUnlimitedCap
                 ? isVi
-                  ? `Còn +${remainingCap} XP hôm nay`
-                  : `+${remainingCap} XP left today`
-                : isVi
-                  ? "Đã đạt trần XP ngày"
-                  : "Daily XP cap reached"}
+                  ? `Hôm nay +${challenges.dailyXp} XP`
+                  : `Today +${challenges.dailyXp} XP`
+                : remainingCap > 0
+                  ? isVi
+                    ? `Còn +${remainingCap} XP hôm nay`
+                    : `+${remainingCap} XP left today`
+                  : isVi
+                    ? "Đã đạt trần XP ngày"
+                    : "Daily XP cap reached"}
             </span>
           </div>
 

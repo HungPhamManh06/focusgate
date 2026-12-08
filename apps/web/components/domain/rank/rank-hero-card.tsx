@@ -271,10 +271,12 @@ export function RankHeroCard({
             ) : (
               <span />
             )}
-            {typeof dailyXp === "number" && typeof dailyCap === "number" ? (
+            {typeof dailyXp === "number" ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-surface/75 px-2 py-0.5 font-medium text-ink-soft tabular-nums">
                 <Flame className="size-3 text-accent" aria-hidden />
-                {isVi ? "Hôm nay" : "Today"} {dailyXp}/{dailyCap} XP
+                {typeof dailyCap === "number" && dailyCap > 0
+                  ? `${isVi ? "Hôm nay" : "Today"} ${dailyXp}/${dailyCap} XP`
+                  : `${isVi ? "Hôm nay" : "Today"} +${dailyXp.toLocaleString(locale)} XP`}
               </span>
             ) : null}
           </div>

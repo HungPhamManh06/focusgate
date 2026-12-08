@@ -348,9 +348,40 @@ test("assignment: a new account gets three daily quests, two weekly and a boss",
 
   // Templates are diverse: the daily batch is never three quests of one domain.
   assert.ok(new Set(overview.daily.map((quest) => quest.domain)).size >= 2);
-  assert.equal(overview.dailyCap, 120);
+  assert.equal(overview.dailyCap, 0);
   assert.equal(overview.dailyXp, 0);
   assert.deepEqual(overview.history, []);
+});
+
+test("boss: user can customize active boss target time with anti-cheat guardrails", async () => {
+  const before = await readChallenges(USER_ASSIGN);
+  assert.equal(before.boss?.status, "active");
+  assert.equal(before.boss?.target, 600);
+
+  const updated = await asUser(USER_ASSIGN, async (tx) => {
+    const res = await tx.query<{ res: { target: number; remaining: number } }>(
+      "select public.rpc_set_rank_boss_target(900) as res",
+    );
+    return res.rows[0]!.res;
+  });
+  assert.equal(updated.target, 900);
+  assert.equal(updated.remaining, 900);
+
+  const after = await readChallenges(USER_ASSIGN);
+  assert.equal(after.boss?.target, 900);
+
+  await assert.rejects(
+    () =>
+      asUser(USER_ASSIGN, (tx) =>
+        tx.query("select public.rpc_set_rank_boss_target(30)"),
+      ),
+    /between 60 and 6000/,
+  );
+
+  // Restore to 600 so downstream tests expecting default remain clean.
+  await asUser(USER_ASSIGN, (tx) =>
+    tx.query("select public.rpc_set_rank_boss_target(600)"),
+  );
 });
 
 test("assignment: repeated reads never create a new assignment", async () => {
@@ -643,7 +674,7 @@ test("completion: a quest completes exactly once and writes one ledger row", asy
 // XP reward and daily cap
 // ---------------------------------------------------------------------------
 
-test("rewards: the daily cap pays a quest partially and stores the actual amount", async () => {
+test("rewards: unlimited daily XP pays the full quest reward past 120 XP", async () => {
   const seasonId = await ensureSeasonId(USER_PARTIAL_CAP);
   await seedAdjustmentXp(USER_PARTIAL_CAP, seasonId, 110);
   const questId = await seedQuest(USER_PARTIAL_CAP, seasonId, {
@@ -660,16 +691,16 @@ test("rewards: the daily cap pays a quest partially and stores the actual amount
     [questId],
   );
   assert.equal(quest.rows[0]!.status, "completed");
-  assert.equal(quest.rows[0]!.xp_granted, 10, "only the remaining 10 XP of the cap was paid");
+  assert.equal(quest.rows[0]!.xp_granted, 40, "full 40 XP quest reward is paid");
 
   const ledger = await db.query<{ xp: number }>(
     "select xp from public.rank_xp_ledger where user_id = $1 and source = 'quest' and source_id = $2",
     [USER_PARTIAL_CAP, questId],
   );
-  assert.equal(ledger.rows[0]!.xp, 10);
+  assert.equal(ledger.rows[0]!.xp, 40);
 });
 
-test("rewards: a fully capped quest is recorded as completed with zero XP", async () => {
+test("rewards: completing a quest after 120 XP still pays its full reward", async () => {
   const seasonId = await ensureSeasonId(USER_FULL_CAP);
   await seedAdjustmentXp(USER_FULL_CAP, seasonId, 120);
   const questId = await seedQuest(USER_FULL_CAP, seasonId, {
@@ -686,13 +717,13 @@ test("rewards: a fully capped quest is recorded as completed with zero XP", asyn
     [questId],
   );
   assert.equal(quest.rows[0]!.status, "completed");
-  assert.equal(quest.rows[0]!.xp_granted, 0);
+  assert.equal(quest.rows[0]!.xp_granted, 70);
 
-  const ledger = await db.query<{ n: number }>(
-    "select count(*)::int as n from public.rank_xp_ledger where user_id = $1 and source = 'quest'",
-    [USER_FULL_CAP],
+  const ledger = await db.query<{ xp: number }>(
+    "select xp from public.rank_xp_ledger where user_id = $1 and source = 'quest' and source_id = $2",
+    [USER_FULL_CAP, questId],
   );
-  assert.equal(ledger.rows[0]!.n, 0);
+  assert.equal(ledger.rows[0]!.xp, 70);
 });
 
 // ---------------------------------------------------------------------------
@@ -752,8 +783,7 @@ test("boss: defeat happens once and the reward is idempotent", async () => {
   assert.equal(defeated.boss!.status, "defeated");
   assert.equal(defeated.boss!.progress, 20);
   assert.ok(defeated.boss!.defeatedAt);
-  assert.ok(defeated.boss!.xpGranted > 0);
-  assert.ok(defeated.boss!.xpGranted <= 120);
+  assert.equal(defeated.boss!.xpGranted, defeated.boss!.xpReward);
 
   const xpAfterDefeat = defeated.boss!.xpGranted;
 
@@ -769,7 +799,7 @@ test("boss: defeat happens once and the reward is idempotent", async () => {
   assert.equal(ledger.rows[0]!.n, 1);
 });
 
-test("boss: its reward respects the shared daily cap", async () => {
+test("boss: defeating a boss after 120 XP still pays its full reward", async () => {
   const overview = await readChallenges(USER_BOSS_CAP);
   const boss = overview.boss!;
   const seasonId = overview.seasonId;
@@ -780,9 +810,9 @@ test("boss: its reward respects the shared daily cap", async () => {
   });
   await completeFocusSession(USER_BOSS_CAP, boss.domain, 30);
 
-  const capped = await readChallenges(USER_BOSS_CAP);
-  assert.equal(capped.boss!.status, "defeated");
-  assert.equal(capped.boss!.xpGranted, 0);
+  const defeated = await readChallenges(USER_BOSS_CAP);
+  assert.equal(defeated.boss!.status, "defeated");
+  assert.equal(defeated.boss!.xpGranted, defeated.boss!.xpReward);
 });
 
 test("boss: a season rollover expires the old boss and starts a fresh one", async () => {
