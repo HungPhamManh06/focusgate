@@ -118,6 +118,9 @@ fun FocusSanctuaryOverlay(
         "obsidian" -> listOf(Color(0xFF000000), Color(0xFF050508), Color(0xFF000000))
         "matcha" -> listOf(Color(0xFF102218), Color(0xFF0A1610), Color(0xFF060D09))
         "nordic" -> listOf(Color(0xFF0C182D), Color(0xFF08101E), Color(0xFF040812))
+        "wellness" -> listOf(Color(0xFF164296), Color(0xFF103378), Color(0xFF0A2254))
+        "velvet" -> listOf(Color(0xFF121436), Color(0xFF0B0C24), Color(0xFF060714))
+        "smarthome" -> listOf(Color(0xFF040507), Color(0xFF080A0E), Color(0xFF040507))
         else -> listOf(Color(0xFF1C0E11), Color(0xFF110A0C), Color(0xFF080506))
     }
     val accent = if (breakMode) {
@@ -126,6 +129,9 @@ fun FocusSanctuaryOverlay(
         when (themePreset) {
             "matcha" -> Color(0xFF74C69D)
             "nordic" -> Color(0xFF60A5FA)
+            "wellness" -> Color(0xFFFACC15)
+            "velvet" -> Color(0xFF7B7CFF)
+            "smarthome" -> Color(0xFF2DD4BF)
             else -> Color(0xFFF87171)
         }
     }
@@ -148,13 +154,29 @@ fun FocusSanctuaryOverlay(
             decorFitsSystemWindows = false,
         ),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(bgStops))
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (themePreset == "smarthome") {
+                VisionParticleBackdrop(modifier = Modifier.fillMaxSize())
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        if (themePreset == "smarthome") {
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color(0x66040507),
+                                    Color(0x44080A0E),
+                                    Color(0x77040507),
+                                ),
+                            )
+                        } else {
+                            Brush.verticalGradient(bgStops)
+                        },
+                    )
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 24.dp, vertical = 20.dp),
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -454,6 +476,7 @@ fun FocusSanctuaryOverlay(
                     }
                 }
             }
+        }
         }
     }
 }
