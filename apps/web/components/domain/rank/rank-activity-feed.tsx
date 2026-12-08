@@ -1,5 +1,5 @@
 import type { RankXpEvent } from "@focusgate/shared-contracts";
-import { ArrowRight, History } from "lucide-react";
+import { ArrowRight, CheckCircle2, History } from "lucide-react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +23,7 @@ export function RankEventRow({
   return (
     <li className="rounded-xl border border-line bg-surface-2/35 px-3.5 py-2.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="flex flex-wrap items-center gap-1.5 text-[12.5px]">
+        <p className="flex flex-wrap items-center gap-1.5 text-[12px]">
           <span
             className={cn(
               "font-semibold tabular-nums",
@@ -35,14 +35,16 @@ export function RankEventRow({
           <span aria-hidden className="text-muted">
             —
           </span>
-          <span className="text-ink-soft">{rankXpSourceLabel(event.source, isVi)}</span>
+          <span className="text-muted">{rankXpSourceLabel(event.source, isVi)}</span>
         </p>
         <span className="shrink-0 rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
           {rankDomainLabel(event.domain, isVi)}
         </span>
       </div>
       {event.note ? (
-        <p className="mt-1 line-clamp-2 text-[11px] text-muted">{event.note}</p>
+        <p className="mt-1 line-clamp-2 text-[13.5px] font-medium leading-snug text-ink">
+          {event.note}
+        </p>
       ) : null}
       <p className="mt-1 text-[10.5px] text-muted tabular-nums">
         {formatDate(
@@ -83,11 +85,18 @@ export function RankActivityFeed({
   events,
   isVi,
   timezone,
+  dailyXp,
+  dailyCap,
 }: {
   events: RankXpEvent[];
   isVi: boolean;
   timezone: string;
+  dailyXp?: number;
+  dailyCap?: number;
 }) {
+  const reachedDailyCap =
+    typeof dailyXp === "number" && typeof dailyCap === "number" && dailyCap > 0 && dailyXp >= dailyCap;
+
   return (
     <Card>
       <CardHeader>
@@ -108,6 +117,23 @@ export function RankActivityFeed({
         </Link>
       </CardHeader>
       <CardContent className="pt-4">
+        {reachedDailyCap ? (
+          <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-success/30 bg-success-soft/40 px-3.5 py-2.5 text-[12px]">
+            <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+            <div className="min-w-0">
+              <p className="font-semibold text-ink">
+                {isVi
+                  ? `Đã đạt giới hạn ${dailyXp}/${dailyCap} XP hôm nay`
+                  : `Daily cap reached (${dailyXp}/${dailyCap} XP)`}
+              </p>
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-ink-soft">
+                {isVi
+                  ? "Các nhiệm vụ bạn hoàn thành thêm hôm nay vẫn được lưu vào kế hoạch và chuỗi thói quen, nhưng sẽ không cộng thêm sự kiện XP mới cho đến 00:00 ngày mai."
+                  : "Extra tasks completed today still count toward your plan and streaks, but new XP events resume tomorrow."}
+              </p>
+            </div>
+          </div>
+        ) : null}
         {events.length === 0 ? (
           <EmptyState
             icon={History}

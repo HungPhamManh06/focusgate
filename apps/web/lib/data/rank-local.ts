@@ -250,6 +250,91 @@ export function mapRankOverviewPayload(
 }
 
 /**
+ * Fills in missing `note` fields on `task_completion` and `focus_session`
+ * events with the linked task's title so recent activity and XP history always
+ * show which task earned the XP. Read-only, RLS-scoped, and non-fatal.
+ */
+export async function enrichRankXpEventsLocal(
+  db: PGlite,
+  userId: string,
+  events: RankXpEvent[],
+): Promise<RankXpEvent[]> {
+  const planTaskIds = Array.from(
+    new Set(
+      events
+        .filter((e) => e.source === "task_completion" && !e.note && e.sourceId)
+        .map((e) => e.sourceId as string),
+    ),
+  );
+  const focusSessionIds = Array.from(
+    new Set(
+      events
+        .filter((e) => e.source === "focus_session" && !e.note && e.sourceId)
+        .map((e) => e.sourceId as string),
+    ),
+  );
+
+  if (planTaskIds.length === 0 && focusSessionIds.length === 0) {
+    return events;
+  }
+
+  const planTaskTitles = new Map<string, string>();
+  const focusSessionLabels = new Map<string, string>();
+
+  try {
+    if (planTaskIds.length > 0) {
+      const res = await db.query<{ id: string; title: string }>(
+        `select dpt.id, t.title
+           from public.daily_plan_tasks dpt
+           join public.tasks t on t.id = dpt.task_id and t.user_id = dpt.user_id
+          where dpt.user_id = $1
+            and dpt.id = any($2::uuid[])`,
+        [userId, planTaskIds],
+      );
+      for (const row of res.rows) {
+        if (row.title && row.title.trim().length > 0) {
+          planTaskTitles.set(row.id, row.title.trim());
+        }
+      }
+    }
+
+    if (focusSessionIds.length > 0) {
+      const res = await db.query<{ id: string; title: string; credited_minutes: number | null }>(
+        `select fs.id, t.title, fs.credited_minutes
+           from public.focus_sessions fs
+           join public.tasks t on t.id = fs.task_id and t.user_id = fs.user_id
+          where fs.user_id = $1
+            and fs.id = any($2::uuid[])`,
+        [userId, focusSessionIds],
+      );
+      for (const row of res.rows) {
+        const title = row.title?.trim();
+        if (!title) continue;
+        const mins = typeof row.credited_minutes === "number" && row.credited_minutes > 0
+          ? row.credited_minutes
+          : null;
+        focusSessionLabels.set(row.id, mins ? `${title} · ${mins}m` : title);
+      }
+    }
+  } catch {
+    return events;
+  }
+
+  return events.map((event) => {
+    if (event.note || !event.sourceId) return event;
+    if (event.source === "task_completion") {
+      const title = planTaskTitles.get(event.sourceId);
+      return title ? { ...event, note: title } : event;
+    }
+    if (event.source === "focus_session") {
+      const label = focusSessionLabels.get(event.sourceId);
+      return label ? { ...event, note: label } : event;
+    }
+    return event;
+  });
+}
+
+/**
  * Local read of the overview. Runs inside an `authenticated` transaction with
  * `request.jwt.claim.sub` set (see `withUser`), so `auth.uid()` and RLS behave
  * exactly as they do behind PostgREST.
@@ -260,7 +345,11 @@ export async function loadRankOverviewLocal(db: PGlite, userId: string): Promise
   );
   const row = result.rows[0];
   if (!row) throw new Error("Rank overview query returned no row.");
-  return mapRankOverviewPayload(row.res, userId);
+  const overview = mapRankOverviewPayload(row.res, userId);
+  return {
+    ...overview,
+    recentEvents: await enrichRankXpEventsLocal(db, userId, overview.recentEvents),
+  };
 }
 
 /** Pure write-free read for native clients; never materializes a season row. */
@@ -273,7 +362,11 @@ export async function loadRankOverviewReadOnlyLocal(
   );
   const row = result.rows[0];
   if (!row) throw new Error("Rank overview read-only query returned no row.");
-  return mapRankOverviewPayload(row.res, userId);
+  const overview = mapRankOverviewPayload(row.res, userId);
+  return {
+    ...overview,
+    recentEvents: await enrichRankXpEventsLocal(db, userId, overview.recentEvents),
+  };
 }
 
 /** Local read of the current season, materialising it through the same RPC. */
@@ -404,8 +497,9 @@ export async function loadRankXpHistoryLocal(
       ? encodeRankHistoryCursor({ createdAt: last.occurred_at, id: last.id })
       : null;
 
+  const mappedEvents = rows.map((row) => mapRankXpEvent(row, userId));
   return {
-    events: rows.map((row) => mapRankXpEvent(row, userId)),
+    events: await enrichRankXpEventsLocal(db, userId, mappedEvents),
     nextCursor,
   };
 }

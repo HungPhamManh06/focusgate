@@ -944,3 +944,61 @@ test("diagnostics: ordinary rank failures are not mislabelled as schema drift", 
   const parsed = JSON.parse(logs[0]!) as Record<string, unknown>;
   assert.equal(parsed.schemaDrift, null);
 });
+
+test("local: task_completion XP events are enriched with the linked task title", async () => {
+  const userId = "10000000-0000-4000-8000-00000000000b";
+  await db.exec("reset role");
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data)
+     values ($1, $2, '{"display_name":"Rank Enrich"}'::jsonb)`,
+    [userId, `${userId}@focusgate.local`],
+  );
+  await db.query("update public.profiles set timezone = 'UTC' where id = $1", [userId]);
+
+  const taskTitle = "Học từ vựng tiếng Anh";
+  await asRankWriter(db, async () => {
+    await db.query("select set_config('focusgate.rpc', 'on', false)");
+    try {
+      const taskRes = await db.query<{ id: string }>(
+        `insert into public.tasks (user_id, title, category, estimated_minutes)
+         values ($1, $2, 'study', 25)
+         returning id`,
+        [userId, taskTitle],
+      );
+      const taskId = taskRes.rows[0]!.id;
+
+      const planRes = await db.query<{ id: string }>(
+        `insert into public.daily_plans (user_id, plan_date, status)
+         values ($1, current_date, 'active')
+         returning id`,
+        [userId],
+      );
+      const planId = planRes.rows[0]!.id;
+
+      const planTaskRes = await db.query<{ id: string }>(
+        `insert into public.daily_plan_tasks (user_id, plan_id, task_id, kind, sort_order)
+         values ($1, $2, $3, 'must_do', 0)
+         returning id`,
+        [userId, planId, taskId],
+      );
+      const planTaskId = planTaskRes.rows[0]!.id;
+
+      await db.query(
+        `update public.daily_plan_tasks set completed_at = now() where id = $1`,
+        [planTaskId],
+      );
+    } finally {
+      await db.query("select set_config('focusgate.rpc', '', false)");
+    }
+  });
+
+  const overview = await readOverview(userId);
+  const overviewTaskEvent = overview.recentEvents.find((e) => e.source === "task_completion");
+  assert.ok(overviewTaskEvent, "expected a task_completion XP event in overview");
+  assert.equal(overviewTaskEvent.note, taskTitle);
+
+  const history = await readHistory(userId, 10, null);
+  const historyTaskEvent = history.events.find((e) => e.source === "task_completion");
+  assert.ok(historyTaskEvent, "expected a task_completion XP event in history");
+  assert.equal(historyTaskEvent.note, taskTitle);
+});
