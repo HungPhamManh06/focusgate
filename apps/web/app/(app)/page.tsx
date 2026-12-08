@@ -19,6 +19,7 @@ import { NextMoveCard } from "@/components/domain/next-move-card";
 import { OneThingSpotlight } from "@/components/domain/one-thing-spotlight";
 import { OnboardingTourModal } from "@/components/domain/onboarding-tour-modal";
 import { RewardWalletCard } from "@/components/domain/reward-wallet-card";
+import { DashboardRankPulseCard } from "@/components/domain/rank/dashboard-rank-pulse-card";
 import { TodaysWinsStrip } from "@/components/domain/todays-wins-strip";
 import { WeeklyPeekStrip } from "@/components/domain/weekly-peek-strip";
 import { getNextMoveCandidate, getUpcomingTasks } from "@/lib/data/dashboard";
@@ -26,6 +27,8 @@ import { formatMinutes, greeting, todayIso } from "@/lib/data/format";
 import { getActiveSession, getRecentSessions, getTodayFocusSummary } from "@/lib/data/focus";
 import { getHealthSummary } from "@/lib/data/health";
 import { getTodayPlan } from "@/lib/data/planner";
+import { getRankOverview } from "@/lib/data/rank";
+import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
 import { getWallet } from "@/lib/data/rewards";
 import { getStatistics } from "@/lib/data/stats";
 import { getTaskCounts } from "@/lib/data/tasks";
@@ -73,13 +76,16 @@ export default async function DashboardPage() {
   const { timezone, displayName } = workspace.profile;
   const today = todayIso(timezone);
 
-  const [nextMove, schedules, busyEvents, weeklyStats, weeklyHealth] = await Promise.all([
-    getNextMoveCandidate(plan),
-    listPlanSchedules(plan?.id ?? null).catch(() => []),
-    fetchTodayCalendarEvents(v2Settings?.calendarIcsUrl, today).catch(() => []),
-    getStatistics(7, locale).catch(() => null),
-    getHealthSummary(7, timezone).catch(() => null),
-  ]);
+  const [nextMove, schedules, busyEvents, weeklyStats, weeklyHealth, rankOverview, rankChallenges] =
+    await Promise.all([
+      getNextMoveCandidate(plan),
+      listPlanSchedules(plan?.id ?? null).catch(() => []),
+      fetchTodayCalendarEvents(v2Settings?.calendarIcsUrl, today).catch(() => []),
+      getStatistics(7, locale).catch(() => null),
+      getHealthSummary(7, timezone).catch(() => null),
+      getRankOverview().catch(() => null),
+      getRankChallengeOverview().catch(() => null),
+    ]);
 
   const coachInsights = weeklyStats
     ? generateWeeklyCoachInsights({
@@ -262,6 +268,13 @@ export default async function DashboardPage() {
       </div>
 
       {/* 2. Above-the-Fold Hero Bento Stage — Living Gate Mission (~66%) + Wallet & Next Move (~34%) */}
+      {rankOverview ? (
+        <DashboardRankPulseCard
+          overview={rankOverview}
+          challenges={rankChallenges}
+          isVi={isVi}
+        />
+      ) : null}
       <GettingStartedStrip
         hasTasks={counts.total > 0}
         hasPlan={Boolean(plan)}

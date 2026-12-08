@@ -32,6 +32,7 @@ import { KindBadge, PlanStatusBadge, getKindLabel, kindDescriptions } from "@/co
 import { formatDateLong, formatMinutes, formatTime, todayIso } from "@/lib/data/format";
 import { buildPlannerSummaryViewModel } from "@/lib/domain/tasks-planner-state";
 import { getPlannerBacklog, getTodayPlan } from "@/lib/data/planner";
+import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
 import { listTasks } from "@/lib/data/tasks";
 import { getV2Settings } from "@/lib/data/v2-settings";
 import { listGoals, listPlanSchedules } from "@/lib/data/v3-features";
@@ -56,6 +57,7 @@ import { UpcomingPlannerView } from "./upcoming-planner-view";
 import { V2PlannerTools } from "./v2-planner-tools";
 import { V3GoalsTimeline } from "./v3-goals-timeline";
 import { WeeklyTimeGrid } from "./weekly-time-grid";
+import { PlannerGoalRewardsBar } from "@/components/domain/rank/planner-goal-rewards-bar";
 
 export const dynamic = "force-dynamic";
 
@@ -145,11 +147,12 @@ function PlanStepper({ plan, isVi }: { plan: Plan; isVi: boolean }) {
 }
 
 export default async function PlannerPage() {
-  const [workspace, plan, goals, v2Settings] = await Promise.all([
+  const [workspace, plan, goals, v2Settings, rankChallenges] = await Promise.all([
     getWorkspace(),
     getTodayPlan(),
     listGoals(),
     getV2Settings().catch(() => null),
+    getRankChallengeOverview().catch(() => null),
   ]);
   const locale = v2Settings?.language ?? "en";
   const isVi = locale === "vi";
@@ -219,6 +222,10 @@ export default async function PlannerPage() {
           </div>
         }
       />
+
+      {rankChallenges ? (
+        <PlannerGoalRewardsBar challenges={rankChallenges} isVi={isVi} />
+      ) : null}
 
       <PlannerModeSwitcher
         upcomingCount={openTasks.filter((t) => Boolean(t.dueDate)).length}

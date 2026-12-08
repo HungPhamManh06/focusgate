@@ -29,6 +29,7 @@ import {
   getTodaySessions,
 } from "@/lib/data/focus";
 import { getTodayPlan } from "@/lib/data/planner";
+import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
 import { getV2Settings } from "@/lib/data/v2-settings";
 import { listRecentFocusNotes } from "@/lib/data/v3-features";
 import { getWorkspace } from "@/lib/data/workspace";
@@ -54,6 +55,7 @@ import { FocusTimer } from "./focus-timer";
 import { SessionHistoryTimeline } from "./session-history-timeline";
 import { SessionNotesCard } from "./session-notes-card";
 import { SessionDebriefModal } from "@/components/domain/session-debrief-modal";
+import { FocusStakesCard } from "@/components/domain/rank/focus-stakes-card";
 
 export const dynamic = "force-dynamic";
 
@@ -63,16 +65,18 @@ export default async function FocusPage({
   searchParams?: Promise<{ taskId?: string }>;
 }) {
   const params = searchParams ? await searchParams : {};
-  const [workspace, active, candidates, sessions, summary, plan, focusNotes, v2Settings] = await Promise.all([
-    getWorkspace(),
-    getActiveSession(),
-    getFocusCandidates(),
-    getTodaySessions(10),
-    getTodayFocusSummary(),
-    getTodayPlan(),
-    listRecentFocusNotes(5),
-    getV2Settings().catch(() => null),
-  ]);
+  const [workspace, active, candidates, sessions, summary, plan, focusNotes, v2Settings, rankChallenges] =
+    await Promise.all([
+      getWorkspace(),
+      getActiveSession(),
+      getFocusCandidates(),
+      getTodaySessions(10),
+      getTodayFocusSummary(),
+      getTodayPlan(),
+      listRecentFocusNotes(5),
+      getV2Settings().catch(() => null),
+      getRankChallengeOverview().catch(() => null),
+    ]);
 
   const isVi = (v2Settings?.language ?? "en") === "vi";
   const { timezone } = workspace.profile;
@@ -211,6 +215,9 @@ export default async function FocusPage({
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-4">
+          {rankChallenges ? (
+            <FocusStakesCard challenges={rankChallenges} isVi={isVi} />
+          ) : null}
           {plan && (plan.status === "draft" || plan.status === "confirmed") ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/25 bg-warning-soft px-4 py-3 text-[12px]">
               <p className="text-ink-soft">
