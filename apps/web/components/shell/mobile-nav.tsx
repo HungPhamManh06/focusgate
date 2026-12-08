@@ -37,7 +37,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
     >
       <ul
         ref={listRef}
-        className="pointer-events-auto mx-auto flex max-w-md snap-x snap-mandatory gap-0.5 overflow-x-auto rounded-[32px] border border-white/25 bg-surface/45 px-1.5 py-1.5 shadow-[0_10px_34px_rgba(0,0,0,0.28)] ring-1 ring-inset ring-white/20 backdrop-blur-2xl [scrollbar-width:none] dark:border-white/20 dark:bg-[#161314]/55 dark:ring-white/15 [&::-webkit-scrollbar]:hidden">
+        className="pointer-events-auto mx-auto flex max-w-md snap-x snap-mandatory gap-0.5 overflow-x-auto rounded-[32px] border border-line/90 bg-surface/80 px-1.5 py-1.5 shadow-[0_12px_36px_rgba(0,0,0,0.32)] ring-1 ring-inset ring-white/15 backdrop-blur-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         
         {navItems.map((item) => {
           const active = isNavActive(item, pathname);
@@ -50,8 +50,8 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                 className={cn(
                   "relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[24px] px-1 py-1.5 text-[10px] font-medium whitespace-nowrap transition-all active:scale-95",
                   active
-                    ? "bg-white/25 text-accent ring-1 ring-inset ring-white/35 dark:bg-white/12 dark:text-white dark:ring-white/20"
-                    : "text-muted hover:text-ink dark:text-white/70 dark:hover:text-white",
+                    ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/35"
+                    : "text-muted hover:text-ink",
                 )}
               >
                 <span className="flex h-6 w-8 items-center justify-center">
@@ -60,6 +60,12 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                 <span className={cn(active && "font-semibold")}>
                   {isVi ? item.shortLabelVi : item.shortLabel}
                 </span>
+                {active ? (
+                  <span
+                    aria-hidden="true"
+                    className="mt-0.5 size-1 rounded-full bg-accent shadow-[0_0_8px_var(--accent)]"
+                  />
+                ) : null}
               </Link>
             </li>
           );

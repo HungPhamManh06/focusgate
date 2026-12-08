@@ -123,22 +123,32 @@ fun BlockOverlayContent(
         "obsidian" -> listOf(Color(0xFF000000), Color(0xFF050508), Color(0xFF000000))
         "matcha" -> listOf(Color(0xFF14241B), Color(0xFF0E1913), Color(0xFF08100B))
         "nordic" -> listOf(Color(0xFF0E1A30), Color(0xFF0A1222), Color(0xFF060B15))
+        "wellness" -> listOf(Color(0xFF164296), Color(0xFF103378), Color(0xFF0A2254))
+        "velvet" -> listOf(Color(0xFF121436), Color(0xFF0B0C24), Color(0xFF060714))
+        "smarthome" -> listOf(Color(0x66040507), Color(0x4D080A0E), Color(0x7A040507))
         else -> listOf(Color(0xFF1B0E11), Color(0xFF100A0B), Color(0xFF090607))
     }
     val overlayAccent = when (themePreset) {
         "obsidian" -> Color(0xFFF43F5E)
         "matcha" -> Color(0xFF74C69D)
         "nordic" -> Color(0xFF60A5FA)
+        "wellness" -> Color(0xFFFACC15)
+        "velvet" -> Color(0xFF7B7CFF)
+        "smarthome" -> Color(0xFF2DD4BF)
         else -> Color(0xFFF87171)
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(colors = overlayBg),
-            ),
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (themePreset == "smarthome") {
+            VisionParticleBackdrop(modifier = Modifier.fillMaxSize())
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(colors = overlayBg),
+                ),
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -497,6 +507,7 @@ fun BlockOverlayContent(
                     modifier = Modifier.padding(top = 12.dp),
                 )
             }
+        }
         }
     }
 }

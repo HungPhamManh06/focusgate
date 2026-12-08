@@ -303,7 +303,7 @@ export function FloatingFocusPill() {
 
   return (
     <div className="fixed bottom-20 right-4 z-40 lg:bottom-5 lg:right-5">
-      <div className="fg-animate-in flex items-center gap-2 rounded-full border border-white/25 bg-surface/85 py-2 pl-3 pr-2.5 shadow-2xl ring-1 ring-inset ring-white/15 backdrop-blur-2xl dark:border-white/15 dark:bg-[#171314]/82">
+      <div className="fg-animate-in flex items-center gap-2 rounded-full border border-line/90 bg-surface/85 py-2 pl-3 pr-2.5 shadow-2xl ring-1 ring-inset ring-white/15 backdrop-blur-2xl">
         <div className="relative flex size-7 shrink-0 items-center justify-center">
           <svg className="size-7 -rotate-90" viewBox="0 0 28 28" aria-hidden>
             <circle
