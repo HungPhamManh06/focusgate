@@ -6,11 +6,13 @@ import { RankActivityFeed } from "@/components/domain/rank/rank-activity-feed";
 import { RankAchievementSummary } from "@/components/domain/rank/rank-achievement-summary";
 import { RankBossCard } from "@/components/domain/rank/rank-boss-card";
 import { RankChallengeHistory } from "@/components/domain/rank/rank-challenge-history";
+import { RankClimbAccelerator } from "@/components/domain/rank/rank-climb-accelerator";
 import { RankDomainGrid } from "@/components/domain/rank/rank-domain-grid";
 import { RankHeroCard } from "@/components/domain/rank/rank-hero-card";
 import { RankLadder } from "@/components/domain/rank/rank-ladder";
 import { RankQuestBoard } from "@/components/domain/rank/rank-quest-board";
 import { RankSeasonCard } from "@/components/domain/rank/rank-season-card";
+import { RankTierRoadmap } from "@/components/domain/rank/rank-tier-roadmap";
 import { RankXpSplitCard } from "@/components/domain/rank/rank-xp-split-card";
 import { getRankAchievementOverview } from "@/lib/data/rank-achievements";
 import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
@@ -48,6 +50,10 @@ export default async function RankPage() {
   );
   const isVi = settings.language === "vi";
   const timezone = overview.season?.timezone ?? "UTC";
+  const equippedBadge =
+    achievements.unlocks.find((item) => item.id === achievements.equipped.badgeId) ?? null;
+  const equippedTitle =
+    achievements.unlocks.find((item) => item.id === achievements.equipped.titleId) ?? null;
 
   return (
     <div className="mx-auto w-full max-w-[1180px] px-5 py-8 sm:px-8 sm:py-10">
@@ -67,7 +73,18 @@ export default async function RankPage() {
         }
       />
 
-      <RankHeroCard overview={overview} isVi={isVi} />
+      <RankHeroCard
+        overview={overview}
+        isVi={isVi}
+        dailyXp={challenges.dailyXp}
+        dailyCap={challenges.dailyCap}
+        equippedBadge={equippedBadge}
+        equippedTitle={equippedTitle}
+      />
+
+      <RankTierRoadmap rank={overview.rank} dailyCap={challenges.dailyCap} isVi={isVi} />
+
+      <RankClimbAccelerator rank={overview.rank} challenges={challenges} isVi={isVi} />
 
       <section className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <RankSeasonCard season={overview.season} seasonXp={overview.seasonXp} isVi={isVi} />

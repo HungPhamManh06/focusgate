@@ -1,0 +1,106 @@
+import type { RankChallengeOverview, RankProgress } from "@focusgate/shared-contracts";
+import { ArrowUpRight, Flame, ListChecks, Sparkles, Timer } from "lucide-react";
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { rankTierLabel } from "./rank-labels";
+import { rankTierVisual } from "./rank-visuals";
+
+/**
+ * Actionable Climb Accelerator strip right under the 10-tier roadmap.
+ *
+ * Converts the XP gap to the next tier into concrete, real-time momentum:
+ *   1. Remaining XP to next rank (or Challenger peak hold)
+ *   2. Remaining daily XP cap still earnable today
+ *   3. Total uncollected XP available across active quests + season boss
+ *   4. Direct 1-click CTAs into `/focus` and `/planner`
+ */
+export function RankClimbAccelerator({
+  rank,
+  challenges,
+  isVi,
+}: {
+  rank: RankProgress;
+  challenges: Pick<RankChallengeOverview, "daily" | "weekly" | "boss" | "dailyXp" | "dailyCap">;
+  isVi: boolean;
+}) {
+  const locale = isVi ? "vi-VN" : "en-US";
+  const nextVisual = rank.nextTier ? rankTierVisual(rank.nextTier) : rankTierVisual(rank.tier);
+  const nextLabel = rank.nextTier ? rankTierLabel(rank.nextTier, isVi) : rankTierLabel(rank.tier, isVi);
+
+  const dailyRemainingCap = Math.max(0, challenges.dailyCap - challenges.dailyXp);
+  const openDailyXp = challenges.daily
+    .filter((q) => q.status === "active")
+    .reduce((sum, q) => sum + q.xpReward, 0);
+  const openWeeklyXp = challenges.weekly
+    .filter((q) => q.status === "active")
+    .reduce((sum, q) => sum + q.xpReward, 0);
+  const openBossXp = challenges.boss?.status === "active" ? challenges.boss.xpReward : 0;
+  const availableBoardXp = openDailyXp + openWeeklyXp + openBossXp;
+
+  return (
+    <section
+      aria-label={isVi ? "Tăng tốc leo hạng" : "Climb accelerator"}
+      className="mt-4 rounded-2xl border border-line bg-surface px-4 py-4 sm:px-5"
+    >
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="grid flex-1 gap-3 sm:grid-cols-3">
+          <div className="rounded-xl border border-line/80 bg-surface-2/45 px-3.5 py-2.5">
+            <p className="label-xs flex items-center gap-1.5 text-muted">
+              <Sparkles className="size-3 text-accent" aria-hidden />
+              {isVi ? "Đích tiếp theo" : "Next target"}
+            </p>
+            <p className={cn("mt-1 font-display text-[19px] leading-tight tabular-nums", nextVisual.text)}>
+              {rank.isMaxTier
+                ? isVi
+                  ? "Đỉnh Thách đấu"
+                  : "Challenger Peak"
+                : `${(rank.xpToNextTier ?? 0).toLocaleString(locale)} XP → ${nextLabel}`}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-line/80 bg-surface-2/45 px-3.5 py-2.5">
+            <p className="label-xs flex items-center gap-1.5 text-muted">
+              <Flame className="size-3 text-accent" aria-hidden />
+              {isVi ? "Có thể kiếm hôm nay" : "Earnable today"}
+            </p>
+            <p className="mt-1 font-display text-[19px] leading-tight tabular-nums text-ink">
+              {dailyRemainingCap > 0
+                ? `+${dailyRemainingCap.toLocaleString(locale)} XP`
+                : isVi
+                  ? "Đã chạm trần ngày"
+                  : "Daily cap reached"}
+            </p>
+            <p className="mt-0.5 text-[10px] text-muted tabular-nums">
+              {challenges.dailyXp}/{challenges.dailyCap} XP {isVi ? "hôm nay" : "today"}
+            </p>
+          </div>
+
+          <div className="rounded-xl border border-line/80 bg-surface-2/45 px-3.5 py-2.5">
+            <p className="label-xs flex items-center gap-1.5 text-muted">
+              <ListChecks className="size-3 text-accent" aria-hidden />
+              {isVi ? "Kho thưởng đang mở" : "Open reward pool"}
+            </p>
+            <p className="mt-1 font-display text-[19px] leading-tight tabular-nums text-ink">
+              +{availableBoardXp.toLocaleString(locale)} XP
+            </p>
+            <p className="mt-0.5 text-[10px] text-muted">
+              {isVi ? "Từ nhiệm vụ ngày/tuần & Trùm" : "From daily/weekly quests & Boss"}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">
+          <Link href="/focus" className={buttonVariants({ variant: "primary", size: "sm" })}>
+            <Timer className="size-3.5" aria-hidden />
+            {isVi ? "Tập trung kiếm XP" : "Focus for XP"}
+          </Link>
+          <Link href="/planner" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            {isVi ? "Mở kế hoạch hôm nay" : "Open today's plan"}
+            <ArrowUpRight className="size-3.5" aria-hidden />
+          </Link>
+        </div>
+      </div>
+    </section>
+  );
+}

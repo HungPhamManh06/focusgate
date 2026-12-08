@@ -321,12 +321,13 @@ private fun RankCardContent(
         }
     }
 
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(10.dp))
+    val nextTier = snapshot.tier.nextTier?.takeUnless { snapshot.tier.isMaxTier }
     val progressLabel = when {
-        snapshot.tier.isMaxTier || snapshot.tier.nextTier == null ->
+        nextTier == null ->
             tr("Top tier reached", "Đã đạt hạng cao nhất")
         else -> {
-            val next = RankLabels.tier(snapshot.tier.nextTier, isVi)
+            val next = RankLabels.tier(nextTier, isVi)
             val remaining = snapshot.tier.xpToNextTier ?: 0
             tr(
                 "$remaining XP to $next",
@@ -338,7 +339,53 @@ private fun RankCardContent(
         percent = snapshot.tier.percentToNextTier,
         label = progressLabel,
         color = tierColor,
+        showLabel = false,
     )
+    Spacer(Modifier.height(6.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = progressLabel,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (nextTier != null) {
+            val nextColor = RankLabels.tierColor(nextTier)
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = nextColor.copy(alpha = 0.12f),
+                border = BorderStroke(0.75.dp, nextColor.copy(alpha = 0.32f)),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RankCrest(
+                        tier = nextTier,
+                        modifier = Modifier
+                            .width(15.dp)
+                            .height(12.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = RankLabels.tier(nextTier, isVi),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = nextColor,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+    }
 
     val badgeTitle = snapshot.badge?.let { if (isVi) it.titleVi ?: it.title else it.title }
     val equippedTitle = snapshot.title?.let { if (isVi) it.titleVi ?: it.title else it.title }

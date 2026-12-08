@@ -1,5 +1,5 @@
-import type { RankOverview } from "@focusgate/shared-contracts";
-import { ArrowUpRight, Trophy } from "lucide-react";
+import type { RankOverview, RankUnlock } from "@focusgate/shared-contracts";
+import { ArrowUpRight, Flame, Trophy } from "lucide-react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { RANK_TIERS } from "@/lib/domain/rank-config";
@@ -17,9 +17,17 @@ import { RankMedal, rankTierVisual } from "./rank-visuals";
 export function RankHeroCard({
   overview,
   isVi,
+  dailyXp,
+  dailyCap,
+  equippedBadge,
+  equippedTitle,
 }: {
   overview: RankOverview;
   isVi: boolean;
+  dailyXp?: number;
+  dailyCap?: number;
+  equippedBadge?: RankUnlock | null;
+  equippedTitle?: RankUnlock | null;
 }) {
   const { rank, seasonXp, season } = overview;
   const visual = rankTierVisual(rank.tier);
@@ -68,7 +76,7 @@ export function RankHeroCard({
         <div className="flex min-w-0 items-center gap-4 sm:gap-5">
           <RankMedal
             tier={rank.tier}
-            size={92}
+            size={104}
             state="current"
             progress={rank.isMaxTier ? 100 : percent}
           />
@@ -96,6 +104,24 @@ export function RankHeroCard({
             >
               {tierLabel}
             </h2>
+            {equippedBadge || equippedTitle ? (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+                {equippedBadge ? (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-surface/80 px-2 py-0.5 font-medium"
+                    style={{ color: equippedBadge.color }}
+                  >
+                    <span aria-hidden>{equippedBadge.icon}</span>
+                    {isVi && equippedBadge.titleVi ? equippedBadge.titleVi : equippedBadge.title}
+                  </span>
+                ) : null}
+                {equippedTitle ? (
+                  <span className="inline-flex items-center rounded-full border border-line/80 bg-surface/75 px-2 py-0.5 text-ink-soft">
+                    {isVi && equippedTitle.titleVi ? equippedTitle.titleVi : equippedTitle.title}
+                  </span>
+                ) : null}
+              </div>
+            ) : null}
             <p className="mt-2 text-[11.5px] leading-relaxed text-ink-soft">
               {rank.isMaxTier || rank.tierSpanXp === null
                 ? isVi
@@ -229,19 +255,29 @@ export function RankHeroCard({
             />
           </div>
 
-          {season ? (
-            <p className="mt-2 text-[10.5px] text-muted">
-              {season.seasonNumber
-                ? isVi
-                  ? `Mùa ${season.seasonNumber}`
-                  : `Season ${season.seasonNumber}`
-                : season.label}
-              {" · "}
-              {isVi
-                ? `còn ${season.remainingDays} ngày`
-                : `${season.remainingDays} day${season.remainingDays === 1 ? "" : "s"} left`}
-            </p>
-          ) : null}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-muted">
+            {season ? (
+              <p>
+                {season.seasonNumber
+                  ? isVi
+                    ? `Mùa ${season.seasonNumber}`
+                    : `Season ${season.seasonNumber}`
+                  : season.label}
+                {" · "}
+                {isVi
+                  ? `còn ${season.remainingDays} ngày`
+                  : `${season.remainingDays} day${season.remainingDays === 1 ? "" : "s"} left`}
+              </p>
+            ) : (
+              <span />
+            )}
+            {typeof dailyXp === "number" && typeof dailyCap === "number" ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-surface/75 px-2 py-0.5 font-medium text-ink-soft tabular-nums">
+                <Flame className="size-3 text-accent" aria-hidden />
+                {isVi ? "Hôm nay" : "Today"} {dailyXp}/{dailyCap} XP
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
 

@@ -1,6 +1,8 @@
 import type { RankBoss } from "@focusgate/shared-contracts";
-import { Flame, ShieldCheck, Skull, Swords } from "lucide-react";
-import { ProgressRing } from "@/components/ui/progress";
+import { Flame, ShieldCheck, Skull, Swords, Timer } from "lucide-react";
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
+import { Progress, ProgressRing } from "@/components/ui/progress";
 import { formatDate } from "@/lib/data/format";
 import { cn } from "@/lib/utils";
 import { challengePercent, describeQuestReward, formatChallengeRemaining } from "./rank-challenge-format";
@@ -129,26 +131,43 @@ export function RankBossCard({
             </span>
           </div>
 
+          <div className="mt-2.5">
+            <Progress
+              value={percent}
+              tone={defeated ? "success" : "accent"}
+              label={isVi ? "Sát thương đã gây lên trùm" : "Boss damage dealt"}
+              className="h-2"
+            />
+          </div>
+
           <p className="mt-2 text-[10.5px] tabular-nums text-muted">
             {boss.progress.toLocaleString(isVi ? "vi-VN" : "en-US")} /{" "}
             {boss.target.toLocaleString(isVi ? "vi-VN" : "en-US")}{" "}
             {isVi ? "phút tập trung hợp lệ" : "verified focus minutes"}
           </p>
 
-          <p className="mt-2 text-[10px] text-muted">
-            {defeated && boss.defeatedAt
-              ? `${isVi ? "Hạ gục lúc" : "Defeated"} ${formatDate(
-                  boss.defeatedAt,
-                  { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
-                  timezone,
-                  isVi ? "vi" : "en",
-                )}`
-              : expired
-                ? isVi
-                  ? "Mùa đã kết thúc"
-                  : "Season ended"
-                : `${isVi ? "Còn" : "Ends in"} ${formatChallengeRemaining(boss.endsAt, isVi)}`}
-          </p>
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-[10px] text-muted">
+              {defeated && boss.defeatedAt
+                ? `${isVi ? "Hạ gục lúc" : "Defeated"} ${formatDate(
+                    boss.defeatedAt,
+                    { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
+                    timezone,
+                    isVi ? "vi" : "en",
+                  )}`
+                : expired
+                  ? isVi
+                    ? "Mùa đã kết thúc"
+                    : "Season ended"
+                  : `${isVi ? "Còn" : "Ends in"} ${formatChallengeRemaining(boss.endsAt, isVi)}`}
+            </p>
+            {!defeated && !expired ? (
+              <Link href="/focus" className={buttonVariants({ variant: "subtle", size: "sm" })}>
+                <Timer className="size-3" aria-hidden />
+                {isVi ? "Đánh Boss ngay" : "Attack Boss"}
+              </Link>
+            ) : null}
+          </div>
         </div>
       </div>
     </section>
