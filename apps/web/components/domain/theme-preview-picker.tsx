@@ -12,7 +12,15 @@ import {
 } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
 
-type VisualPreset = "crimson" | "espresso" | "obsidian" | "matcha" | "nordic";
+type VisualPreset =
+  | "crimson"
+  | "espresso"
+  | "obsidian"
+  | "matcha"
+  | "nordic"
+  | "wellness"
+  | "velvet"
+  | "smarthome";
 
 const PRESETS: Array<{
   id: VisualPreset;
@@ -91,6 +99,45 @@ const PRESETS: Array<{
     ink: "#0f172a",
     accent: "#2563eb",
     border: "#dce5f0",
+  },
+  {
+    id: "wellness",
+    isDark: true,
+    nameEn: "Wellness Liquid Glass",
+    nameVi: "Kính Mờ Liquid Glass",
+    descEn: "Cobalt waves, frosted glass & sunlit gold",
+    descVi: "Sóng xanh Cobalt, kính mờ & vàng nắng",
+    bg: "#133c8a",
+    card: "#1b3b7c",
+    ink: "#ffffff",
+    accent: "#facc15",
+    border: "rgba(255,255,255,0.24)",
+  },
+  {
+    id: "velvet",
+    isDark: true,
+    nameEn: "Velvet Shield",
+    nameVi: "Khiên Đêm Nhung",
+    descEn: "Midnight navy bento & shield indigo glow",
+    descVi: "Xanh đêm sâu, viền khiên tím & điểm nhấn sắc nét",
+    bg: "#07071a",
+    card: "#0f1026",
+    ink: "#ffffff",
+    accent: "#7b7cff",
+    border: "#24274f",
+  },
+  {
+    id: "smarthome",
+    isDark: true,
+    nameEn: "Smart Home VisionOS",
+    nameVi: "Kính Khói VisionOS",
+    descEn: "Warm smoked glass & aqua-mint accent",
+    descVi: "Kính khói ấm kiến trúc & sắc xanh ngọc-chanh",
+    bg: "#1f1d1b",
+    card: "#2c2926",
+    ink: "#fafaf9",
+    accent: "#2dd4bf",
+    border: "rgba(255,255,255,0.14)",
   },
 ];
 
@@ -262,7 +309,14 @@ export function ThemePreviewPicker() {
   const applyPreset = (target: (typeof PRESETS)[number]) => {
     setPreset(target.id);
     document.documentElement.classList.toggle("dark", target.isDark);
-    if (target.id === "matcha" || target.id === "nordic" || target.id === "obsidian") {
+    if (
+      target.id === "matcha" ||
+      target.id === "nordic" ||
+      target.id === "obsidian" ||
+      target.id === "wellness" ||
+      target.id === "velvet" ||
+      target.id === "smarthome"
+    ) {
       document.documentElement.setAttribute("data-preset", target.id);
     } else {
       document.documentElement.removeAttribute("data-preset");
@@ -280,7 +334,7 @@ export function ThemePreviewPicker() {
       <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2">
           <Palette className="size-4 text-accent" />
-          {isVi ? "FocusGate Themes Studio (5 bộ chủ đề)" : "FocusGate Themes Studio (5 Presets)"}
+          {isVi ? "FocusGate Themes Studio (8 bộ chủ đề)" : "FocusGate Themes Studio (8 Presets)"}
         </CardTitle>
         {/* FocusGate 11.0: Live Mini-Preview Pill */}
         <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2/70 px-3 py-1.5 text-[11px]">

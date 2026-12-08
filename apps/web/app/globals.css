@@ -112,6 +112,101 @@
   color-scheme: light;
 }
 
+/* FocusGate v47.0 MotionSites Free Themes */
+:root[data-preset="wellness"] {
+  --canvas: #133c8a;
+  --surface: rgba(20, 44, 96, 0.72);
+  --surface-2: rgba(255, 255, 255, 0.09);
+  --ink: #ffffff;
+  --ink-soft: #e6eefc;
+  --muted: rgba(226, 236, 255, 0.76);
+  --line: rgba(255, 255, 255, 0.22);
+  --accent: #facc15;
+  --accent-strong: #eab308;
+  --accent-soft: rgba(250, 204, 21, 0.16);
+  --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.16);
+  --danger: #fda4af;
+  --danger-soft: rgba(253, 164, 175, 0.18);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 16px 40px -20px rgb(8 20 56 / 0.65);
+  --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.24) inset, 0 24px 56px -22px rgb(8 20 56 / 0.78);
+  color-scheme: dark;
+}
+
+:root[data-preset="wellness"] body {
+  background-image:
+    radial-gradient(85% 75% at 88% 8%, rgba(230, 214, 168, 0.34), transparent 55%),
+    radial-gradient(75% 75% at 10% 88%, rgba(108, 168, 232, 0.38), transparent 60%);
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+:root[data-preset="wellness"] .surface-card {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+:root[data-preset="velvet"] {
+  --canvas: #07071a;
+  --surface: #0f1026;
+  --surface-2: #171938;
+  --ink: #ffffff;
+  --ink-soft: #e2e4f6;
+  --muted: #989ec0;
+  --line: #24274f;
+  --accent: #7b7cff;
+  --accent-strong: #6366f1;
+  --accent-soft: rgba(123, 124, 255, 0.16);
+  --success: #4ade80;
+  --success-soft: rgba(74, 222, 128, 0.14);
+  --danger: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.16);
+  --shadow-card: 0 1px 0 rgb(123 124 255 / 0.10) inset, 0 14px 36px -18px rgb(0 0 12 / 0.80);
+  --shadow-lift: 0 1px 0 rgb(255 242 130 / 0.16) inset, 0 24px 54px -22px rgb(0 0 12 / 0.88);
+  color-scheme: dark;
+}
+
+:root[data-preset="velvet"] body {
+  background-image:
+    radial-gradient(70% 55% at 18% 0%, rgba(123, 124, 255, 0.18), transparent 60%),
+    radial-gradient(50% 45% at 90% 95%, rgba(255, 242, 130, 0.08), transparent 55%);
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+:root[data-preset="smarthome"] {
+  --canvas: #1f1d1b;
+  --surface: rgba(44, 41, 38, 0.78);
+  --surface-2: rgba(255, 255, 255, 0.06);
+  --ink: #fafaf9;
+  --ink-soft: #e7e5e4;
+  --muted: #a8a29e;
+  --line: rgba(255, 255, 255, 0.13);
+  --accent: #2dd4bf;
+  --accent-strong: #14b8a6;
+  --accent-soft: rgba(45, 212, 191, 0.16);
+  --success: #a3e635;
+  --success-soft: rgba(163, 230, 53, 0.15);
+  --danger: #fb7185;
+  --danger-soft: rgba(251, 113, 133, 0.16);
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.09) inset, 0 14px 36px -18px rgb(0 0 0 / 0.72);
+  --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.14) inset, 0 24px 54px -22px rgb(0 0 0 / 0.84);
+  color-scheme: dark;
+}
+
+:root[data-preset="smarthome"] body {
+  background-image:
+    radial-gradient(75% 60% at 80% 6%, rgba(45, 212, 191, 0.16), transparent 60%),
+    radial-gradient(60% 55% at 12% 92%, rgba(163, 230, 53, 0.11), transparent 60%);
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+:root[data-preset="smarthome"] .surface-card {
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
 @layer base {
   * {
     border-color: var(--line);

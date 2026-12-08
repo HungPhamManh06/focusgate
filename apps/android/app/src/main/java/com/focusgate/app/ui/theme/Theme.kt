@@ -134,6 +134,78 @@ private val ObsidianOledColors = darkColorScheme(
     outline = Color(0xFF27272F),
 )
 
+private val WellnessGlassColors = darkColorScheme(
+    primary = Color(0xFFFACC15),
+    onPrimary = Color(0xFF1E293B),
+    primaryContainer = Color(0xFF28488E),
+    onPrimaryContainer = Color(0xFFFEF9C3),
+    secondary = Color(0xFF6CA8E8),
+    onSecondary = Color(0xFF0A1D42),
+    secondaryContainer = Color(0xFF1D438A),
+    onSecondaryContainer = Color(0xFFE0F2FE),
+    tertiary = Color(0xFFE6D6A8),
+    background = Color(0xFF133C8A),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF1A469B),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF2452A8),
+    onSurfaceVariant = Color(0xFFDCE8FF),
+    surfaceContainerLowest = Color(0xFF0E2F6E),
+    surfaceContainerLow = Color(0xFF163F8F),
+    surfaceContainer = Color(0xFF1C489E),
+    surfaceContainerHigh = Color(0xFF2250AB),
+    surfaceContainerHighest = Color(0xFF2B5AB5),
+    outline = Color(0xFF5A82CC),
+)
+
+private val VelvetShieldColors = darkColorScheme(
+    primary = Color(0xFF7B7CFF),
+    onPrimary = Color(0xFF0B0C20),
+    primaryContainer = Color(0xFF1C1E45),
+    onPrimaryContainer = Color(0xFFE0E1FF),
+    secondary = Color(0xFFFFF282),
+    onSecondary = Color(0xFF1A1806),
+    secondaryContainer = Color(0xFF2A2945),
+    onSecondaryContainer = Color(0xFFFFF8C2),
+    tertiary = Color(0xFFFFF282),
+    background = Color(0xFF07071A),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF0F1026),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF191B3A),
+    onSurfaceVariant = Color(0xFF9EA4C8),
+    surfaceContainerLowest = Color(0xFF040410),
+    surfaceContainerLow = Color(0xFF0C0D20),
+    surfaceContainer = Color(0xFF12132D),
+    surfaceContainerHigh = Color(0xFF181A38),
+    surfaceContainerHighest = Color(0xFF202247),
+    outline = Color(0xFF2D3161),
+)
+
+private val SmartHomeVisionColors = darkColorScheme(
+    primary = Color(0xFF2DD4BF),
+    onPrimary = Color(0xFF0B2421),
+    primaryContainer = Color(0xFF1B3A36),
+    onPrimaryContainer = Color(0xFFCCFBF1),
+    secondary = Color(0xFFA3E635),
+    onSecondary = Color(0xFF1A2805),
+    secondaryContainer = Color(0xFF29351C),
+    onSecondaryContainer = Color(0xFFECFCCB),
+    tertiary = Color(0xFFA3E635),
+    background = Color(0xFF1F1D1B),
+    onBackground = Color(0xFFFAFAF9),
+    surface = Color(0xFF2A2724),
+    onSurface = Color(0xFFFAFAF9),
+    surfaceVariant = Color(0xFF36322E),
+    onSurfaceVariant = Color(0xFFD6D3D1),
+    surfaceContainerLowest = Color(0xFF171513),
+    surfaceContainerLow = Color(0xFF24211E),
+    surfaceContainer = Color(0xFF2D2A26),
+    surfaceContainerHigh = Color(0xFF35312D),
+    surfaceContainerHighest = Color(0xFF3F3A35),
+    outline = Color(0xFF4F4943),
+)
+
 @Composable
 fun FocusGateTheme(
     preset: String = "auto",
@@ -145,6 +217,9 @@ fun FocusGateTheme(
         "obsidian" -> ObsidianOledColors
         "matcha" -> KyotoMatchaColors
         "nordic" -> NordicSlateColors
+        "wellness" -> WellnessGlassColors
+        "velvet" -> VelvetShieldColors
+        "smarthome" -> SmartHomeVisionColors
         else -> if (isSystemInDarkTheme()) EspressoDarkColors else CrimsonLightColors
     }
     MaterialTheme(

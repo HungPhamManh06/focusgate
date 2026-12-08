@@ -42,10 +42,32 @@ interface QuickActionItem {
   run: () => void;
 }
 
-function applyThemePreset(preset: "crimson" | "espresso" | "obsidian" | "matcha" | "nordic") {
-  const isDark = preset === "espresso" || preset === "obsidian";
+function applyThemePreset(
+  preset:
+    | "crimson"
+    | "espresso"
+    | "obsidian"
+    | "matcha"
+    | "nordic"
+    | "wellness"
+    | "velvet"
+    | "smarthome",
+) {
+  const isDark =
+    preset === "espresso" ||
+    preset === "obsidian" ||
+    preset === "wellness" ||
+    preset === "velvet" ||
+    preset === "smarthome";
   document.documentElement.classList.toggle("dark", isDark);
-  if (preset === "matcha" || preset === "nordic" || preset === "obsidian") {
+  if (
+    preset === "matcha" ||
+    preset === "nordic" ||
+    preset === "obsidian" ||
+    preset === "wellness" ||
+    preset === "velvet" ||
+    preset === "smarthome"
+  ) {
     document.documentElement.setAttribute("data-preset", preset);
   } else {
     document.documentElement.removeAttribute("data-preset");
@@ -262,6 +284,45 @@ export function CommandPalette() {
         run: () => {
           applyThemePreset("nordic");
           pushRecent("theme nordic");
+          playTabSwitchSfx();
+          setOpen(false);
+        },
+      },
+      {
+        id: "act-theme-wellness",
+        labelEn: "Theme: Wellness Liquid Glass",
+        labelVi: "Giao diện: Kính Mờ Liquid Glass",
+        keywords: "theme wellness glass cobalt gold",
+        icon: Palette,
+        run: () => {
+          applyThemePreset("wellness");
+          pushRecent("theme wellness");
+          playTabSwitchSfx();
+          setOpen(false);
+        },
+      },
+      {
+        id: "act-theme-velvet",
+        labelEn: "Theme: Velvet Shield",
+        labelVi: "Giao diện: Khiên Đêm Nhung",
+        keywords: "theme velvet shield navy indigo",
+        icon: Palette,
+        run: () => {
+          applyThemePreset("velvet");
+          pushRecent("theme velvet");
+          playTabSwitchSfx();
+          setOpen(false);
+        },
+      },
+      {
+        id: "act-theme-smarthome",
+        labelEn: "Theme: Smart Home VisionOS",
+        labelVi: "Giao diện: Kính Khói VisionOS",
+        keywords: "theme smarthome visionos aqua mint glass",
+        icon: Palette,
+        run: () => {
+          applyThemePreset("smarthome");
+          pushRecent("theme smarthome");
           playTabSwitchSfx();
           setOpen(false);
         },

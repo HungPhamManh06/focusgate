@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,10 +42,13 @@ private val THEME_OPTIONS = listOf(
     ThemeOption("obsidian", "Obsidian OLED", "Đen Thuần OLED", Color(0xFF000000), Color(0xFF111116), Color(0xFFF43F5E)),
     ThemeOption("matcha", "Kyoto Matcha", "Trà Đạo Kyoto", Color(0xFFF3F5F0), Color(0xFFE6ECE2), Color(0xFF2D6A4F)),
     ThemeOption("nordic", "Nordic Slate", "Bắc Âu Tối Giản", Color(0xFFF3F6FA), Color(0xFFE4ECF7), Color(0xFF2563EB)),
+    ThemeOption("wellness", "Wellness Liquid Glass", "Kính Mờ Liquid Glass", Color(0xFF133C8A), Color(0xFF2250AB), Color(0xFFFACC15)),
+    ThemeOption("velvet", "Velvet Shield", "Khiên Đêm Nhung", Color(0xFF07071A), Color(0xFF181A38), Color(0xFF7B7CFF)),
+    ThemeOption("smarthome", "Smart Home VisionOS", "Kính Khói VisionOS", Color(0xFF1F1D1B), Color(0xFF35312D), Color(0xFF2DD4BF)),
 )
 
 /**
- * FocusGate 10.0: Visual 4-Theme Picker BottomSheet for Android.
+ * FocusGate v47.0: Visual 8-Theme Picker BottomSheet for Android.
  */
 @Composable
 fun ThemePickerSheetContent(
@@ -55,6 +60,7 @@ fun ThemePickerSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
         Text(
