@@ -332,7 +332,8 @@ object AgentPreferences {
 
     fun setAppThemePreset(context: Context, preset: String) {
         val normalized = when (preset) {
-            "crimson", "espresso", "matcha", "nordic" -> preset
+            "crimson", "espresso", "obsidian", "matcha", "nordic",
+            "wellness", "velvet", "smarthome" -> preset
             else -> "auto"
         }
         prefs(context).edit().putString("app_theme_preset", normalized).apply()

@@ -352,21 +352,43 @@ object LockScreenWallpaperRenderer {
 
         y = yearRect.bottom + 30f * s
 
-        // ==================== CARD 2: WEEKLY HABIT MATRIX ====================
-        val rows = data.habits.take(8).ifEmpty {
-            listOf(
-                LockScreenHabitRow(if (data.isVi) "Hoàn thành việc Bắt buộc" else "Finish Must-dos", data.completedToday >= data.totalToday && data.totalToday > 0, 1),
-                LockScreenHabitRow(if (data.isVi) "Phiên tập trung sâu 25p" else "Deep Focus Sprint 25m", data.completedToday > 0, 1),
+        // ==================== CARD 2: WEEK DAY STRIP + TODAY'S REMAINING TASKS ====================
+        val totalToday = data.totalToday.coerceAtLeast(data.habits.size)
+        val remainingCount = (totalToday - data.completedToday).coerceAtLeast(0)
+        val pendingTasks = data.habits.filter { !it.completedToday }
+        val completedTasks = data.habits.filter { it.completedToday }
+        val allDoneToday = totalToday > 0 && remainingCount == 0
+
+        val displayRows = when {
+            pendingTasks.isNotEmpty() -> pendingTasks.take(7)
+            completedTasks.isNotEmpty() -> completedTasks.take(5)
+            else -> listOf(
+                LockScreenHabitRow(
+                    if (data.isVi) "Chưa có nhiệm vụ nào hôm nay" else "No tasks scheduled today",
+                    completedToday = false,
+                    streakDays = 0,
+                ),
             )
         }
-        val rowStep = 76f * s
-        val weekCardH = (205f * s) + rows.size * rowStep
+        val extraPendingCount = (pendingTasks.size - displayRows.size).coerceAtLeast(0)
+        val rowStep = 74f * s
+        val extraFooterH = if (extraPendingCount > 0) 56f * s else 24f * s
+        val weekCardH = (264f * s) + displayRows.size * rowStep + extraFooterH
         val weekRect = RectF(padX, y, width - padX, y + weekCardH)
         canvas.drawRoundRect(weekRect, cardRadius, cardRadius, cardFillPaint)
         canvas.drawRoundRect(weekRect, cardRadius, cardRadius, cardStrokePaint)
 
-        val headerText = if (data.isVi) "Tuần này" else "This week"
-        canvas.drawText(headerText, weekRect.left + 38f * s, weekRect.top + 70f * s, titlePaint)
+        val headerText = when {
+            allDoneToday -> if (data.isVi) "Xong hết hôm nay" else "All done today"
+            remainingCount > 0 -> if (data.isVi) "Còn $remainingCount việc hôm nay" else "$remainingCount tasks left today"
+            else -> if (data.isVi) "Nhiệm vụ hôm nay" else "Today's tasks"
+        }
+        val cardHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = theme.textPrimary
+            textSize = 38f * s
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        canvas.drawText(headerText, weekRect.left + 38f * s, weekRect.top + 68f * s, cardHeaderPaint)
 
         // Compute Mon..Sun dates of current week
         val mondayCal = Calendar.getInstance().apply {
@@ -374,25 +396,9 @@ object LockScreenWallpaperRenderer {
             set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
         }
         val todayDowIndex = ((cal.get(Calendar.DAY_OF_WEEK) + 5) % 7).coerceIn(0, 6) // 0=Mon..6=Sun
-        val startDay = mondayCal.get(Calendar.DAY_OF_MONTH)
-        val startMonth = mondayCal.get(Calendar.MONTH) + 1
-        val endCal = (mondayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, 6) }
-        val endDay = endCal.get(Calendar.DAY_OF_MONTH)
-        val endMonth = endCal.get(Calendar.MONTH) + 1
-        val rangeLabel = if (data.isVi) {
-            "$startDay thg $startMonth – $endDay thg $endMonth"
-        } else {
-            "$startDay/$startMonth – $endDay/$endMonth"
-        }
-        canvas.drawText(
-            rangeLabel,
-            weekRect.left + 38f * s + titlePaint.measureText(headerText) + 22f * s,
-            weekRect.top + 68f * s,
-            mutedPaint,
-        )
 
-        // Top-right completion pill badge (e.g. 8/8)
-        val badgeText = "${data.completedToday}/${data.totalToday.coerceAtLeast(rows.size)}"
+        // Top-right completion pill badge (e.g. 12/16)
+        val badgeText = "${data.completedToday}/$totalToday"
         val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor("#0B1610")
             textSize = 30f * s
@@ -402,75 +408,115 @@ object LockScreenWallpaperRenderer {
         val badgeW = (badgeTextPaint.measureText(badgeText) + 52f * s).coerceAtLeast(108f * s)
         val badgeRect = RectF(
             weekRect.right - 36f * s - badgeW,
-            weekRect.top + 32f * s,
+            weekRect.top + 30f * s,
             weekRect.right - 36f * s,
-            weekRect.top + 86f * s,
+            weekRect.top + 84f * s,
         )
         pillPaint.color = theme.accentColor
         canvas.drawRoundRect(badgeRect, 27f * s, 27f * s, pillPaint)
         canvas.drawText(badgeText, badgeRect.centerX(), badgeRect.centerY() + 11f * s, badgeTextPaint)
 
-        // Day headers T2..CN
-        val gridLeft = weekRect.left + 388f * s
-        val gridRight = weekRect.right - 34f * s
-        val colGap = 14f * s
-        val colW = (gridRight - gridLeft - colGap * 6f) / 7f
+        // Full-width Day Strip T2..CN (kept prominent as requested)
+        val stripLeft = weekRect.left + 38f * s
+        val stripRight = weekRect.right - 38f * s
+        val colW = (stripRight - stripLeft) / 7f
         val dayNames = if (data.isVi) arrayOf("T2", "T3", "T4", "T5", "T6", "T7", "CN") else arrayOf("M", "T", "W", "T", "F", "S", "S")
         val colHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 23f * s
+            textSize = 24f * s
             textAlign = Paint.Align.CENTER
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
 
-        val dayHeaderY = weekRect.top + 130f * s
-        val dayNumY = weekRect.top + 174f * s
+        val dayHeaderY = weekRect.top + 132f * s
+        val dayNumY = weekRect.top + 180f * s
         for (d in 0 until 7) {
             val dayCal = (mondayCal.clone() as Calendar).apply { add(Calendar.DAY_OF_MONTH, d) }
-            val cx = gridLeft + d * (colW + colGap) + colW / 2f
-            colHeaderPaint.color = theme.textSecondary
+            val cx = stripLeft + d * colW + colW / 2f
+            colHeaderPaint.color = if (d == todayDowIndex) theme.accentColor else theme.textSecondary
             canvas.drawText(dayNames[d], cx, dayHeaderY, colHeaderPaint)
             if (d == todayDowIndex) {
                 pillPaint.color = theme.textPrimary
-                canvas.drawCircle(cx, dayNumY - 9f * s, 24f * s, pillPaint)
+                canvas.drawCircle(cx, dayNumY - 9f * s, 26f * s, pillPaint)
                 colHeaderPaint.color = Color.parseColor("#0F172A")
             } else {
                 colHeaderPaint.color = theme.textPrimary
             }
             canvas.drawText(dayCal.get(Calendar.DAY_OF_MONTH).toString(), cx, dayNumY, colHeaderPaint)
+
+            // Subtle activity dot under active days in the week
+            val activeDay = d < todayDowIndex && (data.weeklyActivity.getOrNull(d) ?: 0) > 0 ||
+                (d == todayDowIndex && data.completedToday > 0)
+            if (activeDay) {
+                pillPaint.color = theme.accentColor
+                canvas.drawCircle(cx, dayNumY + 26f * s, 4.5f * s, pillPaint)
+            }
         }
 
-        // Habit rows + 7 colored bars
+        // Thin hairline divider between day strip and today's task list
+        val dividerY = weekRect.top + 224f * s
+        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = theme.cardStroke
+            strokeWidth = 1.6f * s
+        }
+        canvas.drawLine(stripLeft, dividerY, stripRight, dividerY, dividerPaint)
+
+        // Today's Remaining Tasks List (replaces the 7-column streak matrix)
         val rowLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = theme.textPrimary
-            textSize = 29f * s
+            textSize = 31f * s
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
-        val barH = 26f * s
-        rows.forEachIndexed { rIdx, habit ->
-            val rowCenterY = weekRect.top + 230f * s + rIdx * rowStep
-            val emoji = pickEmoji(habit.title, rIdx)
-            val cleanTitle = if (habit.title.length > 15) "${habit.title.take(14)}…" else habit.title
-            canvas.drawText("$emoji  $cleanTitle", weekRect.left + 34f * s, rowCenterY + 10f * s, rowLabelPaint)
+        val statusPillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 22f * s
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        }
+        val circleStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 3.2f * s
+        }
 
+        displayRows.forEachIndexed { rIdx, taskRow ->
+            val rowCenterY = dividerY + 48f * s + rIdx * rowStep
             val rowColor = ROW_PALETTE[rIdx % ROW_PALETTE.size]
-            val dimColor = Color.argb(62, Color.red(rowColor), Color.green(rowColor), Color.blue(rowColor))
-            for (d in 0 until 7) {
-                val bx = gridLeft + d * (colW + colGap)
-                val bRect = RectF(bx, rowCenterY - barH / 2f, bx + colW, rowCenterY + barH / 2f)
-                val filled = when {
-                    d > todayDowIndex -> false
-                    d == todayDowIndex -> habit.completedToday
-                    else -> (data.weeklyActivity.getOrNull(d) ?: 0) > 0 || (habit.streakDays > (todayDowIndex - d))
-                }
-                pillPaint.color = if (filled) rowColor else dimColor
-                canvas.drawRoundRect(bRect, 9f * s, 9f * s, pillPaint)
+            val checkCx = stripLeft + 18f * s
+
+            if (taskRow.completedToday) {
+                pillPaint.color = theme.accentColor
+                canvas.drawCircle(checkCx, rowCenterY, 13f * s, pillPaint)
+            } else {
+                circleStrokePaint.color = rowColor
+                canvas.drawCircle(checkCx, rowCenterY, 13f * s, circleStrokePaint)
             }
+
+            val emoji = pickEmoji(taskRow.title, rIdx)
+            val cleanTitle = if (taskRow.title.length > 32) "${taskRow.title.take(31)}…" else taskRow.title
+            rowLabelPaint.color = if (taskRow.completedToday) theme.textSecondary else theme.textPrimary
+            canvas.drawText("$emoji  $cleanTitle", stripLeft + 48f * s, rowCenterY + 11f * s, rowLabelPaint)
+
+            statusPillPaint.color = if (taskRow.completedToday) theme.accentColor else theme.textSecondary
+            val statusStr = if (taskRow.completedToday) {
+                if (data.isVi) "Xong ✓" else "Done ✓"
+            } else {
+                if (data.isVi) "Còn lại" else "To do"
+            }
+            canvas.drawText(statusStr, stripRight, rowCenterY + 8f * s, statusPillPaint)
+        }
+
+        if (extraPendingCount > 0) {
+            val moreY = dividerY + 48f * s + displayRows.size * rowStep + 4f * s
+            val moreText = if (data.isVi) {
+                "+ $extraPendingCount việc khác đang chờ hôm nay"
+            } else {
+                "+ $extraPendingCount more tasks left today"
+            }
+            canvas.drawText(moreText, stripLeft + 48f * s, moreY, mutedPaint)
         }
 
         y = weekRect.bottom + 30f * s
 
         // ==================== CARD 3 & 4: BOTTOM 2-COLUMN SUMMARY ====================
-        val bottomH = 276f * s
+        val bottomH = 266f * s
         val colMidGap = 28f * s
         val halfW = (width - padX * 2f - colMidGap) / 2f
         val leftCard = RectF(padX, y, padX + halfW, y + bottomH)
@@ -482,13 +528,12 @@ object LockScreenWallpaperRenderer {
         canvas.drawRoundRect(rightCard, cardRadius, cardRadius, cardStrokePaint)
 
         // Left card: Today completion summary
-        val allDone = data.totalToday > 0 && data.completedToday >= data.totalToday
         val leftHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (allDone) theme.accentColor else theme.textPrimary
+            color = if (allDoneToday) theme.accentColor else theme.textPrimary
             textSize = 31f * s
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        val leftTitle = if (allDone) {
+        val leftTitle = if (allDoneToday) {
             if (data.isVi) "✓ Xong hết hôm nay" else "✓ All done today"
         } else {
             if (data.isVi) "● Tiến độ hôm nay" else "● Today's progress"
@@ -500,9 +545,9 @@ object LockScreenWallpaperRenderer {
             textSize = 86f * s
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
-        val scoreStr = "${data.completedToday}/${data.totalToday.coerceAtLeast(rows.size)}"
+        val scoreStr = "${data.completedToday}/$totalToday"
         canvas.drawText(scoreStr, leftCard.left + 34f * s, leftCard.bottom - 52f * s, bigStatPaint)
-        if (allDone) {
+        if (allDoneToday) {
             val checkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = theme.accentColor
                 textSize = 66f * s
@@ -511,42 +556,45 @@ object LockScreenWallpaperRenderer {
             canvas.drawText("✓", leftCard.left + 44f * s + bigStatPaint.measureText(scoreStr), leftCard.bottom - 56f * s, checkPaint)
         }
 
-        // Right card: Current streaks
+        // Right card: Remaining tasks count at a glance
         val rightHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#FB923C")
+            color = if (allDoneToday) theme.accentColor else Color.parseColor("#FB923C")
             textSize = 31f * s
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         }
         canvas.drawText(
-            if (data.isVi) "🔥 Chuỗi hiện tại" else "🔥 Current streaks",
-            rightCard.left + 30f * s,
+            if (data.isVi) "⏳ Còn lại hôm nay" else "⏳ Remaining today",
+            rightCard.left + 32f * s,
             rightCard.top + 66f * s,
             rightHeaderPaint,
         )
 
-        val topStreaks = rows.sortedByDescending { it.streakDays }.take(3)
-        val streakLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = theme.textPrimary
-            textSize = 26f * s
-        }
-        val streakNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = theme.accentColor
-            textSize = 29f * s
+        val remainBigText = remainingCount.toString()
+        val remainNumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (allDoneToday) theme.accentColor else theme.textPrimary
+            textSize = 86f * s
             typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-            textAlign = Paint.Align.RIGHT
         }
-        topStreaks.forEachIndexed { idx, item ->
-            val sy = rightCard.top + 126f * s + idx * 54f * s
-            val em = pickEmoji(item.title, idx)
-            val shortName = if (item.title.length > 13) "${item.title.take(12)}…" else item.title
-            canvas.drawText("$em $shortName", rightCard.left + 30f * s, sy, streakLabelPaint)
-            canvas.drawText(
-                item.streakDays.coerceAtLeast(1).toString(),
-                rightCard.right - 30f * s,
-                sy,
-                streakNumPaint,
-            )
+        canvas.drawText(remainBigText, rightCard.left + 34f * s, rightCard.bottom - 66f * s, remainNumPaint)
+        val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = theme.textSecondary
+            textSize = 32f * s
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
         }
+        val unitLabel = if (data.isVi) "việc" else if (remainingCount == 1) "task" else "tasks"
+        canvas.drawText(
+            unitLabel,
+            rightCard.left + 46f * s + remainNumPaint.measureText(remainBigText),
+            rightCard.bottom - 70f * s,
+            unitPaint,
+        )
+        val subHint = if (allDoneToday) {
+            if (data.isVi) "Cổng tập trung đã mở khóa" else "Focus gate unlocked"
+        } else {
+            val pctDone = if (totalToday > 0) (data.completedToday * 100) / totalToday else 0
+            if (data.isVi) "Đã hoàn thành $pctDone% hôm nay" else "$pctDone% completed today"
+        }
+        canvas.drawText(subHint, rightCard.left + 34f * s, rightCard.bottom - 24f * s, mutedPaint)
 
         return bmp
     }

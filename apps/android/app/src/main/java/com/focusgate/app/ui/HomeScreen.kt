@@ -835,10 +835,11 @@ fun HomeScreen(
                 if (idx == 6) completedCount else (completedCount.coerceAtLeast(1))
             }
             val streakBase = if (completedCount > 0) 5 else 1
+            val orderedTasks = todayTasks.sortedBy { if (it.status == "completed") 1 else 0 }
             LockScreenDashboardData(
                 completedToday = completedCount,
                 totalToday = todayTasks.size,
-                habits = todayTasks.take(8).mapIndexed { idx, t ->
+                habits = orderedTasks.mapIndexed { idx, t ->
                     LockScreenHabitRow(
                         title = t.title,
                         completedToday = t.status == "completed",
@@ -871,10 +872,11 @@ fun HomeScreen(
                 if (idx == 6) completedCount else (completedCount.coerceAtLeast(1))
             }
             val streakBase = if (completedCount > 0) 5 else 1
+            val orderedTasks = todayTasks.sortedBy { if (it.status == "completed") 1 else 0 }
             val data = LockScreenDashboardData(
                 completedToday = completedCount,
                 totalToday = todayTasks.size,
-                habits = todayTasks.take(8).mapIndexed { idx, t ->
+                habits = orderedTasks.mapIndexed { idx, t ->
                     LockScreenHabitRow(
                         title = t.title,
                         completedToday = t.status == "completed",

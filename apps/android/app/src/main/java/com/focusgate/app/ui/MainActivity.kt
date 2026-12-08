@@ -28,10 +28,12 @@ class MainActivity : ComponentActivity() {
             var themePreset by remember {
                 mutableStateOf(AgentPreferences.getAppThemePreset(context))
             }
-            val effectivePreset = remember(themePreset) {
-                val autoNight = AgentPreferences.isAutoNightOledEnabled(context)
+            var autoNightEnabled by remember {
+                mutableStateOf(AgentPreferences.isAutoNightOledEnabled(context))
+            }
+            val effectivePreset = remember(themePreset, autoNightEnabled) {
                 val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                if (autoNight && (hour >= 22 || hour < 6)) "obsidian" else themePreset
+                if (autoNightEnabled && (hour >= 22 || hour < 6)) "obsidian" else themePreset
             }
             FocusGateTheme(preset = effectivePreset) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -51,6 +53,11 @@ class MainActivity : ComponentActivity() {
                             startQuickFocusOnLaunch = startQuickFocus,
                             themePreset = effectivePreset,
                             onThemePresetChange = { next ->
+                                // Explicit user theme pick overrides AutoNightOled immediately
+                                if (autoNightEnabled) {
+                                    AgentPreferences.setAutoNightOledEnabled(context, false)
+                                    autoNightEnabled = false
+                                }
                                 AgentPreferences.setAppThemePreset(context, next)
                                 themePreset = next
                             },
