@@ -219,6 +219,17 @@
     0 18px 44px -22px rgba(0, 0, 0, 0.78);
 }
 
+:root[data-preset="smarthome"] .login-showcase-panel {
+  background: rgba(12, 14, 20, 0.28) !important;
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+  border-right: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+:root[data-preset="smarthome"] .login-showcase-glow {
+  display: none;
+}
+
 @layer base {
   * {
     border-color: var(--line);

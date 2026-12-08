@@ -8,6 +8,9 @@ const PRESETS = [
   { id: "espresso", isDark: true, dot: "#28181a", label: "Espresso" },
   { id: "matcha", isDark: false, dot: "#2d6a4f", label: "Kyoto Matcha" },
   { id: "nordic", isDark: false, dot: "#2563eb", label: "Nordic Slate" },
+  { id: "wellness", isDark: true, dot: "#1546a0", label: "Liquid Glass" },
+  { id: "velvet", isDark: true, dot: "#7b7cff", label: "Velvet Shield" },
+  { id: "smarthome", isDark: true, dot: "#2dd4bf", label: "VisionOS Glass" },
 ] as const;
 
 export function LoginAmbientBar() {
@@ -36,7 +39,13 @@ export function LoginAmbientBar() {
   function pick(p: (typeof PRESETS)[number]) {
     setActive(p.id);
     document.documentElement.classList.toggle("dark", p.isDark);
-    if (p.id === "matcha" || p.id === "nordic") {
+    if (
+      p.id === "matcha" ||
+      p.id === "nordic" ||
+      p.id === "wellness" ||
+      p.id === "velvet" ||
+      p.id === "smarthome"
+    ) {
       document.documentElement.setAttribute("data-preset", p.id);
     } else {
       document.documentElement.removeAttribute("data-preset");

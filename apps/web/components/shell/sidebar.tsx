@@ -30,6 +30,9 @@ const QUICK_THEMES = [
   { id: "obsidian", label: "Obsidian OLED", isDark: true, dot: "#09090d" },
   { id: "matcha", label: "Kyoto Matcha", isDark: false, dot: "#2d6a4f" },
   { id: "nordic", label: "Nordic Slate", isDark: false, dot: "#2563eb" },
+  { id: "wellness", label: "Liquid Glass", isDark: true, dot: "#1546a0" },
+  { id: "velvet", label: "Velvet Shield", isDark: true, dot: "#7b7cff" },
+  { id: "smarthome", label: "VisionOS Glass", isDark: true, dot: "#2dd4bf" },
 ] as const;
 
 export function Sidebar({
@@ -73,7 +76,14 @@ export function Sidebar({
       const savedPreset = window.localStorage.getItem("focusgate-preset");
       if (savedPreset) {
         setActivePreset(savedPreset);
-        if (savedPreset === "matcha" || savedPreset === "nordic" || savedPreset === "obsidian") {
+        if (
+          savedPreset === "matcha" ||
+          savedPreset === "nordic" ||
+          savedPreset === "obsidian" ||
+          savedPreset === "wellness" ||
+          savedPreset === "velvet" ||
+          savedPreset === "smarthome"
+        ) {
           document.documentElement.setAttribute("data-preset", savedPreset);
         }
       } else if (document.documentElement.classList.contains("dark")) {
@@ -114,7 +124,14 @@ export function Sidebar({
   function applyQuickTheme(item: (typeof QUICK_THEMES)[number]) {
     setActivePreset(item.id);
     document.documentElement.classList.toggle("dark", item.isDark);
-    if (item.id === "matcha" || item.id === "nordic" || item.id === "obsidian") {
+    if (
+      item.id === "matcha" ||
+      item.id === "nordic" ||
+      item.id === "obsidian" ||
+      item.id === "wellness" ||
+      item.id === "velvet" ||
+      item.id === "smarthome"
+    ) {
       document.documentElement.setAttribute("data-preset", item.id);
     } else {
       document.documentElement.removeAttribute("data-preset");

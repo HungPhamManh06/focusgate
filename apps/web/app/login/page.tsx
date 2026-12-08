@@ -20,12 +20,12 @@ export default async function LoginPage({
   const configured = isSupabaseConfigured();
 
   return (
-    <div className="grid min-h-screen bg-canvas lg:grid-cols-2">
+    <div className="relative z-10 grid min-h-screen lg:grid-cols-2">
       {/* Left Editorial Brand Showcase */}
-      <div className="relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#241215] via-[#150c0e] to-[#0b0708] p-12 text-[#faf7f5] lg:flex">
+      <div className="login-showcase-panel relative hidden flex-col justify-between overflow-hidden bg-gradient-to-br from-[#241215] via-[#150c0e] to-[#0b0708] p-12 text-[#faf7f5] lg:flex">
         <div
           aria-hidden
-          className="pointer-events-none absolute -left-24 -top-24 size-96 rounded-full bg-[#b91c1c]/20 blur-3xl"
+          className="login-showcase-glow pointer-events-none absolute -left-24 -top-24 size-96 rounded-full bg-[#b91c1c]/20 blur-3xl"
         />
         <div className="relative z-10 flex items-center justify-between">
           <Link href="/welcome" aria-label="FocusGate welcome">
