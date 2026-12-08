@@ -3,8 +3,9 @@ import { ArrowUpRight, Flame, Trophy } from "lucide-react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { RANK_TIERS } from "@/lib/domain/rank-config";
+import { getRankDivisionProgress } from "@/lib/domain/rank-engine";
 import { cn } from "@/lib/utils";
-import { rankTierLabel } from "./rank-labels";
+import { rankTierWithDivisionLabel } from "./rank-labels";
 import { RankTierProgress } from "./rank-tier-progress";
 import { RankMedal, rankTierVisual } from "./rank-visuals";
 
@@ -30,12 +31,16 @@ export function RankHeroCard({
   equippedTitle?: RankUnlock | null;
 }) {
   const { rank, seasonXp, season } = overview;
+  const division = getRankDivisionProgress(rank.xp);
   const visual = rankTierVisual(rank.tier);
-  const nextVisual = rank.nextTier ? rankTierVisual(rank.nextTier) : null;
-  const tierLabel = rankTierLabel(rank.tier, isVi);
-  const nextTierLabel = rank.nextTier ? rankTierLabel(rank.nextTier, isVi) : null;
+  const nextStepTier = division.nextTier;
+  const nextVisual = nextStepTier ? rankTierVisual(nextStepTier) : null;
+  const tierLabel = rankTierWithDivisionLabel(rank.tier, division.division, isVi);
+  const nextStepLabel = nextStepTier
+    ? rankTierWithDivisionLabel(nextStepTier, division.nextDivision, isVi)
+    : null;
   const locale = isVi ? "vi-VN" : "en-US";
-  const percent = Math.min(100, Math.max(0, Math.round(rank.percentToNextTier)));
+  const percent = Math.min(100, Math.max(0, Math.round(division.percentToNextStep)));
   const totalTiers = RANK_TIERS.length;
   const peakXp = RANK_TIERS[totalTiers - 1]?.minXp ?? 0;
   const hasXp = seasonXp > 0;
@@ -104,6 +109,28 @@ export function RankHeroCard({
             >
               {tierLabel}
             </h2>
+            {division.bands.length > 0 ? (
+              <div
+                className="mt-2 flex items-center gap-1"
+                aria-label={isVi ? "Các đoàn hạng IV đến I" : "Divisions IV to I"}
+              >
+                {division.bands.map((band) => (
+                  <span
+                    key={band.division}
+                    className={cn(
+                      "rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums",
+                      band.state === "current"
+                        ? cn(visual.border, visual.soft, visual.text)
+                        : band.state === "reached"
+                          ? "border-success/35 bg-success/10 text-success"
+                          : "border-line/70 bg-surface-2/50 text-muted",
+                    )}
+                  >
+                    {band.division}
+                  </span>
+                ))}
+              </div>
+            ) : null}
             {equippedBadge || equippedTitle ? (
               <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
                 {equippedBadge ? (
@@ -123,18 +150,18 @@ export function RankHeroCard({
               </div>
             ) : null}
             <p className="mt-2 text-[11.5px] leading-relaxed text-ink-soft">
-              {rank.isMaxTier || rank.tierSpanXp === null
+              {division.isMaxRank || division.divisionSpanXp === null
                 ? isVi
                   ? `${peakXp.toLocaleString(locale)} XP — mốc cao nhất của bảng.`
                   : `${peakXp.toLocaleString(locale)} XP — the top of the ladder.`
                 : isVi
-                  ? `${rank.tierXp.toLocaleString(locale)} / ${rank.tierSpanXp.toLocaleString(locale)} XP trong mốc này`
-                  : `${rank.tierXp.toLocaleString(locale)} / ${rank.tierSpanXp.toLocaleString(locale)} XP in this tier`}
+                  ? `${division.xpIntoDivision.toLocaleString(locale)} / ${division.divisionSpanXp.toLocaleString(locale)} XP trong bậc ${tierLabel}`
+                  : `${division.xpIntoDivision.toLocaleString(locale)} / ${division.divisionSpanXp.toLocaleString(locale)} XP in ${tierLabel}`}
             </p>
           </div>
         </div>
 
-        {rank.nextTier && nextVisual && nextTierLabel ? (
+        {nextStepTier && nextVisual && nextStepLabel ? (
           <div
             className={cn(
               "order-3 rounded-2xl border bg-surface/65 px-4 py-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-[2px] lg:order-2 lg:h-full lg:px-4 lg:py-4",
@@ -148,7 +175,7 @@ export function RankHeroCard({
             }}
           >
             <div className="flex items-center gap-3">
-              <RankMedal tier={rank.nextTier} size={46} state="next" />
+              <RankMedal tier={nextStepTier} size={46} state="next" />
               <div className="min-w-0">
                 <p className="label-xs text-muted">
                   {isVi ? "Mốc tiếp theo" : "Next milestone"}
@@ -159,11 +186,11 @@ export function RankHeroCard({
                     nextVisual.text,
                   )}
                 >
-                  {nextTierLabel}
+                  {nextStepLabel}
                 </p>
               </div>
               <span className="ml-auto shrink-0 rounded-full border border-line/80 bg-surface/85 px-2.5 py-0.5 font-mono text-[10px] font-medium text-ink-soft tabular-nums">
-                {(rank.nextTierXp ?? 0).toLocaleString(locale)} XP
+                {(division.nextMinXp ?? 0).toLocaleString(locale)} XP
               </span>
             </div>
             <p className="mt-2.5 text-[11.5px] leading-relaxed text-ink-soft">
@@ -171,16 +198,16 @@ export function RankHeroCard({
                 <>
                   Còn{" "}
                   <strong className={cn("font-semibold tabular-nums", nextVisual.text)}>
-                    {(rank.xpToNextTier ?? 0).toLocaleString(locale)} XP
+                    {(division.xpToNextStep ?? 0).toLocaleString(locale)} XP
                   </strong>{" "}
-                  nữa để mở khoá.
+                  nữa để thăng hạng.
                 </>
               ) : (
                 <>
                   <strong className={cn("font-semibold tabular-nums", nextVisual.text)}>
-                    {(rank.xpToNextTier ?? 0).toLocaleString(locale)} XP
+                    {(division.xpToNextStep ?? 0).toLocaleString(locale)} XP
                   </strong>{" "}
-                  to unlock.
+                  to promote.
                 </>
               )}
             </p>
@@ -235,21 +262,22 @@ export function RankHeroCard({
                 visual.text,
               )}
             >
-              {rank.isMaxTier
+              {division.isMaxRank
                 ? isVi
                   ? "Hạng tối đa"
                   : "Max tier"
-                : `${rank.tierXp.toLocaleString("en-US")} / ${(
-                    rank.tierSpanXp ?? 0
+                : `${division.xpIntoDivision.toLocaleString("en-US")} / ${(
+                    division.divisionSpanXp ?? 0
                   ).toLocaleString("en-US")} XP`}
             </span>
           </div>
 
           <div className="mt-4">
             <RankTierProgress
-              percent={rank.percentToNextTier}
-              xpToNextTier={rank.xpToNextTier}
-              nextTier={rank.nextTier}
+              percent={division.percentToNextStep}
+              xpToNextTier={division.xpToNextStep}
+              nextTier={nextStepTier}
+              nextLabel={nextStepLabel}
               isVi={isVi}
               hex={visual.hex}
             />

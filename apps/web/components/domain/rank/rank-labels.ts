@@ -11,6 +11,7 @@ import type {
   RankXpSource,
 } from "@focusgate/shared-contracts";
 import { RANK_DOMAIN_LABELS, getRankTierConfig } from "@/lib/domain/rank-config";
+import type { RankDivision } from "@/lib/domain/rank-engine";
 
 /** Display strings for the rank screens, in the app's current language. */
 
@@ -90,6 +91,16 @@ export function rankXpSourceLabel(source: RankXpSource, isVi: boolean): string {
 export function rankTierLabel(tier: RankTier, isVi: boolean): string {
   if (isVi) return TIER_LABELS_VI[tier] ?? getRankTierConfig(tier).label;
   return getRankTierConfig(tier).label;
+}
+
+/** Formats tier + optional LoL division, e.g. `Đồng I`, `Bạc IV`, `Cao thủ`. */
+export function rankTierWithDivisionLabel(
+  tier: RankTier,
+  division: RankDivision | null | undefined,
+  isVi: boolean,
+): string {
+  const base = rankTierLabel(tier, isVi);
+  return division ? `${base} ${division}` : base;
 }
 
 export function rankDifficultyLabel(difficulty: RankQuestDifficulty, isVi: boolean): string {

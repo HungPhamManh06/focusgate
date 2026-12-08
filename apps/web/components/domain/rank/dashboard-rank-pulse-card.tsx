@@ -3,9 +3,10 @@ import { ArrowUpRight, Flame, Swords } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { Progress } from "@/components/ui/progress";
+import { getRankDivisionProgress } from "@/lib/domain/rank-engine";
 import { cn } from "@/lib/utils";
 import { challengePercent } from "./rank-challenge-format";
-import { rankChallengeTitle, rankDomainLabel, rankTierLabel } from "./rank-labels";
+import { rankChallengeTitle, rankDomainLabel, rankTierWithDivisionLabel } from "./rank-labels";
 import { RankMedal, rankTierVisual } from "./rank-visuals";
 
 /**
@@ -22,11 +23,14 @@ export function DashboardRankPulseCard({
   isVi: boolean;
 }) {
   const { rank } = overview;
+  const division = getRankDivisionProgress(rank.xp);
   const visual = rankTierVisual(rank.tier);
-  const tierLabel = rankTierLabel(rank.tier, isVi);
-  const nextLabel = rank.nextTier ? rankTierLabel(rank.nextTier, isVi) : null;
+  const tierLabel = rankTierWithDivisionLabel(rank.tier, division.division, isVi);
+  const nextLabel = division.nextTier
+    ? rankTierWithDivisionLabel(division.nextTier, division.nextDivision, isVi)
+    : null;
   const locale = isVi ? "vi-VN" : "en-US";
-  const percent = Math.min(100, Math.max(0, Math.round(rank.percentToNextTier)));
+  const percent = Math.min(100, Math.max(0, Math.round(division.percentToNextStep)));
   const boss = challenges?.boss ?? null;
   const bossPercent = boss ? challengePercent(boss.progress, boss.target) : 0;
   const bossRemaining = boss ? Math.max(0, boss.target - boss.progress) : 0;
@@ -74,13 +78,13 @@ export function DashboardRankPulseCard({
                 indicatorStyle={{ background: visual.hex }}
               />
               <span className="shrink-0 text-[10px] tabular-nums text-muted">
-                {rank.isMaxTier || !nextLabel
+                {division.isMaxRank || !nextLabel
                   ? isVi
                     ? "Đỉnh bảng"
                     : "Peak"
                   : isVi
-                    ? `-${(rank.xpToNextTier ?? 0).toLocaleString(locale)} XP → ${nextLabel}`
-                    : `${(rank.xpToNextTier ?? 0).toLocaleString(locale)} XP → ${nextLabel}`}
+                    ? `-${(division.xpToNextStep ?? 0).toLocaleString(locale)} XP → ${nextLabel}`
+                    : `${(division.xpToNextStep ?? 0).toLocaleString(locale)} XP → ${nextLabel}`}
               </span>
             </div>
           </div>

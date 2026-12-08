@@ -12,6 +12,7 @@ export function RankTierProgress({
   percent,
   xpToNextTier,
   nextTier,
+  nextLabel,
   isVi,
   label,
   hex,
@@ -19,11 +20,13 @@ export function RankTierProgress({
   percent: number;
   xpToNextTier: number | null;
   nextTier: RankTier | null;
+  nextLabel?: string | null;
   isVi: boolean;
   label?: string;
   hex?: string;
 }) {
   const safePercent = Math.min(100, Math.max(0, Math.round(percent)));
+  const resolvedNextLabel = nextLabel ?? (nextTier ? rankTierLabel(nextTier, isVi) : null);
 
   return (
     <div>
@@ -43,13 +46,13 @@ export function RankTierProgress({
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] text-muted">
         <span className="tabular-nums">{safePercent}%</span>
         <span className="tabular-nums">
-          {nextTier === null || xpToNextTier === null
+          {resolvedNextLabel === null || xpToNextTier === null
             ? isVi
               ? "Đỉnh bảng — không còn hạng cao hơn"
               : "Peak tier — no rank above"
             : isVi
-              ? `Còn ${xpToNextTier.toLocaleString("vi-VN")} XP → ${rankTierLabel(nextTier, true)}`
-              : `${xpToNextTier.toLocaleString("en-US")} XP → ${rankTierLabel(nextTier, false)}`}
+              ? `Còn ${xpToNextTier.toLocaleString("vi-VN")} XP → ${resolvedNextLabel}`
+              : `${xpToNextTier.toLocaleString("en-US")} XP → ${resolvedNextLabel}`}
         </span>
       </div>
     </div>

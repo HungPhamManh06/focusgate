@@ -378,3 +378,140 @@ export function getSeasonProgress(
     isComplete: nowMs >= endMs,
   };
 }
+
+// ---------------------------------------------------------------------------
+// LoL-style Divisions (IV -> III -> II -> I) for Iron..Diamond
+// ---------------------------------------------------------------------------
+
+export type RankDivision = "IV" | "III" | "II" | "I";
+
+export const RANK_DIVISIONS: readonly RankDivision[] = ["IV", "III", "II", "I"];
+
+const APEX_TIERS: ReadonlySet<RankTier> = new Set<RankTier>([
+  "master",
+  "grandmaster",
+  "challenger",
+]);
+
+/** True for Iron..Diamond (4 divisions: IV -> I); false for Apex tiers (Master+). */
+export function tierHasDivisions(tier: RankTier): boolean {
+  return !APEX_TIERS.has(tier);
+}
+
+export interface RankDivisionBand {
+  division: RankDivision;
+  minXp: number;
+  maxXp: number;
+  state: "reached" | "current" | "locked";
+}
+
+export interface RankDivisionProgress {
+  tier: RankTier;
+  division: RankDivision | null;
+  divisionIndex: number | null;
+  divisionMinXp: number;
+  divisionSpanXp: number | null;
+  xpIntoDivision: number;
+  nextTier: RankTier | null;
+  nextDivision: RankDivision | null;
+  nextMinXp: number | null;
+  xpToNextStep: number | null;
+  percentToNextStep: number;
+  isMaxRank: boolean;
+  bands: RankDivisionBand[];
+}
+
+/**
+ * Splits a non-apex tier (`iron..diamond`) into 4 contiguous integer XP bands
+ * for divisions `IV`, `III`, `II`, `I`. Returns an empty array for apex tiers.
+ */
+export function getTierDivisionBands(tier: RankTier, currentXp: number): RankDivisionBand[] {
+  if (!tierHasDivisions(tier)) return [];
+
+  const tierIdx = RANK_TIERS.findIndex((entry) => entry.tier === tier);
+  if (tierIdx < 0) return [];
+  const config = RANK_TIERS[tierIdx];
+  const next = RANK_TIERS[tierIdx + 1];
+  if (!config || !next) return [];
+
+  const safeXp = toSafeXp(currentXp);
+  const span = Math.max(4, next.minXp - config.minXp);
+
+  return RANK_DIVISIONS.map((division, idx) => {
+    const minXp = config.minXp + Math.round((span * idx) / 4);
+    const nextBandMin = config.minXp + Math.round((span * (idx + 1)) / 4);
+    const maxXp = nextBandMin - 1;
+    const state: RankDivisionBand["state"] =
+      safeXp >= nextBandMin ? "reached" : safeXp >= minXp ? "current" : "locked";
+    return { division, minXp, maxXp, state };
+  });
+}
+
+/**
+ * Computes the user's exact LoL-style division progress from season XP:
+ *   Iron IV -> Iron III -> Iron II -> Iron I -> Bronze IV -> ... -> Diamond I
+ *   -> Master -> Grandmaster -> Challenger.
+ */
+export function getRankDivisionProgress(xp: number): RankDivisionProgress {
+  const safeXp = toSafeXp(xp);
+  const base = getRankProgress(safeXp);
+
+  if (!tierHasDivisions(base.tier)) {
+    return {
+      tier: base.tier,
+      division: null,
+      divisionIndex: null,
+      divisionMinXp: base.tierMinXp,
+      divisionSpanXp: base.tierSpanXp,
+      xpIntoDivision: base.tierXp,
+      nextTier: base.nextTier,
+      nextDivision: null,
+      nextMinXp: base.nextTierXp,
+      xpToNextStep: base.xpToNextTier,
+      percentToNextStep: base.percentToNextTier,
+      isMaxRank: base.isMaxTier,
+      bands: [],
+    };
+  }
+
+  const bands = getTierDivisionBands(base.tier, safeXp);
+  let activeIdx = bands.findIndex((band) => band.state === "current");
+  if (activeIdx < 0) {
+    activeIdx = bands.length - 1;
+  }
+
+  const activeBand = bands[activeIdx]!;
+  const isTopDivisionInTier = activeIdx === bands.length - 1;
+  const nextTier = isTopDivisionInTier ? base.nextTier : base.tier;
+  const nextDivision: RankDivision | null = isTopDivisionInTier
+    ? nextTier && tierHasDivisions(nextTier)
+      ? "IV"
+      : null
+    : bands[activeIdx + 1]!.division;
+  const nextMinXp = isTopDivisionInTier ? base.nextTierXp : bands[activeIdx + 1]!.minXp;
+
+  const divisionSpanXp =
+    nextMinXp !== null ? Math.max(1, nextMinXp - activeBand.minXp) : null;
+  const xpIntoDivision = Math.max(0, safeXp - activeBand.minXp);
+  const xpToNextStep = nextMinXp !== null ? Math.max(0, nextMinXp - safeXp) : null;
+  const percentToNextStep =
+    divisionSpanXp !== null
+      ? Math.min(100, Math.max(0, Math.floor((xpIntoDivision / divisionSpanXp) * 100)))
+      : 100;
+
+  return {
+    tier: base.tier,
+    division: activeBand.division,
+    divisionIndex: activeIdx,
+    divisionMinXp: activeBand.minXp,
+    divisionSpanXp,
+    xpIntoDivision,
+    nextTier,
+    nextDivision,
+    nextMinXp,
+    xpToNextStep,
+    percentToNextStep,
+    isMaxRank: nextMinXp === null,
+    bands,
+  };
+}

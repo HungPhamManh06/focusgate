@@ -4,8 +4,9 @@ import type { RankProgress, RankTier } from "@focusgate/shared-contracts";
 import { Check, Compass, Lock, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { RANK_TIERS } from "@/lib/domain/rank-config";
+import { getRankDivisionProgress, getTierDivisionBands } from "@/lib/domain/rank-engine";
 import { cn } from "@/lib/utils";
-import { rankTierLabel } from "./rank-labels";
+import { rankTierLabel, rankTierWithDivisionLabel } from "./rank-labels";
 import { RankMedal, rankTierIndexOf, rankTierVisual } from "./rank-visuals";
 
 /**
@@ -25,6 +26,7 @@ export function RankTierRoadmap({
   isVi: boolean;
 }) {
   const currentIndex = rankTierIndexOf(rank.tier);
+  const currentDivision = getRankDivisionProgress(rank.xp);
   const defaultFocusTier: RankTier = rank.nextTier ?? rank.tier;
   const [selectedTier, setSelectedTier] = useState<RankTier>(defaultFocusTier);
   const locale = isVi ? "vi-VN" : "en-US";
@@ -34,6 +36,7 @@ export function RankTierRoadmap({
     RANK_TIERS.find((item) => item.tier === selectedTier) ?? RANK_TIERS[currentIndex] ?? RANK_TIERS[0]!;
   const selectedIndex = rankTierIndexOf(selectedConfig.tier);
   const selectedVisual = rankTierVisual(selectedConfig.tier);
+  const selectedBands = getTierDivisionBands(selectedConfig.tier, rank.xp);
   const selectedReached = selectedIndex < currentIndex;
   const selectedCurrent = selectedIndex === currentIndex;
   const selectedGap = Math.max(0, selectedConfig.minXp - rank.xp);
@@ -134,7 +137,9 @@ export function RankTierRoadmap({
                             : "text-muted",
                       )}
                     >
-                      {rankTierLabel(tier.tier, isVi)}
+                      {isCurrent
+                        ? rankTierWithDivisionLabel(tier.tier, currentDivision.division, isVi)
+                        : rankTierLabel(tier.tier, isVi)}
                     </span>
                     <span className="mt-0.5 font-mono text-[9px] text-muted tabular-nums">
                       {tier.minXp.toLocaleString("en-US")}
@@ -149,99 +154,144 @@ export function RankTierRoadmap({
 
       {/* Interactive Prestige Preview Bar */}
       <div
-        className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition-colors"
+        className="mt-3 rounded-2xl border px-4 py-3 transition-colors"
         style={{
           borderColor: tint(selectedVisual.hex, 34),
           backgroundImage: `linear-gradient(135deg, ${tint(selectedVisual.hex, 12)}, transparent 70%)`,
         }}
       >
-        <div className="flex min-w-0 items-center gap-3.5">
-          <RankMedal
-            tier={selectedConfig.tier}
-            size={54}
-            state={
-              selectedReached
-                ? "reached"
-                : selectedCurrent
-                  ? "current"
-                  : selectedIndex === currentIndex + 1
-                    ? "next"
-                    : "locked"
-            }
-          />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className={cn("font-display text-[20px] leading-tight", selectedVisual.text)}>
-                {rankTierLabel(selectedConfig.tier, isVi)}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3.5">
+            <RankMedal
+              tier={selectedConfig.tier}
+              size={54}
+              state={
+                selectedReached
+                  ? "reached"
+                  : selectedCurrent
+                    ? "current"
+                    : selectedIndex === currentIndex + 1
+                      ? "next"
+                      : "locked"
+              }
+            />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className={cn("font-display text-[20px] leading-tight", selectedVisual.text)}>
+                  {selectedCurrent
+                    ? rankTierWithDivisionLabel(selectedConfig.tier, currentDivision.division, isVi)
+                    : rankTierLabel(selectedConfig.tier, isVi)}
+                </p>
+                <span className="rounded-full border border-line/80 bg-surface/80 px-2 py-0.5 font-mono text-[10px] text-muted tabular-nums">
+                  {selectedConfig.maxXp === null
+                    ? `${selectedConfig.minXp.toLocaleString("en-US")}+ XP`
+                    : `${selectedConfig.minXp.toLocaleString("en-US")}–${selectedConfig.maxXp.toLocaleString("en-US")} XP`}
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11.5px] text-ink-soft">
+                {selectedCurrent ? (
+                  isVi
+                    ? "Bạn đang đứng tại bậc hạng này — giữ nhịp mỗi ngày để thăng đoàn IV → III → II → I."
+                    : "You are standing on this tier — keep your pace to climb divisions IV → III → II → I."
+                ) : selectedReached ? (
+                  isVi
+                    ? "Bạn đã chinh phục và vượt qua mốc hạng này trong mùa hiện tại."
+                    : "You have already conquered and surpassed this tier this season."
+                ) : isVi ? (
+                  <>
+                    Còn{" "}
+                    <strong className={cn("font-semibold tabular-nums", selectedVisual.text)}>
+                      {selectedGap.toLocaleString(locale)} XP
+                    </strong>{" "}
+                    nữa để chạm mốc{" "}
+                    <span className="text-muted">
+                      (≈ {estimatedDays} ngày nếu giữ nhịp {safeCap} XP/ngày)
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <strong className={cn("font-semibold tabular-nums", selectedVisual.text)}>
+                      {selectedGap.toLocaleString(locale)} XP
+                    </strong>{" "}
+                    away{" "}
+                    <span className="text-muted">
+                      (≈ {estimatedDays} day{estimatedDays === 1 ? "" : "s"} at {safeCap} XP/day pace)
+                    </span>
+                  </>
+                )}
               </p>
-              <span className="rounded-full border border-line/80 bg-surface/80 px-2 py-0.5 font-mono text-[10px] text-muted tabular-nums">
-                {selectedConfig.maxXp === null
-                  ? `${selectedConfig.minXp.toLocaleString("en-US")}+ XP`
-                  : `${selectedConfig.minXp.toLocaleString("en-US")}–${selectedConfig.maxXp.toLocaleString("en-US")} XP`}
-              </span>
             </div>
-            <p className="mt-0.5 text-[11.5px] text-ink-soft">
-              {selectedCurrent ? (
-                isVi
-                  ? "Bạn đang đứng tại bậc hạng này — giữ nhịp mỗi ngày để bứt phá lên mốc tiếp theo."
-                  : "You are standing on this tier — keep your daily pace to break into the next one."
-              ) : selectedReached ? (
-                isVi
-                  ? "Bạn đã chinh phục và vượt qua mốc hạng này trong mùa hiện tại."
-                  : "You have already conquered and surpassed this tier this season."
-              ) : isVi ? (
-                <>
-                  Còn{" "}
-                  <strong className={cn("font-semibold tabular-nums", selectedVisual.text)}>
-                    {selectedGap.toLocaleString(locale)} XP
-                  </strong>{" "}
-                  nữa để chạm mốc{" "}
-                  <span className="text-muted">
-                    (≈ {estimatedDays} ngày nếu giữ nhịp {safeCap} XP/ngày)
-                  </span>
-                </>
-              ) : (
-                <>
-                  <strong className={cn("font-semibold tabular-nums", selectedVisual.text)}>
-                    {selectedGap.toLocaleString(locale)} XP
-                  </strong>{" "}
-                  away{" "}
-                  <span className="text-muted">
-                    (≈ {estimatedDays} day{estimatedDays === 1 ? "" : "s"} at {safeCap} XP/day cap)
-                  </span>
-                </>
-              )}
-            </p>
           </div>
+
+          <span
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-medium",
+              selectedCurrent
+                ? cn(selectedVisual.border, selectedVisual.soft, selectedVisual.text)
+                : selectedReached
+                  ? "border-success/40 bg-success/10 text-success"
+                  : "border-line bg-surface/80 text-muted",
+            )}
+          >
+            {selectedCurrent ? (
+              <>
+                <Sparkles className="size-3" aria-hidden />
+                {isVi ? "Bậc hiện tại" : "Current tier"}
+              </>
+            ) : selectedReached ? (
+              <>
+                <Check className="size-3" aria-hidden />
+                {isVi ? "Đã chinh phục" : "Conquered"}
+              </>
+            ) : (
+              <>
+                <Lock className="size-3 opacity-75" aria-hidden />
+                {isVi ? `Mục tiêu bậc ${selectedIndex + 1}/10` : `Goal tier ${selectedIndex + 1}/10`}
+              </>
+            )}
+          </span>
         </div>
 
-        <span
-          className={cn(
-            "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-medium",
-            selectedCurrent
-              ? cn(selectedVisual.border, selectedVisual.soft, selectedVisual.text)
-              : selectedReached
-                ? "border-success/40 bg-success/10 text-success"
-                : "border-line bg-surface/80 text-muted",
-          )}
-        >
-          {selectedCurrent ? (
-            <>
-              <Sparkles className="size-3" aria-hidden />
-              {isVi ? "Bậc hiện tại" : "Current tier"}
-            </>
-          ) : selectedReached ? (
-            <>
-              <Check className="size-3" aria-hidden />
-              {isVi ? "Đã chinh phục" : "Conquered"}
-            </>
-          ) : (
-            <>
-              <Lock className="size-3 opacity-75" aria-hidden />
-              {isVi ? `Mục tiêu bậc ${selectedIndex + 1}/10` : `Goal tier ${selectedIndex + 1}/10`}
-            </>
-          )}
-        </span>
+        {selectedBands.length > 0 ? (
+          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line/50 pt-3 sm:grid-cols-4">
+            {selectedBands.map((band) => (
+              <div
+                key={band.division}
+                className={cn(
+                  "rounded-xl border px-2.5 py-2 text-[11px]",
+                  band.state === "current"
+                    ? cn(selectedVisual.border, selectedVisual.soft)
+                    : band.state === "reached"
+                      ? "border-success/35 bg-success/8"
+                      : "border-line/70 bg-surface/65",
+                )}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span
+                    className={cn(
+                      "font-semibold",
+                      band.state === "current"
+                        ? selectedVisual.text
+                        : band.state === "reached"
+                          ? "text-success"
+                          : "text-ink-soft",
+                    )}
+                  >
+                    {rankTierWithDivisionLabel(selectedConfig.tier, band.division, isVi)}
+                  </span>
+                  {band.state === "reached" ? (
+                    <Check className="size-3 text-success" aria-hidden />
+                  ) : band.state === "current" ? (
+                    <Sparkles className={cn("size-3", selectedVisual.text)} aria-hidden />
+                  ) : null}
+                </div>
+                <p className="mt-0.5 font-mono text-[10px] text-muted tabular-nums">
+                  {band.minXp.toLocaleString("en-US")}–{band.maxXp.toLocaleString("en-US")} XP
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : null}
       </div>
     </section>
   );

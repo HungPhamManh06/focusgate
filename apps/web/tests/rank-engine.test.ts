@@ -6,9 +6,12 @@ import {
   calculateDomainStats,
   calculateQuestXp,
   getNextRankXp,
+  getRankDivisionProgress,
   getRankFromXp,
   getRankProgress,
   getSeasonProgress,
+  getTierDivisionBands,
+  tierHasDivisions,
 } from "../lib/domain/rank-engine.ts";
 import {
   DEFAULT_RANK_SEASON_DAYS,
@@ -241,6 +244,69 @@ describe("rank economy (TFT 10-tier ladder)", () => {
       assert.equal(entry.maxXp, RANK_TIERS[index + 1]!.minXp - 1);
       assert.ok(entry.maxXp !== null && entry.maxXp >= entry.minXp);
     }
+  });
+});
+
+describe("LoL-style rank divisions (IV -> I)", () => {
+  it("splits Iron..Diamond into 4 contiguous bands (IV, III, II, I) and keeps Apex tiers undivided", () => {
+    for (const tier of RANK_TIERS) {
+      const bands = getTierDivisionBands(tier.tier, 0);
+      if (tier.tier === "master" || tier.tier === "grandmaster" || tier.tier === "challenger") {
+        assert.equal(tierHasDivisions(tier.tier), false);
+        assert.equal(bands.length, 0);
+        continue;
+      }
+      assert.equal(tierHasDivisions(tier.tier), true);
+      assert.equal(bands.length, 4);
+      assert.deepEqual(
+        bands.map((b) => b.division),
+        ["IV", "III", "II", "I"],
+      );
+      assert.equal(bands[0]!.minXp, tier.minXp);
+      assert.equal(bands[3]!.maxXp, tier.maxXp);
+      for (let i = 0; i < 3; i += 1) {
+        assert.equal(bands[i]!.maxXp + 1, bands[i + 1]!.minXp);
+      }
+    }
+  });
+
+  it("maps Bronze 390 XP to Bronze I with 60 XP remaining to Silver IV", () => {
+    const progress = getRankDivisionProgress(390);
+    assert.equal(progress.tier, "bronze");
+    assert.equal(progress.division, "I");
+    assert.equal(progress.nextTier, "silver");
+    assert.equal(progress.nextDivision, "IV");
+    assert.equal(progress.nextMinXp, 450);
+    assert.equal(progress.xpToNextStep, 60);
+    assert.equal(progress.isMaxRank, false);
+  });
+
+  it("promotes within a tier (Iron IV -> Iron III) and across Diamond I -> Master -> Challenger", () => {
+    const ironStart = getRankDivisionProgress(0);
+    assert.equal(ironStart.tier, "iron");
+    assert.equal(ironStart.division, "IV");
+    assert.equal(ironStart.nextTier, "iron");
+    assert.equal(ironStart.nextDivision, "III");
+    assert.equal(ironStart.xpToNextStep, 50);
+
+    const diamondOne = getRankDivisionProgress(2600);
+    assert.equal(diamondOne.tier, "diamond");
+    assert.equal(diamondOne.division, "I");
+    assert.equal(diamondOne.nextTier, "master");
+    assert.equal(diamondOne.nextDivision, null);
+    assert.equal(diamondOne.xpToNextStep, 50);
+
+    const master = getRankDivisionProgress(2700);
+    assert.equal(master.tier, "master");
+    assert.equal(master.division, null);
+    assert.equal(master.nextTier, "grandmaster");
+    assert.equal(master.nextDivision, null);
+
+    const challenger = getRankDivisionProgress(3500);
+    assert.equal(challenger.tier, "challenger");
+    assert.equal(challenger.division, null);
+    assert.equal(challenger.isMaxRank, true);
+    assert.equal(challenger.xpToNextStep, null);
   });
 });
 

@@ -2,8 +2,9 @@ import type { RankChallengeOverview, RankProgress } from "@focusgate/shared-cont
 import { ArrowUpRight, Flame, ListChecks, Sparkles, Timer } from "lucide-react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
+import { getRankDivisionProgress } from "@/lib/domain/rank-engine";
 import { cn } from "@/lib/utils";
-import { rankTierLabel } from "./rank-labels";
+import { rankTierWithDivisionLabel } from "./rank-labels";
 import { rankTierVisual } from "./rank-visuals";
 
 /**
@@ -25,8 +26,13 @@ export function RankClimbAccelerator({
   isVi: boolean;
 }) {
   const locale = isVi ? "vi-VN" : "en-US";
-  const nextVisual = rank.nextTier ? rankTierVisual(rank.nextTier) : rankTierVisual(rank.tier);
-  const nextLabel = rank.nextTier ? rankTierLabel(rank.nextTier, isVi) : rankTierLabel(rank.tier, isVi);
+  const division = getRankDivisionProgress(rank.xp);
+  const nextVisual = division.nextTier
+    ? rankTierVisual(division.nextTier)
+    : rankTierVisual(rank.tier);
+  const nextLabel = division.nextTier
+    ? rankTierWithDivisionLabel(division.nextTier, division.nextDivision, isVi)
+    : rankTierWithDivisionLabel(rank.tier, division.division, isVi);
 
   const isUnlimitedCap = challenges.dailyCap <= 0;
   const dailyRemainingCap = isUnlimitedCap
@@ -54,11 +60,11 @@ export function RankClimbAccelerator({
               {isVi ? "Đích tiếp theo" : "Next target"}
             </p>
             <p className={cn("mt-1 font-display text-[19px] leading-tight tabular-nums", nextVisual.text)}>
-              {rank.isMaxTier
+              {division.isMaxRank
                 ? isVi
                   ? "Đỉnh Thách đấu"
                   : "Challenger Peak"
-                : `${(rank.xpToNextTier ?? 0).toLocaleString(locale)} XP → ${nextLabel}`}
+                : `${(division.xpToNextStep ?? 0).toLocaleString(locale)} XP → ${nextLabel}`}
             </p>
           </div>
 

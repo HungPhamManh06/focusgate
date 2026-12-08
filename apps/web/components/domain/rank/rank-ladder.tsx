@@ -3,8 +3,9 @@ import { Check, Lock } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { RANK_TIERS } from "@/lib/domain/rank-config";
+import { getRankDivisionProgress } from "@/lib/domain/rank-engine";
 import { cn } from "@/lib/utils";
-import { rankTierLabel } from "./rank-labels";
+import { rankTierLabel, rankTierWithDivisionLabel } from "./rank-labels";
 import { RankMedal, rankTierIndexOf, rankTierVisual } from "./rank-visuals";
 
 /**
@@ -22,6 +23,7 @@ export function RankLadder({
   const tiers = [...RANK_TIERS].reverse();
   const locale = isVi ? "vi-VN" : "en-US";
   const currentIndex = rankTierIndexOf(rank.tier);
+  const currentDivision = getRankDivisionProgress(rank.xp);
   const peakXp = RANK_TIERS[RANK_TIERS.length - 1]?.minXp ?? 0;
   const percentToPeak =
     peakXp > 0 ? Math.min(100, Math.max(0, Math.round((rank.xp / peakXp) * 100))) : 100;
@@ -112,8 +114,13 @@ export function RankLadder({
                       )}
                     >
                       <span className={cn((isCurrent || isApex) && visual.text)}>
-                        {rankTierLabel(tier.tier, isVi)}
+                        {isCurrent
+                          ? rankTierWithDivisionLabel(tier.tier, currentDivision.division, isVi)
+                          : rankTierLabel(tier.tier, isVi)}
                       </span>
+                      {!isApex && !isCurrent ? (
+                        <span className="ml-1.5 font-mono text-[9.5px] text-muted">IV–I</span>
+                      ) : null}
                     </span>
 
                     {isCurrent ? (
