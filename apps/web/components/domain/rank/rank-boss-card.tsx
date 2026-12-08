@@ -1,5 +1,6 @@
 import type { RankBoss } from "@focusgate/shared-contracts";
-import { Flame, ShieldCheck, Skull, Swords, Timer } from "lucide-react";
+import { Flame, ShieldCheck, Swords, Timer } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { Progress, ProgressRing } from "@/components/ui/progress";
@@ -54,14 +55,29 @@ export function RankBossCard({
             stroke={6}
             label={isVi ? "Máu còn lại của trùm" : "Boss remaining health"}
           >
-            {defeated ? (
-              <ShieldCheck className="size-7 text-success" aria-hidden />
-            ) : (
-              <Skull className="size-7 text-danger" aria-hidden />
-            )}
-            <span className="mt-0.5 text-[10px] font-medium tabular-nums text-muted">
-              {percent}%
-            </span>
+            <div className="relative size-[84px] overflow-hidden rounded-full border border-danger/30 bg-surface-2">
+              <Image
+                src="/rank/boss.jpg"
+                alt={rankChallengeTitle(boss.title, boss.titleVi, isVi)}
+                fill
+                sizes="84px"
+                unoptimized
+                draggable={false}
+                className={cn(
+                  "object-cover object-[68%_38%] select-none transition-all",
+                  defeated && "opacity-45 grayscale",
+                  expired && "opacity-55 grayscale",
+                )}
+              />
+              {defeated ? (
+                <div className="absolute inset-0 flex items-center justify-center bg-success/25">
+                  <ShieldCheck className="size-7 text-success drop-shadow" aria-hidden />
+                </div>
+              ) : null}
+              <span className="absolute right-0 bottom-0 left-0 bg-black/65 py-0.5 text-center text-[10px] font-semibold text-white tabular-nums backdrop-blur-[1px]">
+                {percent}%
+              </span>
+            </div>
           </ProgressRing>
 
           <div className="min-w-0">

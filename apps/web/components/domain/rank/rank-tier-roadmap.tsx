@@ -58,7 +58,7 @@ export function RankTierRoadmap({
             className="label-xs flex items-center gap-1.5 text-muted"
           >
             <Compass className="size-3.5 text-accent" aria-hidden />
-            {isVi ? "Lộ trình 10 bậc TFT" : "10-Tier Climb Roadmap"}
+            {isVi ? "Lộ trình 10 bậc rank" : "10-Tier Rank Roadmap"}
           </p>
           <p className="mt-0.5 text-[12px] text-muted">
             {isVi
