@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import type { RankAchievementEntry } from "@focusgate/shared-contracts";
+import { Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { achievementDescription, achievementTitle } from "./rank-achievement-format";
 import { RankAchievementCard } from "./rank-achievement-card";
 
 type FilterId =
@@ -62,58 +64,90 @@ export function RankAchievementGrid({
   isVi: boolean;
 }) {
   const [filter, setFilter] = useState<FilterId>("all");
+  const [query, setQuery] = useState("");
+  const normalizedQuery = query.trim().toLowerCase();
 
-  const counts = useMemo(
-    () => ({
-      all: achievements.length,
-      unlocked: achievements.filter((entry) => entry.progress.status === "unlocked").length,
-      locked: achievements.filter((entry) => entry.progress.status === "locked").length,
-    }),
-    [achievements],
-  );
+  const counts = useMemo(() => {
+    const map = {} as Record<FilterId, number>;
+    for (const item of FILTERS) {
+      map[item.id] = achievements.filter((entry) => matches(entry, item.id)).length;
+    }
+    return map;
+  }, [achievements]);
 
   const visible = useMemo(
-    () => achievements.filter((entry) => matches(entry, filter)),
-    [achievements, filter],
+    () =>
+      achievements.filter((entry) => {
+        if (!matches(entry, filter)) return false;
+        if (!normalizedQuery) return true;
+        const haystack = [
+          achievementTitle(entry.definition, isVi),
+          achievementDescription(entry.definition, isVi),
+          entry.definition.title,
+          entry.definition.titleVi ?? "",
+        ]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(normalizedQuery);
+      }),
+    [achievements, filter, normalizedQuery, isVi],
   );
 
   return (
     <div>
-      <div
-        role="group"
-        aria-label={isVi ? "Lọc thành tựu" : "Filter achievements"}
-        className="-mx-1 flex flex-wrap gap-1.5 px-1"
-      >
-        {FILTERS.map((item) => {
-          const active = filter === item.id;
-          const count =
-            item.id === "all"
-              ? counts.all
-              : item.id === "unlocked"
-                ? counts.unlocked
-                : item.id === "locked"
-                  ? counts.locked
-                  : null;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setFilter(item.id)}
-              className={cn(
-                "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
-                active
-                  ? "border-accent/40 bg-accent-soft text-accent"
-                  : "border-line bg-surface text-muted hover:border-accent/30 hover:text-ink",
-              )}
-            >
-              {isVi ? item.vi : item.en}
-              {count !== null ? (
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          role="group"
+          aria-label={isVi ? "Lọc thành tựu" : "Filter achievements"}
+          className="-mx-1 flex flex-wrap gap-1.5 px-1"
+        >
+          {FILTERS.map((item) => {
+            const active = filter === item.id;
+            const count = counts[item.id];
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setFilter(item.id)}
+                className={cn(
+                  "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                  active
+                    ? "border-accent/40 bg-accent-soft text-accent"
+                    : "border-line bg-surface text-muted hover:border-accent/30 hover:text-ink",
+                )}
+              >
+                {isVi ? item.vi : item.en}
                 <span className="tabular-nums opacity-70">{count}</span>
-              ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="relative w-full shrink-0 sm:w-56">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted"
+            aria-hidden
+          />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={isVi ? "Tìm thành tựu…" : "Search achievements…"}
+            aria-label={isVi ? "Tìm thành tựu" : "Search achievements"}
+            className="h-8 w-full rounded-full border border-line bg-surface pr-8 pl-8 text-[12px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label={isVi ? "Xóa từ khóa" : "Clear search"}
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted hover:text-ink"
+            >
+              <X className="size-3.5" aria-hidden />
             </button>
-          );
-        })}
+          ) : null}
+        </div>
       </div>
 
       <p aria-live="polite" className="mt-3 text-[11px] text-muted">

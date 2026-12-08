@@ -10,6 +10,28 @@ import {
 import { rankAchievementCategoryLabel, rankUnlockRarityLabel } from "./rank-labels";
 import { RankAchievementDetail } from "./rank-achievement-detail";
 
+const RARITY_STYLE: Record<
+  NonNullable<RankAchievementEntry["unlock"]>["rarity"],
+  { hex: string; pill: string }
+> = {
+  common: {
+    hex: "#64748B",
+    pill: "border-slate-500/25 bg-slate-500/10 text-slate-600 dark:text-slate-300",
+  },
+  rare: {
+    hex: "#0EA5E9",
+    pill: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  },
+  epic: {
+    hex: "#A855F7",
+    pill: "border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300",
+  },
+  legendary: {
+    hex: "#F59E0B",
+    pill: "border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300",
+  },
+};
+
 /**
  * One achievement tile.
  *
@@ -28,6 +50,8 @@ export function RankAchievementCard({
   const { definition, progress, unlock } = entry;
   const unlocked = progress.status === "unlocked";
   const reward = describeAchievementReward(entry, isVi);
+  const rarity = unlock ? RARITY_STYLE[unlock.rarity] : null;
+  const glowHex = unlock?.color || rarity?.hex || "#10B981";
   // Unlocked season achievements keep a visible record; unlocked lifetime ones
   // are permanent. The bar is always the unlock-time snapshot.
   const percent = unlocked && progress.progress !== null
@@ -37,19 +61,34 @@ export function RankAchievementCard({
   return (
     <article
       className={cn(
-        "relative flex flex-col overflow-hidden rounded-[16px] border bg-surface p-4 transition-colors",
+        "relative flex h-full flex-col overflow-hidden rounded-[16px] border bg-surface p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm",
         unlocked
           ? "border-success/35 bg-success-soft/15"
           : "border-line hover:border-accent/30",
       )}
+      style={
+        unlocked
+          ? {
+              backgroundImage: `radial-gradient(90% 110% at 100% 0%, color-mix(in srgb, ${glowHex} 14%, transparent), transparent 65%)`,
+              borderColor: `color-mix(in srgb, ${glowHex} 34%, transparent)`,
+            }
+          : undefined
+      }
     >
       <div className="flex items-start gap-3">
         <span
           className={cn(
             "flex size-10 shrink-0 items-center justify-center rounded-xl border text-[17px]",
-            unlocked ? "border-success/35 bg-surface" : "border-line bg-surface-2/60",
+            unlocked ? "border-success/35 bg-surface shadow-xs" : "border-line bg-surface-2/60",
           )}
-          style={unlocked && unlock ? { color: unlock.color } : undefined}
+          style={
+            unlocked && unlock
+              ? {
+                  color: unlock.color,
+                  borderColor: `color-mix(in srgb, ${glowHex} 38%, transparent)`,
+                }
+              : undefined
+          }
           aria-hidden
         >
           {unlock ? unlock.icon : unlocked ? "✦" : <Lock className="size-4 text-muted" />}
@@ -77,10 +116,16 @@ export function RankAchievementCard({
             )}
           </div>
 
-          <p className="mt-1 text-[10.5px] font-medium uppercase tracking-wide text-muted">
-            {rankAchievementCategoryLabel(definition.category, isVi)}
-            {unlock ? ` · ${rankUnlockRarityLabel(unlock.rarity, isVi)}` : ""}
-          </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+            <span className="font-medium uppercase tracking-wide text-muted">
+              {rankAchievementCategoryLabel(definition.category, isVi)}
+            </span>
+            {unlock && rarity ? (
+              <span className={cn("rounded-full border px-1.5 py-px font-medium", rarity.pill)}>
+                {rankUnlockRarityLabel(unlock.rarity, isVi)}
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
 

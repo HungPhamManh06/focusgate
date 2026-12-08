@@ -1,5 +1,6 @@
 package com.focusgate.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,6 +72,7 @@ fun QuickStatsSheetContent(
 
         Spacer(Modifier.height(14.dp))
 
+        val dayRate = if (totalToday > 0) (completedToday * 100) / totalToday else null
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -86,7 +89,8 @@ fun QuickStatsSheetContent(
             )
             StatPillBox(
                 label = if (isVi) "Tỷ lệ ngày" else "Day Rate",
-                value = if (totalToday > 0) "${(completedToday * 100) / totalToday}%" else "—",
+                value = if (dayRate != null) "$dayRate%" else "—",
+                accentColor = if (dayRate != null && dayRate >= 80) Color(0xFF10B981) else primaryColor,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -298,24 +302,34 @@ private fun StatPillBox(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    accentColor: Color? = null,
 ) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.Start,
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        border = BorderStroke(
+            width = 0.75.dp,
+            color = accentColor?.copy(alpha = 0.30f)
+                ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+        ),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 2.dp),
-        )
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.Start,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = accentColor ?: MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
     }
 }

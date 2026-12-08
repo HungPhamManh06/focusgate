@@ -1,6 +1,7 @@
 package com.focusgate.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -10,10 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -25,12 +27,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
 /**
- * FocusGate 18.0: Collapsible Permission Health Card on Android GUARD tab.
- * Auto-collapses into a compact emerald shield pill once all 3/3 permissions are granted.
+ * FocusGate 18.0 / v44.0: Collapsible Permission Health Card on Android GUARD tab.
+ * Auto-collapses into a compact emerald shield surface once all 3/3 permissions are granted.
  */
 @Composable
 fun PermissionHealthCard(
@@ -49,34 +52,57 @@ fun PermissionHealthCard(
     val allReady = readyCount == items.size
     val progress = readyCount.toFloat() / items.size.toFloat()
     var expanded by remember(allReady) { mutableStateOf(!allReady) }
+    val emeraldAccent = Color(0xFF10B981)
+    val statusAccent = if (allReady) emeraldAccent else MaterialTheme.colorScheme.primary
 
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
             .clickable { if (allReady) expanded = !expanded },
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (allReady) emeraldAccent.copy(alpha = 0.38f) else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+        ),
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (allReady) {
-                            if (isVi) "✓ Bảo vệ toàn diện (3/3)" else "✓ Full Protection Active (3/3)"
-                        } else {
-                            if (isVi) "Sức khỏe Quyền Bảo vệ ($readyCount/3)" else "Protection Health ($readyCount/3)"
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (allReady) Color(0xFF047857) else MaterialTheme.colorScheme.onSurface,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = if (allReady) {
+                                if (isVi) "Bảo vệ toàn diện" else "Full Protection Active"
+                            } else {
+                                if (isVi) "Sức khỏe Quyền Bảo vệ" else "Protection Health"
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (allReady) emeraldAccent else MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "$readyCount/${items.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusAccent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(statusAccent.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
                     if (allReady && !expanded) {
                         Text(
                             text = if (isVi) "Tất cả quyền đã sẵn sàng · Chạm để xem chi tiết" else "All permissions ready · Tap to view details",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 2.dp),
                         )
                     }
                 }
@@ -95,21 +121,23 @@ fun PermissionHealthCard(
 
             AnimatedVisibility(visible = expanded || !allReady) {
                 Column {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     LinearProgressIndicator(
                         progress = { progress },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(999.dp)),
-                        color = if (allReady) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
+                        color = statusAccent,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                        strokeCap = StrokeCap.Round,
                     )
                     Spacer(Modifier.height(10.dp))
                     items.forEach { (label, ok) ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 3.dp),
+                                .padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -119,6 +147,7 @@ fun PermissionHealthCard(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                             )
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = if (ok) {
                                     if (isVi) "✓ Đã cấp" else "✓ Ready"
@@ -127,11 +156,11 @@ fun PermissionHealthCard(
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (ok) Color(0xFF10B981) else MaterialTheme.colorScheme.error,
+                                color = if (ok) emeraldAccent else MaterialTheme.colorScheme.error,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(
-                                        if (ok) Color(0xFF10B981).copy(alpha = 0.14f)
+                                        if (ok) emeraldAccent.copy(alpha = 0.14f)
                                         else MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
                                     )
                                     .padding(horizontal = 9.dp, vertical = 3.dp),
