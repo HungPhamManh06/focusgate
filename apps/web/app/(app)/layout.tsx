@@ -15,6 +15,7 @@ import { MobileNav } from "@/components/shell/mobile-nav";
 import { Sidebar } from "@/components/shell/sidebar";
 import { CommandPalette } from "@/components/shell/command-palette";
 import { AmbientVisualShell } from "@/components/shell/ambient-visual-shell";
+import { VisionGateBackdrop } from "@/components/shell/vision-gate-backdrop";
 import { AiAssistantDrawer } from "@/components/shell/ai-assistant-drawer";
 import { BrainDumpDrawer } from "@/components/shell/brain-dump-drawer";
 import { FloatingFocusPill } from "@/components/shell/floating-focus-pill";
@@ -87,6 +88,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <LanguageProvider language={language}>
       <ToastProvider>
       <AmbientVisualShell gateUnlocked={gateUnlocked} />
+      <VisionGateBackdrop gateUnlocked={gateUnlocked} />
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-xl focus:border focus:border-accent focus:bg-surface focus:px-4 focus:py-2 focus:text-[12.5px] focus:font-medium focus:text-ink focus:shadow-lift"
@@ -94,7 +96,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         {isVi ? "Chuyển tới nội dung chính" : "Skip to main content"}
       </a>
 
-      <div className="min-h-screen lg:grid lg:grid-cols-[var(--sidebar-w,250px)_minmax(0,1fr)]">
+      <div className="relative z-10 min-h-screen lg:grid lg:grid-cols-[var(--sidebar-w,250px)_minmax(0,1fr)]">
         <Sidebar
           displayName={effectiveDisplayName}
           availableMinutes={walletSummaryResult.minutes}

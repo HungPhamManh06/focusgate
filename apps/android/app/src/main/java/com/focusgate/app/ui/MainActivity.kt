@@ -3,8 +3,10 @@ package com.focusgate.app.ui
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,16 +34,28 @@ class MainActivity : ComponentActivity() {
                 if (autoNight && (hour >= 22 || hour < 6)) "obsidian" else themePreset
             }
             FocusGateTheme(preset = effectivePreset) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    FocusGateRoot(
-                        openAddTaskOnLaunch = openAddTask,
-                        startQuickFocusOnLaunch = startQuickFocus,
-                        themePreset = effectivePreset,
-                        onThemePresetChange = { next ->
-                            AgentPreferences.setAppThemePreset(context, next)
-                            themePreset = next
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (effectivePreset == "smarthome") {
+                        VisionParticleBackdrop(modifier = Modifier.fillMaxSize())
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = if (effectivePreset == "smarthome") {
+                            Color.Transparent
+                        } else {
+                            androidx.compose.material3.MaterialTheme.colorScheme.background
                         },
-                    )
+                    ) {
+                        FocusGateRoot(
+                            openAddTaskOnLaunch = openAddTask,
+                            startQuickFocusOnLaunch = startQuickFocus,
+                            themePreset = effectivePreset,
+                            onThemePresetChange = { next ->
+                                AgentPreferences.setAppThemePreset(context, next)
+                                themePreset = next
+                            },
+                        )
+                    }
                 }
             }
         }

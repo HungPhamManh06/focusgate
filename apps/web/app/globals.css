@@ -175,13 +175,13 @@
 }
 
 :root[data-preset="smarthome"] {
-  --canvas: #1f1d1b;
-  --surface: rgba(44, 41, 38, 0.78);
-  --surface-2: rgba(255, 255, 255, 0.06);
+  --canvas: #040507;
+  --surface: rgba(24, 25, 30, 0.42);
+  --surface-2: rgba(255, 255, 255, 0.065);
   --ink: #fafaf9;
   --ink-soft: #e7e5e4;
-  --muted: #a8a29e;
-  --line: rgba(255, 255, 255, 0.13);
+  --muted: #b5b0aa;
+  --line: rgba(255, 255, 255, 0.16);
   --accent: #2dd4bf;
   --accent-strong: #14b8a6;
   --accent-soft: rgba(45, 212, 191, 0.16);
@@ -189,22 +189,34 @@
   --success-soft: rgba(163, 230, 53, 0.15);
   --danger: #fb7185;
   --danger-soft: rgba(251, 113, 133, 0.16);
-  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.09) inset, 0 14px 36px -18px rgb(0 0 0 / 0.72);
-  --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.14) inset, 0 24px 54px -22px rgb(0 0 0 / 0.84);
+  --shadow-card:
+    0 1px 0 rgb(255 255 255 / 0.18) inset,
+    0 18px 44px -22px rgb(0 0 0 / 0.78);
+  --shadow-lift:
+    0 1px 0 rgb(255 255 255 / 0.24) inset,
+    0 26px 60px -24px rgb(0 0 0 / 0.88);
   color-scheme: dark;
 }
 
 :root[data-preset="smarthome"] body {
-  background-image:
-    radial-gradient(75% 60% at 80% 6%, rgba(45, 212, 191, 0.16), transparent 60%),
-    radial-gradient(60% 55% at 12% 92%, rgba(163, 230, 53, 0.11), transparent 60%);
-  background-size: cover;
-  background-attachment: fixed;
+  background-color: #040507;
+  background-image: none;
 }
 
-:root[data-preset="smarthome"] .surface-card {
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+:root[data-preset="smarthome"] .surface-card,
+:root[data-preset="smarthome"] [data-slot="card"],
+:root[data-preset="smarthome"] aside,
+:root[data-preset="smarthome"] header {
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+}
+
+:root[data-preset="smarthome"] .surface-card,
+:root[data-preset="smarthome"] [data-slot="card"] {
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 18px 44px -22px rgba(0, 0, 0, 0.78);
 }
 
 @layer base {
