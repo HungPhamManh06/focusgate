@@ -26,7 +26,7 @@ import { isNavActive, navItems } from "./nav-items";
 
 const QUICK_THEMES = [
   { id: "crimson", label: "Crimson", isDark: false, dot: "#b91c1c" },
-  { id: "espresso", label: "Espresso", isDark: true, dot: "#28181a" },
+  { id: "espresso", label: "Soft Moss", isDark: true, dot: "#86efac" },
   { id: "obsidian", label: "Obsidian OLED", isDark: true, dot: "#09090d" },
   { id: "matcha", label: "Kyoto Matcha", isDark: false, dot: "#2d6a4f" },
   { id: "nordic", label: "Nordic Slate", isDark: false, dot: "#2563eb" },

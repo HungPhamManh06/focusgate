@@ -251,9 +251,9 @@ export function CommandPalette() {
       },
       {
         id: "act-theme-espresso",
-        labelEn: "Theme: Midnight Espresso",
-        labelVi: "Giao diện: Espresso Đêm Đỏ",
-        keywords: "theme espresso dark night",
+        labelEn: "Theme: Soft Moss Night",
+        labelVi: "Giao diện: Xanh Lá Nhạt Đêm",
+        keywords: "theme moss green light green espresso dark night",
         icon: Palette,
         run: () => {
           applyThemePreset("espresso");

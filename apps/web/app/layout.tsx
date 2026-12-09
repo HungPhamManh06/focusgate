@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/newsreader";
+import { FrostgateBackdrop } from "@/components/shell/frostgate-backdrop";
+import { MatchaVideoBackdrop } from "@/components/shell/matcha-video-backdrop";
+import { MossTerrariumBackdrop } from "@/components/shell/moss-terrarium-backdrop";
 import { VisionGateBackdrop } from "@/components/shell/vision-gate-backdrop";
 import "./globals.css";
 
@@ -22,10 +25,17 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
+        <link
+          rel="stylesheet"
+          href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap"
+        />
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
       </head>
       <body>
         <VisionGateBackdrop />
+        <FrostgateBackdrop />
+        <MatchaVideoBackdrop />
+        <MossTerrariumBackdrop />
         {children}
       </body>
     </html>

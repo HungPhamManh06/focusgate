@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 
 const PRESETS = [
   { id: "crimson", isDark: false, dot: "#b91c1c", label: "Crimson" },
-  { id: "espresso", isDark: true, dot: "#28181a", label: "Espresso" },
+  { id: "espresso", isDark: true, dot: "#86efac", label: "Soft Moss" },
   { id: "matcha", isDark: false, dot: "#2d6a4f", label: "Kyoto Matcha" },
   { id: "nordic", isDark: false, dot: "#2563eb", label: "Nordic Slate" },
   { id: "wellness", isDark: true, dot: "#1546a0", label: "Liquid Glass" },
