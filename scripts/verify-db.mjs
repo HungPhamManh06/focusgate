@@ -58,6 +58,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000030_rank_tft_10_tiers.sql",
   "supabase/migrations/20260101000031_rank_boss_universal_damage.sql",
   "supabase/migrations/20260101000032_rank_unlimited_xp_and_boss_target.sql",
+  "supabase/migrations/20260101000033_season_recap_avatar_frames.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -4133,6 +4134,8 @@ const clientRankRpcSignatures = [
   "public.rpc_get_rank_overview_readonly()",
   "public.rpc_get_rank_challenges_readonly()",
   "public.rpc_set_rank_boss_target(integer)",
+  "public.rpc_get_rank_season_recaps()",
+  "public.rpc_equip_rank_frame(uuid)",
 ];
 const clientRankGrants = await asSuperuser(async () => {
   const rows = [];

@@ -354,9 +354,24 @@ export function mapRankEquippedIdentity(payload: unknown): RankEquippedIdentity 
     };
   };
 
+  const readFrame = (value: unknown): RankEquippedIdentity["frame"] => {
+    if (value === null || value === undefined) return null;
+    if (!isJsonObject(value)) return null;
+    const tier = typeof value.tier === "string" ? value.tier : null;
+    if (!tier || !RANK_TIERS.some((entry) => entry.tier === tier)) return null;
+    const seasonNumber =
+      typeof value.seasonNumber === "number" && Number.isInteger(value.seasonNumber) && value.seasonNumber >= 1
+        ? value.seasonNumber
+        : 1;
+    return { tier: tier as RankTier, seasonNumber };
+  };
+
+  const frame = readFrame(payload.frame);
+
   return {
     badge: readSlot(payload.badge, "badge"),
     title: readSlot(payload.title, "title"),
+    ...(frame !== null ? { frame } : {}),
   };
 }
 

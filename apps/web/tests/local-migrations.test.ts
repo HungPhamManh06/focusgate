@@ -149,6 +149,7 @@ test("Scenario A — Existing 0005 upgrade: supersedes 0006, applies 0007+0008, 
     "20260101000030_rank_tft_10_tiers.sql",
     "20260101000031_rank_boss_universal_damage.sql",
     "20260101000032_rank_unlimited_xp_and_boss_target.sql",
+    "20260101000033_season_recap_avatar_frames.sql",
   ]);
   assert.deepEqual(res.recovered, []);
 
@@ -287,6 +288,7 @@ test("Scenario B — Real existing 0006 upgrade: preserves 0006 marker as '1', r
     "20260101000030_rank_tft_10_tiers.sql",
     "20260101000031_rank_boss_universal_damage.sql",
     "20260101000032_rank_unlimited_xp_and_boss_target.sql",
+    "20260101000033_season_recap_avatar_frames.sql",
   ]);
 
   const marker0006 = await db.query<{ value: string }>(
@@ -387,6 +389,7 @@ test("Scenario C — Interrupted 0005 upgrade: recovers 0006 as 'superseded_by_0
     "20260101000030_rank_tft_10_tiers.sql",
     "20260101000031_rank_boss_universal_damage.sql",
     "20260101000032_rank_unlimited_xp_and_boss_target.sql",
+    "20260101000033_season_recap_avatar_frames.sql",
   ]);
 
   const marker0006 = await db.query<{ value: string }>(
@@ -483,6 +486,7 @@ test("Scenario D — Failure before 0007 completes: keeps pending_supersede, nev
     "20260101000030_rank_tft_10_tiers.sql",
     "20260101000031_rank_boss_universal_damage.sql",
     "20260101000032_rank_unlimited_xp_and_boss_target.sql",
+    "20260101000033_season_recap_avatar_frames.sql",
     ]);
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
@@ -544,6 +548,7 @@ test("Scenario E — Existing 0007 database & Fresh 0001..0008: applies 0008 onl
     "20260101000030_rank_tft_10_tiers.sql",
     "20260101000031_rank_boss_universal_damage.sql",
     "20260101000032_rank_unlimited_xp_and_boss_target.sql",
+    "20260101000033_season_recap_avatar_frames.sql",
   ]);
   assert.deepEqual(res0007.superseded, []);
 
@@ -555,7 +560,7 @@ test("Scenario E — Existing 0007 database & Fresh 0001..0008: applies 0008 onl
   // 2. Fresh installation of every migration
   const dbFresh = await createBootstrappedDb();
   const freshFirst = await applyLocalMigrations(dbFresh, MIGRATIONS_DIR);
-  assert.equal(freshFirst.applied.length, 32);
+  assert.equal(freshFirst.applied.length, 33);
   assert.deepEqual(freshFirst.superseded, []);
 
   const freshSecond = await applyLocalMigrations(dbFresh, MIGRATIONS_DIR);

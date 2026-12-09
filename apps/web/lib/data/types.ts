@@ -12,6 +12,7 @@ export interface Profile {
   id: string;
   displayName: string;
   timezone: string;
+  avatarUrl: string | null;
 }
 
 export interface RewardSettings {

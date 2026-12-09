@@ -377,9 +377,15 @@ export interface RankIdentityItem {
 }
 
 /** Equipped identity for the sidebar, kept small on purpose. */
+export interface RankEquippedFrame {
+  tier: RankTier;
+  seasonNumber: number;
+}
+
 export interface RankEquippedIdentity {
   badge: RankIdentityItem | null;
   title: RankIdentityItem | null;
+  frame?: RankEquippedFrame | null;
 }
 
 /** One read for the achievements screen: catalog, state, inventory, identity. */

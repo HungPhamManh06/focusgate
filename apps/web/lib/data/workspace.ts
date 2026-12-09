@@ -16,6 +16,7 @@ interface ProfileRow {
   id: string;
   display_name: string;
   timezone: string;
+  avatar_url: string | null;
 }
 
 interface SettingsRow {
@@ -90,7 +91,7 @@ export const getWorkspace = cache(async (): Promise<Workspace> => {
     const [profileRes, settingsRes, device] = await Promise.all([
       ctx.supabase
         .from("profiles")
-        .select("id, display_name, timezone")
+        .select("id, display_name, timezone, avatar_url")
         .eq("id", ctx.userId)
         .maybeSingle(),
       ctx.supabase
@@ -117,6 +118,7 @@ export const getWorkspace = cache(async (): Promise<Workspace> => {
         id: profileRow.id,
         displayName: profileRow.display_name,
         timezone: profileRow.timezone,
+        avatarUrl: profileRow.avatar_url ?? null,
       },
       settings: {
         baseMinutes: settingsRow.base_minutes,
@@ -133,7 +135,7 @@ export const getWorkspace = cache(async (): Promise<Workspace> => {
 
   return withUser(async (db) => {
     const profileResult = await db.query<ProfileRow>(
-      "select id, display_name, timezone from public.profiles where id = $1",
+      "select id, display_name, timezone, avatar_url from public.profiles where id = $1",
       [LOCAL_USER_ID],
     );
     const settingsResult = await db.query<SettingsRow>(
@@ -155,6 +157,7 @@ export const getWorkspace = cache(async (): Promise<Workspace> => {
         id: profileRow.id,
         displayName: profileRow.display_name,
         timezone: profileRow.timezone,
+        avatarUrl: profileRow.avatar_url ?? null,
       },
       settings: {
         baseMinutes: settingsRow.base_minutes,

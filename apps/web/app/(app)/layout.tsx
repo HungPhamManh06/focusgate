@@ -105,6 +105,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           mustDoRemaining={mustDoRemaining}
           equippedTitle={equippedTitle}
           equippedBadge={equippedBadge}
+          avatarUrl={workspace.profile.avatarUrl}
+          equippedFrame={rankIdentity?.frame ?? null}
         />
 
         <div className="flex min-h-screen min-w-0 flex-col">

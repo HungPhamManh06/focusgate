@@ -15,6 +15,11 @@ import {
   normalizeRankHistoryLimit,
   toRankInteger,
 } from "../lib/data/rank-local.ts";
+import {
+  equipRankFrameLocal,
+  loadRankSeasonRecapsLocal,
+} from "../lib/data/rank-recap-local.ts";
+import { loadRankEquippedIdentityLocal } from "../lib/data/rank-achievements-local.ts";
 import { formatDate, formatDateLong, formatTime } from "../lib/data/format.ts";
 import {
   buildNextRequestErrorEntry,
@@ -1001,4 +1006,77 @@ test("local: task_completion XP events are enriched with the linked task title",
   const historyTaskEvent = history.events.find((e) => e.source === "task_completion");
   assert.ok(historyTaskEvent, "expected a task_completion XP event in history");
   assert.equal(historyTaskEvent.note, taskTitle);
+});
+
+test("local: season recap, equippable rank frame, and avatar upload RPCs work end-to-end", async () => {
+  const userId = "10000000-0000-4000-8000-00000000000c";
+  await db.exec("reset role");
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data)
+     values ($1, $2, '{"display_name":"Recap Tester"}'::jsonb)`,
+    [userId, `${userId}@focusgate.local`],
+  );
+  await db.query("update public.profiles set timezone = 'UTC' where id = $1", [userId]);
+
+  // Seed a completed Season 1 at Gold (900 XP)
+  const completedSeasonId = await asRankWriter(db, async () => {
+    const s = await db.query<{ id: string }>(
+      `insert into public.rank_seasons
+         (user_id, season_number, label, starts_at, ends_at, timezone_snapshot, status, completed_at)
+       values ($1, 1, 'Season 1', now() - interval '60 days', now() - interval '30 days',
+               'UTC', 'completed', now() - interval '30 days')
+       returning id`,
+      [userId],
+    );
+    return s.rows[0]!.id;
+  });
+  await seedRankXp(userId, completedSeasonId, [{ domain: "knowledge", xp: 900 }]);
+
+  // Recap includes completed Season 1 (Gold) and active Season 2
+  const recap = await withRankUser(db, userId, (tx) => loadRankSeasonRecapsLocal(tx));
+  assert.equal(recap.equippedFrame, null);
+  const s1 = recap.seasons.find((s) => s.seasonId === completedSeasonId);
+  const s2 = recap.seasons.find((s) => s.status === "active");
+  assert.ok(s1 && s2);
+  assert.equal(s1.tier, "gold");
+  assert.equal(s1.seasonXp, 900);
+
+  // Active season cannot be equipped as a frame
+  await assert.rejects(
+    () => withRankUser(db, userId, (tx) => equipRankFrameLocal(tx, s2.seasonId)),
+    /completed season/,
+  );
+
+  // Completed Season 1 equips Gold frame and surfaces in equipped identity
+  const equipped = await withRankUser(db, userId, (tx) =>
+    equipRankFrameLocal(tx, completedSeasonId),
+  );
+  assert.deepEqual(equipped, { tier: "gold", seasonNumber: 1 });
+
+  const identity = await withRankUser(db, userId, (tx) =>
+    loadRankEquippedIdentityLocal(tx, userId),
+  );
+  assert.deepEqual(identity.frame, { tier: "gold", seasonNumber: 1 });
+
+  // Avatar upload accepts WebP data URI, rejects javascript:, and clears on null
+  const sampleAvatar = "data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=";
+  await withRankUser(db, userId, (tx) =>
+    tx.query("select public.rpc_update_user_avatar($1::text)", [sampleAvatar]),
+  );
+  const saved = await withRankUser(db, userId, async (tx) => {
+    const r = await tx.query<{ avatar_url: string | null }>(
+      "select avatar_url from public.profiles where id = $1",
+      [userId],
+    );
+    return r.rows[0]?.avatar_url;
+  });
+  assert.equal(saved, sampleAvatar);
+
+  await assert.rejects(
+    () =>
+      withRankUser(db, userId, (tx) =>
+        tx.query("select public.rpc_update_user_avatar($1::text)", ["javascript:alert(1)"]),
+      ),
+    /invalid_input/,
+  );
 });

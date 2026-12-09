@@ -15,9 +15,11 @@ import {
   Settings,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { formatMinutes, initials } from "@/lib/data/format";
+import { formatMinutes } from "@/lib/data/format";
 import { isSidebarWalletActive } from "@/lib/domain/dashboard-state";
+import type { RankEquippedFrame } from "@focusgate/shared-contracts";
 import { cn } from "@/lib/utils";
+import { AvatarWithRankFrame } from "@/components/domain/rank/avatar-with-rank-frame";
 import { Logo } from "@/components/ui/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { SidebarAmbientPlayer } from "@/components/shell/sidebar-ambient-player";
@@ -45,6 +47,8 @@ export function Sidebar({
   mustDoRemaining = 0,
   equippedTitle = null,
   equippedBadge = null,
+  avatarUrl = null,
+  equippedFrame = null,
 }: {
   displayName: string;
   availableMinutes: number | null;
@@ -56,6 +60,8 @@ export function Sidebar({
   /** Equipped LIFE RANK title, already localized by the server layout. */
   equippedTitle?: string | null;
   equippedBadge?: { icon: string; color: string; title: string } | null;
+  avatarUrl?: string | null;
+  equippedFrame?: RankEquippedFrame | null;
 }) {
   const pathname = usePathname();
   const hasAvailableTime = isSidebarWalletActive(availableMinutes);
@@ -381,12 +387,23 @@ export function Sidebar({
           )}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <span
-              title={displayName}
-              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-ink text-[11px] font-semibold text-canvas"
+            <Link
+              href="/settings"
+              title={
+                isVi
+                  ? `${displayName} · Đổi ảnh đại diện & khung Rank`
+                  : `${displayName} · Edit avatar & Rank frame`
+              }
+              className="shrink-0 rounded-full transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
-              {initials(displayName)}
-            </span>
+              <AvatarWithRankFrame
+                displayName={displayName}
+                avatarUrl={avatarUrl}
+                frameTier={equippedFrame?.tier ?? null}
+                seasonNumber={equippedFrame?.seasonNumber ?? null}
+                size="sm"
+              />
+            </Link>
             {!collapsed ? (
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[12.5px] font-semibold text-ink">{displayName}</p>

@@ -64,3 +64,45 @@ export async function setRankBossTargetAction(
     return { ok: false, error: friendlyDbError(error) };
   }
 }
+
+export interface EquipRankFrameResult {
+  ok: boolean;
+  frame?: { tier: string; seasonNumber: number } | null;
+  error?: string;
+}
+
+export async function equipRankFrameAction(
+  seasonId: string | null,
+): Promise<EquipRankFrameResult> {
+  try {
+    const ctx = await getSupabaseContext();
+    if (ctx) {
+      const { data, error } = await ctx.supabase.rpc("rpc_equip_rank_frame", {
+        p_season_id: seasonId,
+      });
+      if (error) {
+        return { ok: false, error: friendlyDbError(error) };
+      }
+      const frame =
+        (data as { frame?: { tier: string; seasonNumber: number } | null } | null)?.frame ?? null;
+      revalidatePath("/", "layout");
+      revalidatePath("/rank");
+      revalidatePath("/settings");
+      return { ok: true, frame };
+    }
+
+    const res = await withUser(async (db) => {
+      const row = await db.query<{
+        res: { frame?: { tier: string; seasonNumber: number } | null };
+      }>("select public.rpc_equip_rank_frame($1::uuid) as res", [seasonId]);
+      return row.rows[0]?.res?.frame ?? null;
+    });
+
+    revalidatePath("/", "layout");
+    revalidatePath("/rank");
+    revalidatePath("/settings");
+    return { ok: true, frame: res };
+  } catch (error) {
+    return { ok: false, error: friendlyDbError(error) };
+  }
+}

@@ -12,13 +12,16 @@ import { RankHeroCard } from "@/components/domain/rank/rank-hero-card";
 import { RankLadder } from "@/components/domain/rank/rank-ladder";
 import { RankQuestBoard } from "@/components/domain/rank/rank-quest-board";
 import { RankSeasonCard } from "@/components/domain/rank/rank-season-card";
+import { RankSeasonRecapSection } from "@/components/domain/rank/rank-season-recap-section";
 import { RankTierRoadmap } from "@/components/domain/rank/rank-tier-roadmap";
 import { RankXpSplitCard } from "@/components/domain/rank/rank-xp-split-card";
 import { getRankAchievementOverview } from "@/lib/data/rank-achievements";
 import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
 import { loadRankWithDiagnostics } from "@/lib/data/rank-diagnostics";
+import { getRankSeasonRecaps } from "@/lib/data/rank-recap";
 import { getRankOverview } from "@/lib/data/rank";
 import { getV2Settings } from "@/lib/data/v2-settings";
+import { getWorkspace } from "@/lib/data/workspace";
 import { isSupabaseConfigured } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
@@ -33,21 +36,22 @@ export const dynamic = "force-dynamic";
  */
 export default async function RankPage() {
   const backend = isSupabaseConfigured() ? "supabase" : "local";
+  const [rankData, recaps, workspace] = await Promise.all([
+    loadRankWithDiagnostics("/rank", backend, {
+      getRankOverview: () => getRankOverview(),
+      getRankChallengeOverview: () => getRankChallengeOverview(),
+      getRankAchievementOverview: () => getRankAchievementOverview(),
+      getV2Settings: () => getV2Settings(),
+    }),
+    getRankSeasonRecaps().catch(() => ({ seasons: [], equippedFrame: null })),
+    getWorkspace().catch(() => null),
+  ]);
   const {
     getRankOverview: overview,
     getRankChallengeOverview: challenges,
     getRankAchievementOverview: achievements,
     getV2Settings: settings,
-  } = await loadRankWithDiagnostics(
-    "/rank",
-    backend,
-    {
-      getRankOverview: () => getRankOverview(),
-      getRankChallengeOverview: () => getRankChallengeOverview(),
-      getRankAchievementOverview: () => getRankAchievementOverview(),
-      getV2Settings: () => getV2Settings(),
-    },
-  );
+  } = rankData;
   const isVi = settings.language === "vi";
   const timezone = overview.season?.timezone ?? "UTC";
   const equippedBadge =
@@ -150,6 +154,16 @@ export default async function RankPage() {
           dailyCap={challenges.dailyCap}
         />
         <RankLadder rank={overview.rank} isVi={isVi} />
+      </section>
+
+      <section className="mt-8">
+        <RankSeasonRecapSection
+          seasons={recaps.seasons}
+          initialEquippedFrame={recaps.equippedFrame}
+          displayName={workspace?.profile.displayName ?? "FocusGate"}
+          avatarUrl={workspace?.profile.avatarUrl ?? null}
+          isVi={isVi}
+        />
       </section>
 
       <section className="mt-8">
