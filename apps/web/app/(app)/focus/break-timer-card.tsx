@@ -1,16 +1,53 @@
 "use client";
 
 import { Coffee, Pause, Play, RotateCcw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
+export const BREAK_AUTOSTART_STORAGE_KEY = "focusgate:auto-start-break";
+export const BREAK_START_EVENT = "focusgate:start-break";
+
 export function BreakTimerCard() {
   const isVi = useLocale() === "vi";
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [durationSec, setDurationSec] = useState(5 * 60);
   const [remainingSec, setRemainingSec] = useState(5 * 60);
   const [running, setRunning] = useState(false);
+
+  const startBreak = useCallback((mins: number) => {
+    const safeMins = Number.isFinite(mins) && mins >= 1 && mins <= 30 ? Math.round(mins) : 5;
+    setDurationSec(safeMins * 60);
+    setRemainingSec(safeMins * 60);
+    setRunning(true);
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(BREAK_AUTOSTART_STORAGE_KEY);
+      if (raw) {
+        window.sessionStorage.removeItem(BREAK_AUTOSTART_STORAGE_KEY);
+        const parsed = JSON.parse(raw) as { minutes?: number; requestedAt?: number };
+        if (
+          typeof parsed.requestedAt === "number" &&
+          Date.now() - parsed.requestedAt < 15_000
+        ) {
+          startBreak(parsed.minutes ?? 5);
+        }
+      }
+    } catch {
+      // Ignore storage errors
+    }
+
+    const onStartBreak = (event: Event) => {
+      const custom = event as CustomEvent<{ minutes?: number }>;
+      startBreak(custom.detail?.minutes ?? 5);
+    };
+    window.addEventListener(BREAK_START_EVENT, onStartBreak);
+    return () => window.removeEventListener(BREAK_START_EVENT, onStartBreak);
+  }, [startBreak]);
 
   useEffect(() => {
     if (!running) return;
@@ -36,7 +73,8 @@ export function BreakTimerCard() {
   }
 
   return (
-    <Card className="mt-4 border-success/25 bg-gradient-to-r from-success-soft/45 via-surface to-surface">
+    <div ref={cardRef}>
+      <Card className="mt-4 border-success/25 bg-gradient-to-r from-success-soft/45 via-surface to-surface">
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2 text-[14px] text-success">
           <Coffee className="size-4" />
@@ -113,5 +151,6 @@ export function BreakTimerCard() {
         ) : null}
       </CardContent>
     </Card>
+    </div>
   );
 }

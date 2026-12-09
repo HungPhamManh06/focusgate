@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Check,
   Clock3,
+  Coffee,
   Columns2,
   Loader2,
   Maximize2,
@@ -43,6 +44,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FocusSoundscape } from "@/components/focus-soundscape";
 import { AmbientStudioBackdrop } from "@/components/domain/ambient-studio-backdrop";
 import { FocusSanctuaryTools } from "@/components/domain/focus-sanctuary-tools";
+import { BREAK_AUTOSTART_STORAGE_KEY, BREAK_START_EVENT } from "./break-timer-card";
 import { INTENTION_STORAGE_KEY } from "./focus-intention-card";
 import { DEBRIEF_STORAGE_KEY } from "@/components/domain/session-debrief-modal";
 import type { SoundPreset } from "@/lib/domain/soundscapes";
@@ -275,7 +277,13 @@ export function FocusTimer({
   const uiLabels = getFocusSubmissionUiLabels(submission, pending);
   const rankFocusHint = buildRankFocusHint(submission, session.taskId !== null, isVi);
 
-  function performComplete() {
+  const shortBreakMinutes = session.plannedMinutes >= 45 ? 10 : 5;
+  const hasReachedPlannedTarget =
+    timerState.phase === "target_reached" ||
+    timerState.phase === "overtime" ||
+    timerState.phase === "credit_limit_reached";
+
+  function performComplete(options?: { startBreakMinutes?: number }) {
     if (inFlightRef.current) return;
     startTransition(async () => {
       await executeFocusCompleteFlow({
@@ -287,6 +295,25 @@ export function FocusTimer({
         onToast: (tone, msg) => {
           toast.push(tone, msg);
           if (tone === "success") {
+            if (options?.startBreakMinutes) {
+              try {
+                window.sessionStorage.setItem(
+                  BREAK_AUTOSTART_STORAGE_KEY,
+                  JSON.stringify({
+                    minutes: options.startBreakMinutes,
+                    requestedAt: Date.now(),
+                  }),
+                );
+              } catch {
+                // Ignore storage errors
+              }
+              window.dispatchEvent(
+                new CustomEvent(BREAK_START_EVENT, {
+                  detail: { minutes: options.startBreakMinutes },
+                }),
+              );
+              return;
+            }
             try {
               const completedMins = Math.max(
                 1,
@@ -308,6 +335,11 @@ export function FocusTimer({
         },
       });
     });
+  }
+
+  function endSessionAndStartShortBreak() {
+    if (uiLabels.isBusy) return;
+    performComplete({ startBreakMinutes: shortBreakMinutes });
   }
 
   function endSession() {
@@ -953,6 +985,25 @@ export function FocusTimer({
                   ? "Kết thúc & hoàn thành"
                   : uiLabels.primaryCompleteLabel}
               </Button>
+
+              {hasReachedPlannedTarget ? (
+                <Button
+                  onClick={endSessionAndStartShortBreak}
+                  disabled={uiLabels.isBusy}
+                  variant="outline"
+                  size="lg"
+                  className="border-success/45 bg-success-soft/50 text-success hover:bg-success-soft/80"
+                >
+                  {uiLabels.isCompleting ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : (
+                    <Coffee className="size-4" />
+                  )}
+                  {isVi
+                    ? `Nghỉ ngắn (${shortBreakMinutes}p)`
+                    : `Short break (${shortBreakMinutes}m)`}
+                </Button>
+              ) : null}
 
               {timerState.phase === "target_reached" && !keepFocusingOvertime ? (
                 <Button
