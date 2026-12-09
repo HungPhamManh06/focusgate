@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { AvatarWithRankFrame } from "./rank/avatar-with-rank-frame";
 import { rankTierLabel } from "./rank/rank-labels";
+import { rankTierVisual } from "./rank/rank-visuals";
 
 async function compressImageToWebpDataUrl(file: File): Promise<string> {
   const bitmapUrl = URL.createObjectURL(file);
@@ -298,22 +299,36 @@ export function AvatarUploadCard({
               })}
             </div>
           ) : (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
+            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
               {RANK_TIERS.map((entry) => {
                 const active = previewTier === entry.tier;
+                const visual = rankTierVisual(entry.tier);
                 return (
                   <button
                     key={entry.tier}
                     type="button"
                     onClick={() => setPreviewTier(active ? null : entry.tier)}
                     className={cn(
-                      "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
+                      "flex flex-col items-center gap-2 rounded-2xl border px-2 py-3 transition-all",
                       active
-                        ? "border-accent bg-accent/15 text-accent"
-                        : "border-line bg-surface-2/50 text-muted hover:border-accent/40 hover:text-ink",
+                        ? cn(visual.border, visual.soft, "shadow-xs")
+                        : "border-line/70 bg-surface-2/40 hover:border-accent/40 hover:bg-surface-2/75",
                     )}
                   >
-                    {rankTierLabel(entry.tier, isVi)}
+                    <AvatarWithRankFrame
+                      displayName={displayName}
+                      avatarUrl={avatarUrl}
+                      frameTier={entry.tier}
+                      size="md"
+                    />
+                    <span
+                      className={cn(
+                        "text-[11px] font-medium",
+                        active ? cn("font-semibold", visual.text) : "text-ink-soft",
+                      )}
+                    >
+                      {rankTierLabel(entry.tier, isVi)}
+                    </span>
                   </button>
                 );
               })}
