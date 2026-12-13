@@ -102,27 +102,124 @@ export function playBubblePop(): void {
   }
 }
 
-/** Resonant wooden fish (Mokugyo / mõ gỗ) knock. */
+/** Resonant wooden fish (Mokugyo / mõ gỗ) knock with hollow woody harmonics. */
 export function playWoodblockKnock(): void {
   const ctx = getCtx();
   if (!ctx) return;
   try {
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
+    const body = ctx.createOscillator();
+    const click = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    const clickGain = ctx.createGain();
+
+    body.type = "triangle";
+    body.frequency.setValueAtTime(410, now);
+    body.frequency.exponentialRampToValueAtTime(205, now + 0.11);
+
+    click.type = "sine";
+    click.frequency.setValueAtTime(860, now);
+    click.frequency.exponentialRampToValueAtTime(520, now + 0.045);
+
+    bodyGain.gain.setValueAtTime(0.001, now);
+    bodyGain.gain.linearRampToValueAtTime(0.24, now + 0.005);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+
+    clickGain.gain.setValueAtTime(0.001, now);
+    clickGain.gain.linearRampToValueAtTime(0.11, now + 0.003);
+    clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+    body.connect(bodyGain);
+    click.connect(clickGain);
+    bodyGain.connect(ctx.destination);
+    clickGain.connect(ctx.destination);
+
+    body.start(now);
+    click.start(now);
+    body.stop(now + 0.19);
+    click.stop(now + 0.065);
+  } catch {
+    // ignore
+  }
+}
+
+let lastSandTickMs = 0;
+
+/** Subtle filtered noise rustle while raking sand in the Zen Garden. */
+export function playSandRakeTick(speed = 1): void {
+  const nowMs = Date.now();
+  if (nowMs - lastSandTickMs < 48) return;
+  lastSandTickMs = nowMs;
+
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const duration = 0.06;
+    const bufferSize = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * 0.5;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = Math.min(2400, 950 + speed * 42);
+    filter.Q.value = 1.6;
+
     const gain = ctx.createGain();
-
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(420, now);
-    osc.frequency.exponentialRampToValueAtTime(215, now + 0.09);
-
+    const peak = Math.min(0.055, 0.018 + speed * 0.0016);
+    const now = ctx.currentTime;
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.22, now + 0.005);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.014);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
 
-    osc.connect(gain);
+    source.connect(filter);
+    filter.connect(gain);
     gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.16);
+    source.start(now);
+  } catch {
+    // ignore
+  }
+}
+
+/** Realistic paper burn crackle + warm rising breeze for Worry Dissolver. */
+export function playPaperBurnSfx(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  try {
+    const duration = 2.1;
+    const bufferSize = Math.floor(ctx.sampleRate * duration);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i += 1) {
+      const env = Math.sin((i / bufferSize) * Math.PI);
+      const crackle = Math.random() < 0.004 ? (Math.random() * 2 - 1) * 2.8 : 0;
+      data[i] = ((Math.random() * 2 - 1) * 0.35 + crackle) * env;
+    }
+
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(620, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(1650, ctx.currentTime + duration);
+    filter.Q.value = 0.8;
+
+    const gain = ctx.createGain();
+    const now = ctx.currentTime;
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.12, now + 0.25);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    source.start(now);
   } catch {
     // ignore
   }

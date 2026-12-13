@@ -39,6 +39,7 @@ interface Firefly {
   r: number;
   phase: number;
   noteIdx: number;
+  trail: Array<{ x: number; y: number }>;
 }
 
 export function MiniGamesPanel({ isVi }: { isVi: boolean }) {
@@ -159,39 +160,98 @@ export function MiniGamesPanel({ isVi }: { isVi: boolean }) {
     if (firefliesRef.current.length === 0) {
       firefliesRef.current = Array.from({ length: 14 }, (_, i) => ({
         x: 40 + Math.random() * (w - 80),
-        y: 40 + Math.random() * (h - 80),
-        vx: (Math.random() - 0.5) * 0.9,
-        vy: (Math.random() - 0.5) * 0.9,
-        r: 7 + Math.random() * 5,
+        y: 40 + Math.random() * (h - 90),
+        vx: (Math.random() - 0.5) * 0.95,
+        vy: (Math.random() - 0.5) * 0.85,
+        r: 7 + Math.random() * 4.5,
         phase: Math.random() * Math.PI * 2,
         noteIdx: i % 8,
+        trail: [],
       }));
     }
 
     let raf = 0;
     const tick = (t: number) => {
-      ctx.fillStyle = "#080d18";
+      // Moonlit night sky gradient
+      const sky = ctx.createLinearGradient(0, 0, 0, h);
+      sky.addColorStop(0, "#050914");
+      sky.addColorStop(0.65, "#0b1526");
+      sky.addColorStop(1, "#0c1d1e");
+      ctx.fillStyle = sky;
       ctx.fillRect(0, 0, w, h);
+
+      // Crescent moon glow
+      const moonGrad = ctx.createRadialGradient(w - 92, 56, 8, w - 92, 56, 70);
+      moonGrad.addColorStop(0, "rgba(254, 249, 195, 0.35)");
+      moonGrad.addColorStop(1, "rgba(254, 249, 195, 0)");
+      ctx.fillStyle = moonGrad;
+      ctx.beginPath();
+      ctx.arc(w - 92, 56, 70, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "#fef9c3";
+      ctx.beginPath();
+      ctx.arc(w - 92, 56, 16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#060c19";
+      ctx.beginPath();
+      ctx.arc(w - 85, 52, 14, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Distant mountain silhouettes
+      ctx.fillStyle = "rgba(12, 22, 36, 0.92)";
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      ctx.lineTo(0, h - 68);
+      ctx.quadraticCurveTo(w * 0.22, h - 118, w * 0.48, h - 72);
+      ctx.quadraticCurveTo(w * 0.76, h - 126, w, h - 62);
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Swaying foreground grass silhouette
+      ctx.strokeStyle = "rgba(18, 42, 34, 0.95)";
+      ctx.lineWidth = 2;
+      for (let gx = 8; gx < w; gx += 16) {
+        const sway = Math.sin(t * 0.0018 + gx * 0.05) * 5;
+        const gh = 18 + (gx % 3) * 8;
+        ctx.beginPath();
+        ctx.moveTo(gx, h);
+        ctx.quadraticCurveTo(gx + sway * 0.5, h - gh * 0.5, gx + sway, h - gh);
+        ctx.stroke();
+      }
 
       for (const f of firefliesRef.current) {
         f.x += f.vx;
         f.y += f.vy;
         if (f.x < 24 || f.x > w - 24) f.vx *= -1;
-        if (f.y < 24 || f.y > h - 24) f.vy *= -1;
+        if (f.y < 24 || f.y > h - 42) f.vy *= -1;
+        f.trail.push({ x: f.x, y: f.y });
+        if (f.trail.length > 10) f.trail.shift();
+
+        // Soft luminous motion trail
+        for (let i = 0; i < f.trail.length; i += 1) {
+          const pt = f.trail[i]!;
+          const frac = (i + 1) / f.trail.length;
+          ctx.fillStyle = `rgba(190, 242, 100, ${frac * 0.22})`;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, f.r * 0.45 * frac, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         const glow = 0.55 + 0.45 * Math.sin(t * 0.004 + f.phase);
-        const grad = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, f.r * 3.2);
+        const grad = ctx.createRadialGradient(f.x, f.y, 1, f.x, f.y, f.r * 3.4);
         grad.addColorStop(0, `rgba(253, 224, 71, ${glow})`);
         grad.addColorStop(0.4, `rgba(134, 239, 172, ${glow * 0.55})`);
         grad.addColorStop(1, "rgba(134, 239, 172, 0)");
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r * 3.2, 0, Math.PI * 2);
+        ctx.arc(f.x, f.y, f.r * 3.4, 0, Math.PI * 2);
         ctx.fill();
 
         ctx.fillStyle = "#fef08a";
         ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r * 0.55, 0, Math.PI * 2);
+        ctx.arc(f.x, f.y, f.r * 0.52, 0, Math.PI * 2);
         ctx.fill();
       }
 

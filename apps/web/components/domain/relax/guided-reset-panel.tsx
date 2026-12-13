@@ -135,23 +135,47 @@ export function GuidedResetPanel({ isVi }: { isVi: boolean }) {
           </div>
         </CardHeader>
         <CardContent className="flex flex-col items-center py-6">
-          <div className="relative flex size-52 items-center justify-center">
+          <div className="relative flex size-56 items-center justify-center">
+            {/* Soft outer aurora halo */}
             <div
               className={cn(
-                "absolute inset-6 rounded-full bg-accent/20 blur-xl transition-transform duration-[3200ms] ease-in-out",
+                "absolute inset-4 rounded-full bg-accent/25 blur-2xl transition-transform duration-[3400ms] ease-in-out",
                 circleScale,
               )}
             />
+
+            {/* 8-petal Aurora Breathing Lotus */}
+            <div
+              aria-hidden
+              className={cn(
+                "pointer-events-none absolute inset-0 flex items-center justify-center transition-transform duration-[3400ms] ease-in-out",
+                running && currentStep.phase === "inhale"
+                  ? "scale-110 rotate-45"
+                  : running && currentStep.phase === "hold"
+                    ? "scale-110 rotate-[55deg]"
+                    : "scale-80 rotate-0",
+              )}
+            >
+              {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+                <span
+                  key={deg}
+                  style={{ transform: `rotate(${deg}deg) translateY(-28px)` }}
+                  className="absolute h-20 w-10 rounded-full border border-accent/35 bg-gradient-to-t from-accent/10 via-accent/25 to-white/20 backdrop-blur-[2px]"
+                />
+              ))}
+            </div>
+
+            {/* Inner core readout */}
             <div
               className={cn(
-                "relative flex size-36 flex-col items-center justify-center rounded-full border-2 border-accent/55 bg-surface-2/80 shadow-lg transition-transform duration-[3200ms] ease-in-out",
+                "relative z-10 flex size-32 flex-col items-center justify-center rounded-full border border-accent/60 bg-surface/85 shadow-[0_0_28px_-6px_var(--accent)] backdrop-blur-md transition-transform duration-[3400ms] ease-in-out",
                 circleScale,
               )}
             >
               <span className="font-mono text-[32px] font-bold leading-none text-ink tabular-nums">
                 {secLeft}s
               </span>
-              <span className="mt-1.5 px-2 text-center text-[11px] font-medium text-accent">
+              <span className="mt-1.5 px-2 text-center text-[11px] font-semibold text-accent">
                 {running
                   ? isVi
                     ? currentStep.labelVi

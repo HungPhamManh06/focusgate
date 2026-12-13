@@ -179,7 +179,7 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-medium transition-all",
                 active
-                  ? "border-accent bg-accent text-white shadow-xs"
+                  ? "border-accent bg-accent font-semibold text-canvas shadow-[0_0_16px_-4px_var(--accent)]"
                   : "border-line bg-surface text-ink-soft hover:border-accent/45 hover:text-ink",
               )}
             >

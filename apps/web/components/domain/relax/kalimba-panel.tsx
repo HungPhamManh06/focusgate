@@ -7,18 +7,36 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-const TINE_HEIGHTS = [170, 188, 204, 218, 218, 204, 188, 170] as const;
+const TINE_HEIGHTS = [174, 192, 210, 224, 224, 210, 192, 174] as const;
+const NOTE_COLORS = [
+  "#86efac",
+  "#5eead4",
+  "#7dd3fc",
+  "#a5b4fc",
+  "#d8b4fe",
+  "#f9a8d4",
+  "#fde68a",
+  "#fca5a5",
+] as const;
 
 export function KalimbaPanel({ isVi }: { isVi: boolean }) {
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  const [soundWaves, setSoundWaves] = useState<Array<{ id: number; color: string }>>([]);
   const [autoPlay, setAutoPlay] = useState(false);
 
   const pluck = useCallback((idx: number) => {
     playKalimbaNote(idx);
     setActiveIdx(idx);
+    const waveId = Date.now() + Math.random();
+    const color = NOTE_COLORS[idx % NOTE_COLORS.length]!;
+    setSoundWaves((prev) => [...prev.slice(-4), { id: waveId, color }]);
+
     window.setTimeout(() => {
       setActiveIdx((curr) => (curr === idx ? null : curr));
-    }, 220);
+    }, 240);
+    window.setTimeout(() => {
+      setSoundWaves((prev) => prev.filter((w) => w.id !== waveId));
+    }, 750);
   }, []);
 
   useEffect(() => {
@@ -53,12 +71,12 @@ export function KalimbaPanel({ isVi }: { isVi: boolean }) {
         <div>
           <CardTitle className="flex items-center gap-2">
             <Music className="size-4 text-accent" aria-hidden />
-            {isVi ? "Đàn Kalimba Ngũ Cung (A – K)" : "Pentatonic Kalimba (Keys A – K)"}
+            {isVi ? "Đàn Kalimba Gỗ Mahogany (A – K)" : "Mahogany Pentatonic Kalimba (A – K)"}
           </CardTitle>
           <p className="mt-0.5 text-[12px] text-muted">
             {isVi
-              ? "Chạm phím hoặc gõ bất kỳ phím A S D F G H J K — mọi nốt đều hài hòa êm tai."
-              : "Tap tines or press A S D F G H J K — every combination sounds calm and melodic."}
+              ? "Gảy phím thép hoặc gõ A S D F G H J K — lỗ cộng hưởng trung tâm phát sóng âm theo từng nốt."
+              : "Pluck steel tines or press A S D F G H J K — resonant soundhole ripples with every note."}
           </p>
         </div>
         <Button
@@ -79,31 +97,73 @@ export function KalimbaPanel({ isVi }: { isVi: boolean }) {
       </CardHeader>
 
       <CardContent className="pt-4">
-        <div className="mx-auto max-w-2xl rounded-3xl border border-amber-600/30 bg-gradient-to-b from-amber-900/20 via-surface-2/65 to-amber-950/30 p-5 shadow-inner">
-          <div className="mb-3 h-2 w-full rounded-full bg-amber-600/35" />
-          <div className="grid grid-cols-8 items-start gap-1.5 sm:gap-2.5">
+        {/* Mahogany wood resonator box */}
+        <div
+          className="relative mx-auto max-w-2xl overflow-hidden rounded-[28px] border border-amber-500/35 px-4 pt-5 pb-10 shadow-[0_20px_48px_-18px_rgba(0,0,0,0.75)] sm:px-6"
+          style={{
+            background:
+              "linear-gradient(155deg, #6d3b1e 0%, #4b2410 46%, #311508 100%)",
+          }}
+        >
+          {/* Subtle wood grain sheen */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 opacity-20"
+            style={{
+              backgroundImage:
+                "repeating-linear-gradient(90deg, rgba(255,230,190,0.12) 0px, transparent 2px, transparent 14px, rgba(0,0,0,0.22) 16px)",
+            }}
+          />
+
+          {/* Central acoustic soundhole + expanding color sound waves */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute bottom-5 left-1/2 flex size-24 -translate-x-1/2 items-center justify-center rounded-full border-2 border-amber-300/25 bg-[#190a04] shadow-[inset_0_8px_20px_rgba(0,0,0,0.9)]"
+          >
+            {soundWaves.map((w) => (
+              <span
+                key={w.id}
+                style={{ borderColor: w.color }}
+                className="absolute inset-0 animate-ping rounded-full border-2 opacity-75"
+              />
+            ))}
+          </div>
+
+          {/* Brass bridge bar */}
+          <div
+            className="relative z-10 mb-3 h-2.5 w-full rounded-full shadow-md"
+            style={{
+              background:
+                "linear-gradient(180deg, #fde68a 0%, #b45309 65%, #78350f 100%)",
+            }}
+          />
+
+          {/* 8 Steel Tines */}
+          <div className="relative z-10 grid grid-cols-8 items-start gap-1.5 sm:gap-2.5">
             {KALIMBA_NOTES.map((note, idx) => {
               const lit = activeIdx === idx;
+              const glowColor = NOTE_COLORS[idx % NOTE_COLORS.length]!;
               return (
                 <button
                   key={note.key}
                   type="button"
                   onClick={() => pluck(idx)}
-                  style={{ height: `${TINE_HEIGHTS[idx]}px` }}
+                  style={{
+                    height: `${TINE_HEIGHTS[idx]}px`,
+                    background: lit
+                      ? `linear-gradient(180deg, #f8fafc 0%, ${glowColor} 100%)`
+                      : "linear-gradient(180deg, #e2e8f0 0%, #94a3b8 55%, #cbd5e1 100%)",
+                    boxShadow: lit
+                      ? `0 0 22px -2px ${glowColor}, inset 0 -2px 4px rgba(0,0,0,0.25)`
+                      : "0 6px 12px -4px rgba(0,0,0,0.6), inset 0 1px 1px rgba(255,255,255,0.8)",
+                  }}
                   className={cn(
-                    "group flex flex-col items-center justify-end rounded-b-2xl border pb-3 transition-all duration-150 select-none",
-                    lit
-                      ? "translate-y-1 border-accent bg-gradient-to-b from-accent/35 to-accent/70 text-white shadow-[0_0_20px_-2px_var(--accent)]"
-                      : "border-line/80 bg-gradient-to-b from-surface to-surface-2/85 text-ink hover:border-accent/50",
+                    "group flex flex-col items-center justify-end rounded-b-2xl border border-white/45 pb-3 text-slate-900 transition-transform duration-100 select-none",
+                    lit ? "translate-y-1.5 scale-x-[1.04]" : "hover:translate-y-0.5",
                   )}
                 >
                   <span className="font-mono text-[11px] font-bold">{note.label}</span>
-                  <span
-                    className={cn(
-                      "mt-1 rounded-md px-1.5 py-0.5 font-mono text-[10px]",
-                      lit ? "bg-white/20 text-white" : "bg-surface-2 text-muted",
-                    )}
-                  >
+                  <span className="mt-1 rounded-md bg-black/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
                     {note.key}
                   </span>
                 </button>
