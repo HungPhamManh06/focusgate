@@ -14,7 +14,7 @@ export default function WelcomeLandingPage() {
     <div className="min-h-screen bg-canvas text-ink">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-8 items-center justify-center rounded-xl bg-accent text-white">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-accent text-accent-ink">
             <ShieldCheck className="size-4" />
           </span>
           <span className="text-[16px] font-bold tracking-tight">FocusGate</span>

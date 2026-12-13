@@ -1192,7 +1192,7 @@ export function AiAssistantDrawer() {
                   <div
                     className={`rounded-2xl px-3.5 py-2.5 leading-relaxed ${
                       msg.role === "user"
-                        ? "rounded-br-sm bg-accent text-white shadow-sm"
+                        ? "rounded-br-sm bg-accent text-accent-ink shadow-sm"
                         : "rounded-bl-sm border border-line bg-surface-2/90 text-ink"
                     }`}
                   >
@@ -1251,7 +1251,7 @@ export function AiAssistantDrawer() {
                         type="button"
                         disabled={busy}
                         onClick={() => void sendMessage(isVi ? "Mở phần tập trung và chạy 25 phút" : "Open focus and run 25m")}
-                        className="shrink-0 rounded-full bg-accent/15 px-2.5 py-1 text-[10.5px] font-semibold text-accent transition hover:bg-accent hover:text-white"
+                        className="shrink-0 rounded-full bg-accent/15 px-2.5 py-1 text-[10.5px] font-semibold text-accent transition hover:bg-accent hover:text-accent-ink"
                       >
                         ▶ {isVi ? "Focus 25p" : "Focus 25m"}
                       </button>
@@ -1268,7 +1268,7 @@ export function AiAssistantDrawer() {
                         pendingCommand: msg.pendingConfirmation!.command,
                       })
                     }
-                    className="mt-1.5 ml-8 inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[11.5px] font-semibold text-white shadow-sm transition hover:brightness-110 disabled:opacity-50"
+                    className="mt-1.5 ml-8 inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[11.5px] font-semibold text-accent-ink shadow-sm transition hover:brightness-110 disabled:opacity-50"
                   >
                     🔓 {msg.pendingConfirmation.buttonLabel}
                   </button>
@@ -1357,7 +1357,7 @@ export function AiAssistantDrawer() {
               aria-label={listening ? "Stop voice input" : "Start voice input"}
               className={`flex size-9 shrink-0 items-center justify-center rounded-xl border transition ${
                 listening
-                  ? "animate-pulse border-accent bg-accent text-white shadow-md"
+                  ? "animate-pulse border-accent bg-accent text-accent-ink shadow-md"
                   : "border-line bg-surface-2 text-ink-soft hover:border-accent/50 hover:text-ink"
               }`}
             >
@@ -1401,7 +1401,7 @@ export function AiAssistantDrawer() {
             <button
               type="submit"
               disabled={busy || !input.trim()}
-              className="rounded-xl bg-accent px-3 py-2 text-[12px] font-semibold text-white transition hover:brightness-110 disabled:opacity-40"
+              className="rounded-xl bg-accent px-3 py-2 text-[12px] font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-40"
             >
               {isVi ? "Gửi" : "Send"}
             </button>

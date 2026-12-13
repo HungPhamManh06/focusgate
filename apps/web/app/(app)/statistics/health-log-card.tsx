@@ -325,7 +325,7 @@ export function HealthLogCard({
                     className={cn(
                       "rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
                       chartMetric === m.id
-                        ? "border-accent bg-accent text-white"
+                        ? "border-accent bg-accent text-accent-ink"
                         : "border-line bg-surface text-muted hover:text-ink",
                     )}
                   >

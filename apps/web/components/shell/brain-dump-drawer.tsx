@@ -148,7 +148,7 @@ export function BrainDumpDrawer() {
             type="button"
             disabled={converting || !text.trim()}
             onClick={() => void convertFirstLineToTask()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-[11.5px] font-semibold text-white transition hover:brightness-110 disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-[11.5px] font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-45"
           >
             {converting ? <Sparkles className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
             {isVi ? "Dòng 1 → Nhiệm vụ" : "Line 1 → Task"}

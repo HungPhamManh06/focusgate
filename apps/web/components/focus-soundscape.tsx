@@ -731,7 +731,7 @@ export function FocusSoundscape({
                   className={cn(
                     "rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors",
                     preset === item.id
-                      ? "border-accent bg-accent text-white"
+                      ? "border-accent bg-accent text-accent-ink"
                       : "border-line bg-surface text-muted hover:text-ink",
                   )}
                 >

@@ -28,7 +28,7 @@ function tileStyle(value: number): string {
   if (value === 32) return "bg-indigo-500/40 text-white border-indigo-400/50";
   if (value === 64) return "bg-violet-500/45 text-white border-violet-400/55";
   if (value === 128) return "bg-amber-500/45 text-white border-amber-400/55";
-  return "bg-accent text-white border-accent";
+  return "bg-accent text-accent-ink border-accent";
 }
 
 interface Firefly {

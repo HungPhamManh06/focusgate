@@ -148,7 +148,7 @@ export function BreakTimerCard() {
                 setRemainingSec(durationSec);
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}
-              className="rounded-full bg-accent px-3 py-1 text-[11px] font-semibold text-white hover:opacity-95"
+              className="rounded-full bg-accent px-3 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-95"
             >
               {isVi ? "Vào phiên tiếp theo ↑" : "Start next block ↑"}
             </button>

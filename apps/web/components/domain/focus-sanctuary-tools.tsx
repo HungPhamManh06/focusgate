@@ -146,7 +146,7 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
           onClick={() => setScratchOpen((v) => !v)}
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors",
-            scratchOpen ? "border-accent bg-accent text-white" : btnClass,
+            scratchOpen ? "border-accent bg-accent text-accent-ink" : btnClass,
           )}
         >
           <NotebookPen className="size-3.5" />

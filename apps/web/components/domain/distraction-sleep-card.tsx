@@ -52,7 +52,7 @@ export function DistractionSleepCard({
                 mins === 0
                   ? "bg-surface-2/60 text-muted border-line/60"
                   : ratio >= 0.7
-                    ? "bg-accent text-white border-accent"
+                    ? "bg-accent text-accent-ink border-accent"
                     : ratio >= 0.35
                       ? "bg-accent/45 text-ink border-accent/40"
                       : "bg-accent-soft text-ink border-accent/20";

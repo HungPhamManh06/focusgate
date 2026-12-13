@@ -74,7 +74,7 @@ export function MottoCarouselStrip() {
             />
             <button
               type="submit"
-              className="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-white"
+              className="rounded-lg bg-accent px-2.5 py-1 text-[11px] font-semibold text-accent-ink"
             >
               {isVi ? "Ghim" : "Pin"}
             </button>

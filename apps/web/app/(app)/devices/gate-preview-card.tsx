@@ -192,7 +192,7 @@ export function GatePreviewCard({ rules }: { rules: BlockRuleRecord[] }) {
             </p>
 
             <div className="mt-4 flex w-full items-center justify-center gap-2">
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent px-3.5 py-1.5 text-[11px] font-semibold text-white">
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent px-3.5 py-1.5 text-[11px] font-semibold text-accent-ink">
                 <Sparkles className="size-3" />
                 {isVi ? "Quay lại tập trung" : "Back to Focus"}
               </span>

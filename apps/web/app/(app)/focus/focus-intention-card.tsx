@@ -55,7 +55,7 @@ export function FocusIntentionCard() {
           <button
             type="button"
             onClick={() => setWarmupLeft(warmupLeft !== null && warmupLeft > 0 ? null : 10)}
-            className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-surface px-2.5 py-0.5 text-[10.5px] font-semibold text-accent hover:bg-accent hover:text-white"
+            className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-surface px-2.5 py-0.5 text-[10.5px] font-semibold text-accent hover:bg-accent hover:text-accent-ink"
           >
             <Wind className="size-3" />
             {warmupLeft !== null && warmupLeft > 0

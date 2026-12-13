@@ -342,7 +342,7 @@ export function ThemePreviewPicker() {
           <div className="h-1.5 w-14 overflow-hidden rounded-full bg-surface">
             <div className="h-full w-2/3 rounded-full bg-accent" />
           </div>
-          <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-white">
+          <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-accent-ink">
             {isVi ? "Xem trước" : "Preview"}
           </span>
         </div>
@@ -546,7 +546,7 @@ export function ThemePreviewPicker() {
               className={cn(
                 "rounded-full border px-3 py-0.5 text-[11px] font-semibold transition-colors",
                 autoSunset
-                  ? "border-accent bg-accent text-white"
+                  ? "border-accent bg-accent text-accent-ink"
                   : "border-line bg-surface text-muted hover:text-ink",
               )}
             >
@@ -564,7 +564,7 @@ export function ThemePreviewPicker() {
               className={cn(
                 "rounded-full border px-3 py-0.5 text-[11px] font-semibold transition-colors",
                 highContrast
-                  ? "border-accent bg-accent text-white"
+                  ? "border-accent bg-accent text-accent-ink"
                   : "border-line bg-surface text-muted hover:text-ink",
               )}
             >
@@ -584,7 +584,7 @@ export function ThemePreviewPicker() {
               className={cn(
                 "rounded-full border px-3 py-0.5 text-[11px] font-semibold transition-colors",
                 reducedMotion
-                  ? "border-accent bg-accent text-white"
+                  ? "border-accent bg-accent text-accent-ink"
                   : "border-line bg-surface text-muted hover:text-ink",
               )}
             >
@@ -652,7 +652,7 @@ export function ThemePreviewPicker() {
                 className={cn(
                   "rounded-full border px-3 py-0.5 text-[11px] font-semibold transition-colors",
                   sfxEnabled
-                    ? "border-accent bg-accent text-white"
+                    ? "border-accent bg-accent text-accent-ink"
                     : "border-line bg-surface text-muted hover:text-ink",
                 )}
               >

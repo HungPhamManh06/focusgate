@@ -57,7 +57,7 @@ export function DayTimelineRibbon({
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/35 bg-gradient-to-r from-accent-soft/80 via-surface to-surface px-4 py-3 transition-all hover:border-accent"
         >
           <div className="flex items-center gap-2.5">
-            <span className="flex size-8 items-center justify-center rounded-full bg-accent text-white">
+            <span className="flex size-8 items-center justify-center rounded-full bg-accent text-accent-ink">
               <Timer className="size-4 animate-pulse" />
             </span>
             <div>
@@ -76,7 +76,7 @@ export function DayTimelineRibbon({
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-[12px] font-semibold text-white">
+          <span className="inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink">
             {isVi ? "Vào Focus Studio" : "Open Focus Studio"} <ArrowRight className="size-3.5" />
           </span>
         </Link>

@@ -48,7 +48,7 @@ export function ZenViewToggle() {
       }
       className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-medium leading-none transition-colors ${
         zen
-          ? "bg-accent text-white shadow-xs"
+          ? "bg-accent text-accent-ink shadow-xs"
           : "text-ink-soft hover:bg-surface-2 hover:text-ink"
       }`}
     >

@@ -88,7 +88,7 @@ export function WeeklyReviewCard({
                   onClick={() => setProudestWin(t.title)}
                   className={`rounded-full border px-3 py-1 text-[11.5px] transition-colors ${
                     proudestWin === t.title
-                      ? "border-accent bg-accent text-white"
+                      ? "border-accent bg-accent text-accent-ink"
                       : "border-line bg-surface-2/60 text-ink hover:border-accent/40"
                   }`}
                 >

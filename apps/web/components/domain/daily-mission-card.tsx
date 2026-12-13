@@ -154,7 +154,7 @@ export function DailyMissionCard({
                           isCompleted
                             ? "bg-success text-white"
                             : isCurrent
-                              ? "bg-accent text-white"
+                              ? "bg-accent text-accent-ink"
                               : "bg-surface-2 text-muted",
                         )}
                       >

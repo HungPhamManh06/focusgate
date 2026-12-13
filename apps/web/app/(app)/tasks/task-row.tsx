@@ -457,7 +457,7 @@ export function TaskRow({
           <Link
             href={`/focus?taskId=${task.id}`}
             title={isVi ? "Bắt đầu tập trung 25p cho việc này" : "Start 25m focus for this task"}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-accent/25 bg-accent-soft/70 px-2 text-[11.5px] font-semibold text-accent opacity-90 transition-all hover:bg-accent hover:text-white md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-accent/25 bg-accent-soft/70 px-2 text-[11.5px] font-semibold text-accent opacity-90 transition-all hover:bg-accent hover:text-accent-ink md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
           >
             <Play className="size-3 fill-current" />
             <span>{isVi ? "25p" : "25m"}</span>
@@ -466,7 +466,7 @@ export function TaskRow({
         {needsFocusInActivePlan ? (
           <Link
             href={`/focus?taskId=${task.id}`}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-accent/35 bg-accent-soft px-2.5 text-[12px] font-medium text-accent transition-colors hover:bg-accent hover:text-white"
+            className="inline-flex h-8 items-center gap-1 rounded-lg border border-accent/35 bg-accent-soft px-2.5 text-[12px] font-medium text-accent transition-colors hover:bg-accent hover:text-accent-ink"
           >
             {isVi ? "Tập trung" : "Focus"} <ArrowRight className="size-3.5" />
           </Link>

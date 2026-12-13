@@ -142,7 +142,7 @@ export function AddPlanTask({
                         className={cn(
                           "inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors disabled:opacity-50",
                           isDefault
-                            ? "border-accent/40 bg-accent-soft text-accent hover:bg-accent hover:text-white"
+                            ? "border-accent/40 bg-accent-soft text-accent hover:bg-accent hover:text-accent-ink"
                             : "border-line bg-surface-2/60 text-ink-soft hover:border-ink/25 hover:bg-surface-2",
                         )}
                       >

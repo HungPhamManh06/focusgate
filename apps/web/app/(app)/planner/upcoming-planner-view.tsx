@@ -213,7 +213,7 @@ export function UpcomingPlannerView({
               type="button"
               disabled={pending}
               onClick={() => handleAddToTodayGate(task)}
-              className="inline-flex h-7 items-center gap-1 rounded-lg border border-accent/35 bg-accent-soft px-2.5 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-white"
+              className="inline-flex h-7 items-center gap-1 rounded-lg border border-accent/35 bg-accent-soft px-2.5 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
             >
               <Sparkles className="size-3" />
               {isVi ? "Vào Cổng" : "To Gate"}
@@ -340,7 +340,7 @@ export function UpcomingPlannerView({
                   className={cn(
                     "flex min-w-[54px] shrink-0 flex-col items-center rounded-xl border px-2.5 py-2 transition-all",
                     active
-                      ? "border-accent bg-accent text-white shadow-sm"
+                      ? "border-accent bg-accent text-accent-ink shadow-sm"
                       : day.isToday
                         ? "border-accent/40 bg-accent-soft/60 text-accent hover:bg-accent-soft"
                         : "border-line/80 bg-surface-2/50 text-ink-soft hover:border-accent/40 hover:bg-surface",
@@ -498,7 +498,7 @@ export function UpcomingPlannerView({
                   <button
                     type="submit"
                     disabled={pending || !newTitle.trim()}
-                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-accent px-3 text-[12px] font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-40"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg bg-accent px-3 text-[12px] font-semibold text-accent-ink transition-opacity hover:opacity-95 disabled:opacity-40"
                   >
                     {pending ? <Loader2 className="size-3.5 animate-spin" /> : <CalendarPlus className="size-3.5" />}
                     {isVi ? "Lưu" : "Save"}

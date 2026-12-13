@@ -753,7 +753,7 @@ export function FocusTimer({
                   "rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors",
                   zenMode
                     ? "border-white/25 bg-white/10 text-white hover:bg-white/20"
-                    : "border-accent/35 bg-accent-soft/70 text-accent hover:bg-accent hover:text-white",
+                    : "border-accent/35 bg-accent-soft/70 text-accent hover:bg-accent hover:text-accent-ink",
                 )}
               >
                 +{ext}{isVi ? "p" : "m"}
@@ -789,7 +789,7 @@ export function FocusTimer({
                     className={cn(
                       "rounded-full border px-2.5 py-0.5 font-medium transition-colors",
                       lastTrigger === t.id
-                        ? "border-accent bg-accent text-white"
+                        ? "border-accent bg-accent text-accent-ink"
                         : "border-line bg-surface text-muted hover:text-ink",
                     )}
                   >

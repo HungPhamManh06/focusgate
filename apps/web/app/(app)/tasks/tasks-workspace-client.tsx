@@ -316,7 +316,7 @@ export function TasksWorkspaceClient({
           <span>{showExtras ? "▾" : "▸"}</span>
           <span>{isVi ? "Mẫu, Thói quen & Lọc nâng cao" : "Templates, Habits & Filters"}</span>
           {activeExtraFilterCount > 0 ? (
-            <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+            <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-ink tabular-nums">
               {activeExtraFilterCount}
             </span>
           ) : null}

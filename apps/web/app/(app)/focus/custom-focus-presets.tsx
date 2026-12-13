@@ -111,7 +111,7 @@ export function CustomFocusPresetsCard() {
               </select>
               <button
                 type="submit"
-                className="rounded-lg bg-accent px-3 py-1 text-[11.5px] font-semibold text-white"
+                className="rounded-lg bg-accent px-3 py-1 text-[11.5px] font-semibold text-accent-ink"
               >
                 {isVi ? "Lưu" : "Save"}
               </button>

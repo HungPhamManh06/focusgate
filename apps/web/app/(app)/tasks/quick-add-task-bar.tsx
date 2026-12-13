@@ -1,7 +1,7 @@
 "use client";
 
 import { CornerDownLeft, Loader2, Plus, Sparkles } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { createTaskAction } from "@/lib/actions/tasks";
 import { EMPTY_ACTION_STATE } from "@/lib/actions/types";
 import { parseNaturalDateFromTitle } from "@/lib/domain/upcoming-schedule";
@@ -65,9 +65,32 @@ export function QuickAddTaskBar() {
   const isVi = useLocale() === "vi";
   const toast = useToast();
   const [input, setInput] = useState("");
+  const [focused, setFocused] = useState(false);
   const [pending, startTransition] = useTransition();
+  const inputRef = useRef<HTMLInputElement | null>(null);
 
   const parsed = input.trim().length > 0 ? parseQuickTask(input) : null;
+
+  function applyChip(group: "kind" | "duration" | "category" | "date", token: string) {
+    setInput((prev) => {
+      let next = prev;
+      if (group === "kind") {
+        next = next.replace(/(^|\s)(!must|!|\*bonus|\*)(?=\s|$)/gi, " ");
+      } else if (group === "duration") {
+        next = next.replace(/(?:^|\s)\d{1,3}\s?(m|min|p|phút)(?=\s|$)/gi, " ");
+      } else if (group === "category") {
+        next = next.replace(
+          /(?:^|\s)#(học|hoc|study|sức\s?khỏe|health|cá\s?nhân|personal|công\s?việc|work|khác|other)(?=\s|$)/gi,
+          " ",
+        );
+      } else if (group === "date") {
+        next = next.replace(/(?:^|\s)(ngày\s?mai|tomorrow|hôm\s?nay|today)(?=\s|$)/gi, " ");
+      }
+      const cleaned = next.replace(/\s+/g, " ").trim();
+      return cleaned ? `${cleaned} ${token}` : `${token} `;
+    });
+    inputRef.current?.focus();
+  }
 
   function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -111,9 +134,12 @@ export function QuickAddTaskBar() {
           {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
         </span>
         <input
+          ref={inputRef}
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => window.setTimeout(() => setFocused(false), 160)}
           disabled={pending}
           placeholder={
             isVi
@@ -131,6 +157,38 @@ export function QuickAddTaskBar() {
           <CornerDownLeft className="size-3" />
         </button>
       </div>
+
+      {focused || input.trim().length > 0 ? (
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-line/60 px-2 pt-2">
+          {(
+            [
+              { group: "kind" as const, token: "!must", label: isVi ? "! Bắt buộc" : "! Must", active: parsed?.kind === "must_do" },
+              { group: "kind" as const, token: "*bonus", label: isVi ? "* Thưởng" : "* Bonus", active: parsed?.kind === "bonus" },
+              { group: "duration" as const, token: isVi ? "25p" : "25m", label: isVi ? "25p" : "25m", active: parsed?.estimatedMinutes === 25 && /(?:^|\s)25\s?(m|min|p|phút)(?=\s|$)/i.test(input) },
+              { group: "duration" as const, token: isVi ? "45p" : "45m", label: isVi ? "45p" : "45m", active: parsed?.estimatedMinutes === 45 },
+              { group: "duration" as const, token: isVi ? "60p" : "60m", label: isVi ? "60p" : "60m", active: parsed?.estimatedMinutes === 60 },
+              { group: "category" as const, token: isVi ? "#học" : "#study", label: isVi ? "#Học" : "#Study", active: parsed?.category === "study" },
+              { group: "category" as const, token: isVi ? "#work" : "#work", label: isVi ? "#Công việc" : "#Work", active: parsed?.category === "work" && /#(work|công\s?việc)/i.test(input) },
+              { group: "category" as const, token: isVi ? "#health" : "#health", label: isVi ? "#Sức khỏe" : "#Health", active: parsed?.category === "health" },
+              { group: "date" as const, token: isVi ? "ngày mai" : "tomorrow", label: isVi ? "📅 Ngày mai" : "📅 Tomorrow", active: Boolean(parsed?.dueDate) },
+            ]
+          ).map((chip) => (
+            <button
+              key={`${chip.group}-${chip.token}`}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => applyChip(chip.group, chip.token)}
+              className={
+                chip.active
+                  ? "rounded-full border border-accent bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-accent-ink transition-colors"
+                  : "rounded-full border border-line/80 bg-surface-2/70 px-2.5 py-0.5 text-[11px] font-medium text-ink-soft transition-colors hover:border-accent/40 hover:text-ink"
+              }
+            >
+              {chip.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
 
       {parsed && parsed.title ? (
         <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-line/60 px-2 pt-2 text-[11px] text-muted">
@@ -162,9 +220,11 @@ export function QuickAddTaskBar() {
           <span className="rounded-full border border-line bg-surface px-2 py-0.5 font-medium text-ink-soft">
             #{parsed.category}
           </span>
-          <span className="text-[10.5px] text-muted">
-            {isVi ? "Mẹo: !must · *bonus · 45p · #học" : "Tip: !must · *bonus · 45m · #study"}
-          </span>
+          {parsed.dueDate ? (
+            <span className="rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 font-medium tabular-nums text-accent">
+              📅 {parsed.dueDate.slice(8, 10)}/{parsed.dueDate.slice(5, 7)}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </form>

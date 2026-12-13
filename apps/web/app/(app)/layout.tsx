@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { formatMinutes } from "@/lib/data/format";
 import { getTodayPlan } from "@/lib/data/planner";
 import { getRankEquippedIdentity } from "@/lib/data/rank-achievements";
@@ -22,6 +23,7 @@ import { BrainDumpDrawer } from "@/components/shell/brain-dump-drawer";
 import { FloatingFocusPill } from "@/components/shell/floating-focus-pill";
 import { FocusHeaderRibbon } from "@/components/shell/focus-header-ribbon";
 import { KeyboardShortcuts } from "@/components/shell/keyboard-shortcuts";
+import { NavigationProgress } from "@/components/shell/navigation-progress";
 import { NetworkStatusBanner } from "@/components/shell/network-status-banner";
 import { StickyScrollHeader } from "@/components/shell/sticky-scroll-header";
 import { TopProgressBar } from "@/components/shell/top-progress-bar";
@@ -150,6 +152,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             {children}
           </main>
           <FocusHeaderRibbon />
+          <Suspense fallback={null}>
+            <NavigationProgress />
+          </Suspense>
           <TopProgressBar percent={topProgressPct} />
           <CommandPalette />
           <BrainDumpDrawer />

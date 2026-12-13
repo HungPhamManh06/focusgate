@@ -89,7 +89,7 @@ export function OnboardingTourModal({
                     onClick={() => toggleDistractor(item)}
                     className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors ${
                       active
-                        ? "border-accent bg-accent text-white"
+                        ? "border-accent bg-accent text-accent-ink"
                         : "border-line bg-surface-2/60 text-ink hover:border-accent/40"
                     }`}
                   >
@@ -123,7 +123,7 @@ export function OnboardingTourModal({
               className={`flex w-full items-center justify-center gap-2 rounded-xl border py-4 text-[13.5px] font-semibold transition-all ${
                 gateTested
                   ? "border-success bg-success-soft text-success"
-                  : "border-accent bg-accent text-white hover:opacity-95"
+                  : "border-accent bg-accent text-accent-ink hover:opacity-95"
               }`}
             >
               {gateTested ? (

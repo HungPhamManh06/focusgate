@@ -134,7 +134,7 @@ export function MissionInteractiveChecklist({
                       ? `Cần ${formatMinutes(taskFocusLeft)} tập trung trước — bấm để vào Focus`
                       : `Needs ${formatMinutes(taskFocusLeft)} focus first — click to focus`
                   }
-                  className="flex size-5 shrink-0 items-center justify-center rounded-full border border-accent/40 text-accent transition-colors hover:bg-accent hover:text-white"
+                  className="flex size-5 shrink-0 items-center justify-center rounded-full border border-accent/40 text-accent transition-colors hover:bg-accent hover:text-accent-ink"
                 >
                   <Timer className="size-3" />
                 </Link>
@@ -189,7 +189,7 @@ export function MissionInteractiveChecklist({
                 <Link
                   href={`/focus?taskId=${task.taskId}`}
                   title={isVi ? "Bắt đầu tập trung việc này" : "Focus on this task"}
-                  className="hidden shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 text-[10.5px] font-semibold text-accent opacity-0 transition-opacity hover:bg-accent hover:text-white group-hover:opacity-100 sm:inline-flex"
+                  className="hidden shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 text-[10.5px] font-semibold text-accent opacity-0 transition-opacity hover:bg-accent hover:text-accent-ink group-hover:opacity-100 sm:inline-flex"
                 >
                   <Timer className="size-2.5" />
                   {isVi ? "Tập trung" : "Focus"}
@@ -240,7 +240,7 @@ export function MissionInteractiveChecklist({
             <button
               type="submit"
               disabled={pendingAdd || !quickTitle.trim()}
-              className="inline-flex h-8 items-center justify-center rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+              className="inline-flex h-8 items-center justify-center rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-40"
               aria-label="Add quick task"
             >
               {pendingAdd ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}

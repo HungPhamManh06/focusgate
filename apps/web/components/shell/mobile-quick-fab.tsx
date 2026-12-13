@@ -46,7 +46,7 @@ export function MobileQuickFab() {
         type="button"
         onClick={() => setOpen(true)}
         aria-label={isVi ? "Thêm nhanh nhiệm vụ" : "Quick add task"}
-        className="fixed bottom-24 left-4 z-40 flex size-11 items-center justify-center rounded-full bg-accent text-white shadow-lift transition-transform active:scale-95"
+        className="fixed bottom-24 left-4 z-40 flex size-11 items-center justify-center rounded-full bg-accent text-accent-ink shadow-lift transition-transform active:scale-95"
       >
         <Plus className="size-5" strokeWidth={2.4} />
       </button>
@@ -110,7 +110,7 @@ export function MobileQuickFab() {
               <button
                 type="submit"
                 disabled={pending || !title.trim()}
-                className="inline-flex items-center gap-1 rounded-full bg-accent px-4 py-1.5 text-[12px] font-semibold text-white disabled:opacity-45"
+                className="inline-flex items-center gap-1 rounded-full bg-accent px-4 py-1.5 text-[12px] font-semibold text-accent-ink disabled:opacity-45"
               >
                 {pending ? <Loader2 className="size-3.5 animate-spin" /> : <CornerDownLeft className="size-3.5" />}
                 {isVi ? "Lưu" : "Save"}

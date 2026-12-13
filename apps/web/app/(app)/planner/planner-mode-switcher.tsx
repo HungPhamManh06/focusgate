@@ -41,7 +41,7 @@ export function PlannerModeSwitcher({
           className={cn(
             "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[12.5px] font-semibold transition-all",
             mode === "upcoming"
-              ? "bg-accent text-white shadow-xs"
+              ? "bg-accent text-accent-ink shadow-xs"
               : "text-muted hover:bg-surface-2 hover:text-ink",
           )}
         >

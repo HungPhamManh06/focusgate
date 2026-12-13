@@ -126,7 +126,7 @@ function PlanStepper({ plan, isVi }: { plan: Plan; isVi: boolean }) {
                   complete
                     ? "bg-success text-white"
                     : current
-                      ? "bg-accent text-white"
+                      ? "bg-accent text-accent-ink"
                       : "bg-line text-muted",
                 )}
               >

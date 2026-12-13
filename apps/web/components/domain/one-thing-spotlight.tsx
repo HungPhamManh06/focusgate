@@ -28,7 +28,7 @@ export function OneThingSpotlight({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl bg-accent-soft/85 px-3 text-[12px] font-medium leading-none text-accent transition-colors hover:bg-accent hover:text-white"
+        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl bg-accent-soft/85 px-3 text-[12px] font-medium leading-none text-accent transition-colors hover:bg-accent hover:text-accent-ink"
       >
         <Crosshair className="size-3.5" />
         {isVi ? "Chế độ 1 Việc" : "One Thing Mode"}

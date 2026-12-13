@@ -165,7 +165,7 @@ export function FloatingFocusPill() {
           <Link
             key={m}
             href={`/focus?preset=${m}`}
-            className="rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold text-ink-soft transition-colors hover:bg-accent hover:text-white tabular-nums"
+            className="rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold text-ink-soft transition-colors hover:bg-accent hover:text-accent-ink tabular-nums"
           >
             {m}m
           </Link>
@@ -383,7 +383,7 @@ export function FloatingFocusPill() {
         <Link
           href="/focus"
           aria-label={isVi ? "Mở phòng tập trung" : "Open Focus Studio"}
-          className="flex size-7 items-center justify-center rounded-full bg-accent text-white transition-transform hover:scale-105"
+          className="flex size-7 items-center justify-center rounded-full bg-accent text-accent-ink transition-transform hover:scale-105"
         >
           <ArrowUpRight className="size-3.5" />
         </Link>

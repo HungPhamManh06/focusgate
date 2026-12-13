@@ -143,7 +143,7 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
             className={cn(
               "flex size-6 shrink-0 items-center justify-center rounded-lg border transition-colors",
               playing
-                ? "border-accent bg-accent text-white"
+                ? "border-accent bg-accent text-accent-ink"
                 : "border-line bg-surface text-muted hover:text-ink",
             )}
           >

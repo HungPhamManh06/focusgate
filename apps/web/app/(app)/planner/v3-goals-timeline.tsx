@@ -196,7 +196,7 @@ export function V3GoalsTimeline({
                         );
                       });
                     }}
-                    className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-white"
+                    className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
                   >
                     ✨ {isVi ? "Tự động xếp giờ thông minh" : "Smart auto-schedule"}
                   </button>
@@ -304,7 +304,7 @@ export function V3GoalsTimeline({
                       {isCurrentHour ? (
                         <span
                           aria-label={isVi ? "Giờ hiện tại" : "Current time"}
-                          className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-white"
+                          className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-accent-ink"
                         >
                           {isVi ? "Now" : "Now"}
                         </span>
