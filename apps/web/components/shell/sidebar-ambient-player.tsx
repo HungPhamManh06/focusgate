@@ -4,12 +4,14 @@ import { Headphones, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
-type MiniPreset = "brown" | "rain" | "fireplace";
+type MiniPreset = "brown" | "rain" | "fireplace" | "stream" | "cafe";
 
 const PRESETS: Array<{ id: MiniPreset; label: string; labelVi: string }> = [
   { id: "brown", label: "Brown", labelVi: "Nâu" },
   { id: "rain", label: "Rain", labelVi: "Mưa" },
   { id: "fireplace", label: "Fire", labelVi: "Lò sưởi" },
+  { id: "stream", label: "Stream", labelVi: "Suối rừng" },
+  { id: "cafe", label: "Cafe", labelVi: "Quán café" },
 ];
 
 export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
@@ -25,6 +27,10 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
       const saved = Number(window.localStorage.getItem("focusgate-ambient-volume"));
       if (Number.isFinite(saved) && saved >= 0.05 && saved <= 1) {
         setVolume(saved);
+      }
+      const savedPreset = window.localStorage.getItem("focusgate-ambient-preset") as MiniPreset | null;
+      if (savedPreset && PRESETS.some((p) => p.id === savedPreset)) {
+        setPreset(savedPreset);
       }
     } catch {
       // ignore
@@ -74,6 +80,13 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
         data[i] = Math.max(-1, Math.min(1, lastOut * 3.0));
       } else if (preset === "rain") {
         data[i] = white * 0.45;
+      } else if (preset === "stream") {
+        lastOut = (lastOut + 0.08 * white) / 1.08;
+        data[i] = Math.max(-1, Math.min(1, (lastOut * 1.8 + white * 0.22) * 0.85));
+      } else if (preset === "cafe") {
+        lastOut = (lastOut + 0.045 * white) / 1.045;
+        const clink = Math.random() < 0.00018 ? (Math.random() * 2 - 1) * 0.35 : 0;
+        data[i] = Math.max(-1, Math.min(1, lastOut * 2.1 + clink));
       } else {
         lastOut = (lastOut + 0.03 * white) / 1.03;
         const pop = Math.random() < 0.0005 ? (Math.random() * 2 - 1) * 0.65 : 0;
@@ -86,15 +99,40 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
     src.loop = true;
 
     const filter = ctx.createBiquadFilter();
-    filter.type = preset === "rain" ? "bandpass" : "lowpass";
-    filter.frequency.value = preset === "rain" ? 1350 : preset === "fireplace" ? 420 : 340;
+    if (preset === "rain") {
+      filter.type = "bandpass";
+      filter.frequency.value = 1350;
+    } else if (preset === "stream") {
+      filter.type = "bandpass";
+      filter.frequency.value = 780;
+      filter.Q.value = 0.7;
+    } else if (preset === "cafe") {
+      filter.type = "lowpass";
+      filter.frequency.value = 620;
+    } else {
+      filter.type = "lowpass";
+      filter.frequency.value = preset === "fireplace" ? 420 : 340;
+    }
+
+    // Gentle LFO modulation on forest stream so water flow breathes organically
+    let lfo: OscillatorNode | null = null;
+    if (preset === "stream") {
+      lfo = ctx.createOscillator();
+      const lfoGain = ctx.createGain();
+      lfo.frequency.value = 0.22;
+      lfoGain.gain.value = 180;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+      lfo.start();
+    }
 
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 32;
     const freqData = new Uint8Array(analyser.frequencyBinCount);
 
     const gain = ctx.createGain();
-    gain.gain.value = volume;
+    gain.gain.setValueAtTime(0.001, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(volume, ctx.currentTime + 0.25);
     gainRef.current = gain;
 
     src.connect(filter);
@@ -122,6 +160,8 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
     return () => {
       if (intervalId) window.clearInterval(intervalId);
       try {
+        lfo?.stop();
+        lfo?.disconnect();
         src.stop();
         src.disconnect();
       } catch {
@@ -182,7 +222,7 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
 
       {playing ? (
         <>
-          <div className="mt-2 flex gap-1">
+          <div className="mt-2 flex flex-wrap gap-1">
             {PRESETS.map((item) => (
               <button
                 key={item.id}
@@ -190,9 +230,14 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
                 onClick={() => {
                   setPreset(item.id);
                   setPlaying(true);
+                  try {
+                    window.localStorage.setItem("focusgate-ambient-preset", item.id);
+                  } catch {
+                    // ignore
+                  }
                 }}
                 className={cn(
-                  "flex-1 rounded-lg border px-1.5 py-1 text-[10.5px] font-medium transition-colors",
+                  "rounded-lg border px-2 py-1 text-[10.5px] font-medium transition-colors",
                   preset === item.id
                     ? "border-accent bg-accent-soft text-accent"
                     : "border-line bg-surface text-muted hover:text-ink",

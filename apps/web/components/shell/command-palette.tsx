@@ -12,6 +12,7 @@ import {
   Timer,
   Volume2,
   VolumeX,
+  Wind,
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -39,6 +40,7 @@ interface QuickActionItem {
   labelVi: string;
   keywords: string;
   icon: typeof Timer;
+  swatch?: { bg: string; accent: string };
   run: () => void;
 }
 
@@ -76,6 +78,7 @@ function applyThemePreset(
     window.localStorage.setItem("focusgate-theme", isDark ? "dark" : "light");
     window.localStorage.setItem("focusgate-preset", preset);
     window.localStorage.setItem("focusgate-auto-sunset", "0");
+    window.dispatchEvent(new CustomEvent("focusgate:preset-change", { detail: { preset } }));
   } catch {
     // ignore
   }
@@ -203,6 +206,19 @@ export function CommandPalette() {
         },
       },
       {
+        id: "act-relax-lounge",
+        labelEn: "Take a 5m Break — Chill Lounge",
+        labelVi: "Nghỉ ngắn 5 phút — Trạm xả hơi",
+        keywords: "relax chill break zen sand kalimba xa hoi nghi ngoi",
+        icon: Wind,
+        run: () => {
+          pushRecent("chill lounge");
+          playTabSwitchSfx();
+          setOpen(false);
+          router.push("/relax");
+        },
+      },
+      {
         id: "act-open-brain-dump",
         labelEn: "Quick Brain-Dump Notes (Alt+N)",
         labelVi: "Mở Ghi chú nhanh (Alt+N)",
@@ -234,6 +250,7 @@ export function CommandPalette() {
         labelVi: "Giao diện: Đen Thuần OLED",
         keywords: "theme obsidian oled dark black",
         icon: Palette,
+        swatch: { bg: "#050507", accent: "#f43f5e" },
         run: () => {
           applyThemePreset("obsidian");
           pushRecent("theme obsidian");
@@ -247,6 +264,7 @@ export function CommandPalette() {
         labelVi: "Giao diện: Giấy Ấm & Đỏ Thẫm",
         keywords: "theme crimson light paper",
         icon: Palette,
+        swatch: { bg: "#f4efee", accent: "#b91c1c" },
         run: () => {
           applyThemePreset("crimson");
           pushRecent("theme crimson");
@@ -260,6 +278,7 @@ export function CommandPalette() {
         labelVi: "Giao diện: Xanh Lá Nhạt Đêm",
         keywords: "theme moss green light green espresso dark night",
         icon: Palette,
+        swatch: { bg: "#060a07", accent: "#86efac" },
         run: () => {
           applyThemePreset("espresso");
           pushRecent("theme espresso");
@@ -273,6 +292,7 @@ export function CommandPalette() {
         labelVi: "Giao diện: Trà Đạo Kyoto",
         keywords: "theme matcha green kyoto",
         icon: Palette,
+        swatch: { bg: "#eef5ea", accent: "#2d6a4f" },
         run: () => {
           applyThemePreset("matcha");
           pushRecent("theme matcha");
@@ -286,6 +306,7 @@ export function CommandPalette() {
         labelVi: "Giao diện: Bắc Âu Tối Giản",
         keywords: "theme nordic blue slate",
         icon: Palette,
+        swatch: { bg: "#f3f6fa", accent: "#2563eb" },
         run: () => {
           applyThemePreset("nordic");
           pushRecent("theme nordic");
@@ -299,6 +320,7 @@ export function CommandPalette() {
         labelVi: "Giao diện: Kính Mờ Liquid Glass",
         keywords: "theme wellness glass cobalt gold",
         icon: Palette,
+        swatch: { bg: "#133c8a", accent: "#facc15" },
         run: () => {
           applyThemePreset("wellness");
           pushRecent("theme wellness");
@@ -312,6 +334,7 @@ export function CommandPalette() {
         labelVi: "Giao diện: Khiên Đêm Nhung",
         keywords: "theme velvet shield navy indigo",
         icon: Palette,
+        swatch: { bg: "#14182a", accent: "#8b8dff" },
         run: () => {
           applyThemePreset("velvet");
           pushRecent("theme velvet");
@@ -325,6 +348,7 @@ export function CommandPalette() {
         labelVi: "Giao diện: Kính Khói VisionOS",
         keywords: "theme smarthome visionos aqua mint glass",
         icon: Palette,
+        swatch: { bg: "#040507", accent: "#2dd4bf" },
         run: () => {
           applyThemePreset("smarthome");
           pushRecent("theme smarthome");
@@ -563,7 +587,20 @@ export function CommandPalette() {
                           )}
                         >
                           <span className="flex items-center gap-2">
-                            <Icon className="size-3.5 text-accent" />
+                            {act.swatch ? (
+                              <span
+                                aria-hidden="true"
+                                className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-line/80 shadow-xs"
+                                style={{ backgroundColor: act.swatch.bg }}
+                              >
+                                <span
+                                  className="size-2 rounded-full"
+                                  style={{ backgroundColor: act.swatch.accent }}
+                                />
+                              </span>
+                            ) : (
+                              <Icon className="size-3.5 text-accent" />
+                            )}
                             {isVi ? act.labelVi : act.labelEn}
                           </span>
                           <ArrowRight className="size-3.5 text-muted" />

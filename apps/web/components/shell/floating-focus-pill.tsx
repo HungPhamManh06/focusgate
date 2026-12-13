@@ -139,6 +139,23 @@ export function FloatingFocusPill() {
     return () => window.clearInterval(tick);
   }, [session]);
 
+  // Keep the browser tab title updated with the live focus clock on every page outside /focus
+  useEffect(() => {
+    if (pathname === "/focus" || !session) return;
+    const prevTitle = document.title;
+    const paused = session.status === "paused";
+    const prefix = paused ? "⏸ " : "🔴 ";
+    const label = paused
+      ? isVi
+        ? "Tạm dừng"
+        : "Paused"
+      : session.taskTitle || (isVi ? "Tập trung" : "Focusing");
+    document.title = `${prefix}${formatClock(elapsedSec)} · ${label} | FocusGate`;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [pathname, session, elapsedSec, isVi]);
+
   if (pathname === "/focus") return null;
 
   if (!session) {
@@ -303,7 +320,7 @@ export function FloatingFocusPill() {
 
   return (
     <div className="fixed bottom-20 right-4 z-40 lg:bottom-5 lg:right-5">
-      <div className="fg-animate-in flex items-center gap-2 rounded-full border border-line/90 bg-surface/85 py-2 pl-3 pr-2.5 shadow-2xl ring-1 ring-inset ring-white/15 backdrop-blur-2xl">
+      <div className="fg-animate-in relative flex items-center gap-2 overflow-hidden rounded-full border border-line/90 bg-surface/85 py-2 pl-3 pr-2.5 shadow-2xl ring-1 ring-inset ring-white/15 backdrop-blur-2xl">
         <div className="relative flex size-7 shrink-0 items-center justify-center">
           <svg className="size-7 -rotate-90" viewBox="0 0 28 28" aria-hidden>
             <circle
@@ -387,6 +404,20 @@ export function FloatingFocusPill() {
         >
           <ArrowUpRight className="size-3.5" />
         </Link>
+
+        {/* Bottom mini session progress hairline */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] overflow-hidden rounded-full bg-line/40"
+        >
+          <span
+            className={cn(
+              "block h-full rounded-full transition-[width] duration-700 ease-out",
+              isPaused ? "bg-warning" : "bg-accent",
+            )}
+            style={{ width: `${Math.round(progress * 100)}%` }}
+          />
+        </span>
       </div>
     </div>
   );
