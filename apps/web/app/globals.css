@@ -24,6 +24,7 @@
   --color-accent: var(--accent);
   --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
   --color-warning: var(--warning);
@@ -48,6 +49,7 @@
   --accent: #b91c1c;
   --accent-strong: #991b1b;
   --accent-soft: #fdeaea;
+  --accent-ink: #ffffff;
   --success: #0d7a58;
   --success-soft: #e2f3ec;
   --warning: #9a5b08;
@@ -68,6 +70,7 @@
   --accent: #86efac;
   --accent-strong: #4ade80;
   --accent-soft: rgba(134, 239, 172, 0.16);
+  --accent-ink: #062011;
   --success: #4ade80;
   --success-soft: rgba(74, 222, 128, 0.16);
   --warning: #e2b857;
@@ -124,6 +127,7 @@
   --accent: #2d6a4f;
   --accent-strong: #1b4332;
   --accent-soft: rgba(45, 106, 79, 0.16);
+  --accent-ink: #ffffff;
   --success: #15803d;
   --success-soft: rgba(21, 128, 61, 0.15);
   --shadow-card: 0 1px 0 rgb(255 255 255 / 0.65) inset, 0 14px 36px -18px rgb(15 28 20 / 0.28);
@@ -175,6 +179,7 @@
   --accent: #2563eb;
   --accent-strong: #1d4ed8;
   --accent-soft: #e0edff;
+  --accent-ink: #ffffff;
   --success: #0f766e;
   --success-soft: #ccfbf1;
   color-scheme: light;
@@ -192,6 +197,7 @@
   --accent: #facc15;
   --accent-strong: #eab308;
   --accent-soft: rgba(250, 204, 21, 0.16);
+  --accent-ink: #1c1402;
   --success: #4ade80;
   --success-soft: rgba(74, 222, 128, 0.16);
   --danger: #fda4af;
@@ -225,6 +231,7 @@
   --accent: #8b8dff;
   --accent-strong: #6366f1;
   --accent-soft: rgba(139, 141, 255, 0.22);
+  --accent-ink: #ffffff;
   --success: #4ade80;
   --success-soft: rgba(74, 222, 128, 0.16);
   --danger: #fb7185;
@@ -287,6 +294,7 @@
   --accent: #2dd4bf;
   --accent-strong: #14b8a6;
   --accent-soft: rgba(45, 212, 191, 0.18);
+  --accent-ink: #04231e;
   --success: #a3e635;
   --success-soft: rgba(163, 230, 53, 0.16);
   --danger: #fb7185;
@@ -629,6 +637,7 @@
   --accent: #f43f5e;
   --accent-strong: #e11d48;
   --accent-soft: rgba(244, 63, 94, 0.16);
+  --accent-ink: #ffffff;
   color-scheme: dark;
 }
 
@@ -794,4 +803,35 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: fgRobotWave 0.75s ease-in-out infinite;
+}
+
+/* FocusGate v55.0: Toast 2.0 countdown & tactile surface polish */
+@keyframes fgToastProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.fg-toast-bar {
+  transform-origin: left center;
+  animation-name: fgToastProgress;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-toast-bar {
+    animation-duration: 0.01ms !important;
+  }
+}
+
+.surface-card {
+  transition: border-color 180ms ease, box-shadow 220ms ease;
+}
+
+.surface-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--line));
 }

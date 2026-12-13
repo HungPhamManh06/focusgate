@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { formatMinutes, initials } from "@/lib/data/format";
+import { formatMinutes } from "@/lib/data/format";
 import { getTodayPlan } from "@/lib/data/planner";
 import { getRankEquippedIdentity } from "@/lib/data/rank-achievements";
 import { getWalletSummary } from "@/lib/data/rewards";
@@ -11,6 +11,8 @@ import { Logo } from "@/components/ui/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ToastProvider } from "@/components/ui/toast";
 import { LanguageProvider } from "@/components/i18n/language-provider";
+import { AvatarWithRankFrame } from "@/components/domain/rank/avatar-with-rank-frame";
+import { MobileCommandTrigger } from "@/components/shell/mobile-command-trigger";
 import { MobileNav } from "@/components/shell/mobile-nav";
 import { Sidebar } from "@/components/shell/sidebar";
 import { CommandPalette } from "@/components/shell/command-palette";
@@ -116,28 +118,30 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <Link href="/" aria-label="FocusGate home" className="shrink-0">
               <Logo hideTagline />
             </Link>
-            <div className="flex items-center gap-2">
-              <Link
-                href="/devices"
-                className="whitespace-nowrap rounded-full border border-line bg-surface px-3 py-1.5 text-[11.5px] font-medium text-ink-soft"
-              >
-                {isVi ? "Thiết bị" : "Devices"}
-              </Link>
+            <div className="flex items-center gap-1.5">
+              <MobileCommandTrigger isVi={isVi} />
               <Link
                 href="/wallet"
-                className="whitespace-nowrap rounded-full border border-line bg-surface px-3 py-1.5 text-[11.5px] font-medium text-ink-soft"
+                className="whitespace-nowrap rounded-full border border-line bg-surface px-2.5 py-1.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:border-accent/35 hover:text-ink"
               >
                 {walletSummaryResult.minutes !== null
                   ? formatMinutes(walletSummaryResult.minutes)
                   : isVi ? "Ví thưởng" : "Wallet"}
               </Link>
-              <span
-                title={`${workspace.profile.displayName} · ${isVi ? "Không gian làm việc" : "Local workspace"}`}
-                aria-label={`${isVi ? "Người dùng:" : "Workspace user:"} ${workspace.profile.displayName}`}
-                className="flex size-8 items-center justify-center rounded-full bg-ink text-[10.5px] font-semibold text-canvas"
+              <Link
+                href="/rank"
+                title={`${effectiveDisplayName} · ${isVi ? "Xếp hạng & Khung Rank" : "Rank & Frame"}`}
+                aria-label={`${effectiveDisplayName} · ${isVi ? "Xếp hạng & Khung Rank" : "Rank & Frame"}`}
+                className="shrink-0 rounded-full transition-transform active:scale-95"
               >
-                {initials(workspace.profile.displayName)}
-              </span>
+                <AvatarWithRankFrame
+                  displayName={effectiveDisplayName}
+                  avatarUrl={workspace.profile.avatarUrl}
+                  frameTier={rankIdentity?.frame?.tier ?? null}
+                  seasonNumber={rankIdentity?.frame?.seasonNumber ?? null}
+                  size="sm"
+                />
+              </Link>
               <ThemeToggle />
             </div>
           </header>

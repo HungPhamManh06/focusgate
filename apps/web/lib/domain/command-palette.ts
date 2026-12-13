@@ -12,6 +12,8 @@ export const COMMAND_ROUTES: ReadonlyArray<QuickCommandRoute> = [
   { id: "planner", href: "/planner", labelEn: "Daily Planner", labelVi: "Kế hoạch ngày", keywords: ["plan", "ke hoach", "lock"] },
   { id: "focus", href: "/focus", labelEn: "Focus Studio", labelVi: "Tập trung (Studio)", keywords: ["timer", "pomodoro", "sound", "tap trung"] },
   { id: "wallet", href: "/wallet", labelEn: "Reward Wallet", labelVi: "Ví thưởng", keywords: ["pass", "grant", "vi thuong"] },
+  { id: "rank", href: "/rank", labelEn: "Life Rank & Seasons", labelVi: "Xếp hạng & Mùa giải", keywords: ["rank", "xp", "boss", "season", "xep hang", "mua giai"] },
+  { id: "relax", href: "/relax", labelEn: "Chill Lounge", labelVi: "Trạm xả hơi", keywords: ["relax", "chill", "zen", "kalimba", "sand", "xa hoi", "nghi ngoi"] },
   { id: "statistics", href: "/statistics", labelEn: "Statistics & Passport", labelVi: "Thống kê & Hộ chiếu", keywords: ["stats", "health", "passport", "thong ke"] },
   { id: "devices", href: "/devices", labelEn: "Devices & Rules", labelVi: "Thiết bị & Quy tắc", keywords: ["block", "rules", "thiet bi"] },
   { id: "settings", href: "/settings", labelEn: "Settings", labelVi: "Cài đặt", keywords: ["language", "timezone", "cai dat"] },

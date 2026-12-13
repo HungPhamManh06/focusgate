@@ -16,6 +16,8 @@ const GO_ROUTES: Array<{
   { key: "p", href: "/planner", label: "Planner", labelVi: "Kế hoạch" },
   { key: "f", href: "/focus", label: "Focus Studio", labelVi: "Tập trung" },
   { key: "w", href: "/wallet", label: "Reward Wallet", labelVi: "Ví thưởng" },
+  { key: "r", href: "/rank", label: "Life Rank", labelVi: "Xếp hạng" },
+  { key: "c", href: "/relax", label: "Chill Lounge", labelVi: "Trạm xả hơi" },
   { key: "s", href: "/statistics", label: "Statistics", labelVi: "Thống kê" },
   { key: "v", href: "/devices", label: "Devices & Rules", labelVi: "Thiết bị & Chặn" },
   { key: ",", href: "/settings", label: "Settings", labelVi: "Cài đặt" },
@@ -123,13 +125,29 @@ export function KeyboardShortcuts() {
     return (
       <div
         role="status"
-        className="fg-animate-in fixed bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full border border-accent/40 bg-surface/95 px-3.5 py-1.5 text-[11.5px] font-medium text-ink shadow-lift backdrop-blur-md"
+        className="fg-animate-in fixed bottom-5 left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-accent/40 bg-surface/95 px-3.5 py-2 text-[11.5px] font-medium text-ink shadow-lift ring-1 ring-inset ring-white/10 backdrop-blur-xl"
       >
-        <Keycap>G</Keycap>
-        <span className="text-muted">→</span>
-        <span className="font-mono text-[11px] text-ink-soft">
-          D {isVi ? "Tổng quan" : "Home"} · T {isVi ? "Việc" : "Tasks"} · P {isVi ? "Lịch" : "Plan"} · F Focus · W {isVi ? "Ví" : "Wallet"} · S {isVi ? "Thống kê" : "Stats"}
+        <span className="mr-1 inline-flex items-center gap-1.5 text-muted">
+          <Keycap>G</Keycap>
+          <span>→</span>
         </span>
+        {GO_ROUTES.map((route) => (
+          <button
+            key={route.key}
+            type="button"
+            onClick={() => {
+              gPressedAtRef.current = 0;
+              setGChordActive(false);
+              router.push(route.href);
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-line/70 bg-surface-2/70 px-1.5 py-0.5 text-[11px] text-ink-soft transition-colors hover:border-accent/40 hover:text-ink"
+          >
+            <kbd className="font-mono text-[10px] font-bold uppercase text-accent">
+              {route.key}
+            </kbd>
+            <span>{isVi ? route.labelVi : route.label}</span>
+          </button>
+        ))}
       </div>
     );
   }
