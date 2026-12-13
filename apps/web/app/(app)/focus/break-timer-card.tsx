@@ -1,10 +1,11 @@
 "use client";
 
-import { Coffee, Pause, Play, RotateCcw } from "lucide-react";
+import { Coffee, Pause, Play, RotateCcw, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 
 export const BREAK_AUTOSTART_STORAGE_KEY = "focusgate:auto-start-break";
 export const BREAK_START_EVENT = "focusgate:start-break";
@@ -129,6 +130,10 @@ export function BreakTimerCard() {
           >
             <RotateCcw className="size-3.5" />
           </Button>
+          <Link href="/relax" className={buttonVariants({ variant: "subtle", size: "sm" })}>
+            <Sparkles className="size-3.5" />
+            {isVi ? "Trạm xả hơi" : "Chill Lounge"}
+          </Link>
         </div>
         {remainingSec === 0 ? (
           <div className="mt-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-soft/60 px-3.5 py-2.5 text-[12px]">
