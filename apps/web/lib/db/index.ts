@@ -1,6 +1,6 @@
 import "server-only";
 
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 import { access, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { applyLocalMigrations } from "./migrations";
@@ -67,7 +67,8 @@ async function createDatabase(): Promise<PGlite> {
     process.env.FOCUSGATE_DATA_DIR ?? path.join(process.cwd(), ".data", "postgres");
   await mkdir(dataDir, { recursive: true });
 
-  const db = new PGlite(dataDir);
+  const { PGlite: PGliteCtor } = await import("@electric-sql/pglite");
+  const db = new PGliteCtor(dataDir);
   await db.query("select 1");
 
   await db.exec(await readFile(await resolveLocalFile("bootstrap.sql"), "utf8"));
