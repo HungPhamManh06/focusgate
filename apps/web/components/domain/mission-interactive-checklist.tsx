@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   CheckCircle2,
   ChevronDown,
@@ -18,6 +19,7 @@ import type { PlanStatus, PlanTask } from "@/lib/data/types";
 import { GateUnlockCelebration } from "@/components/domain/gate-unlock-celebration";
 import { KindBadge } from "@/components/domain/labels";
 import { useToast } from "@/components/ui/toast";
+import { playGateUnlockSfx, playTabSwitchSfx } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
 
 export function MissionInteractiveChecklist({
@@ -39,6 +41,7 @@ export function MissionInteractiveChecklist({
   const [quickTitle, setQuickTitle] = useState("");
   const [pendingAdd, startAddTransition] = useTransition();
   const [, startCompleteTransition] = useTransition();
+  const router = useRouter();
   const toast = useToast();
 
   // Sort unfinished tasks first so actionable items are always at the top
@@ -70,12 +73,25 @@ export function MissionInteractiveChecklist({
         toast.push("error", res.error);
       } else {
         if (remainingBefore <= 1) {
+          playGateUnlockSfx();
           setCelebrateUnlock(true);
+          toast.push(
+            "success",
+            isVi
+              ? `Xuất sắc! Bạn đã hoàn thành "${task.title}" — Cổng ngày đã sẵn sàng.`
+              : `Awesome! Completed "${task.title}" — today's gate is ready.`,
+            {
+              label: isVi ? "Nghỉ ngắn →" : "Chill break →",
+              onClick: () => router.push("/relax"),
+            },
+          );
+        } else {
+          playTabSwitchSfx();
+          toast.push(
+            "success",
+            isVi ? `Đã hoàn thành "${task.title}"!` : `Completed "${task.title}"!`,
+          );
         }
-        toast.push(
-          "success",
-          isVi ? `Đã hoàn thành "${task.title}"!` : `Completed "${task.title}"!`,
-        );
       }
     });
   };
@@ -110,6 +126,23 @@ export function MissionInteractiveChecklist({
           {isVi ? "Thưởng ước tính:" : "Est. reward:"} {formatMinutes(estimatedReward)}
         </span>
       </div>
+
+      {tasks.length > 0 ? (
+        <div
+          aria-hidden="true"
+          className="mb-2.5 h-1.5 w-full overflow-hidden rounded-full bg-line/70"
+        >
+          <div
+            className={cn(
+              "h-full rounded-full transition-[width,background-color] duration-500 ease-out",
+              doneCount >= tasks.length
+                ? "bg-success shadow-[0_0_10px_rgba(16,185,129,0.6)]"
+                : "bg-accent",
+            )}
+            style={{ width: `${Math.round((doneCount / tasks.length) * 100)}%` }}
+          />
+        </div>
+      ) : null}
 
       <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
         {visibleTasks.map((task) => {

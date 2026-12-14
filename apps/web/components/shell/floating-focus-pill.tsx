@@ -11,6 +11,7 @@ import {
   PictureInPicture2,
   Play,
   Timer,
+  Wind,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
@@ -187,6 +188,16 @@ export function FloatingFocusPill() {
             {m}m
           </Link>
         ))}
+        <span aria-hidden="true" className="mx-0.5 h-3.5 w-px bg-line" />
+        <Link
+          href="/relax"
+          title={isVi ? "Trạm xả hơi" : "Chill Lounge"}
+          aria-label={isVi ? "Trạm xả hơi" : "Chill Lounge"}
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium text-ink-soft transition-colors hover:bg-accent-soft hover:text-accent"
+        >
+          <Wind className="size-3" />
+          <span>{isVi ? "Xả hơi" : "Chill"}</span>
+        </Link>
         <button
           type="button"
           onClick={toggleDockCollapsed}

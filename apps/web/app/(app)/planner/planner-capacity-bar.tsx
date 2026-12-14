@@ -16,15 +16,19 @@ export function PlannerCapacityBar({
   let mustDoMin = 0;
   let shouldDoMin = 0;
   let bonusMin = 0;
+  let doneWorkMin = 0;
 
   for (const t of tasks) {
     const mins = Math.max(15, t.requiredFocusMinutes || 30);
     if (t.kind === "must_do") mustDoMin += mins;
     else if (t.kind === "should_do") shouldDoMin += mins;
     else bonusMin += mins;
+    if (t.completedAt) doneWorkMin += mins;
   }
 
   const totalMin = mustDoMin + shouldDoMin + bonusMin;
+  const remainingWorkMin = Math.max(0, totalMin - doneWorkMin);
+  const donePct = totalMin > 0 ? Math.round((doneWorkMin / totalMin) * 100) : 0;
   const scaleDenom = Math.max(WORKDAY_CAPACITY_MINUTES, totalMin);
   const mustPct = (mustDoMin / scaleDenom) * 100;
   const shouldPct = (shouldDoMin / scaleDenom) * 100;
@@ -157,6 +161,21 @@ export function PlannerCapacityBar({
           {isVi ? "Thưởng" : "Bonus"}:{" "}
           <strong className="font-medium text-ink tabular-nums">{formatMinutes(bonusMin)}</strong>
         </span>
+        {totalMin > 0 ? (
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line/80 bg-surface-2/80 px-2.5 py-0.5 text-[10.5px] font-medium tabular-nums text-ink-soft">
+            {remainingWorkMin === 0 ? (
+              <span className="text-success font-semibold">
+                {isVi ? "✓ Đã xong 100% khối lượng" : "✓ 100% workload complete"}
+              </span>
+            ) : (
+              <>
+                <span>{isVi ? "Còn lại:" : "Left:"}</span>
+                <strong className="text-ink">{formatMinutes(remainingWorkMin)}</strong>
+                <span className="text-muted">({donePct}%)</span>
+              </>
+            )}
+          </span>
+        ) : null}
       </div>
     </section>
   );

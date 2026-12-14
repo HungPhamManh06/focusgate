@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-private enum class ChillTab { BREATHE, BUBBLES, WOODBLOCK }
+private enum class ChillTab { BREATHE, BUBBLES, WOODBLOCK, WORRY }
 
 private enum class BreathMode(
     val labelEn: String,
@@ -126,8 +127,9 @@ fun ChillLoungeSheetContent(
         ) {
             listOf(
                 ChillTab.BREATHE to tr("Lotus", "Hoa Sen"),
-                ChillTab.BUBBLES to tr("Bubbles", "Bóp Bóng"),
-                ChillTab.WOODBLOCK to tr("Woodblock", "Mõ Gỗ"),
+                ChillTab.BUBBLES to tr("Bubbles", "Bóng"),
+                ChillTab.WOODBLOCK to tr("Wood", "Mõ Gỗ"),
+                ChillTab.WORRY to tr("Burn", "Đốt Lo"),
             ).forEach { (tab, label) ->
                 val selected = activeTab == tab
                 Surface(
@@ -161,6 +163,7 @@ fun ChillLoungeSheetContent(
             ChillTab.BREATHE -> BreathingLotusSection(isVi = isVi)
             ChillTab.BUBBLES -> HapticBubbleWrapSection(isVi = isVi)
             ChillTab.WOODBLOCK -> HapticWoodblockSection(isVi = isVi)
+            ChillTab.WORRY -> WorryDissolverSection(isVi = isVi)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -614,6 +617,165 @@ private fun HapticWoodblockSection(isVi: Boolean) {
                     color = primary,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorryDissolverSection(isVi: Boolean) {
+    val tr = { en: String, vi: String -> if (isVi) vi else en }
+    val haptic = LocalHapticFeedback.current
+    var worryText by remember { mutableStateOf("") }
+    var burning by remember { mutableStateOf(false) }
+    var released by remember { mutableStateOf(false) }
+
+    val burnProgress by animateFloatAsState(
+        targetValue = if (burning) 1f else 0f,
+        animationSpec = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
+        label = "worryBurnProgress",
+    )
+
+    LaunchedEffect(burning) {
+        if (!burning) return@LaunchedEffect
+        released = false
+        repeat(3) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            delay(650L)
+        }
+        worryText = ""
+        burning = false
+        released = true
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = tr("Worry Dissolver (Private)", "Hũ Đốt Nỗi Lo (Riêng tư 100%)"),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = tr(
+                "Type what weighs on you and burn it away — never saved or synced.",
+                "Viết ra điều khiến bạn căng thẳng rồi thả nó hóa tro — không lưu lại ở đâu cả.",
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        if (burning) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(170.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF140B08)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Canvas(modifier = Modifier.matchParentSize()) {
+                    val burnLineY = size.height * (1f - burnProgress)
+                    // Paper glow behind burn front
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0xFF2D241C).copy(alpha = (1f - burnProgress) * 0.9f),
+                                Color(0xFFD97706).copy(alpha = 0.35f),
+                                Color.Transparent,
+                            ),
+                            startY = 0f,
+                            endY = burnLineY.coerceAtLeast(1f),
+                        ),
+                        size = Size(size.width, burnLineY.coerceAtLeast(0f)),
+                    )
+                    // Glowing ember rim
+                    drawLine(
+                        color = Color(0xFFFB923C).copy(alpha = (1f - burnProgress * 0.6f).coerceAtLeast(0.15f)),
+                        start = Offset(0f, burnLineY),
+                        end = Offset(size.width, burnLineY),
+                        strokeWidth = 6f,
+                    )
+                    // 32 rising embers
+                    for (i in 0 until 32) {
+                        val seedX = ((i * 73 + 19) % 100) / 100f
+                        val drift = ((i * 37) % 21 - 10) * burnProgress * 2.4f
+                        val x = size.width * seedX + drift
+                        val speed = 0.7f + ((i * 29) % 10) * 0.09f
+                        val y = (burnLineY - burnProgress * size.height * 0.65f * speed)
+                            .coerceIn(6f, size.height - 6f)
+                        val r = (2.2f + (i % 4) * 1.1f) * (1f - burnProgress * 0.55f)
+                        val emberColor = when (i % 3) {
+                            0 -> Color(0xFFFDE047)
+                            1 -> Color(0xFFFB923C)
+                            else -> Color(0xFFEF4444)
+                        }
+                        drawCircle(
+                            color = emberColor.copy(alpha = (1f - burnProgress * 0.75f).coerceIn(0.1f, 0.95f)),
+                            radius = r.coerceAtLeast(1f),
+                            center = Offset(x.coerceIn(6f, size.width - 6f), y),
+                        )
+                    }
+                }
+                Text(
+                    text = tr("Dissolving into light…", "Đang hóa tro & thả trôi…"),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFFFDE68A),
+                )
+            }
+        } else {
+            OutlinedTextField(
+                value = worryText,
+                onValueChange = {
+                    worryText = it
+                    if (released) released = false
+                },
+                minLines = 3,
+                maxLines = 4,
+                placeholder = {
+                    Text(
+                        tr(
+                            "e.g. Feeling overwhelmed by tonight's deadline…",
+                            "VD: Mình đang hơi áp lực với deadline tối nay…",
+                        ),
+                    )
+                },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (released) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = tr(
+                        "✨ Released. Your mind is lighter now.",
+                        "✨ Đã hóa tro & thả trôi. Tâm trí nhẹ nhàng hơn rồi!",
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = {
+                    if (worryText.isNotBlank()) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        burning = true
+                    }
+                },
+                enabled = worryText.isNotBlank(),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = tr("🔥 Burn & Release", "🔥 Hóa tro & Thả trôi"),
+                    fontWeight = FontWeight.Bold,
                 )
             }
         }

@@ -333,9 +333,16 @@ private fun RankCardContent(
         else -> {
             val next = RankLabels.tier(nextTier, isVi)
             val remaining = snapshot.tier.xpToNextTier ?: 0
+            val daysLeft = snapshot.season?.remainingDays ?: 0
+            val paceSuffix = if (remaining > 0 && daysLeft > 0) {
+                val perDay = ((remaining + daysLeft - 1) / daysLeft).coerceAtLeast(1)
+                tr(" · ~$perDay XP/day", " · ~$perDay XP/ngày")
+            } else {
+                ""
+            }
             tr(
-                "$remaining XP to $next",
-                "Còn $remaining XP để lên $next",
+                "$remaining XP to $next$paceSuffix",
+                "Còn $remaining XP lên $next$paceSuffix",
             )
         }
     }

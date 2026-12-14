@@ -1,6 +1,9 @@
 package com.focusgate.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
@@ -48,9 +53,15 @@ fun PermissionHealthCard(
         (if (isVi) "Quyền hiển thị màn hình khóa (Overlay)" else "Display over other apps") to overlayGranted,
         (if (isVi) "Quyền thông báo trực tiếp (Notifications)" else "Live Notifications") to notificationsGranted,
     )
+    val haptic = LocalHapticFeedback.current
     val readyCount = items.count { it.second }
     val allReady = readyCount == items.size
     val progress = readyCount.toFloat() / items.size.toFloat()
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+        label = "permissionHealthProgress",
+    )
     var expanded by remember(allReady) { mutableStateOf(!allReady) }
     val emeraldAccent = Color(0xFF10B981)
     val statusAccent = if (allReady) emeraldAccent else MaterialTheme.colorScheme.primary
@@ -59,7 +70,12 @@ fun PermissionHealthCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .clickable { if (allReady) expanded = !expanded },
+            .clickable {
+                if (allReady) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    expanded = !expanded
+                }
+            },
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(
@@ -123,7 +139,7 @@ fun PermissionHealthCard(
                 Column {
                     Spacer(Modifier.height(10.dp))
                     LinearProgressIndicator(
-                        progress = { progress },
+                        progress = { animatedProgress },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(6.dp)
