@@ -110,6 +110,14 @@ export function DailyMissionCard({
               {todayGrant ? (
                 <Badge tone="success">{isVi ? "Đã nhận thưởng" : "Reward claimed"}</Badge>
               ) : null}
+              {isUnlockedDay ? (
+                <Link
+                  href="/relax"
+                  className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+                >
+                  <span>🌿 {isVi ? "Trạm xả hơi" : "Chill Lounge"}</span>
+                </Link>
+              ) : null}
             </div>
             <span className="rounded-full border border-line/80 bg-surface px-2.5 py-0.5 font-mono text-[11px] font-medium text-muted tabular-nums">
               {isVi

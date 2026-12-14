@@ -84,7 +84,28 @@ fun ChillLoungeSheetContent(
     onDismiss: () -> Unit,
 ) {
     val tr = { en: String, vi: String -> if (isVi) vi else en }
+    val haptic = LocalHapticFeedback.current
     var activeTab by remember { mutableStateOf(ChillTab.BREATHE) }
+    var breakPresetMin by remember { mutableIntStateOf(5) }
+    var breakSecLeft by remember { mutableIntStateOf(5 * 60) }
+    var breakRunning by remember { mutableStateOf(false) }
+    var breakFinished by remember { mutableStateOf(false) }
+
+    LaunchedEffect(breakRunning, breakPresetMin) {
+        if (!breakRunning) return@LaunchedEffect
+        breakFinished = false
+        while (breakRunning && breakSecLeft > 0) {
+            delay(1_000L)
+            breakSecLeft -= 1
+        }
+        if (breakRunning && breakSecLeft == 0) {
+            breakRunning = false
+            breakFinished = true
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            delay(220L)
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -97,24 +118,126 @@ fun ChillLoungeSheetContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = tr("Chill Lounge", "Trạm Xả Hơi"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = tr(
-                        "Take a 60-second tactile reset before your next sprint.",
-                        "Nghỉ nhanh 60 giây để hạ căng thẳng trước phiên tập trung tiếp theo.",
-                    ),
+                    text = if (breakFinished) {
+                        tr("Break done — ready for your next sprint!", "Hết giờ nghỉ — sẵn sàng tập trung tiếp!")
+                    } else {
+                        tr(
+                            "Take a mindful tactile reset before your next sprint.",
+                            "Nghỉ ngắn để hạ căng thẳng trước phiên tập trung tiếp theo.",
+                        )
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (breakFinished) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(10.dp))
+
+        // Break Guard Mini Bar (3m / 5m / 10m)
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            border = BorderStroke(
+                1.dp,
+                if (breakRunning) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                },
+            ),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val mm = breakSecLeft / 60
+                    val ss = breakSecLeft % 60
+                    Text(
+                        text = String.format("⏱ %02d:%02d", mm, ss),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = if (breakRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    )
+                    listOf(3, 5, 10).forEach { mins ->
+                        val picked = breakPresetMin == mins
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (picked) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            },
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                breakPresetMin = mins
+                                breakSecLeft = mins * 60
+                                breakRunning = false
+                                breakFinished = false
+                            },
+                        ) {
+                            Text(
+                                text = if (isVi) "${mins}p" else "${mins}m",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (picked) FontWeight.Bold else FontWeight.Medium,
+                                color = if (picked) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (breakRunning) {
+                        MaterialTheme.colorScheme.surface
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (breakSecLeft == 0) breakSecLeft = breakPresetMin * 60
+                        breakRunning = !breakRunning
+                    },
+                ) {
+                    Text(
+                        text = if (breakRunning) tr("Pause", "Dừng") else tr("Start", "Đếm giờ"),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (breakRunning) {
+                            MaterialTheme.colorScheme.onSurface
+                        } else {
+                            MaterialTheme.colorScheme.onPrimary
+                        },
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         // Tab Switcher
         Row(

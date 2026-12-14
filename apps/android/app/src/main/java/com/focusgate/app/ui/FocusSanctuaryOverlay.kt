@@ -137,6 +137,19 @@ fun FocusSanctuaryOverlay(
             else -> Color(0xFFF87171)
         }
     }
+    val onAccent = if (breakMode) {
+        Color(0xFF042217)
+    } else {
+        when (themePreset) {
+            "espresso" -> Color(0xFF062011)
+            "matcha" -> Color(0xFF092215)
+            "nordic" -> Color(0xFF081529)
+            "wellness" -> Color(0xFF1C1402)
+            "smarthome" -> Color(0xFF04231E)
+            "velvet" -> Color.White
+            else -> Color(0xFF120C0D)
+        }
+    }
 
     val infiniteTransition = rememberInfiniteTransition(label = "sanctuary_breath")
     val breathScale by infiniteTransition.animateFloat(
@@ -467,7 +480,7 @@ fun FocusSanctuaryOverlay(
                         shape = RoundedCornerShape(999.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = accent,
-                            contentColor = Color(0xFF120C0D),
+                            contentColor = onAccent,
                         ),
                     ) {
                         Text(

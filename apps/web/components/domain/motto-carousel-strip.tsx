@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Pin, Quote } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, Pin, Quote } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 
@@ -11,6 +11,10 @@ const QUOTES_EN = [
   "One finished deep block beats ten half-started intentions.",
   "Guard your attention like your most scarce resource.",
   "Earn your leisure first; enjoy it with a quiet mind.",
+  "Small daily consistency quietly outruns occasional bursts of intensity.",
+  "Start before you feel ready; momentum follows action.",
+  "Clarity comes from doing one meaningful thing completely.",
+  "Protect your focus hours and your goals will protect your future.",
 ];
 
 const QUOTES_VI = [
@@ -18,6 +22,10 @@ const QUOTES_VI = [
   "Một phiên tập trung trọn vẹn giá trị hơn mười dự định dang dở.",
   "Bảo vệ sự chú ý như tài sản quý giá nhất của ngày hôm nay.",
   "Hoàn thành việc quan trọng trước, tận hưởng tự do với tâm trí nhẹ nhàng.",
+  "Đều đặn mỗi ngày một chút sẽ âm thầm vượt xa những cơn hứng thú nhất thời.",
+  "Bắt đầu trước khi thấy hoàn hảo — đà tiến sẽ xuất hiện ngay sau hành động.",
+  "Sự bình tâm đến từ việc làm trọn vẹn một điều thật sự có ý nghĩa.",
+  "Giữ chặt giờ tập trung hôm nay, mục tiêu sẽ nâng đỡ tương lai của bạn.",
 ];
 
 export function MottoCarouselStrip() {
@@ -26,6 +34,20 @@ export function MottoCarouselStrip() {
   const [idx, setIdx] = useState(0);
   const [customMotto, setCustomMotto] = useState("");
   const [editing, setEditing] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const activeQuote = customMotto || list[idx % list.length] || "";
+
+  async function copyQuote() {
+    if (!activeQuote) return;
+    try {
+      await navigator.clipboard.writeText(activeQuote);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  }
 
   useEffect(() => {
     try {
@@ -51,7 +73,7 @@ export function MottoCarouselStrip() {
   return (
     <div
       data-hide-compact="true"
-      className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface/90 px-4 py-2.5 text-[12px]"
+      className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface/90 px-4 py-2.5 text-[12px] backdrop-blur-md"
     >
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <Quote className="size-3.5 shrink-0 text-accent" />
@@ -106,6 +128,17 @@ export function MottoCarouselStrip() {
               <ChevronRight className="size-3.5" />
             </button>
           </>
+        ) : null}
+        {!editing ? (
+          <button
+            type="button"
+            onClick={() => void copyQuote()}
+            aria-label={isVi ? "Sao chép châm ngôn" : "Copy motto"}
+            title={copied ? (isVi ? "Đã sao chép!" : "Copied!") : isVi ? "Sao chép châm ngôn" : "Copy motto"}
+            className="rounded-md p-1 text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+          >
+            {copied ? <Check className="size-3.5 text-success" /> : <Copy className="size-3.5" />}
+          </button>
         ) : null}
         <button
           type="button"

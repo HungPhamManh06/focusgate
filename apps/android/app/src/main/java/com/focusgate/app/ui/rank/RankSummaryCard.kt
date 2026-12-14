@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -57,6 +59,7 @@ fun RankSummaryCard(
     statusKind: RankStatusKind = RankStatusKind.NONE,
 ) {
     val tr = { en: String, vi: String -> if (isVi) vi else en }
+    val haptic = LocalHapticFeedback.current
     val activeTier = snapshot?.tier?.tier
     val activeTierColor = activeTier?.let { RankLabels.tierColor(it) }
     val isChallenger = activeTier == "challenger"
@@ -118,7 +121,13 @@ fun RankSummaryCard(
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onRefresh, enabled = !loading) {
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onRefresh()
+                    },
+                    enabled = !loading,
+                ) {
                     Text(
                         text = if (loading) tr("Refreshing…", "Đang tải…") else tr("Refresh", "Làm mới"),
                         style = MaterialTheme.typography.labelSmall,
@@ -231,7 +240,12 @@ fun RankSummaryCard(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onOpenWeb) {
+                    TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenWeb()
+                        },
+                    ) {
                         Text(
                             text = tr("Open web rank", "Mở LIFE RANK trên web"),
                             style = MaterialTheme.typography.labelSmall,

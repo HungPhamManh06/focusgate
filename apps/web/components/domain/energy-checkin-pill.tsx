@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Flame, Moon, Sun } from "lucide-react";
+import { Flame, Moon, Sun, Wind } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { cn } from "@/lib/utils";
@@ -120,9 +120,39 @@ export function EnergyCheckinPill() {
           </svg>
         ) : null}
         {tip ? (
-          <Link href="/focus" className="text-[11px] font-medium text-accent hover:underline">
-            {tip}
-          </Link>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Link
+              href={
+                energy === "high"
+                  ? "/focus?preset=50"
+                  : energy === "medium"
+                    ? "/focus?preset=25"
+                    : "/focus?preset=15"
+              }
+              className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-accent-ink transition-opacity hover:opacity-95"
+            >
+              {energy === "high"
+                ? isVi
+                  ? "⚡ Deep Work 50p →"
+                  : "⚡ Deep Work 50m →"
+                : energy === "medium"
+                  ? isVi
+                    ? "⏱ Pomodoro 25p →"
+                    : "⏱ Pomodoro 25m →"
+                  : isVi
+                    ? "Sprint 15p →"
+                    : "15m Sprint →"}
+            </Link>
+            {energy === "low" ? (
+              <Link
+                href="/relax"
+                className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+              >
+                <Wind className="size-3" />
+                {isVi ? "Xả hơi 5p" : "5m Chill"}
+              </Link>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </div>
