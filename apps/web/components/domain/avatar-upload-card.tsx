@@ -68,6 +68,7 @@ export function AvatarUploadCard({
   const [avatarUrl, setAvatarUrl] = useState<string | null>(initialAvatarUrl);
   const [equippedFrame, setEquippedFrame] = useState<RankEquippedFrame | null>(initialFrame);
   const [previewTier, setPreviewTier] = useState<RankTier | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ tone: "ok" | "err"; text: string } | null>(
     null,
   );
@@ -76,11 +77,7 @@ export function AvatarUploadCard({
   const activeDisplayTier = previewTier ?? equippedFrame?.tier ?? null;
   const activeSeasonNum = previewTier ? 1 : equippedFrame?.seasonNumber ?? null;
 
-  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-
+  async function processAvatarFile(file: File) {
     if (!file.type.startsWith("image/")) {
       setStatusMessage({
         tone: "err",
@@ -114,6 +111,13 @@ export function AvatarUploadCard({
         text: isVi ? "Không thể xử lý ảnh này. Hãy thử ảnh khác." : "Could not process this image.",
       });
     }
+  }
+
+  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    await processAvatarFile(file);
   }
 
   function handleRemoveAvatar() {
@@ -181,7 +185,23 @@ export function AvatarUploadCard({
           </p>
         </div>
       </CardHeader>
-      <CardContent className="pt-4">
+      <CardContent
+        className={cn(
+          "pt-4 transition-colors",
+          dragging && "rounded-b-2xl bg-accent-soft/35 ring-2 ring-inset ring-dashed ring-accent/60",
+        )}
+        onDragOver={(e) => {
+          e.preventDefault();
+          if (!dragging) setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          const dropped = e.dataTransfer.files?.[0];
+          if (dropped) void processAvatarFile(dropped);
+        }}
+      >
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
           <div className="flex items-center gap-4">
             <AvatarWithRankFrame

@@ -71,6 +71,12 @@ private enum class BreathMode(
         phases = listOf("Inhale" to 4, "Hold" to 7, "Exhale" to 8),
         phasesVi = listOf("Hít vào" to 4, "Giữ hơi" to 7, "Thở ra" to 8),
     ),
+    SIGH(
+        labelEn = "2-1-6 Sigh",
+        labelVi = "Thở dài 2-1-6",
+        phases = listOf("Inhale" to 2, "Top-up" to 1, "Long Exhale" to 6),
+        phasesVi = listOf("Hít sâu" to 2, "Hít thêm" to 1, "Thở chậm" to 6),
+    ),
 }
 
 /**

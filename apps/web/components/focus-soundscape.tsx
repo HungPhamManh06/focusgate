@@ -640,6 +640,32 @@ export function FocusSoundscape({
     };
   }, [layer2, preset]);
 
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.key.toLowerCase() !== "m") return;
+      const target = e.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      e.preventDefault();
+      if (preset === "off") {
+        setPreset(lastPreset !== "off" ? lastPreset : "brown");
+      } else {
+        setLastPreset(preset);
+        setPreset("off");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [preset, lastPreset]);
+
   const activeDef = SOUNDSCAPE_PRESETS.find((item) => item.id === preset);
 
   return (

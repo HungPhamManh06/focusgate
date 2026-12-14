@@ -3,6 +3,7 @@
 import { Sparkles, Unlock } from "lucide-react";
 import { useEffect } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { playGateUnlockSfx } from "@/lib/domain/gate-sfx";
 
 const SPARKS = [
   { x: "-72px", y: "-46px", color: "#34d399", delay: "0ms" },
@@ -26,6 +27,7 @@ export function GateUnlockCelebration({
 
   useEffect(() => {
     if (!visible) return;
+    playGateUnlockSfx();
     const t = window.setTimeout(onDone, 2600);
     return () => window.clearTimeout(t);
   }, [visible, onDone]);
@@ -38,7 +40,7 @@ export function GateUnlockCelebration({
       aria-live="polite"
       className="pointer-events-none fixed inset-x-0 top-6 z-50 flex justify-center px-4"
     >
-      <div className="fg-animate-panel relative flex items-center gap-3 rounded-full border border-success/45 bg-surface/95 px-5 py-3 shadow-2xl backdrop-blur-md">
+      <div className="fg-animate-panel relative flex items-center gap-3 rounded-full border border-success/45 bg-surface/95 px-5 py-3 shadow-[0_0_28px_rgba(16,185,129,0.35)] backdrop-blur-md">
         {SPARKS.map((s, idx) => (
           <span
             key={idx}
