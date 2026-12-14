@@ -89,6 +89,8 @@ class LockActivity : ComponentActivity() {
             runCatching {
                 FocusGateApp.coordinator(applicationContext)
                     .startEmergency(EmergencyAccess.DEFAULT_MINUTES)
+                FocusGateWidgetProvider.updateAll(applicationContext)
+                FocusGateStreakWidgetProvider.updateAll(applicationContext)
             }
         }
         finish()

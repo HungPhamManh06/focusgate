@@ -62,7 +62,19 @@ export function DashboardRankPulseCard({
           />
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-2">
-              <p className="label-xs text-muted">LIFE RANK</p>
+              <div className="flex items-center gap-1.5">
+                <p className="label-xs text-muted">LIFE RANK</p>
+                <span
+                  className={cn(
+                    "rounded-full border px-1.5 py-px font-mono text-[9.5px] font-semibold tabular-nums",
+                    visual.border,
+                    visual.soft,
+                    visual.text,
+                  )}
+                >
+                  {rank.isMaxTier ? "100%" : `${percent}%`}
+                </span>
+              </div>
               <span className="text-[10.5px] font-medium tabular-nums text-muted">
                 {overview.seasonXp.toLocaleString(locale)} XP
               </span>
@@ -130,8 +142,8 @@ export function DashboardRankPulseCard({
                       ? "Đã hạ"
                       : "Defeated"
                     : isVi
-                      ? `Còn ${bossRemaining}p`
-                      : `${bossRemaining}m left`}
+                      ? `Còn ${bossRemaining}p · ~${Math.max(1, Math.ceil(bossRemaining / 25))} phiên`
+                      : `${bossRemaining}m left · ~${Math.max(1, Math.ceil(bossRemaining / 25))} sprints`}
                 </span>
               </div>
             </div>

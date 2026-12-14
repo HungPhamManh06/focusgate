@@ -35,6 +35,7 @@ export function MissionInteractiveChecklist({
 }) {
   const isVi = locale === "vi";
   const [expanded, setExpanded] = useState(false);
+  const [hideDone, setHideDone] = useState(false);
   const [celebrateUnlock, setCelebrateUnlock] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [optimisticDone, setOptimisticDone] = useState<Record<string, boolean>>({});
@@ -52,10 +53,16 @@ export function MissionInteractiveChecklist({
     return 0;
   });
 
-  const visibleTasks = expanded ? sortedTasks : sortedTasks.slice(0, 5);
+  const filteredTasks = hideDone
+    ? sortedTasks.filter(
+        (t) => !(Boolean(t.completedAt) || t.status === "completed" || optimisticDone[t.id]),
+      )
+    : sortedTasks;
+  const visibleTasks = expanded ? filteredTasks : filteredTasks.slice(0, 5);
   const doneCount = tasks.filter(
     (t) => Boolean(t.completedAt) || t.status === "completed" || optimisticDone[t.id],
   ).length;
+  const donePercent = tasks.length > 0 ? Math.round((doneCount / tasks.length) * 100) : 0;
   const canCompleteDirectly = planStatus === "active" || planStatus === "confirmed" || planStatus === "draft";
 
   const handleComplete = (task: PlanTask) => {
@@ -116,12 +123,36 @@ export function MissionInteractiveChecklist({
         visible={celebrateUnlock}
         onDone={() => setCelebrateUnlock(false)}
       />
-      <div className="mb-2 flex items-center justify-between text-[11px] text-muted">
-        <span>
-          {isVi ? "Nhiệm vụ đã cam kết (" : "Committed tasks ("}
-          <strong className="text-ink">{doneCount}</strong> / {tasks.length}{" "}
-          {isVi ? "xong · bấm vào ô tròn để hoàn thành)" : "done · click circle to complete)"}
-        </span>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+        <div className="flex flex-wrap items-center gap-2">
+          <span>
+            {isVi ? "Nhiệm vụ đã cam kết (" : "Committed tasks ("}
+            <strong className="text-ink">{doneCount}</strong> / {tasks.length}
+            {tasks.length > 0 ? ` · ${donePercent}%` : ""}{" "}
+            {isVi ? "xong)" : "done)"}
+          </span>
+          {doneCount > 0 && doneCount < tasks.length ? (
+            <button
+              type="button"
+              onClick={() => setHideDone((v) => !v)}
+              aria-pressed={hideDone}
+              className={cn(
+                "rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
+                hideDone
+                  ? "border-accent/40 bg-accent-soft text-accent"
+                  : "border-line bg-surface-2/60 text-muted hover:text-ink",
+              )}
+            >
+              {hideDone
+                ? isVi
+                  ? "Hiện tất cả"
+                  : "Show all"
+                : isVi
+                  ? "Ẩn việc xong"
+                  : "Hide done"}
+            </button>
+          ) : null}
+        </div>
         <span className="tabular-nums">
           {isVi ? "Thưởng ước tính:" : "Est. reward:"} {formatMinutes(estimatedReward)}
         </span>
@@ -236,7 +267,7 @@ export function MissionInteractiveChecklist({
       </ul>
 
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-        {tasks.length > 5 ? (
+        {filteredTasks.length > 5 ? (
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
@@ -251,8 +282,8 @@ export function MissionInteractiveChecklist({
               <>
                 <ChevronDown className="size-3.5" />
                 {isVi
-                  ? `Xem thêm ${tasks.length - 5} nhiệm vụ khác hôm nay`
-                  : `Show ${tasks.length - 5} more task${tasks.length - 5 === 1 ? "" : "s"}`}
+                  ? `Xem thêm ${filteredTasks.length - 5} nhiệm vụ khác hôm nay`
+                  : `Show ${filteredTasks.length - 5} more task${filteredTasks.length - 5 === 1 ? "" : "s"}`}
               </>
             )}
           </button>

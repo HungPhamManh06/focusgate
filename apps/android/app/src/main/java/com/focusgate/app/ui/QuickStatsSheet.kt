@@ -145,6 +145,8 @@ fun QuickStatsSheetContent(
 
         val weekTotal = weeklyBars.sumOf { it.second }
         val peakValue = weeklyBars.maxOfOrNull { it.second } ?: 0
+        val activeDays = weeklyBars.count { it.second > 0 }
+        val dailyAvg = if (weeklyBars.isNotEmpty()) weekTotal / weeklyBars.size else 0
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -155,16 +157,28 @@ fun QuickStatsSheetContent(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
             )
-            Text(
-                text = if (isVi) "Tổng: $weekTotal" else "Total: $weekTotal",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = primaryColor,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(primaryColor.copy(alpha = 0.14f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = if (isVi) "$activeDays/${weeklyBars.size} ngày" else "$activeDays/${weeklyBars.size}d",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(trackColor)
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+                Text(
+                    text = if (isVi) "TB $dailyAvg · Tổng $weekTotal" else "Avg $dailyAvg · $weekTotal",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primaryColor,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(primaryColor.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
+            }
         }
 
         Spacer(Modifier.height(10.dp))

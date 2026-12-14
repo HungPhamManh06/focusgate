@@ -117,6 +117,19 @@ export function RankHeroCard({
                 {division.bands.map((band) => (
                   <span
                     key={band.division}
+                    title={
+                      band.state === "current"
+                        ? isVi
+                          ? `Đoàn ${band.division} · Hiện tại`
+                          : `Division ${band.division} · Current`
+                        : band.state === "reached"
+                          ? isVi
+                            ? `Đoàn ${band.division} · Đã vượt qua`
+                            : `Division ${band.division} · Cleared`
+                          : isVi
+                            ? `Đoàn ${band.division} · Chưa đạt`
+                            : `Division ${band.division} · Upcoming`
+                    }
                     className={cn(
                       "rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums",
                       band.state === "current"
@@ -193,24 +206,33 @@ export function RankHeroCard({
                 {(division.nextMinXp ?? 0).toLocaleString(locale)} XP
               </span>
             </div>
-            <p className="mt-2.5 text-[11.5px] leading-relaxed text-ink-soft">
-              {isVi ? (
-                <>
-                  Còn{" "}
-                  <strong className={cn("font-semibold tabular-nums", nextVisual.text)}>
-                    {(division.xpToNextStep ?? 0).toLocaleString(locale)} XP
-                  </strong>{" "}
-                  nữa để thăng hạng.
-                </>
-              ) : (
-                <>
-                  <strong className={cn("font-semibold tabular-nums", nextVisual.text)}>
-                    {(division.xpToNextStep ?? 0).toLocaleString(locale)} XP
-                  </strong>{" "}
-                  to promote.
-                </>
-              )}
-            </p>
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11.5px] leading-relaxed text-ink-soft">
+                {isVi ? (
+                  <>
+                    Còn{" "}
+                    <strong className={cn("font-semibold tabular-nums", nextVisual.text)}>
+                      {(division.xpToNextStep ?? 0).toLocaleString(locale)} XP
+                    </strong>{" "}
+                    nữa để thăng hạng.
+                  </>
+                ) : (
+                  <>
+                    <strong className={cn("font-semibold tabular-nums", nextVisual.text)}>
+                      {(division.xpToNextStep ?? 0).toLocaleString(locale)} XP
+                    </strong>{" "}
+                    to promote.
+                  </>
+                )}
+              </p>
+              <Link
+                href="/focus"
+                className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-surface/85 px-2.5 py-0.5 text-[10.5px] font-semibold text-ink transition-colors hover:border-accent/50 hover:text-accent"
+              >
+                {isVi ? "⚡ Leo hạng ngay" : "⚡ Climb now"}
+                <ArrowUpRight className="size-3" aria-hidden />
+              </Link>
+            </div>
           </div>
         ) : (
           <div

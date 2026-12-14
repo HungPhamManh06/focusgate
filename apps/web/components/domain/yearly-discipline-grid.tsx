@@ -30,7 +30,7 @@ export function YearlyDisciplineGrid({
   const isVi = locale === "vi";
   const [hovered, setHovered] = useState<GridCell | null>(null);
 
-  const { weeks, totalActiveDays } = useMemo(() => {
+  const { weeks, totalActiveDays, longestStreak, totalFocusMinutes } = useMemo(() => {
     const byDate = new Map<string, DayEntry>();
     for (const d of days) byDate.set(d.date, d);
 
@@ -40,6 +40,9 @@ export function YearlyDisciplineGrid({
     const totalDays = 364;
     const cells: GridCell[] = [];
     let activeCount = 0;
+    let currentStreak = 0;
+    let maxStreak = 0;
+    let sumFocus = 0;
 
     for (let i = totalDays - 1; i >= 0; i -= 1) {
       const d = new Date(today);
@@ -48,13 +51,20 @@ export function YearlyDisciplineGrid({
       const match = byDate.get(iso);
       const focusMinutes = match?.focusMinutes ?? 0;
       const tasksCompleted = match?.tasksCompleted ?? 0;
+      sumFocus += focusMinutes;
       const score = focusMinutes + tasksCompleted * 15;
       let level: 0 | 1 | 2 | 3 | 4 = 0;
       if (score >= 90) level = 4;
       else if (score >= 50) level = 3;
       else if (score >= 25) level = 2;
       else if (score > 0) level = 1;
-      if (score > 0) activeCount += 1;
+      if (score > 0) {
+        activeCount += 1;
+        currentStreak += 1;
+        if (currentStreak > maxStreak) maxStreak = currentStreak;
+      } else {
+        currentStreak = 0;
+      }
       cells.push({ date: iso, focusMinutes, tasksCompleted, level });
     }
 
@@ -62,7 +72,12 @@ export function YearlyDisciplineGrid({
     for (let i = 0; i < cells.length; i += 7) {
       grouped.push(cells.slice(i, i + 7));
     }
-    return { weeks: grouped, totalActiveDays: activeCount };
+    return {
+      weeks: grouped,
+      totalActiveDays: activeCount,
+      longestStreak: maxStreak,
+      totalFocusMinutes: sumFocus,
+    };
   }, [days]);
 
   const levelClass: Record<0 | 1 | 2 | 3 | 4, string> = {
@@ -83,11 +98,21 @@ export function YearlyDisciplineGrid({
               {isVi ? "Lưới Kỷ Luật 365 Ngày" : "365-Day Discipline Grid"}
             </CardTitle>
           </div>
-          <p className="mt-1 text-[12px] text-muted">
-            {isVi
-              ? `${totalActiveDays} ngày có hoạt động trong dữ liệu đã tải. Chọn kỳ 365 ngày ở trên để xem trọn vẹn cả năm.`
-              : `${totalActiveDays} active days in loaded range. Select 365 days above for the full year.`}
-          </p>
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+            <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 font-medium text-ink-soft">
+              {isVi ? `${totalActiveDays} ngày hoạt động` : `${totalActiveDays} active days`}
+            </span>
+            {longestStreak > 0 ? (
+              <span className="rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 font-semibold text-accent">
+                {isVi ? `Chuỗi dài nhất: ${longestStreak} ngày` : `Best streak: ${longestStreak}d`}
+              </span>
+            ) : null}
+            {totalFocusMinutes > 0 ? (
+              <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 font-medium text-ink-soft">
+                {isVi ? `Tổng: ${formatMinutes(totalFocusMinutes)}` : `Total: ${formatMinutes(totalFocusMinutes)}`}
+              </span>
+            ) : null}
+          </div>
         </div>
         <div className="flex items-center gap-1.5 text-[10.5px] text-muted">
           <span>{isVi ? "Ít" : "Less"}</span>
@@ -112,11 +137,13 @@ export function YearlyDisciplineGrid({
                     type="button"
                     onMouseEnter={() => setHovered(cell)}
                     onFocus={() => setHovered(cell)}
+                    onClick={() => setHovered((prev) => (prev?.date === cell.date ? null : cell))}
                     title={`${cell.date}: ${formatMinutes(cell.focusMinutes)} · ${cell.tasksCompleted} tasks`}
                     aria-label={`${cell.date}: ${formatMinutes(cell.focusMinutes)}, ${cell.tasksCompleted} tasks`}
                     className={cn(
                       "size-3 rounded-[3px] border transition-transform hover:scale-125 focus-visible:scale-125 focus-visible:outline-none",
                       levelClass[cell.level],
+                      hovered?.date === cell.date && "scale-125 ring-2 ring-accent",
                     )}
                   />
                 ))}

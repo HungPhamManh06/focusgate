@@ -60,7 +60,15 @@ export function SessionDebriefModal() {
   useEffect(() => {
     if (!payload) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setPayload(null);
+      if (e.key === "Escape") {
+        setPayload(null);
+      } else if (e.key === "1") {
+        setQuality("deep");
+      } else if (e.key === "2") {
+        setQuality("steady");
+      } else if (e.key === "3") {
+        setQuality("distracted");
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -92,6 +100,9 @@ export function SessionDebriefModal() {
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? "Tổng kết phiên tập trung" : "Focus session debrief"}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) setPayload(null);
+      }}
     >
       <CelebrationBurst />
       <div className="fg-animate-in relative w-full max-w-md overflow-hidden rounded-3xl border border-line/90 bg-surface/96 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl">
@@ -165,9 +176,10 @@ export function SessionDebriefModal() {
               <button
                 key={opt.id}
                 type="button"
+                aria-pressed={quality === opt.id}
                 onClick={() => pickQuality(opt.id)}
                 className={cn(
-                  "flex flex-col items-center gap-1 rounded-xl border py-2.5 text-[12px] font-medium transition-all",
+                  "flex flex-col items-center gap-1 rounded-xl border py-2.5 text-[12px] font-medium transition-all active:scale-95",
                   quality === opt.id
                     ? "border-accent bg-accent-soft text-accent"
                     : "border-line bg-surface-2/60 text-ink-soft hover:border-accent/40",
@@ -178,6 +190,11 @@ export function SessionDebriefModal() {
               </button>
             ))}
           </div>
+          {quality ? (
+            <p className="mt-2 text-center text-[11px] font-medium text-success">
+              {isVi ? "✓ Đã ghi nhận độ sâu phiên tập trung này" : "✓ Session focus depth logged"}
+            </p>
+          ) : null}
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
             <Link

@@ -64,6 +64,34 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
     return () => window.clearInterval(id);
   }, [running]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key >= "1" && e.key <= "6") {
+        const nextTab = TABS[Number(e.key) - 1];
+        if (nextTab) {
+          e.preventDefault();
+          setTab(nextTab.id);
+        }
+      } else if (e.code === "Space" && target?.tagName !== "BUTTON") {
+        e.preventDefault();
+        setRemainingSec((rem) => (rem === 0 ? durationSec : rem));
+        setRunning((r) => !r);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [durationSec]);
+
   function selectBreak(mins: number) {
     setRunning(false);
     setDurationSec(mins * 60);
@@ -72,11 +100,16 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
 
   const mm = String(Math.floor(remainingSec / 60)).padStart(2, "0");
   const ss = String(remainingSec % 60).padStart(2, "0");
+  const elapsedPct =
+    durationSec > 0
+      ? Math.min(100, Math.max(0, Math.round(((durationSec - remainingSec) / durationSec) * 100)))
+      : 0;
 
   return (
     <div className="space-y-5">
       {/* Shared Break Guard Timer Bar */}
-      <section className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <section className="surface-card relative overflow-hidden p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
           <span className="flex size-10 items-center justify-center rounded-xl border border-success/35 bg-success-soft/50 text-success">
             <Coffee className="size-5" aria-hidden />
@@ -145,6 +178,16 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
             {isVi ? "Về Phòng Tập Trung" : "Back to Focus"}
           </Link>
         </div>
+        </div>
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-1 bg-line/40"
+        >
+          <div
+            className="h-full bg-success transition-[width] duration-700 ease-linear"
+            style={{ width: `${elapsedPct}%` }}
+          />
+        </div>
       </section>
 
       {remainingSec === 0 ? (
@@ -177,9 +220,9 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
               aria-selected={active}
               onClick={() => setTab(item.id)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-medium transition-all",
+                "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-medium transition-all active:scale-95",
                 active
-                  ? "border-accent bg-accent font-semibold text-canvas shadow-[0_0_16px_-4px_var(--accent)]"
+                  ? "border-accent bg-accent font-semibold text-accent-ink shadow-[0_0_16px_-4px_var(--accent)]"
                   : "border-line bg-surface text-ink-soft hover:border-accent/45 hover:text-ink",
               )}
             >
