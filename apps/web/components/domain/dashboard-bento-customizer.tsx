@@ -1,7 +1,7 @@
 "use client";
 
-import { SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { RotateCcw, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +19,7 @@ export function DashboardBentoCustomizer() {
   const isVi = useLocale() === "vi";
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState<string[]>([]);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try {
@@ -31,6 +32,24 @@ export function DashboardBentoCustomizer() {
       // ignore
     }
   }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    function onPointerDown(e: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onPointerDown);
+    };
+  }, [open]);
 
   function applyHidden(ids: string[]) {
     const set = new Set(ids);
@@ -54,31 +73,59 @@ export function DashboardBentoCustomizer() {
     });
   }
 
+  function resetAll() {
+    setHidden([]);
+    applyHidden([]);
+    try {
+      window.localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // ignore
+    }
+  }
+
   return (
-    <div className="relative flex items-center">
+    <div ref={containerRef} className="relative flex items-center">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-medium leading-none text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
+        className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-medium leading-none text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink active:scale-[0.98]"
       >
         <SlidersHorizontal className="size-3.5" />
         {isVi ? "Tùy chỉnh bố cục" : "Customize layout"}
+        {hidden.length > 0 ? (
+          <span className="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-accent">
+            -{hidden.length}
+          </span>
+        ) : null}
       </button>
 
       {open ? (
-        <div className="absolute right-0 top-9 z-40 w-64 rounded-2xl border border-line bg-surface p-3 shadow-lift">
+        <div className="fg-animate-in absolute right-0 top-9 z-40 w-64 rounded-2xl border border-line bg-surface/95 p-3 shadow-lift backdrop-blur-xl">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
               {isVi ? "Ẩn / Hiện khối" : "Show / Hide widgets"}
             </span>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="rounded-md p-0.5 text-muted hover:text-ink"
-              aria-label="Close"
-            >
-              <X className="size-3.5" />
-            </button>
+            <div className="flex items-center gap-1">
+              {hidden.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={resetAll}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-accent hover:bg-accent-soft"
+                  title={isVi ? "Hiện lại tất cả" : "Show all"}
+                >
+                  <RotateCcw className="size-2.5" />
+                  {isVi ? "Mặc định" : "Reset"}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                className="rounded-md p-0.5 text-muted hover:text-ink"
+                aria-label="Close"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
           </div>
           <div className="space-y-1.5">
             {BLOCKS.map((b) => {

@@ -2,7 +2,7 @@
 
 import { Check, Lock, Shield, Sparkles, Timer, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { completeOnboardingAction } from "@/lib/actions/v5";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,15 @@ export function OnboardingTourModal({
   const [pending, startTransition] = useTransition();
   const toast = useToast();
 
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
   if (!open) return null;
 
   const toggleDistractor = (name: string) => {
@@ -53,7 +62,15 @@ export function OnboardingTourModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-2xl">
+      <div className="fg-animate-in w-full max-w-md rounded-2xl border border-line bg-surface/95 p-6 shadow-2xl backdrop-blur-2xl">
+        <div className="mb-3 grid grid-cols-3 gap-1.5" aria-hidden>
+          {[1, 2, 3].map((s) => (
+            <span
+              key={s}
+              className={`h-1 rounded-full transition-colors ${s <= step ? "bg-accent" : "bg-surface-2"}`}
+            />
+          ))}
+        </div>
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent">
             <Sparkles className="size-3" />

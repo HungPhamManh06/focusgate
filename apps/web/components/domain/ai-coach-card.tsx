@@ -1,6 +1,7 @@
 "use client";
 
-import { Bot, Scissors, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { Bot, Play, Scissors, Sparkles } from "lucide-react";
 import { useTransition } from "react";
 import { splitStalledTaskAction } from "@/lib/actions/v4";
 import type { StalledTaskItem } from "@/lib/data/v4-ecosystem";
@@ -63,15 +64,24 @@ export function AiCoachCard({
                       : `Open ${task.daysOpen}d · deferred ${task.planAppearances}x — too big to start?`}
                   </p>
                 </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="accent"
-                  disabled={pending}
-                  onClick={() => handleSplit(task.title)}
-                >
-                  <Scissors className="size-3" /> {isVi ? "Tách 3 bước" : "Split x3"}
-                </Button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Link
+                    href={`/focus?taskId=${task.id}`}
+                    title={isVi ? "Bắt đầu tập trung ngay" : "Focus now"}
+                    className="inline-flex size-8 items-center justify-center rounded-xl border border-line bg-surface text-ink-soft transition-all hover:border-accent/40 hover:bg-accent-soft hover:text-accent active:scale-95"
+                  >
+                    <Play className="size-3.5 fill-current" />
+                  </Link>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="accent"
+                    disabled={pending}
+                    onClick={() => handleSplit(task.title)}
+                  >
+                    <Scissors className="size-3" /> {isVi ? "Tách 3 bước" : "Split x3"}
+                  </Button>
+                </div>
               </div>
             ))}
           </div>

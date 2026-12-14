@@ -17,7 +17,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,8 +56,17 @@ fun BedtimeArcCard(
     val activeColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val haptic = LocalHapticFeedback.current
+    var minuteTick by remember { mutableIntStateOf(0) }
 
-    val statusPillText = remember(enabled, isVi) {
+    LaunchedEffect(enabled) {
+        if (!enabled) return@LaunchedEffect
+        while (true) {
+            delay(60_000L)
+            minuteTick += 1
+        }
+    }
+
+    val statusPillText = remember(enabled, isVi, minuteTick) {
         if (!enabled) {
             if (isVi) "Đang tắt" else "Paused"
         } else {

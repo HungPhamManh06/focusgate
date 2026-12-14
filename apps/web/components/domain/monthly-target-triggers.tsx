@@ -96,7 +96,7 @@ export function MonthlyTargetAndTriggers({
               type="button"
               onClick={() => adjustTarget(-5)}
               aria-label="Decrease monthly target"
-              className="rounded-md border border-line bg-surface-2 p-1 text-muted hover:text-ink"
+              className="rounded-md border border-line bg-surface-2 p-1 text-muted transition-all hover:border-accent/40 hover:text-ink active:scale-95"
             >
               <Minus className="size-3" />
             </button>
@@ -107,7 +107,7 @@ export function MonthlyTargetAndTriggers({
               type="button"
               onClick={() => adjustTarget(5)}
               aria-label="Increase monthly target"
-              className="rounded-md border border-line bg-surface-2 p-1 text-muted hover:text-ink"
+              className="rounded-md border border-line bg-surface-2 p-1 text-muted transition-all hover:border-accent/40 hover:text-ink active:scale-95"
             >
               <Plus className="size-3" />
             </button>

@@ -222,7 +222,12 @@ fun FocusSanctuaryOverlay(
                         color = accent,
                     )
                 }
-                TextButton(onClick = onDismiss) {
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDismiss()
+                    },
+                ) {
                     Text(if (isVi) "Thu nhỏ" else "Minimize", color = Color(0xFFD9CBCD))
                 }
             }
