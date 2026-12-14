@@ -63,6 +63,23 @@ export function RankXpSplitCard({
           </div>
         </div>
 
+        {lifetimeXp > 0 ? (
+          <div className="mt-3">
+            <div className="mb-1 flex items-center justify-between text-[10.5px] tabular-nums text-muted">
+              <span>{isVi ? "Tỷ trọng mùa này / trọn đời" : "Season share of lifetime"}</span>
+              <span className="font-semibold text-accent">
+                {Math.min(100, Math.round((seasonXp / lifetimeXp) * 100))}%
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+              <div
+                className="h-full rounded-full bg-accent transition-all duration-500"
+                style={{ width: `${Math.min(100, Math.round((seasonXp / lifetimeXp) * 100))}%` }}
+              />
+            </div>
+          </div>
+        ) : null}
+
         <p className="mt-3 text-[10.5px] leading-relaxed text-muted">
           {isVi
             ? "Khi mùa mới bắt đầu, XP mùa về 0 nhưng XP trọn đời giữ nguyên."

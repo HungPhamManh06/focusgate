@@ -63,7 +63,12 @@ export function RankCosmeticPicker({
 
         return (
           <fieldset key={slot} className="min-w-0" aria-busy={busy}>
-            <legend className="text-[12px] font-semibold">{isVi ? vi : en}</legend>
+            <legend className="text-[12px] font-semibold">
+              {isVi ? vi : en}{" "}
+              <span className="font-mono text-[10.5px] font-normal tabular-nums text-muted">
+                ({items.length})
+              </span>
+            </legend>
 
             <div className="mt-2 flex flex-wrap gap-1.5">
               <button
@@ -72,7 +77,7 @@ export function RankCosmeticPicker({
                 disabled={pending || items.length === 0}
                 onClick={() => choose(null, slot)}
                 className={cn(
-                  "inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50",
+                  "inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 text-[11.5px] font-medium transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50",
                   equippedId === null
                     ? "border-accent/40 bg-accent-soft text-accent"
                     : "border-line bg-surface text-muted hover:border-accent/30 hover:text-ink",
@@ -91,7 +96,7 @@ export function RankCosmeticPicker({
                     disabled={pending}
                     onClick={() => choose(unlock.id, slot)}
                     className={cn(
-                      "inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-xl border px-3 text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60",
+                      "inline-flex min-h-9 max-w-full items-center gap-1.5 rounded-xl border px-3 text-[11.5px] font-medium transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60",
                       active
                         ? "border-accent/40 bg-accent-soft text-accent"
                         : "border-line bg-surface text-ink-soft hover:border-accent/30 hover:text-ink",

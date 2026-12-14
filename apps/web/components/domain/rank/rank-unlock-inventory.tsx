@@ -50,10 +50,10 @@ export function RankUnlockInventory({
                     <li
                       key={unlock.id}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-xl border px-3 py-2",
+                        "flex items-center gap-2.5 rounded-xl border px-3 py-2 transition-colors",
                         active
-                          ? "border-accent/40 bg-accent-soft/50"
-                          : "border-line bg-surface",
+                          ? "border-accent/45 bg-accent-soft/55 shadow-xs"
+                          : "border-line bg-surface hover:border-accent/30",
                       )}
                     >
                       <span
