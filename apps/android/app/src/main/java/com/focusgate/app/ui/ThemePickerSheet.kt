@@ -66,11 +66,26 @@ fun ThemePickerSheetContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        Text(
-            text = if (isVi) "Chọn Bảng màu FocusGate" else "Choose FocusGate Theme",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
+        val activeOpt = THEME_OPTIONS.firstOrNull { it.id == currentPreset }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (isVi) "Chọn Bảng màu FocusGate" else "Choose FocusGate Theme",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            if (activeOpt != null) {
+                Text(
+                    text = "● ${if (isVi) activeOpt.titleVi else activeOpt.titleEn}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
         Text(
             text = if (isVi) {
                 "Đồng bộ giao diện toàn bộ ứng dụng, thẻ nhiệm vụ và màn hình khóa."

@@ -22,6 +22,7 @@ export function DistractionSleepCard({
   const isVi = useLocale() === "vi";
   const corr = computeSleepCorrelation(days, healthDays);
   const maxFocus = Math.max(1, ...hourlyFocus.map((h) => h.focusMinutes));
+  const currentHour = new Date().getHours();
 
   return (
     <div className="mt-6 grid gap-4 lg:grid-cols-2">
@@ -59,10 +60,15 @@ export function DistractionSleepCard({
               return (
                 <div
                   key={hour}
-                  title={`${String(hour).padStart(2, "0")}:00 — ${mins}m`}
+                  title={
+                    hour === currentHour
+                      ? `${String(hour).padStart(2, "0")}:00 (${isVi ? "Hiện tại" : "Now"}) — ${mins}m`
+                      : `${String(hour).padStart(2, "0")}:00 — ${mins}m`
+                  }
                   className={cn(
-                    "flex flex-col items-center justify-center rounded-lg border py-1.5 text-center",
+                    "flex flex-col items-center justify-center rounded-lg border py-1.5 text-center transition-transform hover:scale-105",
                     tone,
+                    hour === currentHour && "ring-2 ring-accent/70 ring-offset-1 ring-offset-surface",
                   )}
                 >
                   <span className="font-mono text-[10px] font-semibold">

@@ -51,26 +51,42 @@ export function WeeklyComparisonChart({
             </p>
           </div>
         </div>
-        <span className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums">
+        <span
+          className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+            delta >= 0
+              ? "border-success/35 bg-success-soft text-success"
+              : "border-warning/35 bg-warning-soft text-warning"
+          }`}
+        >
           {delta >= 0 ? `+${formatMinutes(delta)}` : `-${formatMinutes(Math.abs(delta))}`}
         </span>
       </CardHeader>
       <CardContent className="pt-3">
+        <div className="mb-2 flex items-center justify-end gap-3 text-[10.5px] text-muted">
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-xs bg-accent" />
+            {isVi ? "7 ngày gần nhất" : "Current 7d"}
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-xs bg-line-strong/65" />
+            {isVi ? "Kỳ trước" : "Prior"}
+          </span>
+        </div>
         <div className="grid grid-cols-7 items-end gap-2 pt-2">
           {pairs.map((p) => {
             const curH = Math.max(4, Math.round((p.cur / maxMin) * 96));
             const prevH = Math.max(4, Math.round((p.prev / maxMin) * 96));
             return (
-              <div key={p.label} className="flex flex-col items-center gap-1.5">
+              <div key={p.label} className="group flex flex-col items-center gap-1.5">
                 <div className="flex h-[100px] items-end gap-1">
                   <div
                     title={`${p.label} (prev): ${formatMinutes(p.prev)}`}
-                    className="w-2.5 rounded-t-md bg-line-strong/65 sm:w-3.5"
+                    className="w-2.5 rounded-t-md bg-line-strong/65 transition-opacity group-hover:opacity-80 sm:w-3.5"
                     style={{ height: `${prevH}px` }}
                   />
                   <div
                     title={`${p.label} (now): ${formatMinutes(p.cur)}`}
-                    className="w-2.5 rounded-t-md bg-accent sm:w-3.5"
+                    className="w-2.5 rounded-t-md bg-accent transition-all group-hover:brightness-110 sm:w-3.5"
                     style={{ height: `${curH}px` }}
                   />
                 </div>

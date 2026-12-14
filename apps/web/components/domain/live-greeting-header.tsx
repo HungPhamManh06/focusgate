@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { NotebookPen, Search, Wind } from "lucide-react";
+import { NotebookPen, Play, Search, Wind } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale, type AppLocale } from "@/components/i18n/language-provider";
 import { PageHeader } from "@/components/ui/page-header";
@@ -9,13 +9,14 @@ import { greetingForDate } from "@/lib/data/format";
 
 function computeLocalHeaderState(locale: AppLocale) {
   const now = new Date();
-  const dateLabel = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
+  const datePart = new Intl.DateTimeFormat(locale === "vi" ? "vi-VN" : "en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",
   }).format(now);
+  const timePart = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
   return {
-    dateLabel,
+    dateLabel: `${datePart} · ${timePart}`,
     greetingText: greetingForDate(now, undefined, locale),
   };
 }
@@ -67,6 +68,13 @@ export function LiveGreetingHeader({
       description={description}
       actions={
         <div className="flex flex-wrap items-center gap-1.5">
+          <Link
+            href="/focus"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3 text-[11.5px] font-semibold text-accent-ink shadow-xs transition-all hover:opacity-90 active:scale-95"
+          >
+            <Play className="size-3 fill-current" />
+            <span>{isVi ? "Tập trung" : "Focus"}</span>
+          </Link>
           <button
             type="button"
             onClick={() => window.dispatchEvent(new CustomEvent("focusgate:open-command-palette"))}

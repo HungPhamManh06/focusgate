@@ -497,7 +497,10 @@ fun BlockOverlayContent(
                 }
             } else if (allowEmergency) {
                 TextButton(
-                    onClick = { confirmEmergency = true },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        confirmEmergency = true
+                    },
                     modifier = Modifier.padding(top = 8.dp),
                 ) {
                     Text(

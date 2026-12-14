@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
+
+const PULSE_TAB_KEY = "focusgate:day-pulse-tab";
 
 interface DayPulseTabsProps {
   locale: "en" | "vi";
@@ -22,6 +24,26 @@ export function DayPulseTabs({
 }: DayPulseTabsProps) {
   const isVi = locale === "vi";
   const [tab, setTab] = useState<PulseTab>("timeline");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(PULSE_TAB_KEY) as PulseTab | null;
+      if (saved === "timeline" || saved === "footprint" || saved === "energy" || (saved === "weekly" && weeklySlot)) {
+        setTab(saved);
+      }
+    } catch {
+      // ignore
+    }
+  }, [weeklySlot]);
+
+  function selectTab(next: PulseTab) {
+    setTab(next);
+    try {
+      window.localStorage.setItem(PULSE_TAB_KEY, next);
+    } catch {
+      // ignore
+    }
+  }
 
   const tabs: Array<{ id: PulseTab; label: string }> = [
     { id: "timeline", label: isVi ? "Nhịp độ hôm nay" : "Day rhythm" },
@@ -44,10 +66,10 @@ export function DayPulseTabs({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
+                onClick={() => selectTab(item.id)}
                 aria-pressed={active}
                 className={cn(
-                  "rounded-full px-3 py-1 text-[11.5px] font-medium transition-all",
+                  "rounded-full px-3 py-1 text-[11.5px] font-medium transition-all active:scale-95",
                   active
                     ? "bg-ink text-canvas shadow-xs"
                     : "text-muted hover:text-ink",
