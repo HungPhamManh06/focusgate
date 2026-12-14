@@ -56,7 +56,22 @@ class FocusGateStreakWidgetProvider : AppWidgetProvider() {
                 else -> if (isVi) "Cổng đang khóa · $syncTime" else "Gate Locked · $syncTime"
             }
             views.setTextViewText(R.id.streak_widget_badge, badge)
-            views.setTextViewText(R.id.streak_widget_summary, AgentPreferences.getPlanSummaryText(context))
+            val baseSummary = AgentPreferences.getPlanSummaryText(context)
+            val topTask = if (!unlocked) {
+                AgentPreferences.getWidgetTasksPreview(context)
+                    .lineSequence()
+                    .map { it.trim().removePrefix("•").removePrefix("☐").trim() }
+                    .firstOrNull { it.isNotBlank() && !it.startsWith("✓") }
+            } else {
+                null
+            }
+            val displaySummary = if (!topTask.isNullOrBlank()) {
+                val clipped = if (topTask.length > 26) "${topTask.take(25)}…" else topTask
+                "$baseSummary\n→ $clipped"
+            } else {
+                baseSummary
+            }
+            views.setTextViewText(R.id.streak_widget_summary, displaySummary)
             views.setTextViewText(
                 R.id.streak_widget_cta,
                 if (focusing) {

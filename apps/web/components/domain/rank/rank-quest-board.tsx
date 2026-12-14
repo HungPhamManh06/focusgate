@@ -18,6 +18,10 @@ export function RankQuestBoard({
 }) {
   const dailyDone = overview.daily.filter((quest) => quest.status === "completed").length;
   const weeklyDone = overview.weekly.filter((quest) => quest.status === "completed").length;
+  const allDailyDone = overview.daily.length > 0 && dailyDone >= overview.daily.length;
+  const allWeeklyDone = overview.weekly.length > 0 && weeklyDone >= overview.weekly.length;
+  const weeklyPercent =
+    overview.weekly.length > 0 ? Math.round((weeklyDone / overview.weekly.length) * 100) : 0;
   const capPercent =
     overview.dailyCap <= 0
       ? 0
@@ -31,8 +35,14 @@ export function RankQuestBoard({
             <CardTitle className="flex flex-wrap items-center gap-2">
               <Flame className="size-4 text-accent" aria-hidden />
               {isVi ? "Nhiệm vụ hằng ngày" : "Daily quests"}
-              <span className="rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-[9.5px] font-medium text-muted tabular-nums">
-                {dailyDone}/{overview.daily.length}
+              <span
+                className={
+                  allDailyDone
+                    ? "rounded-full border border-success/35 bg-success/10 px-2 py-0.5 text-[9.5px] font-semibold text-success tabular-nums"
+                    : "rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-[9.5px] font-medium text-muted tabular-nums"
+                }
+              >
+                {allDailyDone ? `✓ ${dailyDone}/${overview.daily.length}` : `${dailyDone}/${overview.daily.length}`}
               </span>
             </CardTitle>
             <p className="mt-1 text-[12px] text-muted">
@@ -85,8 +95,14 @@ export function RankQuestBoard({
             <CardTitle className="flex flex-wrap items-center gap-2">
               <Target className="size-4 text-accent" aria-hidden />
               {isVi ? "Thử thách hằng tuần" : "Weekly quests"}
-              <span className="rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-[9.5px] font-medium text-muted tabular-nums">
-                {weeklyDone}/{overview.weekly.length}
+              <span
+                className={
+                  allWeeklyDone
+                    ? "rounded-full border border-success/35 bg-success/10 px-2 py-0.5 text-[9.5px] font-semibold text-success tabular-nums"
+                    : "rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-[9.5px] font-medium text-muted tabular-nums"
+                }
+              >
+                {allWeeklyDone ? `✓ ${weeklyDone}/${overview.weekly.length}` : `${weeklyDone}/${overview.weekly.length}`}
               </span>
             </CardTitle>
             <p className="mt-1 flex items-center gap-1 text-[12px] text-muted">
@@ -98,6 +114,18 @@ export function RankQuestBoard({
           </div>
         </CardHeader>
         <CardContent className="pt-4">
+          {overview.weekly.length > 0 ? (
+            <div className="mb-3 h-1 overflow-hidden rounded-full bg-line/70">
+              <div
+                className={
+                  allWeeklyDone
+                    ? "h-full rounded-full bg-success transition-[width] duration-500 ease-out"
+                    : "h-full rounded-full bg-accent/70 transition-[width] duration-500 ease-out"
+                }
+                style={{ width: `${weeklyPercent}%` }}
+              />
+            </div>
+          ) : null}
           {overview.weekly.length === 0 ? (
             <RankChallengeEmptyState period="weekly" isVi={isVi} />
           ) : (

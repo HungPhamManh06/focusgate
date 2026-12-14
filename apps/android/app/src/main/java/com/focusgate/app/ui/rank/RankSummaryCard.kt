@@ -119,6 +119,15 @@ fun RankSummaryCard(
                             }
                         },
                     )
+                } else if (snapshot != null && !lastSyncLabel.isNullOrBlank()) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "● $lastSyncLabel",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF10B981),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(

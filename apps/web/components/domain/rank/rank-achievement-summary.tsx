@@ -56,7 +56,7 @@ export function RankAchievementSummary({
             {isVi ? "thành tựu đã mở" : "achievements unlocked"}
           </p>
         </div>
-        <span className="text-[11px] font-medium tabular-nums text-muted">
+        <span className="rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-accent">
           {completionPercent}%
         </span>
       </div>
@@ -72,9 +72,10 @@ export function RankAchievementSummary({
         <ul className="mt-4 flex flex-wrap gap-1.5">
           {recent.slice(0, 3).map((entry) => (
             <li key={entry.definition.id}>
-              <span
+              <Link
+                href="/rank/achievements"
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/70 px-2.5 py-1 text-[10.5px] font-medium text-ink-soft",
+                  "inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/70 px-2.5 py-1 text-[10.5px] font-medium text-ink-soft transition-colors hover:border-accent/45 hover:text-ink",
                 )}
               >
                 {entry.unlock ? (
@@ -83,7 +84,7 @@ export function RankAchievementSummary({
                   </span>
                 ) : null}
                 {achievementTitle(entry.definition, isVi)}
-              </span>
+              </Link>
             </li>
           ))}
         </ul>

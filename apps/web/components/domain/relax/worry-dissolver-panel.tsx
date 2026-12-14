@@ -258,14 +258,40 @@ export function WorryDissolverPanel({ isVi }: { isVi: boolean }) {
             </div>
           ) : (
             <div className="mx-auto max-w-2xl">
+              {text.length === 0 ? (
+                <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-muted">
+                    {isVi ? "Gợi ý nhanh:" : "Quick prompts:"}
+                  </span>
+                  {(isVi
+                    ? ["Áp lực deadline hôm nay", "Đầu óc đang hơi quá tải", "Lo lắng vẩn vơ khó tập trung"]
+                    : ["Overwhelmed by today's deadline", "Mind feels noisy and scattered", "Anxious about unfinished work"]
+                  ).map((prompt) => (
+                    <button
+                      key={prompt}
+                      type="button"
+                      onClick={() => setText(prompt)}
+                      className="rounded-full border border-orange-500/25 bg-surface/75 px-2.5 py-0.5 text-[11px] text-ink-soft transition-colors hover:border-orange-400/60 hover:text-ink"
+                    >
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
               <textarea
                 rows={4}
                 value={text}
                 onChange={(e) => setText(e.target.value)}
+                onKeyDown={(e) => {
+                  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                    e.preventDefault();
+                    handleBurn();
+                  }
+                }}
                 placeholder={
                   isVi
-                    ? "Ví dụ: Mình đang hơi áp lực với deadline tối nay…"
-                    : "Example: Feeling overwhelmed by this afternoon's deadline…"
+                    ? "Ví dụ: Mình đang hơi áp lực với deadline tối nay… (Ctrl+Enter để đốt ngay)"
+                    : "Example: Feeling overwhelmed by this afternoon's deadline… (Ctrl+Enter to burn)"
                 }
                 className="w-full resize-none rounded-xl border border-line/70 bg-surface/85 p-3.5 text-[13.5px] leading-relaxed text-ink placeholder:text-muted outline-none focus:border-orange-400/70"
               />

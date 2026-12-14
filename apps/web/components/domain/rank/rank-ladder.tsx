@@ -124,7 +124,8 @@ export function RankLadder({
                     </span>
 
                     {isCurrent ? (
-                      <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.08em] text-accent uppercase">
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.08em] text-accent uppercase">
+                        <span className="size-1.5 animate-pulse rounded-full bg-accent" aria-hidden />
                         {isVi ? "Bạn" : "You"}
                       </span>
                     ) : isReached ? (
@@ -173,7 +174,7 @@ export function RankLadder({
                           <p className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-[10px] text-muted tabular-nums">
                             <span>
                               {rank.tierXp.toLocaleString(locale)} /{" "}
-                              {rank.tierSpanXp.toLocaleString(locale)} XP
+                              {rank.tierSpanXp.toLocaleString(locale)} XP ({Math.round(rank.percentToNextTier)}%)
                             </span>
                             <span>
                               {isVi

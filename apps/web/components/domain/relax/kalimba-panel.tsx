@@ -19,14 +19,23 @@ const NOTE_COLORS = [
   "#fca5a5",
 ] as const;
 
+const MELODIES = [
+  { id: "rain", labelVi: "Mưa Rừng", labelEn: "Forest Rain", notes: [0, 2, 4, 5, 4, 2, 3, 1, 0, 4, 7, 5], tempoMs: 620 },
+  { id: "ocean", labelVi: "Sóng Biển", labelEn: "Ocean Drift", notes: [0, 3, 5, 7, 5, 3, 2, 4, 6, 4, 2, 0], tempoMs: 720 },
+  { id: "stars", labelVi: "Đêm Sao", labelEn: "Starlight", notes: [7, 5, 4, 2, 4, 5, 7, 6, 4, 3, 1, 0], tempoMs: 560 },
+] as const;
+
 export function KalimbaPanel({ isVi }: { isVi: boolean }) {
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const [soundWaves, setSoundWaves] = useState<Array<{ id: number; color: string }>>([]);
   const [autoPlay, setAutoPlay] = useState(false);
+  const [melodyIdx, setMelodyIdx] = useState(0);
+  const [notesPlayed, setNotesPlayed] = useState(0);
 
   const pluck = useCallback((idx: number) => {
     playKalimbaNote(idx);
     setActiveIdx(idx);
+    setNotesPlayed((n) => n + 1);
     const waveId = Date.now() + Math.random();
     const color = NOTE_COLORS[idx % NOTE_COLORS.length]!;
     setSoundWaves((prev) => [...prev.slice(-4), { id: waveId, color }]);
@@ -55,15 +64,15 @@ export function KalimbaPanel({ isVi }: { isVi: boolean }) {
 
   useEffect(() => {
     if (!autoPlay) return;
-    const sequence = [0, 2, 4, 5, 4, 2, 3, 1, 0, 4, 7, 5];
+    const melody = MELODIES[melodyIdx] ?? MELODIES[0];
     let step = 0;
     const id = window.setInterval(() => {
-      const note = sequence[step % sequence.length]!;
+      const note = melody.notes[step % melody.notes.length]!;
       pluck(note);
       step += 1;
-    }, 620);
+    }, melody.tempoMs);
     return () => window.clearInterval(id);
-  }, [autoPlay, pluck]);
+  }, [autoPlay, melodyIdx, pluck]);
 
   return (
     <Card>
@@ -79,21 +88,44 @@ export function KalimbaPanel({ isVi }: { isVi: boolean }) {
               : "Pluck steel tines or press A S D F G H J K — resonant soundhole ripples with every note."}
           </p>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant={autoPlay ? "primary" : "outline"}
-          onClick={() => setAutoPlay((v) => !v)}
-        >
-          {autoPlay ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
-          {autoPlay
-            ? isVi
-              ? "Dừng giai điệu"
-              : "Stop lullaby"
-            : isVi
-              ? "Giai điệu tự động"
-              : "Auto lullaby"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {MELODIES.map((m, i) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-pressed={melodyIdx === i}
+              onClick={() => setMelodyIdx(i)}
+              className={cn(
+                "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                melodyIdx === i
+                  ? "border-accent/50 bg-accent-soft text-accent"
+                  : "border-line bg-surface-2/60 text-muted hover:text-ink",
+              )}
+            >
+              {isVi ? m.labelVi : m.labelEn}
+            </button>
+          ))}
+          {notesPlayed > 0 ? (
+            <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 font-mono text-[10.5px] text-muted tabular-nums">
+              ♪ {notesPlayed}
+            </span>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant={autoPlay ? "primary" : "outline"}
+            onClick={() => setAutoPlay((v) => !v)}
+          >
+            {autoPlay ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+            {autoPlay
+              ? isVi
+                ? "Dừng giai điệu"
+                : "Stop lullaby"
+              : isVi
+                ? "Giai điệu tự động"
+                : "Auto lullaby"}
+          </Button>
+        </div>
       </CardHeader>
 
       <CardContent className="pt-4">

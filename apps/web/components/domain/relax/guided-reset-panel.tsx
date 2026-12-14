@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
-type BreathMode = "478" | "box";
+type BreathMode = "478" | "box" | "sigh";
 
 interface BreathStep {
   phase: "inhale" | "hold" | "exhale";
@@ -34,6 +34,15 @@ const BREATH_MODES: Record<BreathMode, { nameVi: string; nameEn: string; steps: 
       { phase: "hold", seconds: 4, labelVi: "Giữ hơi", labelEn: "Hold" },
       { phase: "exhale", seconds: 4, labelVi: "Thở ra", labelEn: "Exhale" },
       { phase: "hold", seconds: 4, labelVi: "Nghỉ nhẹ", labelEn: "Rest" },
+    ],
+  },
+  sigh: {
+    nameVi: "Thở dài sinh lý 2-1-6 (Giảm stress tức thì)",
+    nameEn: "Physiological Sigh 2-1-6 (Fast Calm)",
+    steps: [
+      { phase: "inhale", seconds: 2, labelVi: "Hít vào bằng mũi", labelEn: "Inhale through nose" },
+      { phase: "inhale", seconds: 1, labelVi: "Hít bồi thêm 1 nhịp", labelEn: "Top-up inhale" },
+      { phase: "exhale", seconds: 6, labelVi: "Thở dài chậm rãi", labelEn: "Long slow exhale" },
     ],
   },
 };
@@ -116,20 +125,27 @@ export function GuidedResetPanel({ isVi }: { isVi: boolean }) {
                 : `${cycles} breathing cycle${cycles === 1 ? "" : "s"} completed this session.`}
             </p>
           </div>
-          <div className="flex gap-1.5">
-            {(["478", "box"] as const).map((m) => (
+          <div className="flex flex-wrap gap-1.5">
+            {(["478", "box", "sigh"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
+                aria-pressed={mode === m}
                 onClick={() => switchMode(m)}
                 className={cn(
-                  "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors active:scale-95",
                   mode === m
                     ? "border-accent bg-accent/15 text-accent"
                     : "border-line bg-surface-2/50 text-muted hover:text-ink",
                 )}
               >
-                {m === "478" ? "4-7-8" : "Box 4-4-4-4"}
+                {m === "478"
+                  ? "4-7-8"
+                  : m === "box"
+                    ? "Box 4-4-4-4"
+                    : isVi
+                      ? "Thở dài 2-1-6"
+                      : "Sigh 2-1-6"}
               </button>
             ))}
           </div>
