@@ -38,23 +38,23 @@ export function GettingStartedStrip({
   const pct = Math.round((doneCount / steps.length) * 100);
 
   return (
-    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/25 bg-accent-soft/40 px-4 py-3 text-[12px]">
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/25 bg-accent-soft/40 px-4 py-3 text-[12px] backdrop-blur-md">
       <div className="flex flex-wrap items-center gap-3">
-        <span className="inline-flex items-center gap-1.5 font-semibold text-accent">
+        <span className="inline-flex items-center gap-1.5 font-semibold tabular-nums text-accent">
           <Compass className="size-4" />
           {isVi ? `Thiết lập ${pct}%` : `Setup ${pct}%`}
         </span>
         <div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface">
-          <div className="h-full rounded-full bg-accent transition-all" style={{ width: `${pct}%` }} />
+          <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${pct}%` }} />
         </div>
         {steps.map((s) => (
           <Link
             key={s.href}
             href={s.href}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium transition-colors ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium transition-all active:scale-[0.98] ${
               s.done
                 ? "border-success/35 bg-success-soft text-success line-through"
-                : "border-line bg-surface text-ink hover:border-accent/40 hover:text-accent"
+                : "border-line bg-surface/90 text-ink hover:border-accent/40 hover:text-accent"
             }`}
           >
             {s.done ? <CheckCircle2 className="size-3.5" /> : <Circle className="size-3.5 text-muted" />}

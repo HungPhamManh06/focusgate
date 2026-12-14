@@ -268,6 +268,11 @@ fun HomeScreen(
     var healthSyncMessage by remember { mutableStateOf<String?>(null) }
     var bottomTab by remember { mutableStateOf(HomeBottomTab.TODAY) }
     var showAddTaskDialog by remember { mutableStateOf(openAddTaskOnLaunch && signedInEmail != null) }
+    LaunchedEffect(openAddTaskOnLaunch, signedInEmail) {
+        if (openAddTaskOnLaunch && signedInEmail != null) {
+            showAddTaskDialog = true
+        }
+    }
     var newTaskTitle by remember { mutableStateOf("") }
     var newTaskKind by remember { mutableStateOf("must_do") }
     var newTaskFocusMinutes by remember { mutableIntStateOf(0) }

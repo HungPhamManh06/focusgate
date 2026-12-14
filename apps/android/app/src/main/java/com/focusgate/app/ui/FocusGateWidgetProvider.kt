@@ -65,7 +65,9 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
             )
             views.setTextViewText(R.id.widget_add_btn, if (isVi) "+ Thêm" else "+ Add")
 
-            val launchIntent = Intent(context, MainActivity::class.java)
+            val launchIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
             val pendingIntent = PendingIntent.getActivity(
                 context,
                 0,
@@ -76,7 +78,7 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
 
             val focusIntent = Intent(context, MainActivity::class.java).apply {
                 putExtra(MainActivity.EXTRA_START_QUICK_FOCUS, true)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val focusPendingIntent = PendingIntent.getActivity(
                 context,
@@ -88,7 +90,7 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
 
             val addTaskIntent = Intent(context, MainActivity::class.java).apply {
                 putExtra(MainActivity.EXTRA_OPEN_ADD_TASK, true)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val addTaskPendingIntent = PendingIntent.getActivity(
                 context,

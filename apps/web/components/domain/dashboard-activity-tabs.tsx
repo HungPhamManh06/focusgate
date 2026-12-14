@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, CalendarClock, Timer } from "lucide-react";
+import { ArrowRight, CalendarClock, Play, Timer } from "lucide-react";
 import { useState } from "react";
 import { KindBadge } from "@/components/domain/labels";
 import { Badge } from "@/components/ui/badge";
@@ -78,14 +78,24 @@ export function DashboardActivityTabs({
                 const due = relativeDue(task.dueDate, timezone, locale);
                 const overdue = due ? due.includes("overdue") || due.includes("Quá hạn") : false;
                 return (
-                  <li key={task.id} className="flex items-center justify-between gap-3 py-2.5">
-                    <div className="min-w-0">
+                  <li key={task.id} className="group flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-medium text-ink">{task.title}</p>
-                      <p className={cn("text-[11px]", overdue ? "text-danger" : "text-muted")}>
+                      <p className={cn("text-[11px] tabular-nums", overdue ? "text-danger" : "text-muted")}>
                         {due ?? (isVi ? "Không hạn" : "No due date")}
                       </p>
                     </div>
-                    <KindBadge kind={task.kind} locale={locale} />
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <KindBadge kind={task.kind} locale={locale} />
+                      <Link
+                        href={`/focus?taskId=${task.id}`}
+                        title={isVi ? "Tập trung ngay" : "Focus now"}
+                        aria-label={isVi ? `Tập trung: ${task.title}` : `Focus: ${task.title}`}
+                        className="inline-flex size-7 items-center justify-center rounded-lg border border-line bg-surface-2/70 text-muted transition-all hover:border-accent/40 hover:bg-accent hover:text-accent-ink active:scale-95"
+                      >
+                        <Play className="size-3 fill-current" />
+                      </Link>
+                    </div>
                   </li>
                 );
               })}

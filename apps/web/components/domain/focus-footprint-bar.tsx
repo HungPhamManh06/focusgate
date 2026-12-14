@@ -1,6 +1,7 @@
 "use client";
 
 import { Clock3 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { formatMinutes } from "@/lib/data/format";
 import { cn } from "@/lib/utils";
@@ -25,6 +26,22 @@ export function FocusFootprintBar({
   totalMinutes: number;
 }) {
   const isVi = useLocale() === "vi";
+  const [nowPct, setNowPct] = useState<number | null>(null);
+
+  useEffect(() => {
+    const updateNow = () => {
+      const dt = new Date();
+      const mins = dt.getHours() * 60 + dt.getMinutes() - START_HOUR * 60;
+      if (mins >= 0 && mins <= SPAN_MINUTES) {
+        setNowPct((mins / SPAN_MINUTES) * 100);
+      } else {
+        setNowPct(null);
+      }
+    };
+    updateNow();
+    const id = window.setInterval(updateNow, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const blocks = sessions
     .filter((s) => s.creditedMinutes > 0)
@@ -45,7 +62,7 @@ export function FocusFootprintBar({
     <div
       data-bento-id="footprint"
       data-hide-compact="true"
-      className="mt-4 rounded-2xl border border-line bg-surface px-4 py-3 fg-bento-glow"
+      className="mt-4 rounded-2xl border border-line bg-surface/90 px-4 py-3 backdrop-blur-md fg-bento-glow"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
         <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
@@ -75,6 +92,14 @@ export function FocusFootprintBar({
             style={{ left: `${b.leftPct}%`, width: `${b.widthPct}%` }}
           />
         ))}
+        {nowPct !== null ? (
+          <div
+            aria-hidden
+            title={isVi ? "Thời điểm hiện tại" : "Current time"}
+            className="pointer-events-none absolute top-0 bottom-0 z-10 w-0.5 bg-danger shadow-[0_0_6px_rgba(239,68,68,0.85)]"
+            style={{ left: `${nowPct}%` }}
+          />
+        ) : null}
       </div>
 
       <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted tabular-nums">
