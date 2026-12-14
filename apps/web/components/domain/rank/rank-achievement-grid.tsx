@@ -111,7 +111,7 @@ export function RankAchievementGrid({
                 aria-pressed={active}
                 onClick={() => setFilter(item.id)}
                 className={cn(
-                  "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
+                  "inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-all active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                   active
                     ? "border-accent/40 bg-accent-soft text-accent"
                     : "border-line bg-surface text-muted hover:border-accent/30 hover:text-ink",
@@ -133,6 +133,12 @@ export function RankAchievementGrid({
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && query) {
+                event.preventDefault();
+                setQuery("");
+              }
+            }}
             placeholder={isVi ? "Tìm thành tựu…" : "Search achievements…"}
             aria-label={isVi ? "Tìm thành tựu" : "Search achievements"}
             className="h-8 w-full rounded-full border border-line bg-surface pr-8 pl-8 text-[12px] text-ink placeholder:text-muted focus:border-accent/50 focus:outline-none"

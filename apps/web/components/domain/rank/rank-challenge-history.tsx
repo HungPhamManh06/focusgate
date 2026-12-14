@@ -33,6 +33,7 @@ export function RankChallengeHistory({
   const [filter, setFilter] = useState<HistoryFilter>("all");
   const completedCount = history.filter((q) => q.status === "completed").length;
   const expiredCount = history.length - completedCount;
+  const winRate = history.length > 0 ? Math.round((completedCount / history.length) * 100) : 0;
 
   const visible =
     filter === "all"
@@ -45,9 +46,14 @@ export function RankChallengeHistory({
     <Card>
       <CardHeader className="flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <CardTitle className="flex items-center gap-2">
+          <CardTitle className="flex flex-wrap items-center gap-2">
             <History className="size-4 text-muted" aria-hidden />
             {isVi ? "Lịch sử thử thách" : "Challenge history"}
+            {history.length > 0 ? (
+              <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success tabular-nums">
+                {isVi ? `Đạt ${winRate}%` : `${winRate}% win`}
+              </span>
+            ) : null}
           </CardTitle>
           <p className="mt-1 text-[12px] text-muted">
             {isVi
@@ -125,7 +131,10 @@ export function RankChallengeHistory({
               return (
                 <li
                   key={quest.id}
-                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-xl border border-line bg-surface-2/35 px-3.5 py-2.5"
+                  className={cn(
+                    "flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-xl border border-line border-l-2 bg-surface-2/35 px-3.5 py-2.5",
+                    completed ? "border-l-success/65" : "border-l-line",
+                  )}
                 >
                   <div className="min-w-0">
                     <p className="truncate text-[12.5px] font-medium">

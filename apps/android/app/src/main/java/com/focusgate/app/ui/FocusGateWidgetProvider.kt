@@ -51,10 +51,16 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
             } else {
                 ""
             }
-            val preview = AgentPreferences.getWidgetTasksPreview(context)
-            views.setTextViewText(R.id.widget_status, "$summary$syncTag")
-            views.setTextViewText(R.id.widget_tasks_preview, preview)
             val focusRunning = AgentPreferences.isActiveFocusRunning(context)
+            val unlocked = AgentPreferences.isPlanUnlocked(context)
+            val statusPrefix = when {
+                focusRunning -> "⚡ "
+                unlocked -> "✓ "
+                else -> "🔒 "
+            }
+            val preview = AgentPreferences.getWidgetTasksPreview(context)
+            views.setTextViewText(R.id.widget_status, "$statusPrefix$summary$syncTag")
+            views.setTextViewText(R.id.widget_tasks_preview, preview)
             views.setTextViewText(
                 R.id.widget_focus_btn,
                 if (focusRunning) {
@@ -77,7 +83,7 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
             val focusIntent = Intent(context, MainActivity::class.java).apply {
-                putExtra(MainActivity.EXTRA_START_QUICK_FOCUS, true)
+                putExtra(MainActivity.EXTRA_START_QUICK_FOCUS, !focusRunning)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val focusPendingIntent = PendingIntent.getActivity(

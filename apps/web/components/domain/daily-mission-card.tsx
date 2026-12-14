@@ -48,6 +48,14 @@ const STAGE_ICONS: Record<StageKey, LucideIcon> = {
   unlock: LockKeyhole,
 };
 
+const STAGE_HREFS: Record<StageKey, string> = {
+  plan: "/planner",
+  commit: "/planner",
+  focus: "/focus",
+  complete: "/planner",
+  unlock: "/wallet",
+};
+
 export function DailyMissionCard({
   plan,
   settings,
@@ -146,14 +154,15 @@ export function DailyMissionCard({
                     aria-current={isCurrent ? "step" : undefined}
                     className="flex flex-1 items-center gap-1.5 last:flex-initial"
                   >
-                    <div
+                    <Link
+                      href={STAGE_HREFS[stage.key]}
                       className={cn(
-                        "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-all",
+                        "inline-flex items-center gap-2 rounded-full border px-2.5 py-1 text-[11.5px] font-medium transition-all hover:border-accent/50",
                         isCurrent
                           ? "border-accent/60 bg-surface text-accent shadow-sm ring-2 ring-accent/15"
                           : isCompleted
                             ? "border-success/30 bg-success-soft/65 text-success"
-                            : "border-line/70 bg-surface/60 text-muted",
+                            : "border-line/70 bg-surface/60 text-muted hover:text-ink",
                       )}
                     >
                       <span
@@ -178,7 +187,7 @@ export function DailyMissionCard({
                         <span className="mr-1 font-mono text-[10px] opacity-65">{stage.stepNumber}</span>
                         {stage.label}
                       </span>
-                    </div>
+                    </Link>
 
                     {index < vm.stages.length - 1 ? (
                       <span

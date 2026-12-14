@@ -82,6 +82,8 @@ export function GateBuddyPlayPanel({ isVi }: { isVi: boolean }) {
   }
 
   const level = Math.floor(bond / 10) + 1;
+  const bondInLevel = bond % 10;
+  const bondPct = bondInLevel * 10;
 
   return (
     <Card>
@@ -130,20 +132,35 @@ export function GateBuddyPlayPanel({ isVi }: { isVi: boolean }) {
             </span>
           ) : null}
 
+          <div className="mb-3 w-full max-w-xs">
+            <div className="flex items-center justify-between text-[10.5px] text-muted tabular-nums">
+              <span>{isVi ? `Cấp ${level}` : `Lv.${level}`}</span>
+              <span>
+                {bondInLevel}/10 → {isVi ? `Cấp ${level + 1}` : `Lv.${level + 1}`}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface">
+              <div
+                className="h-full rounded-full bg-accent transition-[width] duration-500 ease-out"
+                style={{ width: `${bondPct}%` }}
+              />
+            </div>
+          </div>
+
           <div className={cn("transition-transform duration-300", mood === "success" && "scale-110")}>
             <InteractiveGateBuddy size={124} baseMood={mood} isVi={isVi} />
           </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-            <Button type="button" size="sm" variant="primary" onClick={handlePet}>
+            <Button type="button" size="sm" variant="primary" onClick={handlePet} className="active:scale-95">
               <Heart className="size-3.5" />
               {isVi ? "Xoa đầu" : "Pet"}
             </Button>
-            <Button type="button" size="sm" variant="outline" onClick={handleFeed}>
+            <Button type="button" size="sm" variant="outline" onClick={handleFeed} className="active:scale-95">
               <Cookie className="size-3.5" />
               {isVi ? "Cho ăn bánh trà" : "Feed treat"}
             </Button>
-            <Button type="button" size="sm" variant="outline" onClick={handleThrowBall}>
+            <Button type="button" size="sm" variant="outline" onClick={handleThrowBall} className="active:scale-95">
               <Sparkles className="size-3.5" />
               {isVi ? "Ném bóng" : "Play fetch"}
             </Button>

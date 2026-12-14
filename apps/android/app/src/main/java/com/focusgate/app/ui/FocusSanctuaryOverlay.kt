@@ -113,6 +113,13 @@ fun FocusSanctuaryOverlay(
     } else {
         0f
     }
+    val breakDone = breakMode && totalSec == 0
+
+    LaunchedEffect(breakDone) {
+        if (breakDone) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
 
     val bgStops = when (themePreset) {
         "espresso" -> listOf(Color(0xFF09140C), Color(0xFF060A07), Color(0xFF040705))
@@ -477,6 +484,23 @@ fun FocusSanctuaryOverlay(
                             )
                         }
                     }
+                    if (breakDone) {
+                        Text(
+                            text = if (isVi) {
+                                "✨ Hết giờ nghỉ 5p — Sẵn sàng quay lại tập trung!"
+                            } else {
+                                "✨ 5m break complete — Ready to resume focus!"
+                            },
+                            color = Color(0xFF34D399),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFF10B981).copy(alpha = 0.16f))
+                                .border(1.dp, Color(0xFF34D399).copy(alpha = 0.35f), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
+                    }
                     Button(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -488,8 +512,13 @@ fun FocusSanctuaryOverlay(
                             contentColor = onAccent,
                         ),
                     ) {
+                        val pctSuffix = if (!breakMode && !isOpenEnded) {
+                            " · ${(progress * 100).toInt().coerceIn(0, 100)}%"
+                        } else {
+                            ""
+                        }
                         Text(
-                            text = if (isVi) "Hoàn thành phiên" else "Complete Sprint",
+                            text = if (isVi) "Hoàn thành phiên$pctSuffix" else "Complete Sprint$pctSuffix",
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
                         )
