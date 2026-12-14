@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { ArrowRight, Award, CalendarArrowUp, Check, MoonStar, Sparkles, X } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { completeTaskAction } from "@/lib/actions/tasks";
 import { rolloverSelectedTasksAction, rolloverTasksAction } from "@/lib/actions/v2";
@@ -31,6 +32,18 @@ export function EveningWrapupTrigger({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [movedIds, setMovedIds] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!open) return;
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setOpen(false);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
 
   const movedSet = new Set(movedIds);
   const selectableTasks = remainingTasks.filter((t) => !movedSet.has(t.taskId));
@@ -132,7 +145,7 @@ export function EveningWrapupTrigger({
                 if (e.target === e.currentTarget) setOpen(false);
               }}
             >
-          <div className="fg-animate-in relative w-full max-w-lg overflow-hidden rounded-3xl border border-line bg-surface shadow-2xl">
+          <div className="fg-animate-in relative w-full max-w-lg overflow-hidden rounded-3xl border border-line bg-surface/95 shadow-2xl backdrop-blur-xl">
             <div className="bg-gradient-to-br from-ink/5 via-surface to-accent-soft/50 px-6 pb-5 pt-6">
               <button
                 type="button"
@@ -280,10 +293,20 @@ export function EveningWrapupTrigger({
 
               <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
                 {sealed ? (
-                  <span className="fg-animate-in inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-[12px] font-semibold text-amber-600 dark:text-amber-400">
-                    <Award className="size-4" />
-                    {isVi ? "Đã đóng dấu hoàn tất ngày hôm nay!" : "Today sealed & archived!"}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="fg-animate-in inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 px-3 py-1 text-[12px] font-semibold text-amber-600 dark:text-amber-400">
+                      <Award className="size-4" />
+                      {isVi ? "Đã đóng dấu hoàn tất ngày hôm nay!" : "Today sealed & archived!"}
+                    </span>
+                    <Link
+                      href="/relax"
+                      onClick={() => setOpen(false)}
+                      className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-1 text-[11.5px] font-medium text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+                    >
+                      <Sparkles className="size-3" />
+                      {isVi ? "Thư giãn trước ngủ" : "Bedtime Chill"}
+                    </Link>
+                  </div>
                 ) : selectableTasks.length > 0 ? (
                   <Button
                     type="button"

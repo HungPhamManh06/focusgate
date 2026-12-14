@@ -9,6 +9,9 @@ import android.content.Intent
 import android.widget.RemoteViews
 import com.focusgate.app.R
 import com.focusgate.app.util.AgentPreferences
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * FocusGate 7.0: Compact 2x2 Streak & 1-Tap Focus Home Screen Widget.
@@ -46,10 +49,11 @@ class FocusGateStreakWidgetProvider : AppWidgetProvider() {
             val unlocked = AgentPreferences.isPlanUnlocked(context)
             val focusing = AgentPreferences.isActiveFocusRunning(context)
 
+            val syncTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             val badge = when {
-                focusing -> if (isVi) "Đang tập trung" else "Focusing"
-                unlocked -> if (isVi) "Cổng đã mở" else "Gate Open"
-                else -> if (isVi) "Cổng đang khóa" else "Gate Locked"
+                focusing -> if (isVi) "Đang tập trung · $syncTime" else "Focusing · $syncTime"
+                unlocked -> if (isVi) "Cổng đã mở · $syncTime" else "Gate Open · $syncTime"
+                else -> if (isVi) "Cổng đang khóa · $syncTime" else "Gate Locked · $syncTime"
             }
             views.setTextViewText(R.id.streak_widget_badge, badge)
             views.setTextViewText(R.id.streak_widget_summary, AgentPreferences.getPlanSummaryText(context))

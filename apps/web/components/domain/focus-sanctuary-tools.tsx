@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Maximize2, Minimize2, NotebookPen, Quote, RefreshCw, Sparkles, Wind, X } from "lucide-react";
+import { Check, Copy, Maximize2, Minimize2, NotebookPen, Quote, RefreshCw, Sparkles, Trash2, Wind, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { cn } from "@/lib/utils";
@@ -32,7 +32,9 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
   const [scratchOpen, setScratchOpen] = useState(false);
   const [breathingOpen, setBreathingOpen] = useState(false);
   const [scratchText, setScratchText] = useState("");
+  const [copiedScratch, setCopiedScratch] = useState(false);
   const [breathPhase, setBreathPhase] = useState<0 | 1 | 2>(0); // 0=Inhale, 1=Hold, 2=Exhale
+  const [breathSec, setBreathSec] = useState(4);
   const [mantraIdx, setMantraIdx] = useState(0);
   const [showMantra, setShowMantra] = useState(true);
   const [dimmer, setDimmer] = useState(0);
@@ -57,9 +59,16 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return;
-      if (e.key.toLowerCase() === "f") {
+      const key = e.key.toLowerCase();
+      if (key === "f") {
         e.preventDefault();
         void toggleFullscreen();
+      } else if (key === "b") {
+        e.preventDefault();
+        setBreathingOpen((v) => !v);
+      } else if (key === "n") {
+        e.preventDefault();
+        setScratchOpen((v) => !v);
       }
     }
     window.addEventListener("keydown", onKey);
@@ -67,10 +76,18 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
   }, []);
 
   useEffect(() => {
-    if (!breathingOpen) return;
+    if (!breathingOpen) {
+      setBreathPhase(0);
+      setBreathSec(4);
+      return;
+    }
     const timer = window.setInterval(() => {
-      setBreathPhase((p) => ((p + 1) % 3) as 0 | 1 | 2);
-    }, 4000);
+      setBreathSec((sec) => {
+        if (sec > 1) return sec - 1;
+        setBreathPhase((p) => ((p + 1) % 3) as 0 | 1 | 2);
+        return 4;
+      });
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [breathingOpen]);
 
@@ -151,7 +168,7 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
           )}
         >
           <NotebookPen className="size-3.5" />
-          {isVi ? "Giấy nháp nhanh" : "Brain-dump pad"}
+          {isVi ? "Giấy nháp (N)" : "Brain-dump (N)"}
         </button>
 
         <button
@@ -163,7 +180,7 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
           )}
         >
           <Wind className="size-3.5" />
-          {isVi ? "Nhịp thở 4-4-4" : "4-4-4 Breath"}
+          {isVi ? "Nhịp thở (B)" : "Breath (B)"}
         </button>
 
         <Link
@@ -199,18 +216,51 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
 
       {scratchOpen ? (
         <div className="fg-animate-in w-full max-w-md rounded-2xl border border-white/15 bg-black/45 p-3.5 text-left text-white backdrop-blur-md">
-          <div className="mb-1.5 flex items-center justify-between">
+          <div className="mb-1.5 flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/70">
               {isVi ? "Ghi nhanh để không phân tâm" : "Distraction scratchpad"}
+              {scratchText.length > 0 ? (
+                <span className="ml-2 font-mono text-[10px] font-normal text-white/45">
+                  {scratchText.length}
+                </span>
+              ) : null}
             </span>
-            <button
-              type="button"
-              onClick={() => setScratchOpen(false)}
-              className="rounded p-0.5 text-white/60 hover:text-white"
-              aria-label="Close scratchpad"
-            >
-              <X className="size-3.5" />
-            </button>
+            <div className="flex items-center gap-1">
+              {scratchText.trim().length > 0 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(scratchText);
+                      setCopiedScratch(true);
+                      window.setTimeout(() => setCopiedScratch(false), 1600);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                    title={isVi ? "Sao chép" : "Copy"}
+                  >
+                    {copiedScratch ? <Check className="size-3 text-emerald-300" /> : <Copy className="size-3" />}
+                    {copiedScratch ? (isVi ? "Đã chép" : "Copied") : isVi ? "Chép" : "Copy"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateScratch("")}
+                    className="rounded-md p-1 text-white/60 transition-colors hover:bg-white/10 hover:text-rose-300"
+                    title={isVi ? "Xóa sạch" : "Clear"}
+                    aria-label={isVi ? "Xóa giấy nháp" : "Clear scratchpad"}
+                  >
+                    <Trash2 className="size-3" />
+                  </button>
+                </>
+              ) : null}
+              <button
+                type="button"
+                onClick={() => setScratchOpen(false)}
+                className="rounded p-0.5 text-white/60 hover:text-white"
+                aria-label="Close scratchpad"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
           </div>
           <textarea
             value={scratchText}
@@ -239,7 +289,9 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
                     : "size-12 opacity-50",
               )}
             />
-            <span className="relative size-10 rounded-full border border-emerald-300/60 bg-emerald-500/30" />
+            <span className="relative flex size-11 items-center justify-center rounded-full border border-emerald-300/60 bg-emerald-500/30 font-mono text-[15px] font-bold tabular-nums text-emerald-100">
+              {breathSec}s
+            </span>
           </div>
           <p className="text-[12.5px] font-medium text-emerald-200">{phaseLabel}</p>
         </div>

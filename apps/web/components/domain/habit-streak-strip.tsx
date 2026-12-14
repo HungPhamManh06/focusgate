@@ -30,11 +30,11 @@ export function HabitStreakStrip({ completedToday }: { completedToday: boolean }
               key={day + idx}
               title={day}
               className={cn(
-                "size-2 rounded-full border transition-colors",
+                "size-2 rounded-full border transition-all",
                 isToday
                   ? completedToday
-                    ? "border-success bg-success"
-                    : "border-accent bg-accent/25"
+                    ? "border-success bg-success shadow-[0_0_6px_var(--success)]"
+                    : "animate-pulse border-accent bg-accent/35"
                   : isPast
                     ? "border-accent/40 bg-accent/40"
                     : "border-line bg-surface",

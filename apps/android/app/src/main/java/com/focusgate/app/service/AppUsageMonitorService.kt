@@ -21,6 +21,7 @@ import com.focusgate.app.data.BlockedApp
 import com.focusgate.app.data.FocusGateDatabase
 import com.focusgate.app.data.UsageEvent
 import com.focusgate.app.policy.PolicyEvaluator
+import com.focusgate.app.ui.FocusGateStreakWidgetProvider
 import com.focusgate.app.ui.FocusGateWidgetProvider
 import com.focusgate.app.ui.LockActivity
 import com.focusgate.app.ui.LockScreenDashboardData
@@ -218,6 +219,7 @@ class AppUsageMonitorService : Service() {
                     val snapshot = runCatching { PlanSyncManager.syncNow(this) }.getOrNull()
                     if (snapshot != null) {
                         FocusGateWidgetProvider.updateAll(this)
+                        FocusGateStreakWidgetProvider.updateAll(this)
                         Notifications.updateMonitorNotification(
                             context = this,
                             usageGranted = PermissionChecks.hasUsageAccess(this),

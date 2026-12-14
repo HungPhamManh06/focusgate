@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -44,7 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.focusgate.app.util.AndroidCommandExecutor
@@ -74,6 +77,8 @@ fun AiAssistantSheetContent(
     autoLaunchVoice: Boolean = false,
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -245,6 +250,7 @@ fun AiAssistantSheetContent(
             "⏱️ Tập trung 25p" to "Bắt đầu tập trung 25 phút",
             "📅 Việc ngày mai" to "Thêm việc ngày mai: ",
             "🧭 Việc tiếp theo" to "Làm gì tiếp theo?",
+            "🧘 Gợi ý xả hơi" to "Gợi ý mình cách xả hơi nhanh 3 phút khi đang căng thẳng",
             "🔓 Mở khóa 10p" to "Mở khóa 10 phút giải trí",
         )
     } else {
@@ -253,8 +259,15 @@ fun AiAssistantSheetContent(
             "⏱️ Focus 25m" to "Start focus 25 minutes",
             "📅 Plan tomorrow" to "Add task tomorrow: ",
             "🧭 Next move" to "What's next?",
+            "🧘 Quick chill" to "Give me a quick 3-minute stress-relief reset",
             "🔓 Unlock 10m" to "Unlock 10 minutes pass",
         )
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.lastIndex)
+        }
     }
 
     Column(
@@ -300,12 +313,16 @@ fun AiAssistantSheetContent(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(
-                    onClick = { voiceLang = if (voiceLang == "vi-VN") "en-US" else "vi-VN" },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        voiceLang = if (voiceLang == "vi-VN") "en-US" else "vi-VN"
+                    },
                 ) {
                     Text(if (voiceLang == "vi-VN") "VI" else "EN", style = MaterialTheme.typography.labelSmall)
                 }
                 OutlinedButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         ttsEnabled = !ttsEnabled
                         if (!ttsEnabled) runCatching { tts?.stop() }
                     },
@@ -319,6 +336,7 @@ fun AiAssistantSheetContent(
 
         // Message list
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 180.dp, max = 300.dp),
@@ -420,6 +438,7 @@ fun AiAssistantSheetContent(
             quickPrompts.forEach { (label, prompt) ->
                 FilledTonalButton(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         if (prompt.endsWith(": ")) {
                             input = prompt
                         } else {
@@ -443,7 +462,10 @@ fun AiAssistantSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             FilledTonalButton(
-                onClick = { launchVoiceInput() },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    launchVoiceInput()
+                },
                 enabled = !busy,
             ) {
                 Text("🎙️", style = MaterialTheme.typography.titleMedium)
@@ -463,7 +485,10 @@ fun AiAssistantSheetContent(
                 },
             )
             Button(
-                onClick = { sendToAi(input, viaVoice = false) },
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    sendToAi(input, viaVoice = false)
+                },
                 enabled = !busy && input.isNotBlank(),
             ) {
                 Text(if (isVi) "Gửi" else "Send")

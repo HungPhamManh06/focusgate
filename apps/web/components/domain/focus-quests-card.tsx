@@ -84,17 +84,20 @@ export function FocusQuestsAndGateCard({
                   disabled={!unlocked || pending}
                   onClick={() => handleThemeSelect(theme.id, unlocked)}
                   className={cn(
-                    "flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-all",
+                    "flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition-all active:scale-[0.98]",
                     selected
                       ? "border-accent bg-accent-soft/50 ring-1 ring-accent"
                       : unlocked
                         ? "border-line bg-surface-2/40 hover:border-accent/40"
-                        : "cursor-not-allowed border-line/50 bg-surface-2/20 opacity-60",
+                        : "cursor-not-allowed border-line/50 bg-surface-2/20 opacity-65",
                   )}
                 >
                   <span
-                    className="mt-0.5 size-5 shrink-0 rounded-full border border-white/20"
-                    style={{ backgroundColor: theme.accentHex }}
+                    className="mt-0.5 size-5 shrink-0 rounded-full border border-white/25 transition-shadow"
+                    style={{
+                      backgroundColor: theme.accentHex,
+                      boxShadow: selected ? `0 0 12px ${theme.accentHex}` : undefined,
+                    }}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
@@ -102,8 +105,8 @@ export function FocusQuestsAndGateCard({
                         {isVi ? theme.nameVi : theme.nameEn}
                       </span>
                       {!unlocked ? (
-                        <span className="flex items-center gap-0.5 text-[10px] text-muted">
-                          <Lock className="size-2.5" /> {theme.requiredStreak}d
+                        <span className="flex items-center gap-0.5 text-[10px] tabular-nums text-muted">
+                          <Lock className="size-2.5" /> {Math.min(bestStreak, theme.requiredStreak)}/{theme.requiredStreak}d
                         </span>
                       ) : selected ? (
                         <ShieldCheck className="size-3.5 text-accent" />
