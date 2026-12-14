@@ -46,7 +46,12 @@ export function BarChart({
   const renderValue = formatValue ?? ((value: number) => formatByUnit(value, unit, isVi));
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const max = Math.max(...data.map((point) => point.value), 1);
-  const hasData = data.some((point) => point.value > 0);
+  const nonZero = data.filter((point) => point.value > 0);
+  const avg =
+    nonZero.length > 0
+      ? Math.round(nonZero.reduce((sum, p) => sum + p.value, 0) / nonZero.length)
+      : 0;
+  const hasData = nonZero.length > 0;
   const step = data.length > 45 ? 10 : data.length > 14 ? 5 : 1;
   const scrollable = data.length > 30;
   const activePoint = activeIndex !== null ? data[activeIndex] : null;
@@ -72,7 +77,7 @@ export function BarChart({
             </span>
           ) : (
             <>
-              {isVi ? "Đỉnh" : "Peak"} {renderValue(max)}
+              {isVi ? "Đỉnh" : "Peak"} {renderValue(max)} · {isVi ? "TB" : "Avg"} {renderValue(avg)}
             </>
           )}
         </p>

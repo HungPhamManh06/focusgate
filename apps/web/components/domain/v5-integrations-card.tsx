@@ -70,15 +70,28 @@ export function V5IntegrationsCard({
     }
   };
 
+  const configuredCount = [calendarIcsUrl, discordWebhookUrl, telegramChatId].filter(
+    (v) => v.trim().length > 0,
+  ).length;
+
   return (
     <Card className="mt-6">
-      <CardHeader>
+      <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <CardTitle className="flex items-center gap-2">
           <CalendarDays className="size-4 text-accent" />
           {isVi
             ? "Đồng bộ Lịch (.ics) & Bot Thông báo (Discord / Telegram)"
             : "Calendar Sync (.ics) & Daily Briefing Bots"}
         </CardTitle>
+        <span
+          className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums ${
+            configuredCount > 0
+              ? "border-success/35 bg-success-soft text-success"
+              : "border-line bg-surface-2 text-muted"
+          }`}
+        >
+          {isVi ? `${configuredCount}/3 kênh` : `${configuredCount}/3 active`}
+        </span>
       </CardHeader>
       <CardContent className="pt-2">
         <form onSubmit={handleSave} className="space-y-4">

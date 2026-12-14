@@ -71,10 +71,8 @@ fun PermissionHealthCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .clickable {
-                if (allReady) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    expanded = !expanded
-                }
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                expanded = !expanded
             },
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -179,6 +177,10 @@ fun PermissionHealthCard(
                                         if (ok) emeraldAccent.copy(alpha = 0.14f)
                                         else MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
                                     )
+                                    .clickable(enabled = !ok) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        onOpenSetup()
+                                    }
                                     .padding(horizontal = 9.dp, vertical = 3.dp),
                             )
                         }

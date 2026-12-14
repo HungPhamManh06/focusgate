@@ -35,7 +35,10 @@ export function LivingSanctuaryBanner({
   const [phase, setPhase] = useState<TimePhase>("midday");
 
   useEffect(() => {
-    setPhase(resolvePhase(new Date().getHours()));
+    const syncPhase = () => setPhase(resolvePhase(new Date().getHours()));
+    syncPhase();
+    const id = window.setInterval(syncPhase, 15 * 60_000);
+    return () => window.clearInterval(id);
   }, []);
 
   const theme = getGateThemeSpec(themeId);
