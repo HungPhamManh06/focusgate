@@ -126,8 +126,15 @@ fun RankChallengeSummary(
                                 modifier = Modifier.weight(1f),
                             )
                             Spacer(Modifier.width(6.dp))
+                            val bossDefeated = boss.progress >= boss.target && boss.target > 0
+                            val bossLeft = (boss.target - boss.progress).coerceAtLeast(0)
+                            val bossStatText = if (bossDefeated) {
+                                if (isVi) "✓ Đã hạ gục!" else "✓ Defeated!"
+                            } else {
+                                if (isVi) "$bossMinutes · còn ${bossLeft}p" else "$bossMinutes · ${bossLeft}m left"
+                            }
                             Text(
-                                text = "$bossMinutes · ${boss.percent}%",
+                                text = bossStatText,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -200,7 +207,7 @@ private fun QuestStatPill(
             )
             Spacer(Modifier.width(4.dp))
             Text(
-                text = value,
+                text = if (highlighted) "✓ $value" else value,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = if (highlighted) {

@@ -327,6 +327,7 @@ fun LockScreenThemeSheetContent(
             Switch(
                 checked = autoUpdate,
                 onCheckedChange = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     autoUpdate = it
                     AgentPreferences.setAutoLockWallpaperEnabled(context, it)
                 },

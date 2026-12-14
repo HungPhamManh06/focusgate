@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarPlus, CheckCircle2, Compass, ListPlus } from "lucide-react";
+import { ArrowRight, CalendarPlus, CheckCircle2, Compass, ListPlus, Trophy, Wind } from "lucide-react";
 import { addSuggestedTaskToTodayPlanAction } from "@/lib/actions/planner";
 import { ActionButton } from "@/components/ui/action-button";
 import { Badge } from "@/components/ui/badge";
@@ -112,7 +112,24 @@ export function NextMoveCard({
                     {isVi ? "Mở danh sách nhiệm vụ" : "Open tasks"} <ArrowRight className="size-3.5" />
                   </Link>
                 </div>
-              ) : null}
+              ) : (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Link
+                    href="/relax"
+                    className={buttonVariants({ variant: "accent", size: "sm" })}
+                  >
+                    <Wind className="size-3.5" />
+                    {isVi ? "Trạm xả hơi" : "Chill Lounge"}
+                  </Link>
+                  <Link
+                    href="/rank"
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <Trophy className="size-3.5 text-accent" />
+                    {isVi ? "Xem Xếp hạng" : "View Rank"}
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         </CardContent>

@@ -1,5 +1,8 @@
 package com.focusgate.app.ui.rank
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +12,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -35,9 +39,14 @@ fun RankProgressIndicator(
     barHeight: Dp = 7.dp,
 ) {
     val safePercent = percent.coerceIn(0, 100)
+    val animatedFraction by animateFloatAsState(
+        targetValue = safePercent / 100f,
+        animationSpec = tween(durationMillis = 600, easing = FastOutSlowInEasing),
+        label = "rankProgressFraction",
+    )
     Column(modifier = modifier) {
         LinearProgressIndicator(
-            progress = { safePercent / 100f },
+            progress = { animatedFraction },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(barHeight)

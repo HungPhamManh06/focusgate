@@ -244,11 +244,23 @@ export function Sidebar({
           {navItems.map((item) => {
             const active = isNavActive(item, pathname);
             const label = isVi ? item.labelVi : item.label;
+            const shortcutMap: Record<string, string> = {
+              "/": "G D",
+              "/tasks": "G T",
+              "/planner": "G P",
+              "/focus": "G F",
+              "/wallet": "G W",
+              "/rank": "G R",
+              "/relax": "G C",
+              "/statistics": "G S",
+            };
+            const shortcut = shortcutMap[item.href];
+            const linkTitle = shortcut ? `${label} (${shortcut})` : label;
             return (
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  title={collapsed ? label : undefined}
+                  title={linkTitle}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "group relative flex h-9 items-center rounded-xl text-[13px] transition-colors",

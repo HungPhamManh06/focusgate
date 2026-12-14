@@ -40,7 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,6 +58,7 @@ private const val STEP_COUNT = 4
 @Composable
 fun OnboardingScreen(onFinished: () -> Unit) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var step by remember { mutableIntStateOf(0) }
     var usageGranted by remember { mutableStateOf(PermissionChecks.hasUsageAccess(context)) }
@@ -207,23 +210,38 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (step > 0) {
-                    OutlinedButton(onClick = { step -= 1 }) { Text("Back") }
+                    OutlinedButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        step -= 1
+                    }) { Text("Back") }
                 }
                 Spacer(Modifier.weight(1f))
                 when (step) {
                     0 -> Button(
-                        onClick = { step = 1 },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            step = 1
+                        },
                         enabled = privacyConsent,
                     ) { Text("Get started") }
                     1 -> Button(
-                        onClick = { step = 2 },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            step = 2
+                        },
                         enabled = usageGranted,
                     ) { Text("Continue") }
                     2 -> Button(
-                        onClick = { step = 3 },
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            step = 3
+                        },
                         enabled = overlayGranted,
                     ) { Text("Continue") }
-                    else -> Button(onClick = onFinished) { Text("Finish setup") }
+                    else -> Button(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onFinished()
+                    }) { Text("Finish setup") }
                 }
             }
 
@@ -297,6 +315,7 @@ private fun IntroStep(
 @Composable
 private fun UsageStep(granted: Boolean) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     Text(
         "1. Allow Usage Access",
         style = MaterialTheme.typography.headlineSmall,
@@ -326,6 +345,7 @@ private fun UsageStep(granted: Boolean) {
 @Composable
 private fun OverlayStep(granted: Boolean) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     Text(
         "2. Allow display over other apps",
         style = MaterialTheme.typography.headlineSmall,

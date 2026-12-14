@@ -8,6 +8,8 @@ import type { Task } from "@/lib/data/types";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
+import { formatMinutes } from "@/lib/data/format";
+import { playGateUnlockSfx } from "@/lib/domain/gate-sfx";
 
 export function MorningRitualBanner({
   suggestedTasks,
@@ -26,6 +28,7 @@ export function MorningRitualBanner({
         return;
       }
       const populated = await populateTodayHabitsAction();
+      playGateUnlockSfx();
       if (populated.error) {
         toast.push("success", isVi ? "Đã tạo kế hoạch hôm nay." : "Today's plan created.");
       } else {
@@ -39,14 +42,25 @@ export function MorningRitualBanner({
     });
   }
 
+  const suggestedTotalMin = suggestedTasks
+    .slice(0, 3)
+    .reduce((acc, t) => acc + Math.max(15, t.estimatedMinutes || 25), 0);
+
   return (
-    <section className="mt-5 overflow-hidden rounded-3xl border border-accent/25 bg-gradient-to-br from-accent-soft/75 via-surface to-surface-2 p-5 sm:p-6">
+    <section className="mt-5 overflow-hidden rounded-3xl border border-accent/25 bg-gradient-to-br from-accent-soft/75 via-surface/92 to-surface-2/90 p-5 backdrop-blur-md sm:p-6">
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="max-w-xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-accent shadow-sm">
-            <Sunrise className="size-3.5" />
-            {isVi ? "Khởi động ngày mới · Morning Ritual" : "Morning Ritual · Daily Kickoff"}
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-accent shadow-sm">
+              <Sunrise className="size-3.5" />
+              {isVi ? "Khởi động ngày mới · Morning Ritual" : "Morning Ritual · Daily Kickoff"}
+            </span>
+            {suggestedTasks.length > 0 ? (
+              <span className="rounded-full border border-line/80 bg-surface/80 px-2.5 py-0.5 font-mono text-[10.5px] font-medium tabular-nums text-muted">
+                ~{formatMinutes(suggestedTotalMin)}
+              </span>
+            ) : null}
+          </div>
           <h2 className="mt-2.5 font-display text-[24px] leading-snug text-ink sm:text-[26px]">
             {isVi
               ? "Chốt 3 việc quan trọng nhất trước khi mở màn hình."

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, Flame, Sparkles, Timer, Volume2, VolumeX, X } from "lucide-react";
+import { CheckCircle2, Flame, Sparkles, Timer, Volume2, VolumeX, Wind, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import {
@@ -57,6 +57,15 @@ export function SessionDebriefModal() {
     });
   }
 
+  useEffect(() => {
+    if (!payload) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPayload(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [payload]);
+
   if (!payload) return null;
 
   const estimatedReward = Math.max(5, Math.round(payload.minutes * 0.4));
@@ -79,13 +88,13 @@ export function SessionDebriefModal() {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? "Tổng kết phiên tập trung" : "Focus session debrief"}
     >
       <CelebrationBurst />
-      <div className="fg-animate-in relative w-full max-w-md overflow-hidden rounded-3xl border border-line bg-surface shadow-2xl">
+      <div className="fg-animate-in relative w-full max-w-md overflow-hidden rounded-3xl border border-line/90 bg-surface/96 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl">
         <div className="bg-gradient-to-br from-accent/15 via-surface to-success/10 px-6 pb-5 pt-6">
           <div className="absolute right-4 top-4 flex items-center gap-1">
             <button
@@ -170,13 +179,14 @@ export function SessionDebriefModal() {
             ))}
           </div>
 
-          <div className="mt-5 flex items-center justify-between gap-2">
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
             <Link
-              href="/"
+              href="/relax"
               onClick={() => setPayload(null)}
               className={buttonVariants({ variant: "outline", size: "sm" })}
             >
-              {isVi ? "Về Tổng quan" : "Dashboard"}
+              <Wind className="size-3.5 text-accent" />
+              {isVi ? "Nghỉ 5p (Xả hơi)" : "5m Chill break"}
             </Link>
             <Button type="button" variant="accent" size="sm" onClick={() => setPayload(null)}>
               <Flame className="size-3.5" />
