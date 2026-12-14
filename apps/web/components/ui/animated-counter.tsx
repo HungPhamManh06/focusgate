@@ -48,5 +48,5 @@ export function AnimatedMinutes({ minutes, className = "" }: AnimatedMinutesProp
     return () => window.cancelAnimationFrame(frame);
   }, [minutes]);
 
-  return <span className={className}>{formatCompactMinutes(display)}</span>;
+  return <span className={`tabular-nums ${className}`.trim()}>{formatCompactMinutes(display)}</span>;
 }

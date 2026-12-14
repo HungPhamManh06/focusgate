@@ -20,17 +20,18 @@ import com.focusgate.app.R
 fun RankCrest(
     tier: String,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
 ) {
     Image(
         painter = painterResource(id = crestResource(tier)),
-        contentDescription = null,
+        contentDescription = contentDescription,
         modifier = modifier,
         contentScale = ContentScale.Fit,
     )
 }
 
 @DrawableRes
-private fun crestResource(tier: String): Int = when (tier) {
+private fun crestResource(tier: String): Int = when (tier.trim().lowercase()) {
     "bronze" -> R.drawable.rank_bronze
     "silver" -> R.drawable.rank_silver
     "gold" -> R.drawable.rank_gold

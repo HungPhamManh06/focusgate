@@ -1,5 +1,7 @@
 import type { RankDomain, RankQuest, RankQuestMetric } from "@focusgate/shared-contracts";
+import Link from "next/link";
 import {
+  ArrowUpRight,
   BookOpen,
   Briefcase,
   CheckCircle2,
@@ -152,16 +154,27 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
         >
           {reward.label}
         </span>
-        <span className="inline-flex items-center gap-1 text-[10px] tabular-nums text-muted">
-          {completed && quest.completedAt ? (
-            isVi ? "Hoàn thành" : "Completed"
-          ) : (
-            <>
-              <Clock className="size-3 opacity-70" aria-hidden />
-              {isVi ? `Còn ${remaining}` : `${remaining} left`}
-            </>
-          )}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="inline-flex items-center gap-1 text-[10px] tabular-nums text-muted">
+            {completed && quest.completedAt ? (
+              isVi ? "Hoàn thành" : "Completed"
+            ) : (
+              <>
+                <Clock className="size-3 opacity-70" aria-hidden />
+                {isVi ? `Còn ${remaining}` : `${remaining} left`}
+              </>
+            )}
+          </span>
+          {!completed && !expired ? (
+            <Link
+              href={quest.metric === "tasks_completed" ? "/tasks" : "/focus"}
+              className="inline-flex items-center gap-0.5 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+            >
+              {isVi ? "Làm ngay" : "Go"}
+              <ArrowUpRight className="size-2.5" aria-hidden />
+            </Link>
+          ) : null}
+        </div>
       </div>
     </article>
   );
