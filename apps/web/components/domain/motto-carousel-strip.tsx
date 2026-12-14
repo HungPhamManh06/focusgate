@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronLeft, ChevronRight, Copy, Pin, Quote } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Copy, Pin, Quote, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 
@@ -90,6 +90,12 @@ export function MottoCarouselStrip() {
               maxLength={120}
               value={customMotto}
               onChange={(e) => setCustomMotto(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setEditing(false);
+                }
+              }}
               placeholder={isVi ? "Nhập câu châm ngôn cá nhân…" : "Pin your personal motto…"}
               className="w-full rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[12px] text-ink outline-none focus:border-accent"
               autoFocus
@@ -115,19 +121,33 @@ export function MottoCarouselStrip() {
               type="button"
               aria-label="Previous quote"
               onClick={() => setIdx((i) => (i - 1 + list.length) % list.length)}
-              className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink"
+              className="rounded-md p-1 text-muted transition-transform hover:bg-surface-2 hover:text-ink active:scale-95"
             >
               <ChevronLeft className="size-3.5" />
             </button>
+            <span className="px-0.5 text-[10px] font-medium text-muted tabular-nums">
+              {(idx % list.length) + 1}/{list.length}
+            </span>
             <button
               type="button"
               aria-label="Next quote"
               onClick={() => setIdx((i) => (i + 1) % list.length)}
-              className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink"
+              className="rounded-md p-1 text-muted transition-transform hover:bg-surface-2 hover:text-ink active:scale-95"
             >
               <ChevronRight className="size-3.5" />
             </button>
           </>
+        ) : null}
+        {customMotto && !editing ? (
+          <button
+            type="button"
+            onClick={() => saveMotto("")}
+            aria-label={isVi ? "Gỡ châm ngôn cá nhân" : "Unpin personal motto"}
+            title={isVi ? "Gỡ ghim, quay lại câu trích dẫn" : "Unpin personal motto"}
+            className="rounded-md p-1 text-muted transition-colors hover:bg-surface-2 hover:text-danger"
+          >
+            <X className="size-3.5" />
+          </button>
         ) : null}
         {!editing ? (
           <button

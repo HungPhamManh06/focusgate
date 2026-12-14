@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarPlus, CheckCircle2, Compass, ListPlus, Trophy, Wind } from "lucide-react";
+import { ArrowRight, CalendarPlus, CheckCircle2, Compass, ListPlus, Play, Trophy, Wind } from "lucide-react";
 import { addSuggestedTaskToTodayPlanAction } from "@/lib/actions/planner";
 import { ActionButton } from "@/components/ui/action-button";
 import { Badge } from "@/components/ui/badge";
@@ -218,6 +218,25 @@ export function NextMoveCard({
             ) : null}
           </div>
 
+          {inTodayPlan && focusRequired > 0 ? (
+            <div className="mt-3">
+              <div className="flex items-center justify-between text-[11px] font-medium text-muted tabular-nums">
+                <span>{isVi ? "Tiến độ tập trung" : "Focus progress"}</span>
+                <span className="font-semibold text-accent">
+                  {Math.min(100, Math.round((focusDone / focusRequired) * 100))}%
+                </span>
+              </div>
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-surface">
+                <div
+                  className="h-full rounded-full bg-accent transition-all duration-500"
+                  style={{
+                    width: `${Math.min(100, Math.round((focusDone / focusRequired) * 100))}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+
           <p className="mt-2.5 text-[13px] leading-relaxed text-ink-soft">{displayReason}</p>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 pt-3">
@@ -245,12 +264,23 @@ export function NextMoveCard({
               </>
             ) : ctaKind === "view_plan" ? (
               <>
-                <Link
-                  href="/planner"
-                  className={buttonVariants({ variant: "outline", size: "sm" })}
-                >
-                  {isVi ? "Xem kế hoạch hôm nay" : "View today's plan"} <ArrowRight className="size-3.5" />
-                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  {inTodayPlan ? (
+                    <Link
+                      href={`/focus?taskId=${task.id}`}
+                      className={buttonVariants({ variant: "accent", size: "sm" })}
+                    >
+                      <Play className="size-3.5 fill-current" />
+                      {isVi ? "Tập trung ngay" : "Start focus"}
+                    </Link>
+                  ) : null}
+                  <Link
+                    href="/planner"
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    {isVi ? "Xem kế hoạch hôm nay" : "View today's plan"} <ArrowRight className="size-3.5" />
+                  </Link>
+                </div>
                 <Link
                   href={`/tasks?view=open&kind=${task.kind}`}
                   className="inline-flex items-center gap-1 text-[12px] font-medium text-ink-soft hover:text-ink hover:underline"

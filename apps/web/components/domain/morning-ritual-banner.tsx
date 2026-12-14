@@ -75,13 +75,18 @@ export function MorningRitualBanner({
           {suggestedTasks.length > 0 ? (
             <div className="mt-3 flex flex-wrap gap-1.5">
               {suggestedTasks.slice(0, 3).map((task) => (
-                <span
+                <Link
                   key={task.id}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/90 px-2.5 py-1 text-[11.5px] text-ink-soft"
+                  href={`/focus?taskId=${task.id}`}
+                  title={isVi ? `Tập trung ngay: ${task.title}` : `Focus now: ${task.title}`}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface/90 px-2.5 py-1 text-[11.5px] text-ink-soft transition-colors hover:border-accent/50 hover:text-ink"
                 >
                   <span className="size-1.5 rounded-full bg-accent" aria-hidden />
-                  <span className="max-w-[180px] truncate">{task.title}</span>
-                </span>
+                  <span className="max-w-[170px] truncate">{task.title}</span>
+                  <span className="font-mono text-[10px] text-muted tabular-nums">
+                    {Math.max(15, task.estimatedMinutes || 25)}p
+                  </span>
+                </Link>
               ))}
             </div>
           ) : null}

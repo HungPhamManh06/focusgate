@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CheckCircle2, Trophy } from "lucide-react";
+import { ArrowRight, CheckCircle2, Trophy, Wind } from "lucide-react";
 
 export function TodaysWinsStrip({
   completedTitles,
@@ -29,6 +29,7 @@ export function TodaysWinsStrip({
         {completedTitles.slice(0, 4).map((title, idx) => (
           <span
             key={`${title}-${idx}`}
+            title={title}
             className="inline-flex max-w-[180px] items-center gap-1 truncate rounded-full border border-success/25 bg-surface/90 px-2.5 py-0.5 text-[11px] text-ink-soft"
           >
             <CheckCircle2 className="size-3 shrink-0 text-success" />
@@ -36,19 +37,33 @@ export function TodaysWinsStrip({
           </span>
         ))}
         {completedTitles.length > 4 ? (
-          <span className="text-[11px] font-medium text-success">
+          <span
+            title={completedTitles.slice(4).join(" · ")}
+            className="cursor-default text-[11px] font-medium text-success tabular-nums"
+          >
             +{completedTitles.length - 4}
           </span>
         ) : null}
       </div>
 
-      <Link
-        href="/rank"
-        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-success/30 bg-surface/85 px-2.5 py-0.5 text-[11px] font-semibold text-success transition-colors hover:bg-success hover:text-white"
-      >
-        <span>{isVi ? "Xem Rank" : "View Rank"}</span>
-        <ArrowRight className="size-3" />
-      </Link>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {completedTitles.length >= 2 ? (
+          <Link
+            href="/relax"
+            className="inline-flex items-center gap-1 rounded-full border border-line bg-surface/85 px-2.5 py-0.5 text-[11px] font-medium text-ink-soft transition-colors hover:border-accent/40 hover:text-ink"
+          >
+            <Wind className="size-3 text-accent" />
+            <span>{isVi ? "Xả hơi" : "Chill"}</span>
+          </Link>
+        ) : null}
+        <Link
+          href="/rank"
+          className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-surface/85 px-2.5 py-0.5 text-[11px] font-semibold text-success transition-colors hover:bg-success hover:text-white"
+        >
+          <span>{isVi ? "Xem Rank" : "View Rank"}</span>
+          <ArrowRight className="size-3" />
+        </Link>
+      </div>
     </div>
   );
 }

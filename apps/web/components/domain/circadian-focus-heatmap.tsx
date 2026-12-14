@@ -26,6 +26,7 @@ export function CircadianFocusHeatmap({
 }) {
   const isVi = locale === "vi";
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [activeCell, setActiveCell] = useState<{ r: number; c: number; val: number } | null>(null);
 
   const { matrix, maxCell, peakSlotIdx, peakDowIdx } = useMemo(() => {
     const grid = Array.from({ length: 7 }, () => Array<number>(6).fill(0));
@@ -104,12 +105,19 @@ export function CircadianFocusHeatmap({
               </p>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
-            <Flame className="size-3" />
-            {isVi
-              ? `Đỉnh: ${DOW_VI[peakDowIdx]} · ${SLOTS_VI[peakSlotIdx]}`
-              : `Peak: ${DOW_EN[peakDowIdx]} · ${SLOTS_EN[peakSlotIdx]}`}
-          </span>
+          {activeCell ? (
+            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[11px] font-semibold text-ink tabular-nums">
+              {isVi ? DOW_VI[activeCell.r] : DOW_EN[activeCell.r]} ·{" "}
+              {isVi ? SLOTS_VI[activeCell.c] : SLOTS_EN[activeCell.c]}: {formatMinutes(activeCell.val)}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
+              <Flame className="size-3" />
+              {isVi
+                ? `Đỉnh: ${DOW_VI[peakDowIdx]} · ${SLOTS_VI[peakSlotIdx]}`
+                : `Peak: ${DOW_EN[peakDowIdx]} · ${SLOTS_EN[peakSlotIdx]}`}
+            </span>
+          )}
         </CardHeader>
         <CardContent className="pt-3">
           <div className="grid grid-cols-[34px_repeat(6,minmax(0,1fr))] items-center gap-1.5 text-[10px]">
@@ -136,19 +144,46 @@ export function CircadianFocusHeatmap({
                           : ratio < 0.8
                             ? "bg-accent/75"
                             : "bg-accent";
+                  const isSelected = activeCell?.r === rIdx && activeCell?.c === cIdx;
+                  const cellLabel = `${isVi ? DOW_VI[rIdx] : DOW_EN[rIdx]} · ${isVi ? SLOTS_VI[cIdx] : SLOTS_EN[cIdx]}: ${formatMinutes(val)}`;
                   return (
-                    <div
+                    <button
                       key={`${rIdx}-${cIdx}`}
-                      title={`${isVi ? DOW_VI[rIdx] : DOW_EN[rIdx]} · ${isVi ? SLOTS_VI[cIdx] : SLOTS_EN[cIdx]}: ${formatMinutes(val)}`}
+                      type="button"
+                      title={cellLabel}
+                      aria-label={cellLabel}
+                      onMouseEnter={() => setActiveCell({ r: rIdx, c: cIdx, val })}
+                      onMouseLeave={() => setActiveCell(null)}
+                      onFocus={() => setActiveCell({ r: rIdx, c: cIdx, val })}
+                      onBlur={() => setActiveCell(null)}
+                      onClick={() =>
+                        setActiveCell((prev) =>
+                          prev?.r === rIdx && prev?.c === cIdx ? null : { r: rIdx, c: cIdx, val },
+                        )
+                      }
                       className={cn(
-                        "h-6 rounded-md border border-line/40 transition-transform hover:scale-105",
+                        "h-6 rounded-md border border-line/40 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
                         level,
+                        isSelected && "scale-105 ring-2 ring-accent",
                       )}
                     />
                   );
                 })}
               </div>
             ))}
+          </div>
+          <div className="mt-3 flex items-center justify-end gap-1.5 text-[10px] text-muted">
+            <span>{isVi ? "Ít" : "Less"}</span>
+            {["bg-surface-2", "bg-accent/20", "bg-accent/45", "bg-accent/75", "bg-accent"].map(
+              (swatch) => (
+                <span
+                  key={swatch}
+                  className={cn("size-2.5 rounded-[3px] border border-line/40", swatch)}
+                  aria-hidden
+                />
+              ),
+            )}
+            <span>{isVi ? "Nhiều" : "More"}</span>
           </div>
         </CardContent>
       </Card>

@@ -131,48 +131,66 @@ fun LivingGateHero(
     ) {
         if (compactHero) {
             val pct = if (isOpen) 100 else (targetProgress * 100).toInt()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable {
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                compactHero = false
+                            },
+                    ) {
+                        Text(
+                            text = if (isOpen) {
+                                if (isVi) "✓ Cổng đã mở ($pct%)" else "✓ Gate Open ($pct%)"
+                            } else {
+                                if (isVi) "🔒 Cổng bảo vệ ($mustDoCompleted/$mustDoTotal · $pct%)" else "🔒 Gate Active ($mustDoCompleted/$mustDoTotal · $pct%)"
+                            },
+                            color = accentColor,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "▼",
+                            color = Color(0xFFB4A3A6),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                    Button(
+                        onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            compactHero = false
+                            onAddTask()
                         },
-                ) {
-                    Text(
-                        text = if (isOpen) {
-                            if (isVi) "✓ Cổng đã mở ($pct%)" else "✓ Gate Open ($pct%)"
-                        } else {
-                            if (isVi) "🔒 Cổng bảo vệ ($mustDoCompleted/$mustDoTotal · $pct%)" else "🔒 Gate Active ($mustDoCompleted/$mustDoTotal · $pct%)"
-                        },
-                        color = accentColor,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        text = "▼",
-                        color = Color(0xFFB4A3A6),
-                        style = MaterialTheme.typography.labelSmall,
-                    )
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ctaColor,
+                            contentColor = ctaContentColor,
+                        ),
+                    ) {
+                        Text(if (isVi) "+ Việc" else "+ Task", maxLines = 1)
+                    }
                 }
-                Button(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onAddTask()
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = ctaColor,
-                        contentColor = ctaContentColor,
-                    ),
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.12f)),
                 ) {
-                    Text(if (isVi) "+ Việc" else "+ Task", maxLines = 1)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(animatedProgress.coerceIn(0f, 1f))
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accentColor),
+                    )
                 }
             }
         } else {
@@ -191,18 +209,47 @@ fun LivingGateHero(
                 },
                 isVi = isVi,
             )
-            Text(
-                text = if (isVi) "Thu gọn ▲" else "Compact ▲",
-                color = Color(0xFFB4A3A6),
-                style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        compactHero = true
-                    }
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (isFocusing) {
+                    Text(
+                        text = if (isVi) "⚡ Đang tập trung" else "⚡ Focusing",
+                        color = accentColor,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accentColor.copy(alpha = 0.16f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                if (strictMode && !isOpen) {
+                    Text(
+                        text = if (isVi) "🛡 Nghiêm ngặt" else "🛡 Strict",
+                        color = Color(0xFFFDE68A),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xFFF59E0B).copy(alpha = 0.18f))
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+                Text(
+                    text = if (isVi) "Thu gọn ▲" else "Compact ▲",
+                    color = Color(0xFFB4A3A6),
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            compactHero = true
+                        }
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
