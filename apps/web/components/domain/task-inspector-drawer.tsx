@@ -1,6 +1,7 @@
 "use client";
 
-import { Calendar, Check, Clock, Copy, Plus, Repeat, Save, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { Calendar, Check, Clock, Copy, Plus, Repeat, Save, Timer, Trash2, X } from "lucide-react";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import type { RankDomain } from "@focusgate/shared-contracts";
 import { createTaskAction, updateTaskAction } from "@/lib/actions/tasks";
@@ -101,9 +102,9 @@ export function TaskInspectorDrawer({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="fg-animate-in flex h-full w-full max-w-md flex-col border-l border-line bg-surface shadow-2xl">
-        <div className="flex items-center justify-between border-b border-line px-5 py-4">
-          <div>
+      <div className="fg-animate-in flex h-full w-full max-w-md flex-col border-l border-line bg-surface/95 shadow-2xl backdrop-blur-2xl">
+        <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
+          <div className="min-w-0 flex-1">
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-accent">
               {isVi ? "Bảng chi tiết nhanh" : "Task Inspector"}
             </p>
@@ -111,14 +112,25 @@ export function TaskInspectorDrawer({
               {task.title}
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={isVi ? "Đóng bảng chi tiết" : "Close inspector"}
-            className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
-          >
-            <X className="size-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Link
+              href={`/focus?taskId=${task.id}`}
+              onClick={onClose}
+              className="inline-flex h-8 items-center gap-1 rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-accent-ink transition-all hover:opacity-90 active:scale-95"
+              title={isVi ? "Bắt đầu phiên tập trung cho việc này" : "Start focus session for this task"}
+            >
+              <Timer className="size-3.5" />
+              {isVi ? "Tập trung" : "Focus"}
+            </Link>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={isVi ? "Đóng bảng chi tiết" : "Close inspector"}
+              className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
         </div>
 
         <form action={formAction} className="flex flex-1 flex-col overflow-y-auto px-5 py-4">
@@ -289,6 +301,18 @@ export function TaskInspectorDrawer({
                   </span>
                 ) : null}
               </div>
+              {subtasks.length > 0 ? (
+                <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      subtasks.every((s) => s.done) ? "bg-success" : "bg-accent"
+                    }`}
+                    style={{
+                      width: `${Math.round((subtasks.filter((s) => s.done).length / subtasks.length) * 100)}%`,
+                    }}
+                  />
+                </div>
+              ) : null}
               <div className="space-y-1.5">
                 {subtasks.map((sub) => (
                   <div key={sub.id} className="flex items-center gap-2 text-[12px]">

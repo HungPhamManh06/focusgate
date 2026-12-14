@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,8 +39,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 @Composable
 fun QuickStatsSheetContent(
@@ -52,7 +56,16 @@ fun QuickStatsSheetContent(
     onSaveReflection: ((String) -> Unit)? = null,
     isVi: Boolean,
 ) {
+    val haptic = LocalHapticFeedback.current
     var reflectionDraft by remember(initialReflection) { mutableStateOf(initialReflection) }
+    var reflectionSaved by remember { mutableStateOf(false) }
+
+    LaunchedEffect(reflectionSaved) {
+        if (reflectionSaved) {
+            delay(2_200L)
+            reflectionSaved = false
+        }
+    }
     val primaryColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val maxVal = (weeklyBars.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
@@ -322,8 +335,20 @@ fun QuickStatsSheetContent(
                     },
                     modifier = Modifier.weight(1f),
                 )
-                Button(onClick = { onSaveReflection(reflectionDraft.trim()) }) {
-                    Text(if (isVi) "Lưu" else "Save")
+                Button(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onSaveReflection(reflectionDraft.trim())
+                        reflectionSaved = true
+                    },
+                ) {
+                    Text(
+                        if (reflectionSaved) {
+                            if (isVi) "✓ Đã lưu" else "✓ Saved"
+                        } else {
+                            if (isVi) "Lưu" else "Save"
+                        },
+                    )
                 }
             }
         }

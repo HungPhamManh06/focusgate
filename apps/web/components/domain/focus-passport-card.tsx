@@ -11,9 +11,11 @@ import { cn } from "@/lib/utils";
 function WaxSealStamp({
   seal,
   isVi,
+  isToday = false,
 }: {
   seal: DailySeal;
   isVi: boolean;
+  isToday?: boolean;
 }) {
   const styles: Record<SealTier, { ring: string; fill: string; arch: string; text: string }> = {
     gold: {
@@ -63,6 +65,7 @@ function WaxSealStamp({
         className={cn(
           "flex size-11 items-center justify-center rounded-full border-2 transition-transform hover:scale-105",
           s.ring,
+          isToday && "ring-2 ring-accent/50 ring-offset-2 ring-offset-surface",
         )}
       >
         <svg viewBox="0 0 32 32" className="size-6" fill="none" aria-hidden>
@@ -117,6 +120,7 @@ export function FocusPassportCard({
   const isVi = locale === "vi";
   const passport = buildDailySeals(statsDays, healthDays);
   const visibleSeals = passport.seals.slice(-30);
+  const stampedCount = visibleSeals.filter((s) => s.tier !== "empty").length;
 
   return (
     <Card className="mt-4 overflow-hidden">
@@ -133,6 +137,9 @@ export function FocusPassportCard({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-medium">
+          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-ink-soft tabular-nums">
+            {isVi ? `${stampedCount}/${visibleSeals.length} ngày` : `${stampedCount}/${visibleSeals.length} days`}
+          </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 text-amber-700 dark:text-amber-300 tabular-nums">
             <Award className="size-3.5" />
             {isVi ? `${passport.goldCount} dấu Vàng` : `${passport.goldCount} Gold`}
@@ -145,8 +152,13 @@ export function FocusPassportCard({
       </CardHeader>
       <CardContent className="pt-4">
         <div className="grid grid-cols-7 gap-2.5 sm:grid-cols-10 md:grid-cols-15">
-          {visibleSeals.map((seal) => (
-            <WaxSealStamp key={seal.date} seal={seal} isVi={isVi} />
+          {visibleSeals.map((seal, idx) => (
+            <WaxSealStamp
+              key={seal.date}
+              seal={seal}
+              isVi={isVi}
+              isToday={idx === visibleSeals.length - 1}
+            />
           ))}
         </div>
 

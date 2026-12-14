@@ -8,7 +8,7 @@ import { formatMinutes } from "@/lib/data/format";
 import { cn } from "@/lib/utils";
 
 type ReceiptRatio = "story" | "editorial" | "landscape";
-type ReceiptTheme = "espresso" | "matcha" | "nordic";
+type ReceiptTheme = "espresso" | "moss" | "matcha" | "nordic";
 
 const RATIO_CONFIG: Record<
   ReceiptRatio,
@@ -41,6 +41,16 @@ const THEME_CONFIG: Record<
     accent: "#b91c1c",
     divider: "#dfd4d4",
     swatch: "from-[#1c1214] to-[#b91c1c]",
+  },
+  moss: {
+    name: "Soft Moss",
+    bgStops: ["#0b120e", "#101b14", "#16261d"],
+    paper: "#f3f7f4",
+    ink: "#101a14",
+    muted: "#4a5f53",
+    accent: "#10b981",
+    divider: "#cfe0d5",
+    swatch: "from-[#0b120e] to-[#6ee7b7]",
   },
   matcha: {
     name: "Kyoto Matcha",
@@ -130,13 +140,15 @@ export function DailyReceiptCard({
       ctx.fillStyle = orb;
       ctx.fillRect(0, 0, cfg.width, cfg.height);
 
-      const todayStr = new Intl.DateTimeFormat(isVi ? "vi-VN" : "en-US", {
-        dateStyle: "long",
-      }).format(new Date());
+      const todayStr = activeDay
+        ? activeDay.date
+        : new Intl.DateTimeFormat(isVi ? "vi-VN" : "en-US", {
+            dateStyle: "long",
+          }).format(new Date());
 
       const rows: Array<[string, string]> = [
-        [isVi ? "TỔNG TẬP TRUNG HỢP LỆ" : "VERIFIED FOCUS", formatMinutes(focusMinutes)],
-        [isVi ? "NHIỆM VỤ HOÀN THÀNH" : "TASKS COMPLETED", String(tasksCompleted)],
+        [isVi ? "TỔNG TẬP TRUNG HỢP LỆ" : "VERIFIED FOCUS", formatMinutes(shownFocus)],
+        [isVi ? "NHIỆM VỤ HOÀN THÀNH" : "TASKS COMPLETED", String(shownTasks)],
         [
           isVi ? "CHUỖI NGÀY KỶ LUẬT" : "DISCIPLINE STREAK",
           isVi ? `${currentStreak} ngày` : `${currentStreak} days`,

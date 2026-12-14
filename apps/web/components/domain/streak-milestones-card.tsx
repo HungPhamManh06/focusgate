@@ -132,9 +132,19 @@ export function StreakMilestonesCard({
         </div>
       </div>
 
+      {nextMilestone ? (
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+          <div
+            className="h-full rounded-full bg-accent transition-all duration-700 ease-out"
+            style={{ width: `${nextPct}%` }}
+          />
+        </div>
+      ) : null}
+
       <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-5">
         {MILESTONES.map((m) => {
           const unlocked = bestProgress >= m.days;
+          const isNext = nextMilestone?.days === m.days;
           return (
             <div
               key={m.days}
@@ -142,7 +152,9 @@ export function StreakMilestonesCard({
                 "flex flex-col items-center rounded-2xl border px-3 py-3 text-center transition-colors",
                 unlocked
                   ? "border-success/35 bg-success-soft/50"
-                  : "border-line bg-surface-2/40 opacity-75",
+                  : isNext
+                    ? "border-accent/50 bg-accent-soft/30"
+                    : "border-line bg-surface-2/40 opacity-75",
               )}
             >
               <span

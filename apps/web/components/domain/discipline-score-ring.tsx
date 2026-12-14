@@ -39,12 +39,25 @@ export function DisciplineScoreRing({
 
   return (
     <section
-      className="spotlight-card mt-5 flex flex-col gap-4 rounded-2xl border border-line bg-surface p-5 shadow-card sm:flex-row sm:items-center sm:justify-between"
+      className="spotlight-card mt-5 flex flex-col gap-4 rounded-2xl border border-line bg-surface/90 p-5 shadow-card backdrop-blur-md sm:flex-row sm:items-center sm:justify-between"
       aria-label={isVi ? "Điểm kỷ luật tổng hợp" : "Composite discipline score"}
     >
       <div className="flex items-center gap-4">
         <div className="relative flex size-20 shrink-0 items-center justify-center">
-          <svg width="80" height="80" viewBox="0 0 80 80" className="-rotate-90">
+          <svg
+            width="80"
+            height="80"
+            viewBox="0 0 80 80"
+            className="-rotate-90"
+            style={{
+              filter:
+                grade === "S"
+                  ? "drop-shadow(0 0 8px color-mix(in srgb, var(--success) 45%, transparent))"
+                  : grade === "A"
+                    ? "drop-shadow(0 0 8px color-mix(in srgb, var(--accent) 40%, transparent))"
+                    : undefined,
+            }}
+          >
             <circle cx="40" cy="40" r="34" fill="none" stroke="var(--surface-2)" strokeWidth="6" />
             <circle
               cx="40"
@@ -56,6 +69,7 @@ export function DisciplineScoreRing({
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={strokeDashoffset}
+              className="transition-all duration-700 ease-out"
             />
           </svg>
           <span className="absolute text-[19px] font-bold text-ink tabular-nums">{totalScore}</span>
@@ -77,18 +91,27 @@ export function DisciplineScoreRing({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 text-center sm:min-w-[250px]">
-        <div className="rounded-xl bg-surface-2 px-3 py-2">
+      <div className="grid grid-cols-3 gap-2 text-center sm:min-w-[260px]">
+        <div className="rounded-xl bg-surface-2/80 px-3 py-2">
           <p className="text-[10px] uppercase tracking-wider text-muted">{isVi ? "Đều đặn" : "Streak"}</p>
           <p className="mt-0.5 text-[13.5px] font-bold text-ink tabular-nums">{consistencyScore}/40</p>
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-line/70">
+            <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${Math.round((consistencyScore / 40) * 100)}%` }} />
+          </div>
         </div>
-        <div className="rounded-xl bg-surface-2 px-3 py-2">
+        <div className="rounded-xl bg-surface-2/80 px-3 py-2">
           <p className="text-[10px] uppercase tracking-wider text-muted">{isVi ? "Tập trung" : "Focus"}</p>
           <p className="mt-0.5 text-[13.5px] font-bold text-ink tabular-nums">{focusScore}/35</p>
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-line/70">
+            <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${Math.round((focusScore / 35) * 100)}%` }} />
+          </div>
         </div>
-        <div className="rounded-xl bg-surface-2 px-3 py-2">
+        <div className="rounded-xl bg-surface-2/80 px-3 py-2">
           <p className="text-[10px] uppercase tracking-wider text-muted">{isVi ? "Hoàn thành" : "Done"}</p>
           <p className="mt-0.5 text-[13.5px] font-bold text-ink tabular-nums">{completionScore}/25</p>
+          <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-line/70">
+            <div className="h-full rounded-full bg-success transition-all duration-500" style={{ width: `${Math.round((completionScore / 25) * 100)}%` }} />
+          </div>
         </div>
       </div>
     </section>

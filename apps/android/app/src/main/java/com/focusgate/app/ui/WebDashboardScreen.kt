@@ -34,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.focusgate.app.util.AgentPreferences
@@ -47,6 +49,7 @@ fun WebDashboardScreen(
     requestedUrlVersion: Int = 0,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(100) }
@@ -72,6 +75,8 @@ fun WebDashboardScreen(
             "Nhiệm vụ" to "$baseUrl/tasks",
             "Hạng" to "$baseUrl/rank",
             "Tập trung" to "$baseUrl/focus",
+            "Xả hơi" to "$baseUrl/relax",
+            "Thống kê" to "$baseUrl/statistics",
             "Ví thưởng" to "$baseUrl/wallet",
         )
     } else {
@@ -81,6 +86,8 @@ fun WebDashboardScreen(
             "Tasks" to "$baseUrl/tasks",
             "Rank" to "$baseUrl/rank",
             "Focus" to "$baseUrl/focus",
+            "Chill" to "$baseUrl/relax",
+            "Stats" to "$baseUrl/statistics",
             "Wallet" to "$baseUrl/wallet",
         )
     }
@@ -98,7 +105,12 @@ fun WebDashboardScreen(
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    onClick = { if (canGoBack) webViewRef?.goBack() },
+                    onClick = {
+                        if (canGoBack) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            webViewRef?.goBack()
+                        }
+                    },
                 ) {
                     Text(
                         text = if (isVi) "← Lùi" else "← Back",
@@ -111,7 +123,10 @@ fun WebDashboardScreen(
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    onClick = { webViewRef?.reload() },
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        webViewRef?.reload()
+                    },
                 ) {
                     Text(
                         text = if (isVi) "↻ Tải lại" else "↻ Reload",
@@ -124,7 +139,10 @@ fun WebDashboardScreen(
             Surface(
                 shape = RoundedCornerShape(999.dp),
                 color = MaterialTheme.colorScheme.primaryContainer,
-                onClick = onSyncToNative,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onSyncToNative()
+                },
             ) {
                 Text(
                     text = if (isVi) "Đồng bộ sang App" else "Sync to App",
@@ -152,6 +170,7 @@ fun WebDashboardScreen(
                         if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
                     ),
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         currentUrl = targetUrl
                         webViewRef?.loadUrl(targetUrl)
                     },

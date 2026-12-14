@@ -48,6 +48,8 @@ class LockActivity : ComponentActivity() {
                             runCatching {
                                 PlanSyncManager.startRemoteFocusSession(this@LockActivity, 15)
                                 PlanSyncManager.syncRemoteFocusSession(this@LockActivity)
+                                FocusGateWidgetProvider.updateAll(this@LockActivity)
+                                FocusGateStreakWidgetProvider.updateAll(this@LockActivity)
                             }
                         }
                         openFocusGate()
