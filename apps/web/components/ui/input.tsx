@@ -3,7 +3,7 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 const fieldBase =
-  "w-full rounded-xl border border-line bg-surface text-ink shadow-[0_1px_0_rgba(0,0,0,0.02)] transition-colors placeholder:text-muted/70 focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/10 disabled:cursor-not-allowed disabled:opacity-60";
+  "w-full rounded-xl border border-line bg-surface text-ink shadow-[0_1px_0_rgba(0,0,0,0.02)] transition-all duration-150 placeholder:text-muted/70 hover:border-ink/25 focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function Input({
   className,

@@ -1,6 +1,8 @@
 package com.focusgate.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -17,12 +20,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import java.time.Duration
+import java.time.LocalTime
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -42,8 +50,36 @@ fun BedtimeArcCard(
 ) {
     val activeColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val haptic = LocalHapticFeedback.current
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    val statusPillText = remember(enabled, isVi) {
+        if (!enabled) {
+            if (isVi) "Đang tắt" else "Paused"
+        } else {
+            val now = LocalTime.now()
+            val inQuietWindow = now.hour >= 23 || now.hour < 6
+            if (inQuietWindow) {
+                val minsUntilWake = if (now.hour >= 23) {
+                    (24 - now.hour) * 60 - now.minute + 6 * 60
+                } else {
+                    Duration.between(now, LocalTime.of(6, 0)).toMinutes().toInt().coerceAtLeast(1)
+                }
+                val hrs = minsUntilWake / 60
+                val mins = minsUntilWake % 60
+                if (isVi) "🌙 Đang bảo vệ · mở sau ${hrs}g ${mins}p" else "🌙 Active · unlocks in ${hrs}h ${mins}m"
+            } else {
+                val minsUntilBed = Duration.between(now, LocalTime.of(23, 0)).toMinutes().toInt().coerceAtLeast(1)
+                val hrs = minsUntilBed / 60
+                val mins = minsUntilBed % 60
+                if (isVi) "Sẵn sàng · khóa sau ${hrs}g ${mins}p" else "Armed · locks in ${hrs}h ${mins}m"
+            }
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        border = if (enabled) BorderStroke(1.dp, activeColor.copy(alpha = 0.35f)) else null,
+    ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -65,8 +101,31 @@ fun BedtimeArcCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = statusPillText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (enabled) activeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                if (enabled) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                },
+                            )
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                    )
                 }
-                Switch(checked = enabled, onCheckedChange = onToggle)
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = { next ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggle(next)
+                    },
+                )
             }
 
             Spacer(Modifier.height(14.dp))
