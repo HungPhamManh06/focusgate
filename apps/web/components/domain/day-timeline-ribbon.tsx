@@ -83,13 +83,20 @@ export function DayTimelineRibbon({
       )}
 
       {/* Horizontal 08:00 -> 22:00 Day Rhythm Strip */}
-      <div className="rounded-2xl border border-line bg-surface px-4 py-3">
+      <div className="rounded-2xl border border-line bg-surface/90 px-4 py-3 backdrop-blur-md">
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-          <span className="flex items-center gap-1.5 font-semibold text-ink">
-            <Clock3 className="size-3.5 text-accent" />
-            {isVi ? "Nhịp độ hôm nay (08:00 → 22:00)" : "Today's Rhythm (08:00 → 22:00)"}
-          </span>
-          <div className="flex items-center gap-3 text-muted">
+          <div className="flex items-center gap-2">
+            <span className="flex items-center gap-1.5 font-semibold text-ink">
+              <Clock3 className="size-3.5 text-accent" />
+              {isVi ? "Nhịp độ hôm nay (08:00 → 22:00)" : "Today's Rhythm (08:00 → 22:00)"}
+            </span>
+            {scheduledItems.length > 0 ? (
+              <span className="rounded-full border border-accent/25 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold tabular-nums text-accent">
+                {isVi ? `${scheduledItems.length} khối giờ` : `${scheduledItems.length} blocks`}
+              </span>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-3 tabular-nums text-muted">
             <span>
               {isVi ? `Bây giờ: ${nowLabel}` : `Now: ${nowLabel}`} ·{" "}
               {Math.round(nowPct)}%

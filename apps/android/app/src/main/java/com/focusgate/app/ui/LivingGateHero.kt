@@ -150,7 +150,7 @@ fun LivingGateHero(
                         text = if (isOpen) {
                             if (isVi) "✓ Cổng đã mở ($pct%)" else "✓ Gate Open ($pct%)"
                         } else {
-                            if (isVi) "🔒 Cổng bảo vệ ($mustDoCompleted/$mustDoTotal)" else "🔒 Gate Active ($mustDoCompleted/$mustDoTotal)"
+                            if (isVi) "🔒 Cổng bảo vệ ($mustDoCompleted/$mustDoTotal · $pct%)" else "🔒 Gate Active ($mustDoCompleted/$mustDoTotal · $pct%)"
                         },
                         color = accentColor,
                         style = MaterialTheme.typography.labelLarge,

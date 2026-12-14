@@ -159,6 +159,28 @@ export function RewardWalletCard({
             </div>
           </dl>
 
+          {earnedMinutes > 0 ? (
+            <div className="mt-3">
+              <div className="mb-1 flex items-center justify-between text-[10.5px] tabular-nums text-muted">
+                <span>{isVi ? "Quỹ tự do còn lại" : "Remaining leisure balance"}</span>
+                <span className={cn("font-semibold", isUnlocked ? "text-success" : "text-ink-soft")}>
+                  {Math.min(100, Math.round((availableMinutes / earnedMinutes) * 100))}%
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                <div
+                  className={cn(
+                    "h-full rounded-full transition-all duration-500",
+                    isUnlocked ? "bg-success" : "bg-accent/60",
+                  )}
+                  style={{
+                    width: `${Math.min(100, Math.round((availableMinutes / earnedMinutes) * 100))}%`,
+                  }}
+                />
+              </div>
+            </div>
+          ) : null}
+
           {/* Grant Expiration Window (only shown when active grant exists) */}
           {nextExpiringGrant ? (
             <div className="mt-3 rounded-xl border border-success/25 bg-surface/90 px-3 py-2.5">

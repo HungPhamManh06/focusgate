@@ -67,7 +67,7 @@ class FocusGateStreakWidgetProvider : AppWidgetProvider() {
             )
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val pendingIntent = PendingIntent.getActivity(
                 context,
@@ -75,8 +75,18 @@ class FocusGateStreakWidgetProvider : AppWidgetProvider() {
                 launchIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
+            val focusCtaIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_START_QUICK_FOCUS, !focusing)
+            }
+            val focusCtaPending = PendingIntent.getActivity(
+                context,
+                103,
+                focusCtaIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
             views.setOnClickPendingIntent(R.id.streak_widget_root, pendingIntent)
-            views.setOnClickPendingIntent(R.id.streak_widget_cta, pendingIntent)
+            views.setOnClickPendingIntent(R.id.streak_widget_cta, focusCtaPending)
 
             manager.updateAppWidget(appWidgetId, views)
         }

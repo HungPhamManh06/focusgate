@@ -73,6 +73,36 @@ export function WeeklyReviewCard({
         </Badge>
       </CardHeader>
       <CardContent className="space-y-4 pt-2">
+        {/* Interactive 3-step stepper */}
+        <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-line/80 bg-surface-2/50 p-1">
+          {(
+            [
+              { id: 1 as const, label: isVi ? "1. Chiến thắng" : "1. Wins" },
+              { id: 2 as const, label: isVi ? "2. Nhìn lại" : "2. Reflect" },
+              { id: 3 as const, label: isVi ? "3. Dọn việc" : "3. Triage" },
+            ] as const
+          ).map((item) => {
+            const active = step === item.id;
+            const done = step > item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setStep(item.id)}
+                className={`rounded-lg px-2 py-1.5 text-[11px] font-semibold transition-all ${
+                  active
+                    ? "bg-accent text-accent-ink shadow-sm"
+                    : done
+                      ? "bg-accent-soft/70 text-accent"
+                      : "text-muted hover:text-ink"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+
         {step === 1 && (
           <div className="space-y-3">
             <p className="text-[12.5px] text-muted">
@@ -186,7 +216,13 @@ export function WeeklyReviewCard({
                 onClick={handleFinish}
               >
                 <Sparkles className="size-3.5" />{" "}
-                {isVi ? "Hoàn tất Tổng kết Tuần" : "Complete Weekly Review"}
+                {archiveIds.length > 0
+                  ? isVi
+                    ? `Hoàn tất & Lưu trữ ${archiveIds.length} việc`
+                    : `Complete & Archive ${archiveIds.length}`
+                  : isVi
+                    ? "Hoàn tất Tổng kết Tuần"
+                    : "Complete Weekly Review"}
               </Button>
             </div>
           </div>

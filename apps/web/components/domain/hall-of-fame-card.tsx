@@ -63,7 +63,7 @@ export function HallOfFameCard({
           return (
             <div
               key={rec.label}
-              className="rounded-2xl border border-line bg-surface-2/55 p-4"
+              className="rounded-2xl border border-line bg-surface-2/60 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/35 hover:shadow-md"
             >
               <span
                 className={`inline-flex size-8 items-center justify-center rounded-xl ${rec.tone}`}

@@ -1,5 +1,6 @@
 package com.focusgate.app.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -19,10 +20,24 @@ import com.focusgate.app.util.AgentPreferences
 
 class MainActivity : ComponentActivity() {
 
+    private val openAddTaskState = mutableStateOf(false)
+    private val startQuickFocusState = mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_ADD_TASK, false)) {
+            openAddTaskState.value = true
+        }
+        if (intent.getBooleanExtra(EXTRA_START_QUICK_FOCUS, false)) {
+            startQuickFocusState.value = true
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val openAddTask = intent?.getBooleanExtra(EXTRA_OPEN_ADD_TASK, false) == true
-        val startQuickFocus = intent?.getBooleanExtra(EXTRA_START_QUICK_FOCUS, false) == true
+        openAddTaskState.value = intent?.getBooleanExtra(EXTRA_OPEN_ADD_TASK, false) == true
+        startQuickFocusState.value = intent?.getBooleanExtra(EXTRA_START_QUICK_FOCUS, false) == true
         setContent {
             val context = LocalContext.current
             var themePreset by remember {
@@ -49,8 +64,8 @@ class MainActivity : ComponentActivity() {
                         },
                     ) {
                         FocusGateRoot(
-                            openAddTaskOnLaunch = openAddTask,
-                            startQuickFocusOnLaunch = startQuickFocus,
+                            openAddTaskOnLaunch = openAddTaskState.value,
+                            startQuickFocusOnLaunch = startQuickFocusState.value,
                             themePreset = effectivePreset,
                             onThemePresetChange = { next ->
                                 // Explicit user theme pick overrides AutoNightOled immediately
