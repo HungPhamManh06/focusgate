@@ -306,10 +306,10 @@ export function TaskRow({
         aria-label={completed ? `Reopen ${task.title}` : `Complete ${task.title}`}
         aria-pressed={completed}
         className={cn(
-          "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border transition-colors",
+          "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border transition-all duration-200 active:scale-90",
           completed
-            ? "border-success bg-success text-white"
-            : "border-line bg-surface hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-45",
+            ? "scale-105 border-success bg-success text-white shadow-[0_0_12px_-3px_var(--success)]"
+            : "border-line bg-surface hover:scale-105 hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-45",
           pending && "opacity-60",
         )}
       >

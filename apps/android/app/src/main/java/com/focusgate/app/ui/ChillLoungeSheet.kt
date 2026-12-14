@@ -1,0 +1,486 @@
+package com.focusgate.app.ui
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+
+private enum class ChillTab { BREATHE, BUBBLES }
+
+private enum class BreathMode(
+    val labelEn: String,
+    val labelVi: String,
+    val phases: List<Pair<String, Int>>,
+    val phasesVi: List<Pair<String, Int>>,
+) {
+    BOX(
+        labelEn = "Box 4-4-4-4",
+        labelVi = "Box 4-4-4-4",
+        phases = listOf("Inhale" to 4, "Hold" to 4, "Exhale" to 4, "Rest" to 4),
+        phasesVi = listOf("Hít vào" to 4, "Giữ hơi" to 4, "Thở ra" to 4, "Thả lỏng" to 4),
+    ),
+    RELAX(
+        labelEn = "4-7-8 Calm",
+        labelVi = "4-7-8 Dịu tâm",
+        phases = listOf("Inhale" to 4, "Hold" to 7, "Exhale" to 8),
+        phasesVi = listOf("Hít vào" to 4, "Giữ hơi" to 7, "Thở ra" to 8),
+    ),
+}
+
+/**
+ * FocusGate v58.0: Native Android Chill Lounge BottomSheet
+ * - Aurora Breathing Lotus (4-4-4-4 & 4-7-8) with gentle phase-change haptics
+ * - 3D Haptic Bubble Wrap (4x5) with auto-refill and pop counter
+ */
+@Composable
+fun ChillLoungeSheetContent(
+    isVi: Boolean,
+    onDismiss: () -> Unit,
+) {
+    val tr = { en: String, vi: String -> if (isVi) vi else en }
+    var activeTab by remember { mutableStateOf(ChillTab.BREATHE) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                Text(
+                    text = tr("Chill Lounge", "Trạm Xả Hơi"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = tr(
+                        "Take a 60-second tactile reset before your next sprint.",
+                        "Nghỉ nhanh 60 giây để hạ căng thẳng trước phiên tập trung tiếp theo.",
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
+
+        // Tab Switcher
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(
+                ChillTab.BREATHE to tr("Breathing Lotus", "Hoa Sen Thở"),
+                ChillTab.BUBBLES to tr("Haptic Bubbles", "Bóp Bóng Xốp"),
+            ).forEach { (tab, label) ->
+                val selected = activeTab == tab
+                Surface(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    onClick = { activeTab = tab },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        when (activeTab) {
+            ChillTab.BREATHE -> BreathingLotusSection(isVi = isVi)
+            ChillTab.BUBBLES -> HapticBubbleWrapSection(isVi = isVi)
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        OutlinedButton(
+            onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+        ) {
+            Text(tr("Back to Focus", "Quay lại tập trung"))
+        }
+
+        Spacer(Modifier.height(12.dp))
+    }
+}
+
+@Composable
+private fun BreathingLotusSection(isVi: Boolean) {
+    val tr = { en: String, vi: String -> if (isVi) vi else en }
+    val haptic = LocalHapticFeedback.current
+    var mode by remember { mutableStateOf(BreathMode.BOX) }
+    var running by remember { mutableStateOf(false) }
+    var phaseIndex by remember { mutableIntStateOf(0) }
+    var secondsLeft by remember { mutableIntStateOf(mode.phases.first().second) }
+    var completedCycles by remember { mutableIntStateOf(0) }
+
+    val phases = if (isVi) mode.phasesVi else mode.phases
+    val currentPhase = phases[phaseIndex % phases.size]
+    val isExpanding = phaseIndex == 0 || phaseIndex == 1
+    val targetScale = when {
+        !running -> 0.58f
+        phaseIndex == 0 -> 1.0f
+        phaseIndex == 1 -> 1.0f
+        else -> 0.50f
+    }
+    val animDurationMs = if (!running) 500 else currentPhase.second * 1000
+
+    val lotusScale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = tween(durationMillis = animDurationMs, easing = FastOutSlowInEasing),
+        label = "lotusScale",
+    )
+
+    val lotusRotation by animateFloatAsState(
+        targetValue = if (running) (phaseIndex * 22.5f + completedCycles * 90f) else 0f,
+        animationSpec = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+        label = "lotusRotation",
+    )
+
+    LaunchedEffect(running, mode) {
+        if (!running) {
+            phaseIndex = 0
+            secondsLeft = mode.phases.first().second
+            return@LaunchedEffect
+        }
+        var idx = 0
+        while (running) {
+            phaseIndex = idx
+            val dur = mode.phases[idx].second
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            for (sec in dur downTo 1) {
+                secondsLeft = sec
+                delay(1000L)
+            }
+            idx = (idx + 1) % mode.phases.size
+            if (idx == 0) completedCycles += 1
+        }
+    }
+
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BreathMode.entries.forEach { option ->
+                val selected = mode == option
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (selected) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh
+                    },
+                    border = BorderStroke(
+                        1.dp,
+                        if (selected) primary else MaterialTheme.colorScheme.outlineVariant,
+                    ),
+                    onClick = {
+                        mode = option
+                        phaseIndex = 0
+                        secondsLeft = option.phases.first().second
+                    },
+                ) {
+                    Text(
+                        text = if (isVi) option.labelVi else option.labelEn,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (selected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        Box(
+            modifier = Modifier.size(210.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.size(210.dp)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val maxR = size.minDimension * 0.44f * lotusScale
+
+                // Soft aura glow
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(primary.copy(alpha = 0.28f), Color.Transparent),
+                        center = center,
+                        radius = maxR * 1.35f,
+                    ),
+                    radius = maxR * 1.35f,
+                    center = center,
+                )
+
+                // 8 layered lotus petals
+                rotate(degrees = lotusRotation, pivot = center) {
+                    val petalW = maxR * 0.62f
+                    val petalH = maxR * 1.15f
+                    for (i in 0 until 8) {
+                        rotate(degrees = i * 45f, pivot = center) {
+                            drawOval(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        primary.copy(alpha = if (i % 2 == 0) 0.42f else 0.28f),
+                                        secondary.copy(alpha = 0.14f),
+                                    ),
+                                    startY = center.y - petalH,
+                                    endY = center.y,
+                                ),
+                                topLeft = Offset(center.x - petalW / 2f, center.y - petalH),
+                                size = Size(petalW, petalH),
+                            )
+                        }
+                    }
+                }
+
+                // Core orb
+                drawCircle(
+                    color = primary.copy(alpha = if (isExpanding && running) 0.35f else 0.20f),
+                    radius = maxR * 0.48f,
+                    center = center,
+                )
+            }
+
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = if (running) currentPhase.first else tr("Ready", "Sẵn sàng"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = if (running) "${secondsLeft}s" else tr("Tap Start", "Bấm Bắt đầu"),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = primary,
+                )
+            }
+        }
+
+        if (completedCycles > 0) {
+            Text(
+                text = tr(
+                    "Completed $completedCycles cycle(s)",
+                    "Đã hoàn thành $completedCycles chu kỳ thở",
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        Button(
+            onClick = { running = !running },
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                text = if (running) tr("Pause", "Tạm dừng") else tr("Start Breathing", "Bắt đầu hít thở"),
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun HapticBubbleWrapSection(isVi: Boolean) {
+    val tr = { en: String, vi: String -> if (isVi) vi else en }
+    val haptic = LocalHapticFeedback.current
+    val popped = remember { mutableStateListOf<Boolean>().apply { repeat(20) { add(false) } } }
+    var totalPopped by remember { mutableIntStateOf(0) }
+
+    val remaining = popped.count { !it }
+    LaunchedEffect(remaining) {
+        if (remaining == 0) {
+            delay(550L)
+            for (i in 0 until popped.size) popped[i] = false
+        }
+    }
+
+    val primary = MaterialTheme.colorScheme.primary
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = tr(
+                    "Popped $totalPopped · auto-refills when clear",
+                    "Đã bóp $totalPopped quả · tự bơm lại khi nổ hết",
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                onClick = {
+                    for (i in 0 until popped.size) popped[i] = false
+                },
+            ) {
+                Text(
+                    text = tr("Refill", "Bơm lại"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = primary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // 4 rows x 5 columns tactile bubble grid
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (row in 0 until 4) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    for (col in 0 until 5) {
+                        val idx = row * 5 + col
+                        val isPopped = popped[idx]
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isPopped) {
+                                        Brush.radialGradient(
+                                            listOf(
+                                                MaterialTheme.colorScheme.surfaceContainerLow,
+                                                MaterialTheme.colorScheme.surfaceContainer,
+                                            ),
+                                        )
+                                    } else {
+                                        Brush.radialGradient(
+                                            colors = listOf(
+                                                Color.White.copy(alpha = 0.42f),
+                                                primary.copy(alpha = 0.28f),
+                                                primary.copy(alpha = 0.12f),
+                                            ),
+                                            center = Offset(30f, 26f),
+                                        )
+                                    },
+                                )
+                                .border(
+                                    width = if (isPopped) 1.dp else 1.5.dp,
+                                    color = if (isPopped) {
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    } else {
+                                        primary.copy(alpha = 0.55f)
+                                    },
+                                    shape = CircleShape,
+                                )
+                                .clickable(enabled = !isPopped) {
+                                    popped[idx] = true
+                                    totalPopped += 1
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isPopped) {
+                                Text(
+                                    text = "✦",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.45f)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

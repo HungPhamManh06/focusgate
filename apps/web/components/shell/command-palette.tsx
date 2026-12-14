@@ -3,6 +3,7 @@
 import {
   ArrowRight,
   Command,
+  Globe,
   History,
   Loader2,
   Maximize2,
@@ -20,6 +21,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
+import { updateV2SettingsAction } from "@/lib/actions/v2";
 import {
   filterCommandRoutes,
   parseQuickTaskQuery,
@@ -216,6 +218,32 @@ export function CommandPalette() {
           playTabSwitchSfx();
           setOpen(false);
           router.push("/relax");
+        },
+      },
+      {
+        id: "act-toggle-language",
+        labelEn: "Switch Language → Tiếng Việt",
+        labelVi: "Đổi ngôn ngữ → English",
+        keywords: "language ngon ngu vietnamese english vi en locale",
+        icon: Globe,
+        run: () => {
+          const nextLang = isVi ? "en" : "vi";
+          pushRecent(nextLang === "vi" ? "Tiếng Việt" : "English");
+          playTabSwitchSfx();
+          setOpen(false);
+          void updateV2SettingsAction({ language: nextLang }).then((res) => {
+            if (res.error) {
+              toast.push("error", res.error);
+            } else {
+              toast.push(
+                "success",
+                nextLang === "vi"
+                  ? "Đã chuyển sang Tiếng Việt."
+                  : "Switched language to English.",
+              );
+              router.refresh();
+            }
+          });
         },
       },
       {

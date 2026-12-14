@@ -195,6 +195,7 @@ fun HomeScreen(
     var showQuickStatsSheet by remember { mutableStateOf(false) }
     var showSoundscapeSheet by remember { mutableStateOf(false) }
     var showScratchpadSheet by remember { mutableStateOf(false) }
+    var showChillSheet by remember { mutableStateOf(false) }
     var showThemePickerSheet by remember { mutableStateOf(false) }
     var showLockScreenThemeSheet by remember { mutableStateOf(false) }
     var showAiSheet by remember { mutableStateOf(false) }
@@ -888,6 +889,15 @@ fun HomeScreen(
             )
             val theme = LockScreenTheme.fromId(AgentPreferences.getLockScreenTheme(context))
             LockScreenWallpaperRenderer.applyWallpaper(context, data, theme, applyHomeToo = false)
+        }
+    }
+
+    if (showChillSheet) {
+        ModalBottomSheet(onDismissRequest = { showChillSheet = false }) {
+            ChillLoungeSheetContent(
+                isVi = isVi,
+                onDismiss = { showChillSheet = false },
+            )
         }
     }
 
@@ -1661,6 +1671,32 @@ fun HomeScreen(
                                 ) {
                                     Text(
                                         tr("Note", "Nháp"),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                modifier = Modifier.weight(1f),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showChillSheet = true
+                                },
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        tr("Chill", "Xả hơi"),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
