@@ -61,6 +61,8 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
   const reward = describeQuestReward(quest, isVi);
   const unit = rankMetricUnit(quest.metric, isVi);
   const remaining = formatChallengeRemaining(quest.expiresAt, isVi);
+  const msLeft = Date.parse(quest.expiresAt) - Date.now();
+  const urgent = !completed && !expired && Number.isFinite(msLeft) && msLeft > 0 && msLeft < 3 * 3_600_000;
 
   return (
     <article
@@ -155,7 +157,12 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
           {reward.label}
         </span>
         <div className="flex items-center gap-2">
-          <span className="inline-flex items-center gap-1 text-[10px] tabular-nums text-muted">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 text-[10px] tabular-nums",
+              urgent ? "font-semibold text-warning" : "text-muted",
+            )}
+          >
             {completed && quest.completedAt ? (
               isVi ? "Hoàn thành" : "Completed"
             ) : (
@@ -168,7 +175,7 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
           {!completed && !expired ? (
             <Link
               href={quest.metric === "tasks_completed" ? "/tasks" : "/focus"}
-              className="inline-flex items-center gap-0.5 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+              className="inline-flex items-center gap-0.5 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent transition-all hover:bg-accent hover:text-accent-ink active:scale-95"
             >
               {isVi ? "Làm ngay" : "Go"}
               <ArrowUpRight className="size-2.5" aria-hidden />

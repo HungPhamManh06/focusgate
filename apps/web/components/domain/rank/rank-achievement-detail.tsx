@@ -43,6 +43,14 @@ export function RankAchievementDetail({
             {percent !== null ? ` · ${percent}%` : ""}
           </dd>
         </div>
+        {progress.progress !== null && progress.progress < definition.target ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <dt className="text-muted">{isVi ? "Còn thiếu" : "Remaining"}</dt>
+            <dd className="font-medium tabular-nums">
+              {(definition.target - progress.progress).toLocaleString(isVi ? "vi-VN" : "en-US")} {unit}
+            </dd>
+          </div>
+        ) : null}
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <dt className="text-muted">{isVi ? "Phạm vi" : "Scope"}</dt>
           <dd className="font-medium">

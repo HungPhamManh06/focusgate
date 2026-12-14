@@ -106,6 +106,7 @@ export function AvatarWithRankFrame({
   return (
     <span
       title={displayName}
+      aria-label={displayName}
       className={cn(
         "relative inline-flex shrink-0 items-center justify-center select-none",
         s.wrapper,

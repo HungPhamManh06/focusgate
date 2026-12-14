@@ -260,6 +260,17 @@ fun QuickStatsSheetContent(
             }
         }
 
+        val peakDayLabel = if (peakValue > 0) weeklyBars.firstOrNull { it.second == peakValue }?.first else null
+        if (peakDayLabel != null) {
+            Text(
+                text = if (isVi) "🔥 Đỉnh tuần: $peakDayLabel ($peakValue)" else "🔥 Weekly peak: $peakDayLabel ($peakValue)",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF10B981),
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+        }
+
         if (!recentFocusTitle.isNullOrBlank()) {
             Column(
                 modifier = Modifier
