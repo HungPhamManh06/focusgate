@@ -1,14 +1,20 @@
 package com.focusgate.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -59,6 +65,8 @@ fun ScratchpadSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
         Row(
@@ -99,11 +107,18 @@ fun ScratchpadSheetContent(
 
         Spacer(Modifier.height(10.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            val nowTag = remember(draft.length) {
+                "[${LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))}]"
+            }
             listOf(
                 "☐" to if (isVi) "☐ Việc mới" else "☐ Task",
                 "💡" to if (isVi) "💡 Ý tưởng" else "💡 Idea",
                 "📌" to if (isVi) "📌 Ghi chú" else "📌 Note",
+                nowTag to if (isVi) "⏱ Mốc giờ" else "⏱ Time",
             ).forEach { (prefix, label) ->
                 FilterChip(
                     selected = false,

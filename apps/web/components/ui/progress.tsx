@@ -15,9 +15,14 @@ export function Progress({
   indicatorStyle?: React.CSSProperties;
 }) {
   const safe = Math.min(100, Math.max(0, value));
+  const complete = safe >= 100;
   const tones = {
-    accent: "bg-accent shadow-[0_0_8px_var(--accent)]",
-    success: "bg-success shadow-[0_0_8px_rgba(16,185,129,0.55)]",
+    accent: complete
+      ? "bg-success shadow-[0_0_12px_rgba(16,185,129,0.65)]"
+      : "bg-accent shadow-[0_0_8px_var(--accent)]",
+    success: complete
+      ? "bg-success shadow-[0_0_12px_rgba(16,185,129,0.7)]"
+      : "bg-success shadow-[0_0_8px_rgba(16,185,129,0.55)]",
     warning: "bg-warning shadow-[0_0_8px_rgba(217,119,6,0.45)]",
     ink: "bg-ink",
   } as const;
@@ -83,12 +88,17 @@ export function ProgressRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="var(--accent)"
+          stroke={safe >= 100 ? "var(--success)" : "var(--accent)"}
           strokeWidth={stroke}
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={offset}
-          className="transition-[stroke-dashoffset] duration-700 ease-out drop-shadow-[0_0_4px_var(--accent)]"
+          className={cn(
+            "transition-[stroke-dashoffset,stroke] duration-700 ease-out",
+            safe >= 100
+              ? "drop-shadow-[0_0_8px_var(--success)]"
+              : "drop-shadow-[0_0_4px_var(--accent)]",
+          )}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">{children}</div>

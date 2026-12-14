@@ -102,12 +102,26 @@ export function ConfirmDialog({
   const titleId = useId();
   const descriptionId = useId();
   const dialogRef = useDialogAccessibility(open, onClose);
+  const onConfirmRef = useRef(onConfirm);
+  onConfirmRef.current = onConfirm;
+
+  useEffect(() => {
+    if (!open || pending) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        event.preventDefault();
+        onConfirmRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, pending]);
 
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-end justify-center bg-ink/40 p-0 backdrop-blur-[2px] sm:items-center sm:p-6"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/45 p-0 backdrop-blur-md sm:items-center sm:p-6"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !pending) onClose();
@@ -119,7 +133,7 @@ export function ConfirmDialog({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className="flex max-h-[90dvh] w-full max-w-[460px] flex-col overflow-hidden rounded-t-[22px] border border-line bg-surface shadow-lift sm:rounded-[22px]"
+        className="fg-animate-in flex max-h-[90dvh] w-full max-w-[460px] flex-col overflow-hidden rounded-t-[22px] border border-line/90 bg-surface/96 shadow-lift ring-1 ring-inset ring-white/10 backdrop-blur-2xl sm:rounded-[22px]"
       >
         <div className="flex shrink-0 items-start justify-between border-b border-line px-6 py-5">
           <div>

@@ -1,16 +1,24 @@
 package com.focusgate.app.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -52,6 +60,8 @@ fun QuickStatsSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .imePadding()
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
         Text(
@@ -95,7 +105,30 @@ fun QuickStatsSheetContent(
             )
         }
 
-        Spacer(Modifier.height(18.dp))
+        val dayFraction = if (totalToday > 0) (completedToday.toFloat() / totalToday.toFloat()).coerceIn(0f, 1f) else 0f
+        val animatedDayProgress by animateFloatAsState(
+            targetValue = dayFraction,
+            animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+            label = "quickStatsDayProgress",
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(trackColor),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(animatedDayProgress.coerceAtLeast(if (completedToday > 0) 0.04f else 0f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (dayFraction >= 1f) Color(0xFF10B981) else primaryColor),
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
 
         val weekTotal = weeklyBars.sumOf { it.second }
         val peakValue = weeklyBars.maxOfOrNull { it.second } ?: 0
