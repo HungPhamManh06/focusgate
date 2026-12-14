@@ -21,7 +21,12 @@ export function RankEventRow({
   const positive = event.xp > 0;
 
   return (
-    <li className="rounded-xl border border-line bg-surface-2/35 px-3.5 py-2.5">
+    <li
+      className={cn(
+        "rounded-xl border border-line border-l-2 bg-surface-2/35 px-3.5 py-2.5 transition-colors hover:border-accent/30 hover:bg-surface-2/60",
+        positive ? "border-l-success" : event.xp < 0 ? "border-l-danger" : "border-l-line-strong",
+      )}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="flex flex-wrap items-center gap-1.5 text-[12px]">
           <span

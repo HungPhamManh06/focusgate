@@ -99,6 +99,14 @@ export function RankBossCard({
                   ? `Khắc hệ: ${rankDomainLabel(boss.domain, true)} ×1.5`
                   : `Weakness: ${rankDomainLabel(boss.domain, false)} ×1.5`}
               </span>
+              {!defeated && !expired && remaining > 0 ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10px] font-medium tabular-nums text-ink-soft">
+                  <Timer className="size-3 text-accent" aria-hidden />
+                  {isVi
+                    ? `≈ ${Math.max(1, Math.ceil(remaining / 25))} phiên 25p`
+                    : `≈ ${Math.max(1, Math.ceil(remaining / 25))} × 25m sprints`}
+                </span>
+              ) : null}
               <span>
                 {defeated
                   ? isVi

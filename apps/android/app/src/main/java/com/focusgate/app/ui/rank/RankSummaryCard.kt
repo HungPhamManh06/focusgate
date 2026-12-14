@@ -297,6 +297,7 @@ private fun RankCardContent(
             Box(contentAlignment = Alignment.Center) {
                 RankCrest(
                     tier = snapshot.tier.tier,
+                    contentDescription = tierLabel,
                     modifier = Modifier
                         .width(38.dp)
                         .height(28.dp),

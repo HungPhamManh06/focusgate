@@ -38,7 +38,7 @@ export function FocusStakesCard({
   return (
     <section
       aria-label={isVi ? "Phần thưởng & sát thương phiên tập trung" : "Focus session stakes"}
-      className="mb-5 rounded-2xl border border-line bg-surface p-4"
+      className="mb-5 rounded-2xl border border-line bg-surface/90 p-4 backdrop-blur-md"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="label-xs flex items-center gap-1.5 text-muted">
@@ -90,7 +90,9 @@ export function FocusStakesCard({
                   {rankChallengeTitle(boss.title, boss.titleVi, isVi)}
                 </p>
                 <span className="shrink-0 text-[10.5px] font-medium text-danger tabular-nums">
-                  {isVi ? `Còn ${bossRemaining}p` : `${bossRemaining}m HP`}
+                  {isVi
+                    ? `Còn ${bossRemaining}p (~${Math.max(1, Math.ceil(bossRemaining / 25))} phiên)`
+                    : `${bossRemaining}m HP (~${Math.max(1, Math.ceil(bossRemaining / 25))} sprints)`}
                 </span>
               </div>
               <Progress
