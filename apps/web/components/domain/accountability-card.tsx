@@ -84,6 +84,12 @@ export function AccountabilityCard({
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
+                    {p.gateStatus === "focusing" ? (
+                      <span
+                        aria-hidden
+                        className="size-2 shrink-0 animate-pulse rounded-full bg-success shadow-[0_0_6px_var(--success)]"
+                      />
+                    ) : null}
                     <p className="truncate text-[13px] font-semibold text-ink">{p.displayName}</p>
                     <Badge
                       tone={

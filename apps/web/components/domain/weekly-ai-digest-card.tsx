@@ -1,6 +1,7 @@
 "use client";
 
-import { AlertTriangle, Flame, ShieldCheck, Sparkles, TrendingUp } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, Flame, ShieldCheck, Sparkles, TrendingUp, Wind } from "lucide-react";
 import { AiRobotAvatar } from "@/components/ui/ai-robot-avatar";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatMinutes } from "@/lib/data/format";
@@ -100,16 +101,26 @@ export function WeeklyAiDigestCard({
             </div>
           </div>
 
-          <span
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
-              burnoutRisk === "high"
-                ? "border-danger/35 bg-danger-soft text-danger"
-                : burnoutRisk === "moderate"
-                  ? "border-warning/35 bg-warning-soft text-warning"
-                  : "border-success/35 bg-success-soft text-success",
-            )}
-          >
+          <div className="flex flex-wrap items-center gap-2">
+            {burnoutRisk !== "low" ? (
+              <Link
+                href="/relax"
+                className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+              >
+                <Wind className="size-3" />
+                {isVi ? "Ghé Trạm xả hơi" : "Chill Lounge"}
+              </Link>
+            ) : null}
+            <span
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold",
+                burnoutRisk === "high"
+                  ? "border-danger/35 bg-danger-soft text-danger"
+                  : burnoutRisk === "moderate"
+                    ? "border-warning/35 bg-warning-soft text-warning"
+                    : "border-success/35 bg-success-soft text-success",
+              )}
+            >
             {burnoutRisk === "low" ? (
               <ShieldCheck className="size-3.5" />
             ) : (
@@ -126,7 +137,8 @@ export function WeeklyAiDigestCard({
                 : isVi
                   ? "Sức bền tối ưu"
                   : "Optimal balance"}
-          </span>
+            </span>
+          </div>
         </div>
 
         <div className="mt-4 grid gap-3 md:grid-cols-3">

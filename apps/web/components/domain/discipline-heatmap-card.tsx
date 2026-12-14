@@ -74,7 +74,8 @@ export function DisciplineHeatmapCard({
       </div>
 
       <div className="mt-4 grid grid-cols-7 gap-2 sm:grid-cols-14">
-        {recent.map((day) => {
+        {recent.map((day, idx) => {
+          const isToday = idx === recent.length - 1;
           const tooltip = isVi
             ? `${day.label} (${day.date}): ${formatMinutes(day.focusMinutes)} tập trung · ${day.tasksCompleted} việc xong`
             : `${day.label} (${day.date}): ${formatMinutes(day.focusMinutes)} focus · ${day.tasksCompleted} tasks done`;
@@ -86,7 +87,8 @@ export function DisciplineHeatmapCard({
               className={cn(
                 "group relative flex aspect-square flex-col items-center justify-center rounded-lg border text-[10px] font-medium transition-transform hover:scale-105",
                 intensityClass(day.focusMinutes),
-                day.focusMinutes >= 60 ? "text-white" : "text-muted",
+                day.focusMinutes >= 60 ? "text-accent-ink font-semibold" : "text-muted",
+                isToday && "ring-2 ring-accent/60 ring-offset-1 ring-offset-surface",
               )}
             >
               <span className="tabular-nums">{day.date.slice(-2)}</span>

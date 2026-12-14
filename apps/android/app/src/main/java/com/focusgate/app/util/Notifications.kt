@@ -38,7 +38,29 @@ object Notifications {
         val contentIntent = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, MainActivity::class.java),
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val focusActionIntent = PendingIntent.getActivity(
+            context,
+            10011,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_START_QUICK_FOCUS, true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val addTaskActionIntent = PendingIntent.getActivity(
+            context,
+            10012,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_OPEN_ADD_TASK, true)
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -76,7 +98,7 @@ object Notifications {
             else -> "${context.getString(R.string.notification_text)}$timeSuffix"
         }
 
-        return NotificationCompat.Builder(context, NotificationIds.CHANNEL_PROTECTION)
+        val builder = NotificationCompat.Builder(context, NotificationIds.CHANNEL_PROTECTION)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle(liveTitle)
             .setContentText(text)
@@ -87,7 +109,19 @@ object Notifications {
             .setContentIntent(contentIntent)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
+        if (usageGranted && overlayGranted && !focusRunning) {
+            builder.addAction(
+                android.R.drawable.ic_media_play,
+                if (isVi) "⚡ Tập trung 25p" else "⚡ 25m Focus",
+                focusActionIntent,
+            )
+            builder.addAction(
+                android.R.drawable.ic_input_add,
+                if (isVi) "+ Thêm việc" else "+ Add Task",
+                addTaskActionIntent,
+            )
+        }
+        return builder.build()
     }
 
     fun updateMonitorNotification(
@@ -124,7 +158,9 @@ object Notifications {
         val contentIntent = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, MainActivity::class.java),
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val notification = NotificationCompat.Builder(context, NotificationIds.CHANNEL_ALERTS)

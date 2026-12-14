@@ -57,6 +57,13 @@ export function FocusGardenAndLetter({
     }
   }
 
+  const stageThresholds: readonly number[] = [0, 90, 240, 480, 900];
+  const nextStageTarget = stage < 5 ? (stageThresholds[stage] ?? null) : null;
+  const prevStageTarget = stageThresholds[stage - 1] ?? 0;
+  const stagePct = nextStageTarget
+    ? Math.min(100, Math.max(0, Math.round(((focusMinutes - prevStageTarget) / (nextStageTarget - prevStageTarget)) * 100)))
+    : 100;
+
   return (
     <div className="mt-4 grid gap-4 lg:grid-cols-2">
       {/* #2 Focus Garden SVG */}
@@ -75,7 +82,7 @@ export function FocusGardenAndLetter({
             {formatMinutes(focusMinutes)}
           </span>
         </CardHeader>
-        <CardContent className="pt-2">
+        <CardContent className="space-y-2.5 pt-2">
           <div className="overflow-hidden rounded-2xl border border-line bg-gradient-to-b from-surface-2/80 via-surface to-surface-2/50 p-3">
             <svg viewBox="0 0 360 120" className="h-[118px] w-full" role="img" aria-label="Focus Garden">
               {/* Horizon & Ground */}
@@ -113,6 +120,21 @@ export function FocusGardenAndLetter({
               ) : null}
             </svg>
           </div>
+          {nextStageTarget ? (
+            <div>
+              <div className="mb-1 flex items-center justify-between text-[10.5px] tabular-nums text-muted">
+                <span>
+                  {isVi
+                    ? `Còn ${formatMinutes(Math.max(0, nextStageTarget - focusMinutes))} để lên Cấp ${stage + 1}`
+                    : `${formatMinutes(Math.max(0, nextStageTarget - focusMinutes))} to Stage ${stage + 1}`}
+                </span>
+                <span className="font-semibold text-accent">{stagePct}%</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${stagePct}%` }} />
+              </div>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 

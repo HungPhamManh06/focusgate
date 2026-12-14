@@ -107,16 +107,30 @@ fun LockScreenThemeSheetContent(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 12.dp),
     ) {
-        Text(
-            text = if (isVi) "Theme Màn Hình Khóa" else "Lock Screen Dashboard Themes",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (isVi) "Theme Màn Hình Khóa" else "Lock Screen Dashboard Themes",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            if (autoUpdate) {
+                Text(
+                    text = if (isVi) "● Đồng bộ 60s" else "● Live 60s",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
         Text(
             text = if (isVi) {
-                "Hiển thị tiến độ năm, lưới thói quen tuần và chuỗi kỷ luật trực tiếp ngoài màn hình khóa."
+                "Hiển thị tiến độ năm, thanh các thứ và số việc còn lại hôm nay trực tiếp ngoài màn hình khóa."
             } else {
-                "Display your live year progress, weekly habit grid, and streaks right on your lock screen."
+                "Display your live year progress, weekday bar, and today's remaining tasks right on your lock screen."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
