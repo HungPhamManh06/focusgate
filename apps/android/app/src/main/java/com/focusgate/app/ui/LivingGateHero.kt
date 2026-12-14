@@ -83,6 +83,7 @@ fun LivingGateHero(
     )
     val accentColor = when {
         isOpen -> FocusGateEmeraldLight
+        themePreset == "espresso" -> Color(0xFF86EFAC)
         themePreset == "matcha" -> Color(0xFF74C69D)
         themePreset == "nordic" -> Color(0xFF60A5FA)
         themePreset == "wellness" -> Color(0xFFFACC15)
@@ -92,6 +93,7 @@ fun LivingGateHero(
     }
     val bgBrush = when {
         isOpen -> Brush.verticalGradient(listOf(Color(0xFF0E261F), Color(0xFF131A18)))
+        themePreset == "espresso" -> Brush.verticalGradient(listOf(Color(0xFF0D1F13), Color(0xFF060C08)))
         themePreset == "matcha" -> Brush.verticalGradient(listOf(Color(0xFF1A2E22), Color(0xFF121E17)))
         themePreset == "nordic" -> Brush.verticalGradient(listOf(Color(0xFF111C33), Color(0xFF0B1221)))
         themePreset == "wellness" -> Brush.verticalGradient(listOf(Color(0xFF1B4AA6), Color(0xFF102E6B)))
@@ -102,12 +104,20 @@ fun LivingGateHero(
     val borderColor = if (isOpen) FocusGateEmerald.copy(alpha = 0.55f) else accentColor.copy(alpha = 0.35f)
     val ctaColor = when {
         isOpen -> FocusGateEmerald
+        themePreset == "espresso" -> Color(0xFF86EFAC)
         themePreset == "matcha" -> Color(0xFF3F6A49)
         themePreset == "nordic" -> Color(0xFF2563EB)
-        themePreset == "wellness" -> Color(0xFFD97706)
+        themePreset == "wellness" -> Color(0xFFFACC15)
         themePreset == "velvet" -> Color(0xFF6366F1)
-        themePreset == "smarthome" -> Color(0xFF0D9488)
+        themePreset == "smarthome" -> Color(0xFF2DD4BF)
         else -> Color(0xFFB91C1C)
+    }
+    val ctaContentColor = when {
+        isOpen -> Color.White
+        themePreset == "espresso" -> Color(0xFF062011)
+        themePreset == "wellness" -> Color(0xFF1C1402)
+        themePreset == "smarthome" -> Color(0xFF04231E)
+        else -> Color.White
     }
 
     Box(
@@ -159,7 +169,7 @@ fun LivingGateHero(
                     },
                     colors = ButtonDefaults.buttonColors(
                         containerColor = ctaColor,
-                        contentColor = Color.White,
+                        contentColor = ctaContentColor,
                     ),
                 ) {
                     Text(if (isVi) "+ Việc" else "+ Task", maxLines = 1)
@@ -522,7 +532,7 @@ fun LivingGateHero(
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = ctaColor,
-                    contentColor = Color.White,
+                    contentColor = ctaContentColor,
                 ),
             ) {
                 Text(

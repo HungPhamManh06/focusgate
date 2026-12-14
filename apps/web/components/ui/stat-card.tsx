@@ -23,10 +23,18 @@ export function StatCard({
     warning: "bg-warning-soft text-warning",
   } as const;
 
+  const toneGlow = {
+    default: "radial-gradient(240px circle at 100% 0%, color-mix(in srgb, var(--ink) 5%, transparent), transparent 68%)",
+    accent: "radial-gradient(240px circle at 100% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 68%)",
+    success: "radial-gradient(240px circle at 100% 0%, color-mix(in srgb, var(--success) 12%, transparent), transparent 68%)",
+    warning: "radial-gradient(240px circle at 100% 0%, color-mix(in srgb, var(--warning) 12%, transparent), transparent 68%)",
+  } as const;
+
   return (
     <div
+      style={{ backgroundImage: toneGlow[tone] }}
       className={cn(
-        "surface-card p-5 transition-all duration-200 hover:border-accent/30 hover:shadow-sm",
+        "surface-card relative overflow-hidden p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-accent/30 hover:shadow-lift",
         className,
       )}
     >

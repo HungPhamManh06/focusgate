@@ -1,6 +1,7 @@
 "use client";
 
-import { Maximize2, Minimize2, NotebookPen, Quote, RefreshCw, Wind, X } from "lucide-react";
+import Link from "next/link";
+import { Maximize2, Minimize2, NotebookPen, Quote, RefreshCw, Sparkles, Wind, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { cn } from "@/lib/utils";
@@ -164,6 +165,17 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
           <Wind className="size-3.5" />
           {isVi ? "Nhịp thở 4-4-4" : "4-4-4 Breath"}
         </button>
+
+        <Link
+          href="/relax"
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors",
+            btnClass,
+          )}
+        >
+          <Sparkles className="size-3.5 text-accent" />
+          {isVi ? "Trạm xả hơi" : "Chill Lounge"}
+        </Link>
 
         <label
           className={cn(

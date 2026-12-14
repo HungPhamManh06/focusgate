@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { NotebookPen, Search, Wind } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale, type AppLocale } from "@/components/i18n/language-provider";
 import { PageHeader } from "@/components/ui/page-header";
@@ -30,6 +32,7 @@ export function LiveGreetingHeader({
   description: string;
 }) {
   const locale = useLocale();
+  const isVi = locale === "vi";
   const [header, setHeader] = useState({
     dateLabel: initialDateLabel,
     greetingText: initialGreeting,
@@ -62,6 +65,36 @@ export function LiveGreetingHeader({
       eyebrow={header.dateLabel}
       title={`${header.greetingText}, ${customName || firstName}.`}
       description={description}
+      actions={
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent("focusgate:open-command-palette"))}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line/90 bg-surface/80 px-3 text-[11.5px] font-medium text-ink-soft backdrop-blur-md transition-all hover:border-accent/40 hover:text-ink active:scale-95"
+          >
+            <Search className="size-3.5 text-accent" />
+            <span>{isVi ? "Lệnh nhanh" : "Command"}</span>
+            <kbd className="hidden rounded bg-surface-2 px-1 py-0.5 font-mono text-[9.5px] text-muted sm:inline">
+              Ctrl K
+            </kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent("focusgate:open-brain-dump"))}
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line/90 bg-surface/80 px-3 text-[11.5px] font-medium text-ink-soft backdrop-blur-md transition-all hover:border-accent/40 hover:text-ink active:scale-95"
+          >
+            <NotebookPen className="size-3.5 text-accent" />
+            <span>{isVi ? "Nháp" : "Notes"}</span>
+          </button>
+          <Link
+            href="/relax"
+            className="inline-flex h-8 items-center gap-1.5 rounded-full border border-line/90 bg-surface/80 px-3 text-[11.5px] font-medium text-ink-soft backdrop-blur-md transition-all hover:border-accent/40 hover:text-ink active:scale-95"
+          >
+            <Wind className="size-3.5 text-accent" />
+            <span>{isVi ? "Xả hơi" : "Chill"}</span>
+          </Link>
+        </div>
+      }
     />
   );
 }

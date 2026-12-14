@@ -254,7 +254,11 @@ private fun RankCardContent(
 ) {
     val tr = { en: String, vi: String -> if (isVi) vi else en }
     val tierColor = RankLabels.tierColor(snapshot.tier.tier)
-    val tierLabel = RankLabels.tier(snapshot.tier.tier, isVi)
+    val tierLabel = RankLabels.tierWithDivision(
+        snapshot.tier.tier,
+        snapshot.tier.percentToNextTier,
+        isVi,
+    )
     val season = snapshot.season
 
     Row(verticalAlignment = Alignment.CenterVertically) {

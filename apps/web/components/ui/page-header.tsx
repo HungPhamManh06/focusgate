@@ -19,7 +19,10 @@ export function PageHeader({
       <div>
         {eyebrow ? (
           <p className="label-xs inline-flex items-center gap-2 text-muted">
-            <span aria-hidden className="size-1.5 rounded-full bg-accent" />
+            <span
+              aria-hidden
+              className="size-1.5 rounded-full bg-accent shadow-[0_0_8px_var(--accent)]"
+            />
             {eyebrow}
           </p>
         ) : null}

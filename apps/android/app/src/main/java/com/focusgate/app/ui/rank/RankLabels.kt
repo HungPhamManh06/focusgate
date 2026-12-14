@@ -25,6 +25,26 @@ object RankLabels {
         else -> tier
     }
 
+    /**
+     * LoL-style IV -> III -> II -> I division suffix for Iron through Diamond,
+     * derived from the server-supplied [percentToNextTier] (0..100).
+     */
+    fun divisionRoman(tier: String, percentToNextTier: Int): String? = when (tier) {
+        "iron", "bronze", "silver", "gold", "platinum", "emerald", "diamond" -> when {
+            percentToNextTier >= 75 -> "I"
+            percentToNextTier >= 50 -> "II"
+            percentToNextTier >= 25 -> "III"
+            else -> "IV"
+        }
+        else -> null
+    }
+
+    fun tierWithDivision(tier: String, percentToNextTier: Int, isVi: Boolean): String {
+        val base = tier(tier, isVi)
+        val roman = divisionRoman(tier, percentToNextTier)
+        return if (roman != null) "$base $roman" else base
+    }
+
     fun domain(domain: String, isVi: Boolean): String = when (domain) {
         "knowledge" -> if (isVi) "Kiến thức" else "Knowledge"
         "english" -> if (isVi) "Tiếng Anh" else "English"

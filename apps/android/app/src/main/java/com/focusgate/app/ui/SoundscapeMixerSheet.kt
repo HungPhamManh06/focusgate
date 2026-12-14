@@ -53,12 +53,19 @@ fun SoundscapeMixerSheetContent(
 ) {
     val haptic = LocalHapticFeedback.current
     var sleepTimerMin by remember { mutableIntStateOf(0) }
+    var remainingSec by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(isPlaying, sleepTimerMin) {
         if (isPlaying && sleepTimerMin > 0) {
-            delay(sleepTimerMin * 60_000L)
+            remainingSec = sleepTimerMin * 60
+            while (remainingSec > 0) {
+                delay(1_000L)
+                remainingSec -= 1
+            }
             sleepTimerMin = 0
             onTogglePlay()
+        } else {
+            remainingSec = 0
         }
     }
 
@@ -187,15 +194,31 @@ fun SoundscapeMixerSheetContent(
 
         Spacer(Modifier.height(14.dp))
 
-        Text(
-            text = if (isVi) "Hẹn giờ tự tắt" else "Auto-stop timer",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = if (isVi) "Hẹn giờ tự tắt" else "Auto-stop timer",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (isPlaying && remainingSec > 0) {
+                val mm = remainingSec / 60
+                val ss = remainingSec % 60
+                Text(
+                    text = String.format("⏱ %02d:%02d", mm, ss),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(0, 15, 30, 60).forEach { mins ->
+            listOf(0, 15, 30, 45, 60).forEach { mins ->
                 FilterChip(
                     selected = sleepTimerMin == mins,
                     onClick = {
