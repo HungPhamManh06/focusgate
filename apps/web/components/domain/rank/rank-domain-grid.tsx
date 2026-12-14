@@ -36,12 +36,15 @@ export function RankDomainGrid({
   domains: RankDomainStat[];
   isVi: boolean;
 }) {
+  const topDomainXp = Math.max(0, ...domains.map((d) => d.xp));
+
   return (
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       {domains.map((domain) => {
         const Icon = DOMAIN_ICONS[domain.domain];
         const visual = rankTierVisual(domain.tier);
         const hasXp = domain.xp > 0;
+        const isTop = topDomainXp > 0 && domain.xp === topDomainXp;
         const sheen = `radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, ${visual.hex} ${hasXp ? 12 : 5}%, transparent), transparent 68%)`;
 
         return (
@@ -62,8 +65,13 @@ export function RankDomainGrid({
                     <Icon className="size-4" strokeWidth={1.9} aria-hidden />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-[13px] font-semibold">
-                      {rankDomainLabel(domain.domain, isVi)}
+                    <p className="flex items-center gap-1.5 truncate text-[13px] font-semibold">
+                      <span className="truncate">{rankDomainLabel(domain.domain, isVi)}</span>
+                      {isTop ? (
+                        <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-px text-[9.5px] font-semibold text-amber-500">
+                          ★ Top
+                        </span>
+                      ) : null}
                     </p>
                     <p className="mt-0.5 text-[10.5px] text-muted tabular-nums">
                       {hasXp

@@ -82,10 +82,17 @@ fun RankChallengeSummary(
             } else {
                 "$bossTitle: ${boss.progress} of ${boss.target} minutes, ${boss.percent}%"
             }
-            val bossMinutes = if (isVi) {
-                "${boss.progress}/${boss.target} phút"
+            val bossRemaining = (boss.target - boss.progress).coerceAtLeast(0)
+            val sprintHint = if (bossRemaining > 0 && boss.status != "defeated") {
+                val sprints = ((bossRemaining + 24) / 25).coerceAtLeast(1)
+                if (isVi) " · ~$sprints phiên" else " · ~$sprints sprints"
             } else {
-                "${boss.progress}/${boss.target}m"
+                ""
+            }
+            val bossMinutes = if (isVi) {
+                "${boss.progress}/${boss.target} phút$sprintHint"
+            } else {
+                "${boss.progress}/${boss.target}m$sprintHint"
             }
             Surface(
                 modifier = Modifier

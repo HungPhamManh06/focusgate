@@ -2,7 +2,7 @@
 
 import { Check, SlidersHorizontal, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { setRankBossTargetAction } from "@/app/(app)/rank/actions";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -27,6 +27,16 @@ export function RankBossTargetEditor({
   const minAllowed = Math.max(60, currentProgress + 1);
   const parsed = Number.parseInt(value.trim(), 10);
   const isValid = Number.isFinite(parsed) && parsed >= minAllowed && parsed <= 6000;
+  const estSprints = isValid ? Math.max(1, Math.ceil((parsed - currentProgress) / 25)) : null;
+
+  useEffect(() => {
+    if (!open) return;
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
 
   function handleSave(nextTarget: number) {
     setError(null);
@@ -68,6 +78,11 @@ export function RankBossTargetEditor({
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] font-semibold text-ink">
           {isVi ? "Tự đặt thời gian đánh Boss (phút)" : "Set Boss focus target (min)"}
+          {estSprints ? (
+            <span className="ml-1.5 font-mono text-[10px] font-medium tabular-nums text-accent">
+              {isVi ? `≈ ${estSprints} phiên 25p` : `≈ ${estSprints} × 25m`}
+            </span>
+          ) : null}
         </p>
         <button
           type="button"

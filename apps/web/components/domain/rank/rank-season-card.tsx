@@ -75,7 +75,16 @@ export function RankSeasonCard({
       </CardHeader>
       <CardContent className="pt-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-[13px] font-semibold">{seasonName}</p>
+          <div>
+            <p className="text-[13px] font-semibold">{seasonName}</p>
+            {seasonXp > 0 && season.elapsedDays > 0 ? (
+              <p className="mt-0.5 text-[10.5px] tabular-nums text-muted">
+                {isVi
+                  ? `Nhịp trung bình ~${Math.round(seasonXp / Math.max(1, season.elapsedDays))} XP/ngày`
+                  : `Avg pace ~${Math.round(seasonXp / Math.max(1, season.elapsedDays))} XP/day`}
+              </p>
+            ) : null}
+          </div>
           <p className="font-display text-[26px] leading-none tabular-nums">
             {seasonXp.toLocaleString(isVi ? "vi-VN" : "en-US")}
             <span className="ml-1 font-sans text-[10.5px] font-normal text-muted">
