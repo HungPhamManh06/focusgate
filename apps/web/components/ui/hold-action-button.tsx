@@ -131,7 +131,12 @@ export function HoldActionButton({
           className="pointer-events-none absolute inset-y-0 left-0 bg-accent transition-[width] duration-75 ease-linear"
           style={{ width: `${Math.round(progress * 100)}%` }}
         />
-        <span className="relative z-10 inline-flex items-center gap-2">
+        <span
+          className={cn(
+            "relative z-10 inline-flex items-center gap-2 tabular-nums transition-colors duration-150",
+            progress >= 0.45 ? "text-accent-ink" : "text-white",
+          )}
+        >
           {pending ? (
             <>
               <Loader2 className="size-4 animate-spin" />

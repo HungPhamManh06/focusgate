@@ -4,6 +4,8 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -151,10 +153,15 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                     for (i in 0 until STEP_COUNT) {
                         val active = i == step
                         val done = i < step
+                        val pillWidth by animateDpAsState(
+                            targetValue = if (active) 22.dp else 8.dp,
+                            animationSpec = tween(durationMillis = 260),
+                            label = "onboarding_step_pill_$i",
+                        )
                         Box(
                             modifier = Modifier
                                 .height(6.dp)
-                                .width(if (active) 22.dp else 8.dp)
+                                .width(pillWidth)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     when {

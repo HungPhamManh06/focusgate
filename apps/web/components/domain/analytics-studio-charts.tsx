@@ -19,7 +19,7 @@ type CategorySlice = {
 };
 
 const SLICE_COLORS = [
-  "#b91c1c",
+  "var(--accent)",
   "#2563eb",
   "#0d7a58",
   "#d97706",

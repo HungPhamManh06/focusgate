@@ -62,7 +62,12 @@ export function ActionButton({
 
   return (
     <>
-      <Button onClick={handleClick} disabled={disabled || pending} {...props}>
+      <Button
+        onClick={handleClick}
+        disabled={disabled || pending}
+        {...props}
+        className={props.className ? `${props.className} active:scale-[0.98]` : "active:scale-[0.98]"}
+      >
         {pending ? <Loader2 className="size-4 animate-spin" /> : null}
         {pending && pendingLabel ? pendingLabel : children}
       </Button>
