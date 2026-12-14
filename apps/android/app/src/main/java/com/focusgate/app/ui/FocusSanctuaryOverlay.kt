@@ -115,6 +115,7 @@ fun FocusSanctuaryOverlay(
     }
 
     val bgStops = when (themePreset) {
+        "espresso" -> listOf(Color(0xFF09140C), Color(0xFF060A07), Color(0xFF040705))
         "obsidian" -> listOf(Color(0xFF000000), Color(0xFF050508), Color(0xFF000000))
         "matcha" -> listOf(Color(0xFF102218), Color(0xFF0A1610), Color(0xFF060D09))
         "nordic" -> listOf(Color(0xFF0C182D), Color(0xFF08101E), Color(0xFF040812))
@@ -127,6 +128,7 @@ fun FocusSanctuaryOverlay(
         Color(0xFF34D399)
     } else {
         when (themePreset) {
+            "espresso" -> Color(0xFF86EFAC)
             "matcha" -> Color(0xFF74C69D)
             "nordic" -> Color(0xFF60A5FA)
             "wellness" -> Color(0xFFFACC15)

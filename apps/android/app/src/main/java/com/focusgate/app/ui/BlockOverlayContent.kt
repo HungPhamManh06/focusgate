@@ -120,6 +120,7 @@ fun BlockOverlayContent(
     }
 
     val overlayBg = when (themePreset) {
+        "espresso" -> listOf(Color(0xFF09140C), Color(0xFF060A07), Color(0xFF040705))
         "obsidian" -> listOf(Color(0xFF000000), Color(0xFF050508), Color(0xFF000000))
         "matcha" -> listOf(Color(0xFF14241B), Color(0xFF0E1913), Color(0xFF08100B))
         "nordic" -> listOf(Color(0xFF0E1A30), Color(0xFF0A1222), Color(0xFF060B15))
@@ -129,6 +130,7 @@ fun BlockOverlayContent(
         else -> listOf(Color(0xFF1B0E11), Color(0xFF100A0B), Color(0xFF090607))
     }
     val overlayAccent = when (themePreset) {
+        "espresso" -> Color(0xFF86EFAC)
         "obsidian" -> Color(0xFFF43F5E)
         "matcha" -> Color(0xFF74C69D)
         "nordic" -> Color(0xFF60A5FA)
@@ -136,6 +138,14 @@ fun BlockOverlayContent(
         "velvet" -> Color(0xFF7B7CFF)
         "smarthome" -> Color(0xFF2DD4BF)
         else -> Color(0xFFF87171)
+    }
+    val overlayOnAccent = when (themePreset) {
+        "espresso" -> Color(0xFF062011)
+        "matcha" -> Color(0xFF092215)
+        "nordic" -> Color(0xFF081529)
+        "wellness" -> Color(0xFF1C1402)
+        "smarthome" -> Color(0xFF04231E)
+        else -> Color.White
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -281,8 +291,8 @@ fun BlockOverlayContent(
                     .fillMaxWidth()
                     .padding(top = 24.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFB91C1C),
-                    contentColor = Color.White,
+                    containerColor = overlayAccent,
+                    contentColor = overlayOnAccent,
                 ),
             ) {
                 Text(

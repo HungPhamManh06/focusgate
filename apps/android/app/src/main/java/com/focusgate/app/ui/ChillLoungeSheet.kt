@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,7 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
-private enum class ChillTab { BREATHE, BUBBLES }
+private enum class ChillTab { BREATHE, BUBBLES, WOODBLOCK }
 
 private enum class BreathMode(
     val labelEn: String,
@@ -124,8 +125,9 @@ fun ChillLoungeSheetContent(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             listOf(
-                ChillTab.BREATHE to tr("Breathing Lotus", "Hoa Sen Thở"),
-                ChillTab.BUBBLES to tr("Haptic Bubbles", "Bóp Bóng Xốp"),
+                ChillTab.BREATHE to tr("Lotus", "Hoa Sen"),
+                ChillTab.BUBBLES to tr("Bubbles", "Bóp Bóng"),
+                ChillTab.WOODBLOCK to tr("Woodblock", "Mõ Gỗ"),
             ).forEach { (tab, label) ->
                 val selected = activeTab == tab
                 Surface(
@@ -158,6 +160,7 @@ fun ChillLoungeSheetContent(
         when (activeTab) {
             ChillTab.BREATHE -> BreathingLotusSection(isVi = isVi)
             ChillTab.BUBBLES -> HapticBubbleWrapSection(isVi = isVi)
+            ChillTab.WOODBLOCK -> HapticWoodblockSection(isVi = isVi)
         }
 
         Spacer(Modifier.height(16.dp))
@@ -480,6 +483,138 @@ private fun HapticBubbleWrapSection(isVi: Boolean) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HapticWoodblockSection(isVi: Boolean) {
+    val tr = { en: String, vi: String -> if (isVi) vi else en }
+    val haptic = LocalHapticFeedback.current
+    var knocks by remember { mutableIntStateOf(0) }
+    var struck by remember { mutableStateOf(false) }
+
+    val knockScale by animateFloatAsState(
+        targetValue = if (struck) 0.91f else 1f,
+        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        label = "woodblockScale",
+    )
+    val rippleProgress by animateFloatAsState(
+        targetValue = if (struck) 1f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "woodblockRipple",
+    )
+
+    LaunchedEffect(knocks) {
+        if (knocks > 0) {
+            struck = true
+            delay(140L)
+            struck = false
+        }
+    }
+
+    val primary = MaterialTheme.colorScheme.primary
+    val calmNote = when {
+        knocks == 0 -> tr("Tap the woodblock to settle your mind.", "Chạm nhẹ vào mõ gỗ để lắng tâm.")
+        knocks % 9 == 0 -> tr("9 calm beats — breathe out slowly.", "9 nhịp tĩnh tâm — thở ra thật êm nhé.")
+        else -> tr("Steady rhythm · stay present.", "Nhịp đều đặn · giữ tâm an tĩnh.")
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = tr("Zen Woodblock · $knocks knocks", "Mõ Gỗ Tĩnh Tâm · $knocks nhịp"),
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = calmNote,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        Box(
+            modifier = Modifier
+                .size(190.dp)
+                .clip(CircleShape)
+                .clickable {
+                    knocks += 1
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.size(190.dp)) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val baseR = size.minDimension * 0.34f * knockScale
+
+                // Expanding sound wave ring
+                if (rippleProgress > 0.01f) {
+                    drawCircle(
+                        color = primary.copy(alpha = (1f - rippleProgress) * 0.55f),
+                        radius = baseR * (1.05f + rippleProgress * 0.45f),
+                        center = center,
+                        style = Stroke(width = 4f),
+                    )
+                }
+
+                // Silk cushion shadow
+                drawOval(
+                    color = Color(0xFF7F1D1D).copy(alpha = 0.55f),
+                    topLeft = Offset(center.x - baseR * 0.95f, center.y + baseR * 0.48f),
+                    size = Size(baseR * 1.9f, baseR * 0.48f),
+                )
+
+                // Sculpted warm mahogany woodblock body
+                drawOval(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFD99B66),
+                            Color(0xFF9C5B2E),
+                            Color(0xFF5A2E14),
+                        ),
+                        center = Offset(center.x - baseR * 0.28f, center.y - baseR * 0.28f),
+                        radius = baseR * 1.35f,
+                    ),
+                    topLeft = Offset(center.x - baseR, center.y - baseR * 0.82f),
+                    size = Size(baseR * 2f, baseR * 1.62f),
+                )
+
+                // Carved sound slit
+                drawLine(
+                    color = Color(0xFF2B1408),
+                    start = Offset(center.x - baseR * 0.52f, center.y + baseR * 0.18f),
+                    end = Offset(center.x + baseR * 0.58f, center.y + baseR * 0.18f),
+                    strokeWidth = 7f,
+                )
+                drawCircle(
+                    color = Color(0xFF2B1408),
+                    radius = baseR * 0.12f,
+                    center = Offset(center.x + baseR * 0.52f, center.y + baseR * 0.18f),
+                )
+            }
+        }
+
+        if (knocks > 0) {
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                onClick = { knocks = 0 },
+            ) {
+                Text(
+                    text = tr("Reset count", "Đặt lại số nhịp"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = primary,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                )
             }
         }
     }

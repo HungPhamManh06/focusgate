@@ -1,12 +1,14 @@
 "use client";
 
-import { NotebookPen, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { ListChecks, NotebookPen, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
+import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "focusgate:brain-dump-notes";
+type DumpKind = "must_do" | "should_do" | "bonus";
 
 export function BrainDumpDrawer() {
   const isVi = useLocale() === "vi";
@@ -14,8 +16,18 @@ export function BrainDumpDrawer() {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
-  const [converting, setConverting] = useState(false);
+  const [kind, setKind] = useState<DumpKind>("should_do");
+  const [converting, setConverting] = useState<"one" | "all" | null>(null);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const lines = useMemo(
+    () =>
+      text
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean),
+    [text],
+  );
 
   useEffect(() => {
     try {
@@ -58,20 +70,16 @@ export function BrainDumpDrawer() {
   }
 
   async function convertFirstLineToTask() {
-    const lines = text
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
     const first = lines[0];
     if (!first || converting) return;
-    setConverting(true);
+    setConverting("one");
     try {
       const res = await fetch("/api/agent/tasks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: first.slice(0, 140),
-          kind: "should_do",
+          kind,
           requiredFocusMinutes: 0,
           addToTodayPlan: true,
         }),
@@ -87,7 +95,43 @@ export function BrainDumpDrawer() {
     } catch {
       toast.push("error", isVi ? "Không thể tạo nhiệm vụ từ ghi chú." : "Could not convert note to task.");
     } finally {
-      setConverting(false);
+      setConverting(null);
+    }
+  }
+
+  async function convertAllLinesToTasks() {
+    const batch = lines.slice(0, 8);
+    if (batch.length === 0 || converting) return;
+    setConverting("all");
+    let created = 0;
+    try {
+      for (const line of batch) {
+        const res = await fetch("/api/agent/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: line.slice(0, 140),
+            kind,
+            requiredFocusMinutes: 0,
+            addToTodayPlan: true,
+          }),
+        });
+        if (res.ok) created += 1;
+      }
+      if (created === 0) throw new Error("Failed");
+      const remaining = lines.slice(created).join("\n");
+      updateText(remaining);
+      toast.push(
+        "success",
+        isVi
+          ? `Đã chuyển ${created} dòng ghi chú thành nhiệm vụ hôm nay.`
+          : `Converted ${created} notes into today's tasks.`,
+      );
+      router.refresh();
+    } catch {
+      toast.push("error", isVi ? "Không thể chuyển các ghi chú thành nhiệm vụ." : "Could not convert notes to tasks.");
+    } finally {
+      setConverting(null);
     }
   }
 
@@ -95,7 +139,7 @@ export function BrainDumpDrawer() {
 
   return (
     <div
-      className="fixed bottom-24 left-4 z-50 w-[min(92vw,360px)] overflow-hidden rounded-2xl border border-line bg-surface/96 shadow-2xl backdrop-blur-xl lg:bottom-6 lg:left-[calc(var(--sidebar-w,250px)+16px)]"
+      className="fg-animate-in fixed bottom-24 left-4 z-50 w-[min(92vw,380px)] overflow-hidden rounded-2xl border border-line bg-surface/96 shadow-2xl backdrop-blur-xl lg:bottom-6 lg:left-[calc(var(--sidebar-w,250px)+16px)]"
       role="dialog"
       aria-label={isVi ? "Ghi chú nhanh (Brain-Dump)" : "Quick Brain-Dump"}
     >
@@ -105,6 +149,11 @@ export function BrainDumpDrawer() {
           <span className="text-[12.5px] font-semibold text-ink">
             {isVi ? "Ghi chú nhanh" : "Quick Brain-Dump"}
           </span>
+          {lines.length > 0 ? (
+            <span className="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-accent">
+              {lines.length}
+            </span>
+          ) : null}
           <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[9.5px] text-muted">
             Alt+N
           </kbd>
@@ -133,10 +182,35 @@ export function BrainDumpDrawer() {
           className="w-full resize-none rounded-xl border border-line bg-surface-2/60 p-3 text-[12.5px] leading-relaxed text-ink placeholder:text-muted focus:border-accent focus:outline-none"
         />
 
-        <div className="mt-2.5 flex items-center justify-between gap-2">
+        {/* Quick kind selector */}
+        <div className="mt-2 flex items-center gap-1">
+          {(
+            [
+              { id: "must_do" as const, label: isVi ? "Bắt buộc" : "Must-do" },
+              { id: "should_do" as const, label: isVi ? "Nên làm" : "Should-do" },
+              { id: "bonus" as const, label: isVi ? "Thưởng" : "Bonus" },
+            ]
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setKind(opt.id)}
+              className={cn(
+                "rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-colors",
+                kind === opt.id
+                  ? "border-accent bg-accent-soft font-semibold text-accent"
+                  : "border-line/80 bg-surface-2/60 text-muted hover:text-ink",
+              )}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
           <button
             type="button"
-            disabled={!text.trim()}
+            disabled={!text.trim() || converting !== null}
             onClick={() => updateText("")}
             className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] text-muted hover:bg-surface-2 hover:text-danger disabled:opacity-40"
           >
@@ -144,15 +218,37 @@ export function BrainDumpDrawer() {
             {isVi ? "Xóa sạch" : "Clear"}
           </button>
 
-          <button
-            type="button"
-            disabled={converting || !text.trim()}
-            onClick={() => void convertFirstLineToTask()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-[11.5px] font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-45"
-          >
-            {converting ? <Sparkles className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
-            {isVi ? "Dòng 1 → Nhiệm vụ" : "Line 1 → Task"}
-          </button>
+          <div className="flex items-center gap-1.5">
+            {lines.length > 1 ? (
+              <button
+                type="button"
+                disabled={converting !== null}
+                onClick={() => void convertAllLinesToTasks()}
+                className="inline-flex items-center gap-1 rounded-xl border border-accent/35 bg-accent-soft px-2.5 py-1.5 text-[11px] font-semibold text-accent transition hover:bg-accent hover:text-accent-ink disabled:opacity-45"
+              >
+                {converting === "all" ? (
+                  <Sparkles className="size-3 animate-spin" />
+                ) : (
+                  <ListChecks className="size-3.5" />
+                )}
+                {isVi ? `Tất cả (${Math.min(8, lines.length)})` : `All (${Math.min(8, lines.length)})`}
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              disabled={converting !== null || lines.length === 0}
+              onClick={() => void convertFirstLineToTask()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-accent px-3 py-1.5 text-[11.5px] font-semibold text-accent-ink transition hover:brightness-110 disabled:opacity-45"
+            >
+              {converting === "one" ? (
+                <Sparkles className="size-3.5 animate-spin" />
+              ) : (
+                <Plus className="size-3.5" />
+              )}
+              {isVi ? "Dòng 1 → Việc" : "Line 1 → Task"}
+            </button>
+          </div>
         </div>
       </div>
     </div>

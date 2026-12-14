@@ -18,9 +18,13 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        "relative flex flex-col items-start gap-4 overflow-hidden rounded-[18px] border border-dashed border-line bg-surface/60 px-6 py-10 sm:px-8",
+        "relative flex flex-col items-start gap-4 overflow-hidden rounded-[20px] border border-dashed border-line/90 bg-surface/65 px-6 py-10 backdrop-blur-md sm:px-8",
         className,
       )}
+      style={{
+        backgroundImage:
+          "radial-gradient(360px circle at 88% 85%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%)",
+      }}
     >
       {/* Minimalist FocusGate arch + horizon SVG art */}
       <svg
