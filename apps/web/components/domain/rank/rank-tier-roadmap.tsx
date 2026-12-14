@@ -77,7 +77,20 @@ export function RankTierRoadmap({
       </div>
 
       {/* Horizontal 10-tier rail */}
-      <div className="relative mt-4 overflow-x-auto pb-2">
+      <div
+        className="relative mt-4 overflow-x-auto pb-2"
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") {
+            e.preventDefault();
+            const next = RANK_TIERS[Math.min(RANK_TIERS.length - 1, selectedIndex + 1)];
+            if (next) setSelectedTier(next.tier);
+          } else if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            const prev = RANK_TIERS[Math.max(0, selectedIndex - 1)];
+            if (prev) setSelectedTier(prev.tier);
+          }
+        }}
+      >
         <div className="relative min-w-[680px] px-2 pt-1">
           {/* Background track + active fill */}
           <div

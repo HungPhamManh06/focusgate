@@ -87,7 +87,7 @@ fun RankDomainMiniGrid(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = label,
+                        text = if (isTopDomain) "★ $label" else label,
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isTopDomain) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (isTopDomain) FontWeight.SemiBold else FontWeight.Normal,
@@ -98,6 +98,7 @@ fun RankDomainMiniGrid(
                     Spacer(Modifier.height(4.dp))
                     RankCrest(
                         tier = domain.tier,
+                        contentDescription = RankLabels.tier(domain.tier, isVi),
                         modifier = Modifier
                             .width(18.dp)
                             .height(14.dp),

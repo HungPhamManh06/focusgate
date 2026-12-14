@@ -61,7 +61,7 @@ export function RankAchievementCard({
   return (
     <article
       className={cn(
-        "relative flex h-full flex-col overflow-hidden rounded-[16px] border bg-surface p-4 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm",
+        "relative flex h-full flex-col overflow-hidden rounded-[16px] border bg-surface/90 p-4 backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:shadow-sm active:scale-[0.99]",
         unlocked
           ? "border-success/35 bg-success-soft/15"
           : "border-line hover:border-accent/30",

@@ -36,7 +36,7 @@ export function PlannerGoalRewardsBar({
   return (
     <section
       aria-label={isVi ? "Phần thưởng mục tiêu hôm nay" : "Today's goal rewards"}
-      className="mt-4 rounded-2xl border border-line bg-surface px-4 py-3.5 sm:px-5"
+      className="mt-4 rounded-2xl border border-line bg-surface/90 px-4 py-3.5 backdrop-blur-md sm:px-5"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0 flex-1">
@@ -78,7 +78,7 @@ export function PlannerGoalRewardsBar({
                 </span>
                 <span className="shrink-0 text-[10.5px] font-medium tabular-nums text-accent">
                   {spotlightQuest.progress}/{spotlightQuest.target}{" "}
-                  {rankMetricUnit(spotlightQuest.metric, isVi)} · +{spotlightQuest.xpReward} XP
+                  {rankMetricUnit(spotlightQuest.metric, isVi)} ({spotlightPct}%) · +{spotlightQuest.xpReward} XP
                 </span>
               </div>
               <Progress
