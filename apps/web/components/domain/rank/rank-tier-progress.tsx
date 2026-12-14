@@ -44,7 +44,14 @@ export function RankTierProgress({
         }
       />
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10.5px] text-muted">
-        <span className="tabular-nums">{safePercent}%</span>
+        <span className="inline-flex items-center gap-1.5 tabular-nums">
+          {safePercent}%
+          {safePercent >= 90 && safePercent < 100 && xpToNextTier !== null ? (
+            <span className="rounded-full border border-success/35 bg-success/10 px-1.5 py-px text-[9.5px] font-semibold text-success">
+              {isVi ? "Sắp thăng hạng!" : "Almost there!"}
+            </span>
+          ) : null}
+        </span>
         <span className="tabular-nums">
           {resolvedNextLabel === null || xpToNextTier === null
             ? isVi

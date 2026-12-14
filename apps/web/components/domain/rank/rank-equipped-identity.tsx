@@ -28,7 +28,16 @@ export function RankEquippedIdentity({
       <div className="mt-3 flex items-center gap-3">
         <span
           className="flex size-12 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-[20px]"
-          style={badge ? { color: badge.color } : undefined}
+          style={
+            badge
+              ? {
+                  color: badge.color,
+                  borderColor: `color-mix(in srgb, ${badge.color} 55%, transparent)`,
+                  boxShadow: `0 0 12px -3px color-mix(in srgb, ${badge.color} 45%, transparent)`,
+                }
+              : undefined
+          }
+          title={badge ? (isVi && badge.titleVi ? badge.titleVi : badge.title) : undefined}
           aria-hidden
         >
           {badge ? badge.icon : "·"}

@@ -74,6 +74,13 @@ export function RankSeasonRecapSection({
               : "Finish each season to unlock its permanent Rank Frame around your Sidebar avatar."}
           </p>
         </div>
+        {completedSeasons.length > 0 && !equippedFrame ? (
+          <span className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-muted tabular-nums">
+            {isVi
+              ? `${completedSeasons.length} khung đã mở`
+              : `${completedSeasons.length} frame${completedSeasons.length === 1 ? "" : "s"} unlocked`}
+          </span>
+        ) : null}
         {equippedFrame ? (
           <div className="flex items-center gap-2">
             <span className="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 text-[11px] font-medium text-accent">
@@ -195,6 +202,7 @@ export function RankSeasonRecapSection({
                       size="sm"
                       variant={isEquipped ? "outline" : "primary"}
                       disabled={isPending}
+                      className="active:scale-95"
                       onClick={() => handleEquip(isEquipped ? null : season.seasonId)}
                     >
                       {isEquipped ? (

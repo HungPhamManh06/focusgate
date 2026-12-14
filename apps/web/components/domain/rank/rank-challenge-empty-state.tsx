@@ -1,4 +1,6 @@
-import { Target } from "lucide-react";
+import { ArrowRight, Target } from "lucide-react";
+import Link from "next/link";
+import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 
 /**
@@ -30,11 +32,16 @@ export function RankChallengeEmptyState({
         };
 
   return (
-    <EmptyState
-      icon={Target}
-      title={messages.title}
-      description={isVi ? messages.descriptionVi : messages.descriptionEn}
-      className="px-5 py-7"
-    />
+    <div className="flex flex-col items-center gap-3">
+      <EmptyState
+        icon={Target}
+        title={messages.title}
+        description={isVi ? messages.descriptionVi : messages.descriptionEn}
+        className="px-5 py-7"
+      />
+      <Link href="/tasks" className={buttonVariants({ variant: "outline", size: "sm" })}>
+        {isVi ? "Mở nhiệm vụ" : "Open tasks"} <ArrowRight className="size-3.5" />
+      </Link>
+    </div>
   );
 }

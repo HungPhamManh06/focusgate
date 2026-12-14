@@ -222,7 +222,7 @@ fun BedtimeArcCard(
                     }
                 }
 
-                val statusSubtitle = remember(enabled, isVi) {
+                val statusSubtitle = remember(enabled, isVi, minuteTick) {
                     if (!enabled) {
                         if (isVi) "Đang tắt" else "Off"
                     } else {
