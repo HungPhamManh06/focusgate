@@ -23,6 +23,7 @@ import { BrainDumpDrawer } from "@/components/shell/brain-dump-drawer";
 import { FloatingFocusPill } from "@/components/shell/floating-focus-pill";
 import { FocusHeaderRibbon } from "@/components/shell/focus-header-ribbon";
 import { KeyboardShortcuts } from "@/components/shell/keyboard-shortcuts";
+import { LiveSyncHeartbeat } from "@/components/shell/live-sync-heartbeat";
 import { NavigationProgress } from "@/components/shell/navigation-progress";
 import { NetworkStatusBanner } from "@/components/shell/network-status-banner";
 import { StickyScrollHeader } from "@/components/shell/sticky-scroll-header";
@@ -160,6 +161,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <BrainDumpDrawer />
           <AiAssistantDrawer />
           <FloatingFocusPill />
+          <LiveSyncHeartbeat />
           <KeyboardShortcuts />
 
           <MobileNav language={language} />

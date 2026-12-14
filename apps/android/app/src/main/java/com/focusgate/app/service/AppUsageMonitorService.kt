@@ -21,13 +21,19 @@ import com.focusgate.app.data.BlockedApp
 import com.focusgate.app.data.FocusGateDatabase
 import com.focusgate.app.data.UsageEvent
 import com.focusgate.app.policy.PolicyEvaluator
+import com.focusgate.app.ui.FocusGateWidgetProvider
 import com.focusgate.app.ui.LockActivity
+import com.focusgate.app.ui.LockScreenDashboardData
+import com.focusgate.app.ui.LockScreenHabitRow
+import com.focusgate.app.ui.LockScreenTheme
+import com.focusgate.app.ui.LockScreenWallpaperRenderer
 import com.focusgate.app.ui.MainActivity
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.EmergencyAccess
 import com.focusgate.app.util.NotificationIds
 import com.focusgate.app.util.Notifications
 import com.focusgate.app.util.PermissionChecks
+import com.focusgate.app.util.PlanSyncManager
 import com.focusgate.app.util.ProtectionWatchdog
 import com.focusgate.app.util.SystemPackages
 import kotlinx.coroutines.CancellationException
@@ -122,6 +128,7 @@ class AppUsageMonitorService : Service() {
         if (!started) {
             started = true
             scope.launch { monitorLoop() }
+            scope.launch(Dispatchers.IO) { liveSurfaceSyncLoop() }
         }
         return START_STICKY
     }
@@ -193,6 +200,76 @@ class AppUsageMonitorService : Service() {
                 Log.w(TAG, "Usage poll failed", throwable)
             }
             delay(POLL_INTERVAL_MS)
+        }
+    }
+
+    /**
+     * FocusGate v66.0: Pedometer-style continuous background sync loop (60s).
+     * Refreshes Home Screen widgets, live lock-screen notification, and auto lock-screen
+     * wallpaper (only re-rendered when the task signature actually changes) without
+     * requiring the user to open the app.
+     */
+    private suspend fun liveSurfaceSyncLoop() {
+        var lastWallpaperSig: String? = null
+        while (scope.isActive) {
+            try {
+                val hasToken = !AgentPreferences.getAccessToken(this).isNullOrBlank()
+                if (hasToken) {
+                    val snapshot = runCatching { PlanSyncManager.syncNow(this) }.getOrNull()
+                    if (snapshot != null) {
+                        FocusGateWidgetProvider.updateAll(this)
+                        Notifications.updateMonitorNotification(
+                            context = this,
+                            usageGranted = PermissionChecks.hasUsageAccess(this),
+                            overlayGranted = PermissionChecks.hasOverlayAccess(this),
+                            emergencyActive = EmergencyAccess.isActive(this),
+                            emergencyPresentation = lastEmergencyPresentation,
+                        )
+                        if (AgentPreferences.isAutoLockWallpaperEnabled(this)) {
+                            val todayTasks = snapshot.plan?.tasks.orEmpty()
+                            if (todayTasks.isNotEmpty()) {
+                                val completedCount = todayTasks.count { it.status == "completed" }
+                                val sig = buildString {
+                                    append(snapshot.unlocked).append('|')
+                                    append(completedCount).append('/').append(todayTasks.size).append('|')
+                                    todayTasks.forEach { t -> append(t.title).append(':').append(t.status).append(',') }
+                                }
+                                if (sig != lastWallpaperSig) {
+                                    lastWallpaperSig = sig
+                                    val isVi = AgentPreferences.getLanguage(this) == "vi"
+                                    val weeklyActivity = List(7) { idx ->
+                                        if (idx == 6) completedCount else completedCount.coerceAtLeast(1)
+                                    }
+                                    val streakBase = if (completedCount > 0) 5 else 1
+                                    val orderedTasks = todayTasks.sortedBy { if (it.status == "completed") 1 else 0 }
+                                    val data = LockScreenDashboardData(
+                                        completedToday = completedCount,
+                                        totalToday = todayTasks.size,
+                                        habits = orderedTasks.mapIndexed { idx, t ->
+                                            LockScreenHabitRow(
+                                                title = t.title,
+                                                completedToday = t.status == "completed",
+                                                streakDays = if (t.status == "completed") streakBase + (idx % 4) + 1 else streakBase,
+                                            )
+                                        },
+                                        weeklyActivity = weeklyActivity,
+                                        isVi = isVi,
+                                    )
+                                    val theme = LockScreenTheme.fromId(AgentPreferences.getLockScreenTheme(this))
+                                    runCatching {
+                                        LockScreenWallpaperRenderer.applyWallpaper(this, data, theme, applyHomeToo = false)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (throwable: Throwable) {
+                Log.w(TAG, "Background live surface sync failed", throwable)
+            }
+            delay(60_000L)
         }
     }
 

@@ -1,11 +1,13 @@
 "use client";
 
 import { Wifi, WifiOff } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 
 export function NetworkStatusBanner() {
   const isVi = useLocale() === "vi";
+  const router = useRouter();
   const [status, setStatus] = useState<"online" | "offline" | "reconnected">("online");
 
   useEffect(() => {
@@ -19,6 +21,7 @@ export function NetworkStatusBanner() {
     };
     const onOnline = () => {
       setStatus("reconnected");
+      router.refresh();
       timer = window.setTimeout(() => setStatus("online"), 3000);
     };
 
@@ -29,7 +32,7 @@ export function NetworkStatusBanner() {
       window.removeEventListener("offline", onOffline);
       window.removeEventListener("online", onOnline);
     };
-  }, []);
+  }, [router]);
 
   if (status === "online") return null;
 

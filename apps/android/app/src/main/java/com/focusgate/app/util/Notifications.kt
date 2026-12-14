@@ -11,6 +11,9 @@ import com.focusgate.app.R
 import com.focusgate.app.admin.EmergencyPresentationState
 import com.focusgate.app.admin.EmergencyStatusPresentation
 import com.focusgate.app.ui.MainActivity
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 object NotificationIds {
     const val CHANNEL_PROTECTION = "focusgate_protection"
@@ -39,6 +42,27 @@ object Notifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
+        val isVi = AgentPreferences.getLanguage(context) == "vi"
+        val planSummary = AgentPreferences.getPlanSummaryText(context)
+        val tasksPreview = AgentPreferences.getWidgetTasksPreview(context)
+        val focusRunning = AgentPreferences.isActiveFocusRunning(context)
+        val unlocked = AgentPreferences.isPlanUnlocked(context)
+        val lastSync = AgentPreferences.getLastSyncAt(context)
+        val timeSuffix = if (lastSync > 0L) {
+            val hhmm = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastSync))
+            if (isVi) " · Cập nhật $hhmm" else " · Synced $hhmm"
+        } else {
+            ""
+        }
+
+        val liveTitle = when {
+            !usageGranted || !overlayGranted -> context.getString(R.string.notification_title)
+            focusRunning -> if (isVi) "FocusGate · 🔴 Đang tập trung" else "FocusGate · 🔴 Focusing"
+            unlocked -> if (isVi) "FocusGate · 🔓 Cổng đã mở" else "FocusGate · 🔓 Gate Open"
+            planSummary.isNotBlank() -> "FocusGate · $planSummary"
+            else -> context.getString(R.string.notification_title)
+        }
+
         val text = when {
             !usageGranted -> context.getString(R.string.notification_usage_missing)
             !overlayGranted -> context.getString(R.string.notification_overlay_missing)
@@ -48,14 +72,16 @@ object Notifications {
                 emergencyPresentation.message
             emergencyActive || emergencyPresentation?.state == EmergencyPresentationState.EMERGENCY_ACTIVE ->
                 emergencyPresentation?.message ?: context.getString(R.string.notification_emergency_active)
-            else -> context.getString(R.string.notification_text)
+            tasksPreview.isNotBlank() -> "$tasksPreview$timeSuffix"
+            else -> "${context.getString(R.string.notification_text)}$timeSuffix"
         }
 
         return NotificationCompat.Builder(context, NotificationIds.CHANNEL_PROTECTION)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle(context.getString(R.string.notification_title))
+            .setContentTitle(liveTitle)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)

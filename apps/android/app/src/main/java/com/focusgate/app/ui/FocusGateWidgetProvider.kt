@@ -9,6 +9,9 @@ import android.content.Intent
 import android.widget.RemoteViews
 import com.focusgate.app.R
 import com.focusgate.app.util.AgentPreferences
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class FocusGateWidgetProvider : AppWidgetProvider() {
 
@@ -42,8 +45,14 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
             val views = RemoteViews(context.packageName, R.layout.widget_focusgate)
             val isVi = AgentPreferences.getLanguage(context) == "vi"
             val summary = AgentPreferences.getPlanSummaryText(context)
+            val lastSync = AgentPreferences.getLastSyncAt(context)
+            val syncTag = if (lastSync > 0L) {
+                " · " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastSync))
+            } else {
+                ""
+            }
             val preview = AgentPreferences.getWidgetTasksPreview(context)
-            views.setTextViewText(R.id.widget_status, summary)
+            views.setTextViewText(R.id.widget_status, "$summary$syncTag")
             views.setTextViewText(R.id.widget_tasks_preview, preview)
             val focusRunning = AgentPreferences.isActiveFocusRunning(context)
             views.setTextViewText(
