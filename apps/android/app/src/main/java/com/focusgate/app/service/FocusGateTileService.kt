@@ -48,6 +48,7 @@ class FocusGateTileService : TileService() {
                 isPaused = false,
             )
             com.focusgate.app.ui.FocusGateWidgetProvider.updateAll(this)
+            com.focusgate.app.ui.FocusGateStreakWidgetProvider.updateAll(this)
             scope.launch {
                 runCatching { PlanSyncManager.startRemoteFocusSession(this@FocusGateTileService, 25) }
             }
@@ -58,6 +59,7 @@ class FocusGateTileService : TileService() {
             AgentPreferences.setActiveFocusEndsAt(this, 0L)
             Notifications.cancelLiveFocusNotification(this)
             com.focusgate.app.ui.FocusGateWidgetProvider.updateAll(this)
+            com.focusgate.app.ui.FocusGateStreakWidgetProvider.updateAll(this)
             if (!sessionId.isNullOrBlank()) {
                 scope.launch {
                     runCatching {
@@ -77,7 +79,9 @@ class FocusGateTileService : TileService() {
         val tile = qsTile ?: return
         val isVi = AgentPreferences.getLanguage(this) == "vi"
         val focusing = AgentPreferences.isActiveFocusRunning(this)
-        val locked = AgentPreferences.isMonitorEnabled(this) && !AgentPreferences.isPlanUnlocked(this)
+        val unlocked = AgentPreferences.isPlanUnlocked(this)
+        val locked = AgentPreferences.isMonitorEnabled(this) && !unlocked
+        val summary = AgentPreferences.getPlanSummaryText(this).take(18)
         val remainingMin = ((AgentPreferences.getActiveFocusEndsAt(this) - System.currentTimeMillis()) / 60_000L)
             .coerceAtLeast(1L)
         tile.state = when {
@@ -85,16 +89,16 @@ class FocusGateTileService : TileService() {
             locked -> Tile.STATE_ACTIVE
             else -> Tile.STATE_INACTIVE
         }
-        tile.label = if (focusing) {
-            if (isVi) "FocusGate · Tập trung" else "FocusGate · Focusing"
-        } else {
-            "FocusGate"
+        tile.label = when {
+            focusing -> if (isVi) "⚡ Focus · ${remainingMin}p" else "⚡ Focus · ${remainingMin}m"
+            unlocked -> if (isVi) "FocusGate · Mở" else "FocusGate · Open"
+            else -> "FocusGate"
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
-                focusing -> if (isVi) "Còn ${remainingMin}p · Đang khóa" else "${remainingMin}m left · Locked"
-                locked -> if (isVi) "Cổng đang khóa" else "Gate Locked"
-                else -> if (isVi) "Chạm để Focus 25p" else "Tap for 25m Focus"
+                focusing -> if (isVi) "Chạm để hoàn thành" else "Tap to complete"
+                locked -> if (summary.isNotBlank()) "🔒 $summary" else if (isVi) "🔒 Chạm Focus 25p" else "🔒 Tap 25m Focus"
+                else -> if (isVi) "✓ Chạm Focus 25p" else "✓ Tap 25m Focus"
             }
         }
         tile.updateTile()

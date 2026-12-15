@@ -148,6 +148,7 @@ fun HomeScreen(
     onOpenSetup: () -> Unit,
     openAddTaskOnLaunch: Boolean = false,
     startQuickFocusOnLaunch: Boolean = false,
+    openScratchpadOnLaunch: Boolean = false,
     themePreset: String = "auto",
     onThemePresetChange: (String) -> Unit = {},
 ) {
@@ -194,7 +195,12 @@ fun HomeScreen(
     var showSanctuaryFullscreen by remember { mutableStateOf(false) }
     var showQuickStatsSheet by remember { mutableStateOf(false) }
     var showSoundscapeSheet by remember { mutableStateOf(false) }
-    var showScratchpadSheet by remember { mutableStateOf(false) }
+    var showScratchpadSheet by remember { mutableStateOf(openScratchpadOnLaunch) }
+    LaunchedEffect(openScratchpadOnLaunch) {
+        if (openScratchpadOnLaunch) {
+            showScratchpadSheet = true
+        }
+    }
     var showChillSheet by remember { mutableStateOf(false) }
     var showThemePickerSheet by remember { mutableStateOf(false) }
     var showLockScreenThemeSheet by remember { mutableStateOf(false) }

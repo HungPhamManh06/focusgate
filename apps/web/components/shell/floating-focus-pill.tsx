@@ -16,6 +16,7 @@ import {
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { DEBRIEF_STORAGE_KEY } from "@/components/domain/session-debrief-modal";
+import { broadcastFocusGateSync, LIVE_SYNC_CHANNEL } from "@/components/shell/live-sync-heartbeat";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
@@ -125,10 +126,25 @@ export function FloatingFocusPill() {
     };
 
     void load();
-    const poll = window.setInterval(load, 30_000);
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load();
+    }, 8_000);
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    let ch: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        ch = new BroadcastChannel(LIVE_SYNC_CHANNEL);
+        ch.onmessage = () => void load();
+      } catch {
+        ch = null;
+      }
+    }
     return () => {
       cancelled = true;
       window.clearInterval(poll);
+      window.removeEventListener("focus", onFocus);
+      ch?.close();
     };
   }, [pathname]);
 
@@ -239,6 +255,8 @@ export function FloatingFocusPill() {
       if (!res.ok) {
         setSession(prev);
         toast.push("error", isVi ? "Không thể cập nhật phiên." : "Could not update session.");
+      } else {
+        broadcastFocusGateSync();
       }
     } catch {
       setSession(prev);
@@ -274,6 +292,7 @@ export function FloatingFocusPill() {
         // Ignore storage errors
       }
       setSession(null);
+      broadcastFocusGateSync();
       toast.push("success", isVi ? "Đã hoàn thành phiên tập trung." : "Focus session completed.");
       router.refresh();
     } finally {
@@ -285,24 +304,27 @@ export function FloatingFocusPill() {
     const pip = (window as DocumentPiPWindow).documentPictureInPicture;
     if (!pip || !session) return;
     try {
-      const pipWin = await pip.requestWindow({ width: 280, height: 112 });
+      const pipWin = await pip.requestWindow({ width: 310, height: 156 });
       const doc = pipWin.document;
+      const accentHex =
+        getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#86efac";
       doc.body.style.margin = "0";
-      doc.body.style.background = "#181113";
-      doc.body.style.color = "#f5eeee";
+      doc.body.style.background = "#101214";
+      doc.body.style.color = "#f5f5f4";
       doc.body.style.fontFamily = "system-ui, -apple-system, sans-serif";
       doc.body.style.display = "flex";
       doc.body.style.flexDirection = "column";
-      doc.body.style.justifyContent = "center";
-      doc.body.style.alignItems = "center";
+      doc.body.style.justifyContent = "space-between";
+      doc.body.style.padding = "12px 14px";
+      doc.body.style.boxSizing = "border-box";
       doc.body.style.height = "100vh";
+      doc.body.style.userSelect = "none";
 
       const titleEl = doc.createElement("div");
       titleEl.textContent = session.taskTitle || (isVi ? "Đang tập trung" : "Focusing");
       titleEl.style.fontSize = "12px";
-      titleEl.style.opacity = "0.75";
-      titleEl.style.marginBottom = "4px";
-      titleEl.style.maxWidth = "240px";
+      titleEl.style.fontWeight = "600";
+      titleEl.style.opacity = "0.82";
       titleEl.style.overflow = "hidden";
       titleEl.style.textOverflow = "ellipsis";
       titleEl.style.whiteSpace = "nowrap";
@@ -310,17 +332,79 @@ export function FloatingFocusPill() {
       const clockEl = doc.createElement("div");
       clockEl.style.fontSize = "38px";
       clockEl.style.fontWeight = "700";
+      clockEl.style.lineHeight = "1.05";
       clockEl.style.fontVariantNumeric = "tabular-nums";
       let localSec = elapsedSec;
-      clockEl.textContent = formatClock(localSec);
+      let localPaused = isPaused;
+      const renderClock = () => {
+        const displaySec = isOpenEnded ? localSec : Math.max(0, totalSec - localSec);
+        clockEl.textContent = formatClock(displaySec);
+      };
+      renderClock();
+
+      const trackEl = doc.createElement("div");
+      trackEl.style.height = "4px";
+      trackEl.style.borderRadius = "999px";
+      trackEl.style.background = "rgba(255,255,255,0.12)";
+      trackEl.style.overflow = "hidden";
+      const barEl = doc.createElement("div");
+      barEl.style.height = "100%";
+      barEl.style.background = accentHex;
+      barEl.style.width = `${Math.min(100, Math.round((localSec / totalSec) * 100))}%`;
+      trackEl.appendChild(barEl);
+
+      const controlsEl = doc.createElement("div");
+      controlsEl.style.display = "flex";
+      controlsEl.style.gap = "8px";
+      controlsEl.style.marginTop = "6px";
+
+      const pauseBtn = doc.createElement("button");
+      pauseBtn.type = "button";
+      pauseBtn.textContent = localPaused
+        ? isVi
+          ? "▶ Tiếp tục"
+          : "▶ Resume"
+        : isVi
+          ? "⏸ Tạm dừng"
+          : "⏸ Pause";
+      pauseBtn.style.cssText =
+        "flex:1;border-radius:999px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#fff;padding:5px 10px;font-size:11.5px;font-weight:600;cursor:pointer;";
+      pauseBtn.onclick = () => {
+        localPaused = !localPaused;
+        pauseBtn.textContent = localPaused
+          ? isVi
+            ? "▶ Tiếp tục"
+            : "▶ Resume"
+          : isVi
+            ? "⏸ Tạm dừng"
+            : "⏸ Pause";
+        void togglePause();
+      };
+
+      const doneBtn = doc.createElement("button");
+      doneBtn.type = "button";
+      doneBtn.textContent = isVi ? "✓ Xong phiên" : "✓ Complete";
+      doneBtn.style.cssText = `flex:1;border-radius:999px;border:none;background:${accentHex};color:#08120c;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;`;
+      doneBtn.onclick = () => {
+        void quickComplete();
+        pipWin.close();
+      };
+
+      controlsEl.appendChild(pauseBtn);
+      controlsEl.appendChild(doneBtn);
 
       doc.body.appendChild(titleEl);
       doc.body.appendChild(clockEl);
+      doc.body.appendChild(trackEl);
+      doc.body.appendChild(controlsEl);
 
       const timer = pipWin.setInterval(() => {
-        if (!isPaused) {
+        if (!localPaused) {
           localSec += 1;
-          clockEl.textContent = formatClock(localSec);
+          renderClock();
+          if (!isOpenEnded) {
+            barEl.style.width = `${Math.min(100, Math.round((localSec / totalSec) * 100))}%`;
+          }
         }
       }, 1000);
       pipWin.addEventListener("pagehide", () => pipWin.clearInterval(timer));

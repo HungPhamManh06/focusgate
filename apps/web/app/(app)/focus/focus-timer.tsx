@@ -10,6 +10,7 @@ import {
   Maximize2,
   Minimize2,
   Pause,
+  PictureInPicture2,
   Play,
   RotateCcw,
   ShieldAlert,
@@ -47,6 +48,7 @@ import { FocusSanctuaryTools } from "@/components/domain/focus-sanctuary-tools";
 import { BREAK_AUTOSTART_STORAGE_KEY, BREAK_START_EVENT } from "./break-timer-card";
 import { INTENTION_STORAGE_KEY } from "./focus-intention-card";
 import { DEBRIEF_STORAGE_KEY } from "@/components/domain/session-debrief-modal";
+import { broadcastFocusGateSync } from "@/components/shell/live-sync-heartbeat";
 import type { SoundPreset } from "@/lib/domain/soundscapes";
 import { ProgressRing } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
@@ -130,6 +132,29 @@ export function FocusTimer({
   }
   const [activeSound, setActiveSound] = useState<SoundPreset>("off");
   const [clockStyle, setClockStyle] = useState<"dial" | "flip" | "minimal">("dial");
+  const [pipSupported, setPipSupported] = useState(false);
+  const [pipActive, setPipActive] = useState(false);
+  const pipDomRef = useRef<{
+    win: Window;
+    clockEl: HTMLDivElement;
+    subEl: HTMLDivElement;
+    barEl: HTMLDivElement;
+    pauseBtn: HTMLButtonElement;
+  } | null>(null);
+
+  useEffect(() => {
+    setPipSupported(
+      typeof window !== "undefined" &&
+        "documentPictureInPicture" in window,
+    );
+    return () => {
+      try {
+        pipDomRef.current?.win.close();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
 
   // FocusGate 25.0: Press 'Z' to toggle Zen Focus mode anytime (outside inputs)
   useEffect(() => {
@@ -295,6 +320,12 @@ export function FocusTimer({
         onToast: (tone, msg) => {
           toast.push(tone, msg);
           if (tone === "success") {
+            broadcastFocusGateSync();
+            try {
+              pipDomRef.current?.win.close();
+            } catch {
+              // ignore
+            }
             if (options?.startBreakMinutes) {
               try {
                 window.sessionStorage.setItem(
@@ -401,6 +432,7 @@ export function FocusTimer({
         setOptimisticSession(prev);
         toast.push("error", result.error);
       } else if (result.status) {
+        broadcastFocusGateSync();
         setOptimisticSession({
           status: result.status,
           pausedAt: result.pausedAt ?? null,
@@ -419,6 +451,144 @@ export function FocusTimer({
   togglePauseResumeRef.current = () => {
     void togglePauseResume();
   };
+  const endSessionRef = useRef<() => void>(() => {});
+  endSessionRef.current = () => {
+    endSession();
+  };
+
+  async function toggleFloatingPip() {
+    if (pipDomRef.current && !pipDomRef.current.win.closed) {
+      pipDomRef.current.win.close();
+      pipDomRef.current = null;
+      setPipActive(false);
+      return;
+    }
+    const pipApi = (
+      window as Window & {
+        documentPictureInPicture?: {
+          requestWindow: (opts: { width: number; height: number }) => Promise<Window>;
+        };
+      }
+    ).documentPictureInPicture;
+    if (!pipApi) return;
+    try {
+      const pipWin = await pipApi.requestWindow({ width: 316, height: 162 });
+      const doc = pipWin.document;
+      const accentHex =
+        getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#86efac";
+      doc.body.style.margin = "0";
+      doc.body.style.background = "#101214";
+      doc.body.style.color = "#f5f5f4";
+      doc.body.style.fontFamily = "system-ui, -apple-system, sans-serif";
+      doc.body.style.display = "flex";
+      doc.body.style.flexDirection = "column";
+      doc.body.style.justifyContent = "space-between";
+      doc.body.style.padding = "12px 14px";
+      doc.body.style.boxSizing = "border-box";
+      doc.body.style.height = "100vh";
+      doc.body.style.userSelect = "none";
+
+      const titleEl = doc.createElement("div");
+      titleEl.textContent = session.taskTitle || (isVi ? "Tập trung tự do" : "Free focus");
+      titleEl.style.cssText =
+        "font-size:12px;font-weight:600;opacity:0.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
+
+      const clockRow = doc.createElement("div");
+      clockRow.style.cssText = "display:flex;align-items:baseline;justify-content:space-between;gap:8px;";
+
+      const clockEl = doc.createElement("div");
+      clockEl.textContent = timerState.clockDisplay;
+      clockEl.style.cssText =
+        "font-size:38px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;";
+
+      const subEl = doc.createElement("div");
+      subEl.textContent = `${Math.round(timerState.ringProgress)}%`;
+      subEl.style.cssText =
+        "font-size:11.5px;font-weight:600;opacity:0.65;font-variant-numeric:tabular-nums;";
+
+      clockRow.appendChild(clockEl);
+      clockRow.appendChild(subEl);
+
+      const trackEl = doc.createElement("div");
+      trackEl.style.cssText =
+        "height:4px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;";
+      const barEl = doc.createElement("div");
+      barEl.style.cssText = `height:100%;background:${accentHex};width:${Math.min(100, Math.round(timerState.ringProgress))}%;transition:width 0.4s ease;`;
+      trackEl.appendChild(barEl);
+
+      const controlsEl = doc.createElement("div");
+      controlsEl.style.cssText = "display:flex;gap:8px;margin-top:6px;";
+
+      const pauseBtn = doc.createElement("button");
+      pauseBtn.type = "button";
+      pauseBtn.textContent = timerState.isPaused
+        ? isVi
+          ? "▶ Tiếp tục"
+          : "▶ Resume"
+        : isVi
+          ? "⏸ Tạm dừng"
+          : "⏸ Pause";
+      pauseBtn.style.cssText =
+        "flex:1;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;padding:5px 10px;font-size:11.5px;font-weight:600;cursor:pointer;";
+      pauseBtn.onclick = () => togglePauseResumeRef.current();
+
+      const doneBtn = doc.createElement("button");
+      doneBtn.type = "button";
+      doneBtn.textContent = isVi ? "✓ Kết thúc" : "✓ Finish";
+      doneBtn.style.cssText = `flex:1;border-radius:999px;border:none;background:${accentHex};color:#08120c;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;`;
+      doneBtn.onclick = () => {
+        window.focus();
+        endSessionRef.current();
+      };
+
+      controlsEl.appendChild(pauseBtn);
+      controlsEl.appendChild(doneBtn);
+
+      doc.body.appendChild(titleEl);
+      doc.body.appendChild(clockRow);
+      doc.body.appendChild(trackEl);
+      doc.body.appendChild(controlsEl);
+
+      pipDomRef.current = { win: pipWin, clockEl, subEl, barEl, pauseBtn };
+      setPipActive(true);
+      pipWin.addEventListener("pagehide", () => {
+        pipDomRef.current = null;
+        setPipActive(false);
+      });
+    } catch {
+      // Ignored if dismissed or unsupported
+    }
+  }
+
+  useEffect(() => {
+    const dom = pipDomRef.current;
+    if (!dom || dom.win.closed) return;
+    dom.clockEl.textContent = timerState.clockDisplay;
+    dom.subEl.textContent = `${Math.round(timerState.ringProgress)}%`;
+    dom.barEl.style.width = `${Math.min(100, Math.round(timerState.ringProgress))}%`;
+    dom.pauseBtn.textContent = timerState.isPaused
+      ? isVi
+        ? "▶ Tiếp tục"
+        : "▶ Resume"
+      : isVi
+        ? "⏸ Tạm dừng"
+        : "⏸ Pause";
+  }, [timerState.clockDisplay, timerState.ringProgress, timerState.isPaused, isVi]);
+
+  useEffect(() => {
+    if (!pipSupported) return;
+    const onPipKey = (event: KeyboardEvent) => {
+      if ((event.key === "p" || event.key === "P") && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        const target = event.target as HTMLElement | null;
+        const tag = target?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable) return;
+        event.preventDefault();
+        void toggleFloatingPip();
+      }
+    };
+    window.addEventListener("keydown", onPipKey);
+    return () => window.removeEventListener("keydown", onPipKey);
+  });
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -546,6 +716,30 @@ export function FocusTimer({
             <Columns2 className="size-3.5" />
             {isVi ? "Chia đôi" : "Split-View"}
           </button>
+          {pipSupported ? (
+            <button
+              type="button"
+              onClick={() => void toggleFloatingPip()}
+              title={isVi ? "Tách đồng hồ nổi luôn hiển thị (Phím P)" : "Pop out Always-on-Top HUD (Key P)"}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+                pipActive
+                  ? "border-accent bg-accent-soft text-accent"
+                  : zenMode
+                    ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
+                    : "border-line bg-surface-2 text-ink hover:border-accent/40 hover:text-accent",
+              )}
+            >
+              <PictureInPicture2 className="size-3.5" />
+              {pipActive
+                ? isVi
+                  ? "Đang nổi"
+                  : "Floating"
+                : isVi
+                  ? "Cửa sổ nổi"
+                  : "Float HUD"}
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => setZenMode((prev) => !prev)}

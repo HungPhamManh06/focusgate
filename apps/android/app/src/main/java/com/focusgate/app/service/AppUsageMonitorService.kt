@@ -6,8 +6,10 @@ import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
@@ -42,11 +44,13 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Foreground monitor for Personal Strict Mode.
@@ -98,10 +102,41 @@ class AppUsageMonitorService : Service() {
     @Volatile
     private var lastEmergencyPresentation: EmergencyStatusPresentation? = null
 
+    @Volatile
+    private var screenInteractive = true
+    private val screenWakeChannel = Channel<Unit>(Channel.CONFLATED)
+    private val syncWakeChannel = Channel<Unit>(Channel.CONFLATED)
+    private var screenReceiverRegistered = false
+
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenInteractive = false
+                }
+                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                    screenInteractive = true
+                    screenWakeChannel.trySend(Unit)
+                    syncWakeChannel.trySend(Unit)
+                }
+            }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         overlayController = BlockOverlayController(this)
         isRunning = true
+        screenInteractive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
+        runCatching {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            }
+            registerReceiver(screenStateReceiver, filter)
+            screenReceiverRegistered = true
+        }
         deviceEssential = SystemPackages.deviceEssential(this)
         lastUsageGranted = PermissionChecks.hasUsageAccess(this)
         lastOverlayGranted = PermissionChecks.hasOverlayAccess(this)
@@ -143,6 +178,10 @@ class AppUsageMonitorService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        if (screenReceiverRegistered) {
+            runCatching { unregisterReceiver(screenStateReceiver) }
+            screenReceiverRegistered = false
+        }
         appliedBlockedPackages = emptySet()
         appliedExemptPackages = emptySet()
         hideOverlayNow()
@@ -193,6 +232,22 @@ class AppUsageMonitorService : Service() {
 
     private suspend fun monitorLoop() {
         while (scope.isActive) {
+            if (!screenInteractive) {
+                if (wasUsable) {
+                    val now = System.currentTimeMillis()
+                    hideOverlay()
+                    closeOpenEvent(now)
+                    activeActivities.clear()
+                    foregroundPackage = null
+                    lastEventTimestamp = now
+                    lastShownBlockFor = null
+                    wasUsable = false
+                }
+                withTimeoutOrNull(5_000L) {
+                    screenWakeChannel.receive()
+                }
+                continue
+            }
             try {
                 pollUsage()
             } catch (cancelled: CancellationException) {
@@ -271,7 +326,10 @@ class AppUsageMonitorService : Service() {
             } catch (throwable: Throwable) {
                 Log.w(TAG, "Background live surface sync failed", throwable)
             }
-            delay(60_000L)
+            val nextSyncWaitMs = if (screenInteractive) 60_000L else 15 * 60_000L
+            withTimeoutOrNull(nextSyncWaitMs) {
+                syncWakeChannel.receive()
+            }
         }
     }
 
