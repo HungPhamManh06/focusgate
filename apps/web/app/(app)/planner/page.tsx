@@ -47,6 +47,7 @@ import { CapacityForecastRing } from "./capacity-forecast-ring";
 import { CopyPlanMarkdownButton } from "./copy-plan-markdown-button";
 import { DayEndCountdownPill } from "./day-end-countdown-pill";
 import { DeadlineMiniCalendar } from "./deadline-mini-calendar";
+import { PersonalDayPresetsCard } from "./personal-day-presets-card";
 import { PlanTaskRow } from "./plan-task-row";
 import { PlannerCapacityBar } from "./planner-capacity-bar";
 import { PlannerModeSwitcher } from "./planner-mode-switcher";
@@ -241,6 +242,9 @@ export default async function PlannerPage() {
         }
         todayPanel={
           <>
+      {!plan || plan.status === "draft" || plan.status === "active" ? (
+        <PersonalDayPresetsCard />
+      ) : null}
       {!plan ? (
         <div className="mt-7 grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           <Card className="overflow-hidden">

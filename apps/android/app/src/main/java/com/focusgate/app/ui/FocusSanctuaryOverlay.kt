@@ -1,6 +1,9 @@
 package com.focusgate.app.ui
 
 import android.app.Activity
+import android.app.NotificationManager
+import android.content.Intent
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -81,12 +84,19 @@ fun FocusSanctuaryOverlay(
     var flipClockMode by remember { mutableStateOf(false) }
     var breakMode by remember { mutableStateOf(false) }
     var breakEndsAtMs by remember { mutableLongStateOf(0L) }
+    var dndActive by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         val window = (context as? Activity)?.window
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            runCatching {
+                val nm = context.getSystemService(NotificationManager::class.java)
+                if (nm != null && nm.isNotificationPolicyAccessGranted && dndActive) {
+                    nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                }
+            }
         }
     }
 
@@ -481,6 +491,41 @@ fun FocusSanctuaryOverlay(
                                 },
                                 color = if (breakMode) accent else Color(0xFFFAF7F5),
                                 fontWeight = if (breakMode) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val nm = context.getSystemService(NotificationManager::class.java)
+                                if (nm != null && nm.isNotificationPolicyAccessGranted) {
+                                    val next = !dndActive
+                                    runCatching {
+                                        nm.setInterruptionFilter(
+                                            if (next) {
+                                                NotificationManager.INTERRUPTION_FILTER_PRIORITY
+                                            } else {
+                                                NotificationManager.INTERRUPTION_FILTER_ALL
+                                            },
+                                        )
+                                        dndActive = next
+                                    }
+                                } else {
+                                    runCatching {
+                                        val intent = Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).apply {
+                                            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                        }
+                                        context.startActivity(intent)
+                                    }
+                                }
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (dndActive) accent.copy(alpha = 0.24f) else Color.Transparent),
+                        ) {
+                            Text(
+                                text = if (dndActive) "🔕 DND ✓" else "🔕 DND",
+                                color = if (dndActive) accent else Color(0xFFFAF7F5),
+                                fontWeight = if (dndActive) FontWeight.Bold else FontWeight.Medium,
                             )
                         }
                     }

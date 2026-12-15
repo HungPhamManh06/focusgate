@@ -80,7 +80,8 @@ fun BlockOverlayContent(
     var confirmEmergency by remember { mutableStateOf(false) }
     var countdownSeconds by remember { mutableIntStateOf(30) }
     var breathPauseActive by remember { mutableStateOf(false) }
-    var breathPauseLeft by remember { mutableIntStateOf(10) }
+    var breathPauseLeft by remember { mutableIntStateOf(30) }
+    var breathCompleted by remember { mutableStateOf(false) }
     var impulseTag by remember { mutableStateOf<String?>(null) }
     var typedPledge by remember { mutableStateOf("") }
     val requiredPledge = if (isVi) "Toi chon xao nhang" else "I choose distraction"
@@ -110,12 +111,19 @@ fun BlockOverlayContent(
 
     LaunchedEffect(breathPauseActive) {
         if (breathPauseActive) {
-            breathPauseLeft = 10
+            breathCompleted = false
+            breathPauseLeft = 30
             while (breathPauseLeft > 0) {
                 delay(1_000L)
                 breathPauseLeft -= 1
+                val elapsed = 30 - breathPauseLeft
+                if (elapsed % 9 == 0 && breathPauseLeft > 0) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
             }
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             breathPauseActive = false
+            breathCompleted = true
         }
     }
 
@@ -362,22 +370,25 @@ fun BlockOverlayContent(
             ) {
                 Text(
                     text = if (breathPauseActive) {
-                        val phaseText = if (breathScale >= 0.93f) {
-                            if (isVi) "Hít vào chậm…" else "Inhale slowly…"
-                        } else {
-                            if (isVi) "Thở ra nhẹ…" else "Exhale gently…"
+                        val cyclePos = (30 - breathPauseLeft) % 9
+                        val phaseText = when {
+                            cyclePos < 2 -> if (isVi) "Hít vào mũi (2s)…" else "Inhale nose (2s)…"
+                            cyclePos < 3 -> if (isVi) "Hít bồi thêm (1s)…" else "Top-up inhale (1s)…"
+                            else -> if (isVi) "Thở dài chậm (6s)…" else "Long slow exhale (6s)…"
                         }
                         "🌬️ $phaseText (${breathPauseLeft}s)"
+                    } else if (breathCompleted) {
+                        if (isVi) "✓ Đã cắt cơn bốc đồng · Quay lại làm việc nhé!" else "✓ Impulse calmed · Ready to refocus!"
                     } else {
-                        if (isVi) "🌬️ Hít thở 10 giây cắt cơn lướt" else "🌬️ 10-Second Mindful Breath"
+                        if (isVi) "🌬️ Thở dài 2-1-6 (30s) cắt cơn lướt mạng" else "🌬️ 30s Physiological Sigh (Break Impulse)"
                     },
-                    color = if (breathPauseActive) overlayAccent else Color(0xFFFAF7F5),
-                    fontWeight = if (breathPauseActive) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (breathPauseActive || breathCompleted) overlayAccent else Color(0xFFFAF7F5),
+                    fontWeight = if (breathPauseActive || breathCompleted) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
             if (breathPauseActive) {
                 androidx.compose.material3.LinearProgressIndicator(
-                    progress = { (10 - breathPauseLeft).toFloat() / 10f },
+                    progress = { (30 - breathPauseLeft).toFloat() / 30f },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 6.dp)

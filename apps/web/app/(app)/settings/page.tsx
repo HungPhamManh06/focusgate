@@ -1,4 +1,5 @@
 import { AvatarUploadCard } from "@/components/domain/avatar-upload-card";
+import { PersonalBackupCard } from "@/components/domain/personal-backup-card";
 import { ThemePreviewPicker } from "@/components/domain/theme-preview-picker";
 import { V5IntegrationsCard } from "@/components/domain/v5-integrations-card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -51,12 +52,15 @@ export default async function SettingsPage() {
           />
         }
         integrationsPanel={
-          <V5IntegrationsCard
-            initialCalendarIcsUrl={settings.calendarIcsUrl}
-            initialCalendarAutoLock={settings.calendarAutoLock}
-            initialDiscordWebhookUrl={settings.discordWebhookUrl}
-            initialTelegramChatId={settings.telegramChatId}
-          />
+          <>
+            <V5IntegrationsCard
+              initialCalendarIcsUrl={settings.calendarIcsUrl}
+              initialCalendarAutoLock={settings.calendarAutoLock}
+              initialDiscordWebhookUrl={settings.discordWebhookUrl}
+              initialTelegramChatId={settings.telegramChatId}
+            />
+            <PersonalBackupCard />
+          </>
         }
       />
     </div>
