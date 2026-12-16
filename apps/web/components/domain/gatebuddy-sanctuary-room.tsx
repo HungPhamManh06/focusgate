@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Check, ShoppingBag, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type RobotMood } from "@/components/ui/ai-robot-avatar";
@@ -20,7 +21,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
-import { GateBuddyRoomDiorama } from "./gatebuddy-room-diorama";
+const GateBuddyRoomDiorama = dynamic(
+  () => import("./gatebuddy-room-diorama").then((m) => m.GateBuddyRoomDiorama),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="flex h-[400px] w-full items-center justify-center rounded-2xl border border-white/10 bg-[#06091b] text-xs text-white/60 sm:h-[460px] lg:h-[500px]">
+        ✨ Đang dựng không gian 3D Chill Corner...
+      </div>
+    ),
+  },
+);
 
 function slotLabel(slot: RoomDecorItem["slot"], isVi: boolean): string {
   if (slot === "desk") return isVi ? "Trên bàn gỗ" : "On desk";
