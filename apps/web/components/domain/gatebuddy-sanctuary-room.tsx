@@ -125,8 +125,8 @@ export function GateBuddySanctuaryRoom({
           </CardTitle>
           <p className="mt-0.5 text-[11.5px] text-muted">
             {isVi
-              ? "Mỗi món đồ bạn mua sẽ xuất hiện thành vật phẩm thật ngay trong phòng học của GateBuddy."
-              : "Every item you unlock appears as a real animated object inside GateBuddy's cozy study room."}
+              ? "Căn phòng 3D của bạn với bàn học 2 màn hình, giường ngủ, góc tập tạ & GateBuddy tự do di chuyển. Chạm vào sàn để gọi Buddy lại gần!"
+              : "Your 3D Chill Corner room with dual-monitor desk, bed, home gym & roaming GateBuddy. Click the floor to summon Buddy!"}
           </p>
         </div>
 
@@ -153,7 +153,7 @@ export function GateBuddySanctuaryRoom({
       </CardHeader>
 
       <CardContent className="space-y-3 pt-2">
-        {/* Realistic 2.5D Illustrated Study Room Diorama */}
+        {/* True 3D Isometric Chill Corner Room Canvas */}
         <div className="relative">
           <GateBuddyRoomDiorama
             activeDecorIds={state.activeDecorIds}

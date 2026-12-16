@@ -1,6 +1,11 @@
 "use client";
 
-import { InteractiveGateBuddy, type RobotMood } from "@/components/ui/ai-robot-avatar";
+import { CloudRain, MoonStar, Snowflake, Sun } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { type RobotMood } from "@/components/ui/ai-robot-avatar";
+import { cn } from "@/lib/utils";
+
+type WeatherMode = "sunset" | "rain" | "snow" | "galaxy";
 
 interface GateBuddyRoomDioramaProps {
   activeDecorIds: string[];
@@ -10,6 +15,40 @@ interface GateBuddyRoomDioramaProps {
   onBuddyInteract?: () => void;
 }
 
+interface Vec2 {
+  x: number;
+  y: number;
+}
+
+interface BuddyState {
+  x: number; // room grid 0..10
+  y: number; // room grid 0..10
+  tx: number;
+  ty: number;
+  waitTimer: number;
+  hopPhase: number;
+  heartTimer: number;
+  bubble: string | null;
+  bubbleTimer: number;
+}
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  len: number;
+  alpha: number;
+}
+
+const WAYPOINTS: Array<{ x: number; y: number; msgVi: string; msgEn: string }> = [
+  { x: 4.8, y: 3.3, msgVi: "Cố lên bạn ơi! 💻", msgEn: "You got this! 💻" },
+  { x: 7.4, y: 6.4, msgVi: "Làm vài hiệp tạ nào! 💪", msgEn: "Gym break time! 💪" },
+  { x: 6.8, y: 2.5, msgVi: "Ngoài cửa sổ đẹp quá ✨", msgEn: "Cozy view outside ✨" },
+  { x: 3.2, y: 6.8, msgVi: "Ngủ đủ giấc nha 🌙", msgEn: "Rest well tonight 🌙" },
+  { x: 5.2, y: 5.5, msgVi: "Mình đang tuần tra phòng 🤖", msgEn: "Patrolling the room 🤖" },
+];
+
 export function GateBuddyRoomDiorama({
   activeDecorIds,
   buddyMood,
@@ -17,497 +56,715 @@ export function GateBuddyRoomDiorama({
   isVi,
   onBuddyInteract,
 }: GateBuddyRoomDioramaProps) {
-  const hasBonsai = activeDecorIds.includes("bonsai");
-  const hasMatcha = activeDecorIds.includes("matcha");
-  const hasNeon = activeDecorIds.includes("neon");
-  const hasRain = activeDecorIds.includes("rain");
-  const hasCat = activeDecorIds.includes("cat");
-  const hasDualScreen = activeDecorIds.includes("dualscreen");
-  const hasTrophy = activeDecorIds.includes("trophy");
-  const hasGalaxy = activeDecorIds.includes("galaxy");
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [weather, setWeather] = useState<WeatherMode>(() => {
+    if (activeDecorIds.includes("galaxy")) return "galaxy";
+    if (activeDecorIds.includes("rain")) return "rain";
+    return "sunset";
+  });
+
+  // Sync weather automatically if user toggles Rain or Galaxy decor in shop
+  useEffect(() => {
+    if (activeDecorIds.includes("galaxy")) setWeather("galaxy");
+    else if (activeDecorIds.includes("rain")) setWeather("rain");
+  }, [activeDecorIds]);
+
+  const buddyRef = useRef<BuddyState>({
+    x: 5.4,
+    y: 5.4,
+    tx: 4.8,
+    ty: 3.3,
+    waitTimer: 1.4,
+    hopPhase: 0,
+    heartTimer: 0,
+    bubble: null,
+    bubbleTimer: 0,
+  });
+
+  const pointerTiltRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const weatherRef = useRef<WeatherMode>(weather);
+  weatherRef.current = weather;
+  const decorRef = useRef<string[]>(activeDecorIds);
+  decorRef.current = activeDecorIds;
+  const moodRef = useRef<RobotMood>(buddyMood);
+  moodRef.current = buddyMood;
+  const stageRef = useRef<number>(buddyStageLevel);
+  stageRef.current = buddyStageLevel;
+  const isViRef = useRef<boolean>(isVi);
+  isViRef.current = isVi;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    // Weather particles
+    const particles: Particle[] = Array.from({ length: 46 }, () => ({
+      x: Math.random() * 900,
+      y: Math.random() * 440,
+      vx: -1.4 - Math.random() * 1.2,
+      vy: 3.2 + Math.random() * 3.5,
+      len: 8 + Math.random() * 10,
+      alpha: 0.25 + Math.random() * 0.55,
+    }));
+
+    let rafId = 0;
+    let lastTs = performance.now();
+
+    const W = 920;
+    const H = 430;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+
+    const tileW = 28;
+    const tileH = 14.5;
+
+    function getOrigin(): Vec2 {
+      return {
+        x: W * 0.5 + pointerTiltRef.current.x * 10,
+        y: 122 + pointerTiltRef.current.y * 6,
+      };
+    }
+
+    // True Isometric 3D projection: x goes down-right (along right wall), y goes down-left (along left wall), z goes UP
+    function iso(x: number, y: number, z = 0): Vec2 {
+      const origin = getOrigin();
+      return {
+        x: origin.x + (x - y) * tileW,
+        y: origin.y + (x + y) * tileH - z * 24,
+      };
+    }
+
+    function poly(pts: Vec2[], fill: string, stroke?: string, lineWidth = 1) {
+      if (!ctx) return;
+      ctx.beginPath();
+      ctx.moveTo(pts[0]!.x, pts[0]!.y);
+      for (let i = 1; i < pts.length; i += 1) {
+        ctx.lineTo(pts[i]!.x, pts[i]!.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+    }
+
+    // Draws an extruded 3D isometric box from (x, y, z) with dimensions (dx, dy, dz)
+    function drawBox(
+      x: number,
+      y: number,
+      z: number,
+      dx: number,
+      dy: number,
+      dz: number,
+      topColor: string,
+      leftColor: string,
+      rightColor: string,
+      strokeColor?: string,
+    ) {
+      // Top face (z + dz)
+      const t0 = iso(x, y, z + dz);
+      const t1 = iso(x + dx, y, z + dz);
+      const t2 = iso(x + dx, y + dy, z + dz);
+      const t3 = iso(x, y + dy, z + dz);
+
+      // Bottom visible corners
+      const b1 = iso(x + dx, y, z);
+      const b2 = iso(x + dx, y + dy, z);
+      const b3 = iso(x, y + dy, z);
+
+      // Left-front face (facing +y)
+      poly([t3, t2, b2, b3], leftColor, strokeColor, 0.7);
+      // Right-front face (facing +x)
+      poly([t1, t2, b2, b1], rightColor, strokeColor, 0.7);
+      // Top face
+      poly([t0, t1, t2, t3], topColor, strokeColor, 0.7);
+    }
+
+    const render = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      const t = now * 0.001;
+
+      const curWeather = weatherRef.current;
+      const curDecor = decorRef.current;
+      const hasNeon = curDecor.includes("neon");
+      const hasBonsai = curDecor.includes("bonsai");
+      const hasMatcha = curDecor.includes("matcha");
+      const hasCat = curDecor.includes("cat");
+      const hasTrophy = curDecor.includes("trophy");
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // 0. Atmospheric Deep Twilight Backdrop (Chill Corner Steam vibe)
+      const bgGrad = ctx.createRadialGradient(W * 0.52, H * 0.48, 40, W * 0.5, H * 0.5, 520);
+      if (curWeather === "galaxy") {
+        bgGrad.addColorStop(0, "#241345");
+        bgGrad.addColorStop(0.55, "#110a24");
+        bgGrad.addColorStop(1, "#070412");
+      } else if (curWeather === "rain") {
+        bgGrad.addColorStop(0, "#19213c");
+        bgGrad.addColorStop(0.55, "#0e1226");
+        bgGrad.addColorStop(1, "#070914");
+      } else if (curWeather === "snow") {
+        bgGrad.addColorStop(0, "#202344");
+        bgGrad.addColorStop(0.55, "#111328");
+        bgGrad.addColorStop(1, "#080917");
+      } else {
+        bgGrad.addColorStop(0, "#2c1744");
+        bgGrad.addColorStop(0.52, "#150b28");
+        bgGrad.addColorStop(1, "#090514");
+      }
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle floating outer glow halo behind the isometric room
+      const halo = ctx.createRadialGradient(W * 0.53, H * 0.48, 30, W * 0.53, H * 0.48, 290);
+      halo.addColorStop(0, curWeather === "rain" ? "rgba(56,189,248,0.22)" : "rgba(232,121,249,0.24)");
+      halo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, W, H);
+
+      const S = 10; // Room size 10 x 10
+      const wallH = 5.4;
+
+      // 1. Room Base Slab & Floor Shadow
+      const f0 = iso(0, 0, 0);
+      const f1 = iso(S, 0, 0);
+      const f2 = iso(S, S, 0);
+      const f3 = iso(0, S, 0);
+
+      // Outer floor drop shadow
+      const sh0 = iso(0.1, 0.1, -0.55);
+      const sh1 = iso(S + 0.2, 0.1, -0.55);
+      const sh2 = iso(S + 0.2, S + 0.2, -0.55);
+      const sh3 = iso(0.1, S + 0.2, -0.55);
+      poly([sh0, sh1, sh2, sh3], "rgba(0, 0, 0, 0.52)");
+
+      // Room Floor Thickness (3D floating diorama cut-out)
+      drawBox(0, 0, -0.45, S, S, 0.45, "#241b35", "#181026", "#130c1f");
+
+      // Hardwood Plank Floor Lines
+      for (let i = 1; i < S; i += 1) {
+        ctx.beginPath();
+        const pA = iso(i, 0, 0.01);
+        const pB = iso(i, S, 0.01);
+        ctx.moveTo(pA.x, pA.y);
+        ctx.lineTo(pB.x, pB.y);
+        ctx.strokeStyle = "rgba(10, 6, 18, 0.42)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      // 2. Back-Left Wall (along x=0, y: 0..S) & Back-Right Wall (along y=0, x: 0..S)
+      const wl0 = iso(0, 0, 0);
+      const wl1 = iso(0, S, 0);
+      const wl2 = iso(0, S, wallH);
+      const wl3 = iso(0, 0, wallH);
+      poly([wl0, wl1, wl2, wl3], hasNeon ? "#291c48" : "#251c42", "#3b2c63", 1);
+
+      const wr0 = iso(0, 0, 0);
+      const wr1 = iso(S, 0, 0);
+      const wr2 = iso(S, 0, wallH);
+      const wr3 = iso(0, 0, wallH);
+      poly([wr0, wr1, wr2, wr3], "#332250", "#46316b", 1);
+
+      // Thick 3D Coral-Pink Wall Top Caps (signature Chill Corner diorama rim!)
+      drawBox(-0.35, -0.35, 0, 0.35, S + 0.35, wallH, "#f3a2b2", "#201738", "#18112a");
+      drawBox(0, -0.35, 0, S + 0.35, 0.35, wallH, "#f7b2be", "#24193f", "#1d1433");
+
+      // 3. Large Glowing Panoramic Window on Back-Right Wall (y=0, x: 3.2..8.6, z: 1.5..4.6)
+      const wX1 = 3.4;
+      const wX2 = 8.6;
+      const wZ1 = 1.45;
+      const wZ2 = 4.6;
+      const wp0 = iso(wX1, 0.02, wZ2);
+      const wp1 = iso(wX2, 0.02, wZ2);
+      const wp2 = iso(wX2, 0.02, wZ1);
+      const wp3 = iso(wX1, 0.02, wZ1);
+
+      // Window outer frame
+      poly(
+        [iso(wX1 - 0.18, 0.01, wZ2 + 0.16), iso(wX2 + 0.18, 0.01, wZ2 + 0.16), iso(wX2 + 0.18, 0.01, wZ1 - 0.16), iso(wX1 - 0.18, 0.01, wZ1 - 0.16)],
+        "#4d3363",
+      );
+
+      // Window sky gradient
+      const winGrad = ctx.createLinearGradient(wp0.x, wp0.y, wp2.x, wp2.y);
+      if (curWeather === "galaxy") {
+        winGrad.addColorStop(0, "#1e1b4b");
+        winGrad.addColorStop(0.5, "#7e22ce");
+        winGrad.addColorStop(1, "#38bdf8");
+      } else if (curWeather === "rain") {
+        winGrad.addColorStop(0, "#1e3a5f");
+        winGrad.addColorStop(0.6, "#38bdf8");
+        winGrad.addColorStop(1, "#818cf8");
+      } else if (curWeather === "snow") {
+        winGrad.addColorStop(0, "#312e81");
+        winGrad.addColorStop(0.5, "#60a5fa");
+        winGrad.addColorStop(1, "#e0e7ff");
+      } else {
+        winGrad.addColorStop(0, "#f472b6");
+        winGrad.addColorStop(0.45, "#c084fc");
+        winGrad.addColorStop(1, "#60a5fa");
+      }
+      poly([wp0, wp1, wp2, wp3], winGrad as unknown as string);
+
+      // Stars/clouds inside window
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(wp0.x, wp0.y);
+      ctx.lineTo(wp1.x, wp1.y);
+      ctx.lineTo(wp2.x, wp2.y);
+      ctx.lineTo(wp3.x, wp3.y);
+      ctx.closePath();
+      ctx.clip();
+
+      if (curWeather === "galaxy" || curWeather === "sunset") {
+        for (let i = 0; i < 12; i += 1) {
+          const sx = wp0.x + ((i * 23) % 140);
+          const sy = wp0.y + ((i * 19) % 95);
+          const tw = 0.4 + 0.6 * Math.abs(Math.sin(t * 2 + i));
+          ctx.fillStyle = `rgba(255,255,255,${tw})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, i % 3 === 0 ? 1.8 : 1.1, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      if (curWeather === "rain" || curWeather === "snow") {
+        for (const p of particles) {
+          p.x += p.vx * (curWeather === "snow" ? 0.35 : 1);
+          p.y += p.vy * (curWeather === "snow" ? 0.32 : 1.15);
+          if (p.y > wp2.y + 30) {
+            p.y = wp0.y - 10;
+            p.x = wp0.x + Math.random() * 170;
+          }
+          if (curWeather === "rain") {
+            ctx.strokeStyle = `rgba(224,242,254,${p.alpha})`;
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x - 4, p.y + p.len);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = `rgba(255,255,255,${p.alpha})`;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 1.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+      ctx.restore();
+
+      // Window mullions (crossbars)
+      const wmTop = iso((wX1 + wX2) / 2, 0.03, wZ2);
+      const wmBot = iso((wX1 + wX2) / 2, 0.03, wZ1);
+      const wmL = iso(wX1, 0.03, (wZ1 + wZ2) / 2);
+      const wmR = iso(wX2, 0.03, (wZ1 + wZ2) / 2);
+      ctx.strokeStyle = "#4d3363";
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(wmTop.x, wmTop.y);
+      ctx.lineTo(wmBot.x, wmBot.y);
+      ctx.moveTo(wmL.x, wmL.y);
+      ctx.lineTo(wmR.x, wmR.y);
+      ctx.stroke();
+
+      // Volumetric Window Light Spill Across Floor! (signature Chill Corner magic)
+      const beamColor =
+        curWeather === "rain"
+          ? "rgba(56, 189, 248, 0.14)"
+          : curWeather === "snow"
+            ? "rgba(191, 219, 254, 0.15)"
+            : "rgba(232, 121, 249, 0.18)";
+      poly([iso(wX1, 0.1, 0.02), iso(wX2, 0.1, 0.02), iso(wX2 - 1.2, 6.4, 0.02), iso(wX1 - 1.8, 6.4, 0.02)], beamColor);
+
+      // 4. Wall Decor on Back-Left Wall (Bookshelves + Framed Poster + Neon Sign)
+      // Framed minimalist art poster (left side of back-left wall)
+      poly(
+        [iso(0.06, 6.6, 4.3), iso(0.06, 8.7, 4.3), iso(0.06, 8.7, 2.7), iso(0.06, 6.6, 2.7)],
+        "#1b1530",
+        "#6d5494",
+        2.4,
+      );
+      poly(
+        [iso(0.08, 6.9, 4.05), iso(0.08, 8.4, 4.05), iso(0.08, 8.4, 2.95), iso(0.08, 6.9, 2.95)],
+        "#312352",
+      );
+
+      // Two Floating Wooden Bookshelves packed with 3D Books above the desk!
+      const shelfLevels = [3.65, 2.65];
+      const bookColors = ["#f59e0b", "#38bdf8", "#a855f7", "#34d399", "#fb7185", "#fbbf24", "#60a5fa"];
+      shelfLevels.forEach((sz, sIdx) => {
+        drawBox(0.05, 1.0, sz, 0.55, 4.5, 0.14, "#5d406e", "#3c274a", "#2b1b36");
+        for (let b = 0; b < 9; b += 1) {
+          const by = 1.2 + b * 0.44;
+          const bh = 0.52 + ((b + sIdx * 2) % 3) * 0.14;
+          const col = bookColors[(b + sIdx * 3) % bookColors.length]!;
+          drawBox(0.08, by, sz + 0.14, 0.42, 0.34, bh, col, col, "#1e1633");
+        }
+      });
+
+      // Crystal Trophy on Top Shelf (when trophy decor active)
+      if (hasTrophy) {
+        drawBox(0.15, 5.1, 3.79, 0.34, 0.34, 0.18, "#d97706", "#b45309", "#78350f");
+        drawBox(0.18, 5.14, 3.97, 0.28, 0.28, 0.42, "#fef08a", "#facc15", "#eab308");
+      }
+
+      // Violet Neon Sign on Back-Left Wall (when neon decor active)
+      if (hasNeon) {
+        const np = iso(0.12, 7.65, 4.75);
+        ctx.save();
+        ctx.shadowColor = "#e879f9";
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = "#f5d0fe";
+        ctx.font = "700 12px monospace";
+        ctx.fillText("⚡ FOCUS", np.x - 24, np.y);
+        ctx.restore();
+      }
+
+      // 5. Desk Area Rug (under desk & boy)
+      poly([iso(0.4, 0.8, 0.02), iso(4.1, 0.8, 0.02), iso(4.1, 4.7, 0.02), iso(0.4, 4.7, 0.02)], "#382454", "#6d459e", 1.2);
+
+      // 6. Cozy 3D Study Desk (Back-Left corner: x 0.2..2.2, y 1.0..4.4)
+      // Desk legs
+      drawBox(0.3, 1.1, 0, 0.18, 0.18, 1.45, "#4a2c22", "#351e17", "#261510");
+      drawBox(1.85, 1.1, 0, 0.18, 0.18, 1.45, "#4a2c22", "#351e17", "#261510");
+      drawBox(0.3, 4.1, 0, 0.18, 0.18, 1.45, "#4a2c22", "#351e17", "#261510");
+      drawBox(1.85, 4.1, 0, 0.18, 0.18, 1.45, "#4a2c22", "#351e17", "#261510");
+      // Desk drawer cabinet
+      drawBox(0.3, 3.5, 0.1, 1.65, 0.8, 1.35, "#5c392d", "#452920", "#331d16");
+      // Desk tabletop
+      drawBox(0.2, 1.0, 1.45, 1.95, 3.45, 0.18, "#7d5140", "#59372a", "#42271d");
+
+      // Books & Open Notebook on the Desk!
+      drawBox(1.15, 3.65, 1.63, 0.65, 0.55, 0.14, "#fbbf24", "#d97706", "#b45309");
+      drawBox(1.22, 3.7, 1.77, 0.52, 0.45, 0.12, "#f8fafc", "#cbd5e1", "#94a3b8"); // Open white notebook
+
+      // Zen Bonsai on Desk (when bonsai decor active)
+      if (hasBonsai) {
+        drawBox(0.45, 3.9, 1.63, 0.5, 0.45, 0.26, "#b45309", "#9a3412", "#7c2d12");
+        drawBox(0.62, 4.05, 1.89, 0.16, 0.16, 0.35, "#451a03", "#451a03", "#290f02");
+        drawBox(0.36, 3.82, 2.2, 0.68, 0.62, 0.36, "#4ade80", "#22c55e", "#15803d");
+      }
+
+      // Matcha Tea Set on Desk (when matcha decor active)
+      if (hasMatcha) {
+        drawBox(1.35, 1.22, 1.63, 0.42, 0.42, 0.22, "#334155", "#1e293b", "#0f172a");
+        const steamP = iso(1.55, 1.42, 1.95 + ((t * 0.6) % 0.55));
+        ctx.fillStyle = `rgba(226,232,240,${0.6 - ((t * 0.6) % 0.55)})`;
+        ctx.beginPath();
+        ctx.arc(steamP.x, steamP.y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // DUAL MONITORS (Always on the Study Desk — glowing cyan-sky screens!)
+      // Monitor stands
+      drawBox(0.55, 1.85, 1.63, 0.22, 0.22, 0.32, "#334155", "#1e293b", "#0f172a");
+      drawBox(0.55, 2.95, 1.63, 0.22, 0.22, 0.32, "#334155", "#1e293b", "#0f172a");
+      // Screen 1 (left/back)
+      drawBox(0.42, 1.35, 1.92, 0.16, 1.15, 0.85, "#1e293b", "#0f172a", "#38bdf8");
+      // Screen 2 (right/front)
+      drawBox(0.42, 2.6, 1.92, 0.16, 1.15, 0.85, "#1e293b", "#0f172a", "#7dd3fc");
+
+      // Bright Cyan Monitor Glow Spill onto desk & boy
+      const monGlowP = iso(1.1, 2.55, 2.2);
+      const monGlow = ctx.createRadialGradient(monGlowP.x, monGlowP.y, 6, monGlowP.x, monGlowP.y, 68);
+      monGlow.addColorStop(0, "rgba(56, 189, 248, 0.42)");
+      monGlow.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = monGlow;
+      ctx.beginPath();
+      ctx.arc(monGlowP.x, monGlowP.y, 68, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mechanical Keyboard & Mouse
+      drawBox(1.15, 2.05, 1.63, 0.42, 0.95, 0.08, "#1e293b", "#0f172a", "#38bdf8");
+      drawBox(1.22, 3.18, 1.63, 0.26, 0.18, 0.08, "#334155", "#1e293b", "#0f172a");
+
+      // 7. THE BOY (YOU!) Sitting at the Dual-Monitor Desk in a Cozy Hoodie!
+      const sway = Math.sin(t * 2.2) * 0.04;
+      // Swivel chair base & seat
+      drawBox(2.45, 2.35, 0, 0.72, 0.72, 0.12, "#334155", "#1e293b", "#0f172a");
+      drawBox(2.72, 2.62, 0.12, 0.18, 0.18, 0.65, "#475569", "#334155", "#1e293b");
+      drawBox(2.3, 2.2, 0.77, 0.95, 0.95, 0.18, "#4c1d95", "#3b0764", "#2e1065");
+      // Boy's legs / pants
+      drawBox(2.05, 2.35, 0.35, 0.45, 0.65, 0.55, "#1e293b", "#0f172a", "#172033");
+      // Boy's cozy white-lilac hoodie torso (leaning slightly toward monitors)
+      drawBox(2.25 + sway, 2.32, 0.95, 0.72, 0.78, 0.98, "#f1f5f9", "#cbd5e1", "#e2e8f0");
+      // Typing arms reaching to keyboard
+      drawBox(1.65, 2.25, 1.48 + Math.sin(t * 8) * 0.03, 0.65, 0.22, 0.22, "#e2e8f0", "#cbd5e1", "#94a3b8");
+      drawBox(1.65, 2.85, 1.48 + Math.cos(t * 8) * 0.03, 0.65, 0.22, 0.22, "#e2e8f0", "#cbd5e1", "#94a3b8");
+      // Boy's head + dark hair + cozy headphones
+      drawBox(2.28 + sway, 2.4, 1.93, 0.62, 0.62, 0.62, "#2e1f3a", "#fde6d2", "#1e162b");
+      // Headphones band
+      drawBox(2.44 + sway, 2.36, 2.08, 0.24, 0.72, 0.32, "#a855f7", "#7e22ce", "#6b21a8");
+      // Chair backrest behind the boy
+      drawBox(3.05, 2.25, 0.92, 0.18, 0.88, 1.05, "#6d28d9", "#5b21b6", "#4c1d95");
+
+      // 8. COZY 3D BED (Front-Left Corner: x 0.3..3.4, y 5.8..9.5)
+      // Headboard against left wall
+      drawBox(0.2, 5.75, 0, 0.28, 3.85, 1.95, "#5c3728", "#42251a", "#301911");
+      // Bed wooden frame
+      drawBox(0.45, 5.8, 0, 3.25, 3.75, 0.65, "#4a2c20", "#381f16", "#29160f");
+      // Soft mattress
+      drawBox(0.55, 5.9, 0.65, 3.05, 3.55, 0.35, "#e2e8f0", "#cbd5e1", "#94a3b8");
+      // Cozy Violet-Pink Blanket (lit by window glow!)
+      drawBox(1.4, 5.88, 0.68, 2.25, 3.58, 0.38, "#c084fc", "#9333ea", "#7e22ce");
+      // Folded blanket cuff
+      drawBox(1.25, 5.88, 0.72, 0.32, 3.58, 0.38, "#e9d5ff", "#c084fc", "#a855f7");
+      // Plush Pillow
+      drawBox(0.62, 6.45, 1.0, 0.65, 2.35, 0.28, "#f8fafc", "#cbd5e1", "#94a3b8");
+
+      // 9. HOME GYM / WEIGHT-TRAINING CORNER (Front-Right Floor: x 6.4..9.4, y 5.2..9.2)
+      // Dark rubber gym mat
+      drawBox(6.35, 5.25, 0, 3.15, 3.9, 0.08, "#1e293b", "#0f172a", "#090f1d", "#334155");
+      // Dumbbell Rack against front-right edge
+      drawBox(8.65, 5.55, 0.08, 0.65, 1.95, 0.85, "#334155", "#1e293b", "#0f172a");
+      // 3 Pairs of 3D Dumbbells on Rack
+      [5.75, 6.3, 6.85].forEach((dy) => {
+        drawBox(8.72, dy, 0.93, 0.48, 0.16, 0.16, "#94a3b8", "#64748b", "#475569");
+        drawBox(8.66, dy - 0.04, 0.89, 0.16, 0.24, 0.24, "#111827", "#030712", "#38bdf8");
+        drawBox(9.1, dy - 0.04, 0.89, 0.16, 0.24, 0.24, "#111827", "#030712", "#38bdf8");
+      });
+      // 3D Barbell with heavy weight plates resting on the Gym Mat!
+      drawBox(6.8, 7.65, 0.24, 2.0, 0.12, 0.12, "#cbd5e1", "#94a3b8", "#64748b");
+      // Left & Right weight plates
+      drawBox(6.92, 7.42, 0.08, 0.22, 0.58, 0.58, "#334155", "#0f172a", "#a855f7");
+      drawBox(8.42, 7.42, 0.08, 0.22, 0.58, 0.58, "#334155", "#0f172a", "#a855f7");
+      // Kettlebell next to barbell
+      drawBox(7.2, 6.05, 0.08, 0.42, 0.42, 0.42, "#1e293b", "#0f172a", "#34d399");
+      drawBox(7.28, 6.13, 0.5, 0.26, 0.26, 0.16, "#34d399", "#059669", "#047857");
+
+      // Corner Potted Plant (back-right corner x 8.4, y 1.0)
+      drawBox(8.45, 0.85, 0, 0.78, 0.78, 0.72, "#9a4b32", "#7c2d12", "#5c200d");
+      drawBox(8.35, 0.75, 0.72, 0.98, 0.98, 0.95, "#22c55e", "#16a34a", "#15803d");
+      drawBox(8.5, 0.9, 1.5, 0.68, 0.68, 0.55, "#4ade80", "#22c55e", "#16a34a");
+
+      // Sleepy Cat on Floor (when cat decor active)
+      if (hasCat) {
+        const breathe = Math.sin(t * 2.4) * 0.03;
+        drawBox(4.5, 7.8, 0, 0.85, 0.75, 0.14, "#581c87", "#3b0764", "#2e1065");
+        drawBox(4.65, 7.95, 0.14, 0.55, 0.45, 0.28 + breathe, "#f59e0b", "#d97706", "#b45309");
+      }
+
+      // 10. AUTONOMOUS ROAMING ROBOT GATEBUDDY!
+      const b = buddyRef.current;
+      const distX = b.tx - b.x;
+      const distY = b.ty - b.y;
+      const dist = Math.hypot(distX, distY);
+
+      if (dist > 0.08) {
+        const speed = 1.45;
+        b.x += (distX / dist) * speed * dt;
+        b.y += (distY / dist) * speed * dt;
+        b.hopPhase += dt * 11;
+      } else {
+        b.waitTimer -= dt;
+        if (b.waitTimer <= 0) {
+          const nextWp = WAYPOINTS[Math.floor(Math.random() * WAYPOINTS.length)]!;
+          b.tx = nextWp.x;
+          b.ty = nextWp.y;
+          b.waitTimer = 3.2 + Math.random() * 3.5;
+          if (Math.random() < 0.65) {
+            b.bubble = isViRef.current ? nextWp.msgVi : nextWp.msgEn;
+            b.bubbleTimer = 3.2;
+          }
+        }
+      }
+      if (b.heartTimer > 0) b.heartTimer = Math.max(0, b.heartTimer - dt);
+      if (b.bubbleTimer > 0) b.bubbleTimer = Math.max(0, b.bubbleTimer - dt);
+
+      const walkBounce = dist > 0.08 ? Math.abs(Math.sin(b.hopPhase)) * 0.22 : Math.sin(t * 3.2) * 0.06;
+      const heartHop = b.heartTimer > 0 ? Math.abs(Math.sin(t * 14)) * 0.35 : 0;
+      const bz = 0.08 + walkBounce + heartHop;
+
+      // Grounded shadow under roaming GateBuddy
+      const bShadow = iso(b.x + 0.35, b.y + 0.35, 0.03);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(bShadow.x, bShadow.y, 13, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Evolution golden aura for Stage 3+
+      if (stageRef.current >= 3) {
+        const auraP = iso(b.x + 0.35, b.y + 0.35, bz + 0.45);
+        const aura = ctx.createRadialGradient(auraP.x, auraP.y, 4, auraP.x, auraP.y, 32);
+        aura.addColorStop(0, "rgba(134, 239, 172, 0.45)");
+        aura.addColorStop(1, "rgba(134, 239, 172, 0)");
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(auraP.x, auraP.y, 32, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // GateBuddy 3D Chibi Robot Body
+      drawBox(b.x, b.y, bz, 0.66, 0.66, 0.68, "#86efac", "#4ade80", "#22c55e");
+      // Headband
+      drawBox(b.x - 0.02, b.y - 0.02, bz + 0.48, 0.7, 0.7, 0.14, "#f8fafc", "#e2e8f0", "#cbd5e1");
+      // Antenna
+      drawBox(b.x + 0.28, b.y + 0.28, bz + 0.68, 0.1, 0.1, 0.24, "#fde047", "#eab308", "#ca8a04");
+
+      // Cute Glowing Eyes on front face of GateBuddy
+      const eyeL = iso(b.x + 0.67, b.y + 0.22, bz + 0.34);
+      const eyeR = iso(b.x + 0.67, b.y + 0.46, bz + 0.34);
+      ctx.fillStyle = "#062011";
+      ctx.beginPath();
+      ctx.arc(eyeL.x, eyeL.y, 2.3, 0, Math.PI * 2);
+      ctx.arc(eyeR.x, eyeR.y, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Floating Heart or Speech Bubble above GateBuddy
+      const headTop = iso(b.x + 0.33, b.y + 0.33, bz + 1.25);
+      if (b.heartTimer > 0) {
+        ctx.font = "700 15px sans-serif";
+        ctx.fillStyle = "#fb7185";
+        ctx.fillText("♥", headTop.x - 6, headTop.y - (1.4 - b.heartTimer) * 14);
+      } else if (b.bubble && b.bubbleTimer > 0) {
+        ctx.font = "600 10.5px Inter, system-ui, sans-serif";
+        const tw = ctx.measureText(b.bubble).width + 14;
+        const bx = headTop.x - tw / 2;
+        const by = headTop.y - 18;
+        ctx.fillStyle = "rgba(15, 10, 30, 0.85)";
+        ctx.strokeStyle = "rgba(167, 139, 250, 0.55)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(bx, by, tw, 20, 99);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillText(b.bubble, bx + 7, by + 13.5);
+      }
+
+      // 11. Spinning 3D Ceiling Fan (Top Center, signature Chill Corner detail!)
+      const fanCenter = iso(4.2, 4.2, 5.2);
+      const fanSpeed = moodRef.current === "focus" ? 3.2 : 1.8;
+      ctx.save();
+      ctx.translate(fanCenter.x, fanCenter.y);
+      ctx.strokeStyle = "rgba(226, 232, 240, 0.82)";
+      ctx.lineWidth = 5;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 4; i += 1) {
+        const ang = t * fanSpeed + (i * Math.PI) / 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(ang) * 44, Math.sin(ang) * 20);
+        ctx.stroke();
+      }
+      ctx.fillStyle = "#f8fafc";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 7, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+      rafId = window.requestAnimationFrame(render);
+    };
+
+    rafId = window.requestAnimationFrame(render);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  function handleCanvasClick(e: React.MouseEvent<HTMLCanvasElement>) {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = ((e.clientX - rect.left) / rect.width) * 920;
+    const cy = ((e.clientY - rect.top) / rect.height) * 430;
+
+    // Inverse isometric transform to find clicked floor tile (x, y)
+    const ox = 920 * 0.5 + pointerTiltRef.current.x * 10;
+    const oy = 122 + pointerTiltRef.current.y * 6;
+    const dx = (cx - ox) / 28;
+    const dy = (cy - oy) / 14.5;
+    const gx = Math.max(1.2, Math.min(8.4, (dx + dy) / 2));
+    const gy = Math.max(1.2, Math.min(8.4, (dy - dx) / 2));
+
+    const b = buddyRef.current;
+    const nearBuddy = Math.hypot(gx - b.x, gy - b.y) < 1.5;
+    if (nearBuddy) {
+      b.heartTimer = 1.4;
+      b.bubble = isVi ? "Hehe cảm ơn bạn! 💚" : "Hehe thanks friend! 💚";
+      b.bubbleTimer = 2.6;
+      onBuddyInteract?.();
+    } else {
+      b.tx = gx;
+      b.ty = gy;
+      b.waitTimer = 4.0;
+      b.bubble = isVi ? "Tới ngay đây! 🤖" : "On my way! 🤖";
+      b.bubbleTimer = 2.0;
+      onBuddyInteract?.();
+    }
+  }
 
   return (
-    <div className="relative w-full overflow-hidden rounded-2xl border border-line/80 bg-[#12101c] shadow-inner select-none">
-      <style>{`
-        @keyframes fgRainFall {
-          0% { transform: translate(0px, -18px); opacity: 0; }
-          20% { opacity: 0.75; }
-          100% { transform: translate(-14px, 118px); opacity: 0; }
-        }
-        @keyframes fgSteamRise {
-          0% { transform: translateY(0px) scale(0.85); opacity: 0; }
-          35% { opacity: 0.65; }
-          100% { transform: translateY(-22px) scale(1.25); opacity: 0; }
-        }
-        @keyframes fgStarTwinkle {
-          0%, 100% { opacity: 0.25; transform: scale(0.85); }
-          50% { opacity: 1; transform: scale(1.25); }
-        }
-        @keyframes fgCatBreathe {
-          0%, 100% { transform: scaleY(1); }
-          50% { transform: scaleY(1.045); }
-        }
-        @keyframes fgZzzFloat {
-          0% { transform: translate(0px, 0px) scale(0.8); opacity: 0; }
-          40% { opacity: 0.9; }
-          100% { transform: translate(10px, -18px) scale(1.1); opacity: 0; }
-        }
-        @keyframes fgNeonFlicker {
-          0%, 94%, 100% { opacity: 1; }
-          96% { opacity: 0.78; }
-          98% { opacity: 0.96; }
-        }
-      `}</style>
+    <div
+      onMouseMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        pointerTiltRef.current = {
+          x: ((e.clientX - rect.left) / rect.width - 0.5) * 2,
+          y: ((e.clientY - rect.top) / rect.height - 0.5) * 2,
+        };
+      }}
+      onMouseLeave={() => {
+        pointerTiltRef.current = { x: 0, y: 0 };
+      }}
+      className="relative w-full overflow-hidden rounded-2xl border border-line/80 bg-[#0b0718] shadow-inner select-none"
+    >
+      <canvas
+        ref={canvasRef}
+        onClick={handleCanvasClick}
+        className="block h-[260px] w-full cursor-pointer sm:h-[340px] md:h-[385px]"
+      />
 
-      {/* Full 2.5D Illustrated Cozy Study Room */}
-      <svg
-        viewBox="0 0 920 330"
-        className="block h-[230px] w-full sm:h-[285px] md:h-[310px]"
-        preserveAspectRatio="xMidYMid slice"
-        role="img"
-        aria-label={isVi ? "Phòng học 2.5D của GateBuddy" : "GateBuddy 2.5D Cozy Study Room"}
-      >
-        <defs>
-          {/* Wall & Floor Gradients */}
-          <linearGradient id="fgWallGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={hasGalaxy ? "#16132b" : "#1d1a2b"} />
-            <stop offset="100%" stopColor={hasNeon ? "#261838" : "#252035"} />
-          </linearGradient>
-          <linearGradient id="fgFloorGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#3b2820" />
-            <stop offset="50%" stopColor="#2c1d17" />
-            <stop offset="100%" stopColor="#1e130f" />
-          </linearGradient>
-          <linearGradient id="fgDeskTop" x1="0" y1="0" x2="1" y2="0">
-            <stop offset="0%" stopColor="#6b4733" />
-            <stop offset="50%" stopColor="#7c533c" />
-            <stop offset="100%" stopColor="#5c3c2a" />
-          </linearGradient>
-          <linearGradient id="fgSkyGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={hasGalaxy ? "#090420" : hasRain ? "#142138" : "#182442"} />
-            <stop offset="55%" stopColor={hasGalaxy ? "#271458" : hasRain ? "#213858" : "#2a3b64"} />
-            <stop offset="100%" stopColor={hasGalaxy ? "#4c1d95" : hasRain ? "#2c4969" : "#4a5178"} />
-          </linearGradient>
-          <radialGradient id="fgNeonWash" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#c084fc" stopOpacity="0.42" />
-            <stop offset="55%" stopColor="#9333ea" stopOpacity="0.14" />
-            <stop offset="100%" stopColor="#9333ea" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="fgScreenGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.32" />
-            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id="fgTrophyGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#fde047" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
-          </radialGradient>
-          <linearGradient id="fgWindowBeam" x1="0" y1="0" x2="0.4" y2="1">
-            <stop offset="0%" stopColor={hasRain ? "#7dd3fc" : hasGalaxy ? "#c084fc" : "#fef3c7"} stopOpacity="0.16" />
-            <stop offset="100%" stopColor={hasRain ? "#38bdf8" : "#fde68a"} stopOpacity="0" />
-          </linearGradient>
-          <clipPath id="fgWindowClip">
-            <rect x="64" y="34" width="236" height="146" rx="10" />
-          </clipPath>
-          <filter id="fgSoftGlow" x="-40%" y="-40%" width="180%" height="180%">
-            <feGaussianBlur stdDeviation="4" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
+      {/* Top-Left Room Legend Pill */}
+      <div className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-full border border-white/15 bg-black/45 px-2.5 py-1 text-[10.5px] font-medium text-white/85 backdrop-blur-md">
+        <span className="size-1.5 animate-pulse rounded-full bg-emerald-400" />
+        {isVi
+          ? "Phòng 3D Chill Corner · Bấm sàn để gọi GateBuddy"
+          : "3D Chill Corner · Click floor to call GateBuddy"}
+      </div>
 
-        {/* 1. Back Wall & Architectural Trim */}
-        <rect x="0" y="0" width="920" height="232" fill="url(#fgWallGrad)" />
-        {/* Subtle vertical wallpaper ribs */}
-        {[90, 180, 270, 360, 450, 540, 630, 720, 810].map((x) => (
-          <line key={x} x1={x} y1="0" x2={x} y2="232" stroke="#ffffff" strokeOpacity="0.025" strokeWidth="1" />
-        ))}
-        {/* Lower wall wainscoting & trim */}
-        <rect x="0" y="188" width="920" height="44" fill="#181424" fillOpacity="0.55" />
-        <rect x="0" y="186" width="920" height="4" fill="#3b3152" fillOpacity="0.7" />
-        <rect x="0" y="226" width="920" height="8" fill="#140f1c" />
-
-        {/* Ceiling Galaxy Skylight (when Galaxy is active) */}
-        {hasGalaxy ? (
-          <g>
-            <ellipse cx="470" cy="14" rx="260" ry="38" fill="#7c3aed" fillOpacity="0.22" />
-            <ellipse cx="520" cy="10" rx="180" ry="22" fill="#38bdf8" fillOpacity="0.18" />
-            {[
-              { x: 350, y: 18, r: 1.8, d: "0s" },
-              { x: 410, y: 11, r: 2.2, d: "0.6s" },
-              { x: 475, y: 22, r: 1.5, d: "1.2s" },
-              { x: 540, y: 14, r: 2.4, d: "0.3s" },
-              { x: 615, y: 20, r: 1.7, d: "0.9s" },
-              { x: 685, y: 12, r: 1.4, d: "1.5s" },
-            ].map((s, idx) => (
-              <circle
-                key={idx}
-                cx={s.x}
-                cy={s.y}
-                r={s.r}
-                fill="#f8fafc"
-                style={{
-                  transformOrigin: `${s.x}px ${s.y}px`,
-                  animation: `fgStarTwinkle 2.8s ease-in-out ${s.d} infinite`,
-                }}
-              />
-            ))}
-          </g>
-        ) : null}
-
-        {/* 2. Wooden Plank Floor */}
-        <rect x="0" y="232" width="920" height="98" fill="url(#fgFloorGrad)" />
-        {/* Perspective plank seams */}
-        {[250, 270, 294, 318].map((y) => (
-          <line key={y} x1="0" y1={y} x2="920" y2={y} stroke="#0f0907" strokeOpacity="0.45" strokeWidth="1.2" />
-        ))}
-        {[120, 260, 410, 580, 740, 860].map((x, idx) => (
-          <line
-            key={x}
-            x1={x}
-            y1="232"
-            x2={x + (idx - 2.5) * 42}
-            y2="330"
-            stroke="#0f0907"
-            strokeOpacity="0.32"
-            strokeWidth="1"
-          />
-        ))}
-
-        {/* 3. Panoramic Study Window (Left Wall) */}
-        <g>
-          {/* Outer wooden window casing */}
-          <rect x="56" y="26" width="252" height="162" rx="14" fill="#3a271f" stroke="#5b3e31" strokeWidth="2.5" />
-          {/* Sky inside window */}
-          <g clipPath="url(#fgWindowClip)">
-            <rect x="64" y="34" width="236" height="146" fill="url(#fgSkyGrad)" />
-
-            {/* Galaxy Nebula inside Window */}
-            {hasGalaxy ? (
-              <g>
-                <ellipse cx="170" cy="88" rx="115" ry="42" transform="rotate(-18 170 88)" fill="#a855f7" fillOpacity="0.34" />
-                <ellipse cx="195" cy="96" rx="85" ry="26" transform="rotate(-18 195 96)" fill="#38bdf8" fillOpacity="0.28" />
-                <line x1="255" y1="48" x2="215" y2="70" stroke="#fef08a" strokeWidth="1.5" strokeLinecap="round" strokeOpacity="0.85" />
-                {[
-                  { x: 92, y: 52, r: 1.6, d: "0.2s" },
-                  { x: 130, y: 74, r: 2.1, d: "0.8s" },
-                  { x: 165, y: 48, r: 1.4, d: "1.4s" },
-                  { x: 205, y: 66, r: 2.0, d: "0.5s" },
-                  { x: 245, y: 84, r: 1.6, d: "1.1s" },
-                  { x: 274, y: 54, r: 2.2, d: "0.3s" },
-                  { x: 112, y: 112, r: 1.4, d: "1.7s" },
-                  { x: 222, y: 110, r: 1.5, d: "0.9s" },
-                ].map((st, idx) => (
-                  <circle
-                    key={idx}
-                    cx={st.x}
-                    cy={st.y}
-                    r={st.r}
-                    fill="#ffffff"
-                    style={{
-                      transformOrigin: `${st.x}px ${st.y}px`,
-                      animation: `fgStarTwinkle 2.5s ease-in-out ${st.d} infinite`,
-                    }}
-                  />
-                ))}
-              </g>
-            ) : (
-              /* Calm Crescent Moon & soft stars */
-              <g>
-                <circle cx="242" cy="68" r="15" fill="#fef3c7" fillOpacity="0.92" />
-                <circle cx="249" cy="63" r="13" fill={hasRain ? "#1b2d4a" : "#203055"} />
-                <circle cx="110" cy="60" r="1.4" fill="#ffffff" fillOpacity="0.65" />
-                <circle cx="156" cy="50" r="1.2" fill="#ffffff" fillOpacity="0.5" />
-                <circle cx="192" cy="76" r="1.5" fill="#ffffff" fillOpacity="0.55" />
-              </g>
-            )}
-
-            {/* Distant mountain ridge & trees */}
-            <path d="M 64 152 Q 124 122 184 144 T 300 136 L 300 180 L 64 180 Z" fill="#13192b" fillOpacity="0.88" />
-            <path d="M 64 166 Q 140 144 220 162 T 300 156 L 300 180 L 64 180 Z" fill="#0d1120" />
-
-            {/* Animated Rain Streaks (when Rain is active) */}
-            {hasRain ? (
-              <g>
-                {[82, 108, 134, 160, 186, 212, 238, 264, 286, 95, 148, 200, 252].map((rx, idx) => (
-                  <line
-                    key={rx}
-                    x1={rx}
-                    y1={36 + (idx % 3) * 18}
-                    x2={rx - 6}
-                    y2={54 + (idx % 3) * 18}
-                    stroke="#bae6fd"
-                    strokeWidth={idx % 2 === 0 ? "1.6" : "1.1"}
-                    strokeLinecap="round"
-                    style={{
-                      animation: `fgRainFall ${0.95 + (idx % 4) * 0.22}s linear ${(idx % 5) * 0.18}s infinite`,
-                    }}
-                  />
-                ))}
-                {/* Glass rain condensation tint */}
-                <rect x="64" y="34" width="236" height="146" fill="#38bdf8" fillOpacity="0.07" />
-              </g>
-            ) : null}
-
-            {/* Window panes dividers */}
-            <line x1="182" y1="34" x2="182" y2="180" stroke="#3a271f" strokeWidth="5" />
-            <line x1="64" y1="112" x2="300" y2="112" stroke="#3a271f" strokeWidth="4.5" />
-            {/* Glass reflection sheen */}
-            <polygon points="74,34 118,34 86,180 64,180" fill="#ffffff" fillOpacity="0.05" />
-          </g>
-          {/* Window sill */}
-          <rect x="48" y="184" width="268" height="11" rx="4" fill="#5e4032" stroke="#7a5644" strokeWidth="1" />
-        </g>
-
-        {/* Soft volumetric window light beam on floor */}
-        <polygon points="62,195 304,195 385,330 22,330" fill="url(#fgWindowBeam)" />
-
-        {/* 4. Wall Shelf (Right Wall) + Crystal Trophy */}
-        <g>
-          <rect x="600" y="96" width="218" height="10" rx="3" fill="#5e4032" stroke="#7c5441" strokeWidth="1" />
-          <rect x="620" y="106" width="8" height="14" rx="2" fill="#3a251c" />
-          <rect x="790" y="106" width="8" height="14" rx="2" fill="#3a251c" />
-          {/* Tiny decorative stacked books always on left of shelf */}
-          <rect x="614" y="84" width="38" height="12" rx="2" fill="#475569" />
-          <rect x="618" y="75" width="30" height="9" rx="2" fill="#64748b" />
-
-          {/* Crystal Trophy (when Trophy is active) */}
-          {hasTrophy ? (
-            <g>
-              <circle cx="755" cy="70" r="32" fill="url(#fgTrophyGlow)" />
-              {/* Pedestal */}
-              <rect x="741" y="88" width="28" height="8" rx="2" fill="#451a03" />
-              <rect x="745" y="84" width="20" height="5" rx="1" fill="#d97706" />
-              {/* Stem */}
-              <rect x="752" y="74" width="6" height="10" fill="#fbbf24" />
-              {/* Cup body */}
-              <path d="M 741 52 L 769 52 L 764 72 Q 755 78 746 72 Z" fill="#fde047" stroke="#f59e0b" strokeWidth="1.5" />
-              {/* Handles */}
-              <path d="M 742 56 Q 733 58 736 67 Q 739 71 745 69" fill="none" stroke="#fbbf24" strokeWidth="2.5" />
-              <path d="M 768 56 Q 777 58 774 67 Q 771 71 765 69" fill="none" stroke="#fbbf24" strokeWidth="2.5" />
-              {/* Crystal star glint */}
-              <path d="M 755 56 L 757 61 L 762 63 L 757 65 L 755 70 L 753 65 L 748 63 L 753 61 Z" fill="#ffffff" />
-            </g>
-          ) : null}
-        </g>
-
-        {/* 5. Violet Neon Lamp Sign (Wall center-right, when Neon is active) */}
-        {hasNeon ? (
-          <g style={{ animation: "fgNeonFlicker 6s ease-in-out infinite" }}>
-            <circle cx="468" cy="84" r="96" fill="url(#fgNeonWash)" />
-            <rect
-              x="408"
-              y="54"
-              width="120"
-              height="48"
-              rx="14"
-              fill="#190d29"
-              fillOpacity="0.65"
-              stroke="#c084fc"
-              strokeWidth="2.6"
-              filter="url(#fgSoftGlow)"
-            />
-            {/* Glowing lightning/focus emblem + FOCUS neon text */}
-            <path
-              d="M 432 67 L 424 79 L 431 79 L 427 90 L 439 76 L 432 76 Z"
-              fill="#e879f9"
-              filter="url(#fgSoftGlow)"
-            />
-            <text
-              x="448"
-              y="84"
-              fill="#f5d0fe"
-              fontSize="16"
-              fontWeight="800"
-              letterSpacing="2.4"
-              fontFamily="monospace"
-              filter="url(#fgSoftGlow)"
-            >
-              FOCUS
-            </text>
-          </g>
-        ) : null}
-
-        {/* 6. Cozy Study Desk (Right-Center) */}
-        <g>
-          {/* Desk floor shadow */}
-          <ellipse cx="696" cy="274" rx="185" ry="16" fill="#090605" fillOpacity="0.58" />
-          {/* Desk legs */}
-          <rect x="536" y="198" width="12" height="74" rx="2" fill="#3a2319" />
-          <rect x="844" y="198" width="12" height="74" rx="2" fill="#3a2319" />
-          <rect x="548" y="210" width="296" height="10" fill="#2c1a12" />
-          {/* Desk tabletop (3D beveled edge) */}
-          <rect x="520" y="186" width="352" height="12" rx="4" fill="url(#fgDeskTop)" />
-          <rect x="520" y="195" width="352" height="6" rx="2" fill="#462d20" />
-
-          {/* Dual-Screen Coding Rig (Center of Desk, when dualscreen is active) */}
-          {hasDualScreen ? (
-            <g>
-              {/* Soft cyan monitor glow */}
-              <ellipse cx="695" cy="154" rx="95" ry="44" fill="url(#fgScreenGlow)" />
-              {/* Monitor Stands */}
-              <rect x="655" y="176" width="12" height="10" fill="#334155" />
-              <rect x="644" y="184" width="34" height="3" rx="1.5" fill="#475569" />
-              <rect x="726" y="176" width="12" height="10" fill="#334155" />
-              <rect x="715" y="184" width="34" height="3" rx="1.5" fill="#475569" />
-
-              {/* Left Screen: Dark-mode Code Editor */}
-              <rect x="622" y="128" width="76" height="49" rx="5" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
-              <rect x="630" y="136" width="24" height="3" rx="1.5" fill="#38bdf8" />
-              <rect x="630" y="143" width="42" height="3" rx="1.5" fill="#a78bfa" />
-              <rect x="636" y="150" width="32" height="3" rx="1.5" fill="#34d399" />
-              <rect x="636" y="157" width="48" height="3" rx="1.5" fill="#f472b6" />
-              <rect x="630" y="164" width="28" height="3" rx="1.5" fill="#94a3b8" />
-
-              {/* Right Screen: FocusGate Live Chart */}
-              <rect x="702" y="131" width="66" height="46" rx="5" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
-              <rect x="710" y="158" width="8" height="12" rx="1.5" fill="#34d399" />
-              <rect x="722" y="150" width="8" height="20" rx="1.5" fill="#34d399" />
-              <rect x="734" y="144" width="8" height="26" rx="1.5" fill="#86efac" />
-              <rect x="746" y="139" width="8" height="31" rx="1.5" fill="#38bdf8" />
-
-              {/* Mechanical Keyboard with RGB underglow */}
-              <rect x="664" y="186" width="62" height="5" rx="2" fill="#1e293b" stroke="#38bdf8" strokeWidth="0.9" />
-            </g>
-          ) : null}
-
-          {/* Zen Bonsai Tree (Left edge of Desk, when bonsai is active) */}
-          {hasBonsai ? (
-            <g>
-              {/* Pot shadow */}
-              <ellipse cx="566" cy="187" rx="24" ry="4" fill="#1c110b" fillOpacity="0.6" />
-              {/* Ceramic terracotta bonsai pot */}
-              <path d="M 546 172 L 586 172 L 581 186 L 551 186 Z" fill="#9a4b32" stroke="#c26a4a" strokeWidth="1.2" />
-              <rect x="544" y="169" width="44" height="4" rx="2" fill="#b85c3e" />
-              {/* Gnarled dark bonsai trunk */}
-              <path
-                d="M 566 170 C 566 158 556 152 558 142 C 560 134 574 134 574 124"
-                fill="none"
-                stroke="#4a2e1d"
-                strokeWidth="6.5"
-                strokeLinecap="round"
-              />
-              <path
-                d="M 562 150 C 554 146 547 146 542 142"
-                fill="none"
-                stroke="#4a2e1d"
-                strokeWidth="4"
-                strokeLinecap="round"
-              />
-              {/* 3 Lush layered moss foliage clouds */}
-              <ellipse cx="543" cy="138" rx="17" ry="9" fill="#15803d" />
-              <ellipse cx="541" cy="135" rx="13" ry="6" fill="#22c55e" />
-              <ellipse cx="574" cy="121" rx="21" ry="11" fill="#166534" />
-              <ellipse cx="572" cy="118" rx="16" ry="7.5" fill="#4ade80" />
-              <ellipse cx="584" cy="133" rx="14" ry="7.5" fill="#15803d" />
-              <ellipse cx="583" cy="131" rx="10" ry="5" fill="#22c55e" />
-            </g>
-          ) : null}
-
-          {/* Matcha Tea Set (Right side of Desk, when matcha is active) */}
-          {hasMatcha ? (
-            <g>
-              {/* Bamboo tray */}
-              <rect x="794" y="183" width="58" height="4" rx="2" fill="#a16207" />
-              {/* Stoneware Teapot */}
-              <ellipse cx="814" cy="175" rx="13" ry="9" fill="#1f2937" stroke="#475569" strokeWidth="1.2" />
-              <path d="M 802 174 Q 795 170 798 165" fill="none" stroke="#334155" strokeWidth="2.5" strokeLinecap="round" />
-              <path d="M 806 167 Q 814 156 822 167" fill="none" stroke="#a16207" strokeWidth="2" />
-              <circle cx="814" cy="166" r="2.2" fill="#64748b" />
-              {/* Matcha ceramic cup */}
-              <rect x="833" y="172" width="13" height="11" rx="3" fill="#d6d3d1" />
-              <ellipse cx="839.5" cy="172" rx="6.5" ry="2.2" fill="#4ade80" />
-              {/* Animated rising steam wisps */}
-              {[837, 841, 814].map((sx, idx) => (
-                <path
-                  key={sx}
-                  d={`M ${sx} 166 Q ${sx + 3} 159 ${sx - 1} 153`}
-                  fill="none"
-                  stroke="#e2e8f0"
-                  strokeWidth="1.6"
-                  strokeLinecap="round"
-                  style={{
-                    animation: `fgSteamRise 2.4s ease-out ${idx * 0.55}s infinite`,
-                  }}
-                />
-              ))}
-            </g>
-          ) : null}
-        </g>
-
-        {/* 7. Woven Circular Floor Rug (Center, where GateBuddy stands) */}
-        <g>
-          <ellipse cx="385" cy="282" rx="156" ry="30" fill="#2e233b" stroke="#4c3a61" strokeWidth="2" />
-          <ellipse cx="385" cy="282" rx="132" ry="23" fill="none" stroke="#a78bfa" strokeOpacity="0.25" strokeDasharray="6 6" strokeWidth="1.5" />
-          {/* Grounded shadow under GateBuddy */}
-          <ellipse cx="385" cy="279" rx="34" ry="8" fill="#09060d" fillOpacity="0.55" />
-        </g>
-
-        {/* 8. Sleepy Ginger Cat on Cushion (Left Floor Rug, when cat is active) */}
-        {hasCat ? (
-          <g>
-            {/* Plush cushion */}
-            <ellipse cx="182" cy="285" rx="46" ry="14" fill="#4c1d95" stroke="#7c3aed" strokeWidth="1.5" />
-            <g
-              style={{
-                transformOrigin: "182px 282px",
-                animation: "fgCatBreathe 3.2s ease-in-out infinite",
-              }}
-            >
-              {/* Curled ginger body */}
-              <ellipse cx="184" cy="276" rx="28" ry="15" fill="#ea8c38" />
-              {/* Tabby stripes */}
-              <path d="M 178 263 Q 182 269 178 274" fill="none" stroke="#b45309" strokeWidth="2.5" strokeLinecap="round" />
-              <path d="M 188 262 Q 192 268 188 273" fill="none" stroke="#b45309" strokeWidth="2.5" strokeLinecap="round" />
-              {/* Head */}
-              <circle cx="164" cy="272" r="13" fill="#f59e0b" />
-              {/* Ears */}
-              <polygon points="154,264 157,252 164,261" fill="#ea8c38" />
-              <polygon points="166,261 172,252 175,264" fill="#ea8c38" />
-              {/* Closed happy sleeping eyes */}
-              <path d="M 157 273 Q 160 276 163 273" fill="none" stroke="#451a03" strokeWidth="1.6" strokeLinecap="round" />
-              <path d="M 166 273 Q 169 276 172 273" fill="none" stroke="#451a03" strokeWidth="1.6" strokeLinecap="round" />
-              {/* Curled tail */}
-              <path d="M 210 276 Q 222 271 218 282 Q 212 288 198 286" fill="none" stroke="#d97706" strokeWidth="5" strokeLinecap="round" />
-            </g>
-            {/* Floating zZz */}
-            <text
-              x="146"
-              y="250"
-              fill="#fde68a"
-              fontSize="11"
-              fontWeight="700"
-              style={{ animation: "fgZzzFloat 2.8s ease-out infinite" }}
-            >
-              zZz
-            </text>
-          </g>
-        ) : null}
-      </svg>
-
-      {/* Living GateBuddy Positioned Directly Inside the 2.5D Room on the Rug */}
+      {/* Right-Side Weather Switcher (Chill Corner Steam style!) */}
       <div
-        onClick={onBuddyInteract}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onBuddyInteract?.();
-          }
-        }}
-        title={isVi ? "Chạm để chơi với GateBuddy" : "Tap to interact with GateBuddy"}
-        className="absolute bottom-[13%] left-[42%] z-20 -translate-x-1/2 cursor-pointer transition-transform hover:scale-105 active:scale-95"
+        role="group"
+        aria-label={isVi ? "Thời tiết cửa sổ" : "Window weather"}
+        className="absolute right-3 top-1/2 flex -translate-y-1/2 flex-col gap-1.5 rounded-2xl border border-white/15 bg-black/45 p-1.5 backdrop-blur-md"
       >
-        {/* Evolution aura for Lv.3 & Lv.4 */}
-        {buddyStageLevel >= 3 ? (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -inset-3 rounded-full bg-accent/25 blur-xl"
-          />
-        ) : null}
-        <InteractiveGateBuddy size={92} baseMood={buddyMood} isVi={isVi} />
+        {(
+          [
+            { id: "sunset", icon: Sun, labelVi: "Hoàng hôn tím", labelEn: "Sunset" },
+            { id: "rain", icon: CloudRain, labelVi: "Mưa rơi", labelEn: "Rain" },
+            { id: "snow", icon: Snowflake, labelVi: "Tuyết rơi", labelEn: "Snow" },
+            { id: "galaxy", icon: MoonStar, labelVi: "Dải ngân hà", labelEn: "Galaxy" },
+          ] as const
+        ).map((item) => {
+          const Icon = item.icon;
+          const active = weather === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setWeather(item.id)}
+              title={isVi ? item.labelVi : item.labelEn}
+              aria-label={isVi ? item.labelVi : item.labelEn}
+              aria-pressed={active}
+              className={cn(
+                "flex size-8 items-center justify-center rounded-xl border transition-all active:scale-90",
+                active
+                  ? "border-accent bg-accent text-accent-ink shadow-sm"
+                  : "border-transparent text-white/70 hover:bg-white/10 hover:text-white",
+              )}
+            >
+              <Icon className="size-4" />
+            </button>
+          );
+        })}
       </div>
     </div>
   );
