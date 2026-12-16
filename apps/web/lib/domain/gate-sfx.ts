@@ -173,3 +173,107 @@ export function playFocusStartSfx(): void {
     // ignore
   }
 }
+
+/**
+ * FocusGate v90.0 Game Juice SFX:
+ * 1. Ascending pentatonic pitch chime per daily combo step.
+ */
+export function playComboTickSfx(comboCount: number, isCrit = false): void {
+  if (!isGateSfxEnabled()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+    const baseFreq = scale[Math.min(scale.length - 1, Math.max(0, comboCount - 1))] ?? 659.25;
+    const notes = isCrit ? [baseFreq, baseFreq * 1.25, baseFreq * 1.5] : [baseFreq, baseFreq * 1.25];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.045;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = isCrit ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(isCrit ? 0.12 : 0.08, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + (isCrit ? 0.32 : 0.2));
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.35);
+    });
+    window.setTimeout(() => void ctx.close().catch(() => {}), 550);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 2. Sparkly arpeggio burst when opening the 7-Day Daily Supply Chest.
+ */
+export function playChestOpenSfx(): void {
+  if (!isGateSfxEnabled()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.11, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.48);
+    });
+    window.setTimeout(() => void ctx.close().catch(() => {}), 900);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 3. Punchy sub-bass impact + metallic shimmer when landing a Boss hit/crit.
+ */
+export function playBossCritSfx(): void {
+  if (!isGateSfxEnabled()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = "sine";
+    sub.frequency.setValueAtTime(140, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.18);
+    subGain.gain.setValueAtTime(0.001, now);
+    subGain.gain.linearRampToValueAtTime(0.22, now + 0.01);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    sub.connect(subGain);
+    subGain.connect(ctx.destination);
+    sub.start(now);
+    sub.stop(now + 0.26);
+
+    const ring = ctx.createOscillator();
+    const ringGain = ctx.createGain();
+    ring.type = "triangle";
+    ring.frequency.setValueAtTime(987.77, now + 0.04);
+    ring.frequency.exponentialRampToValueAtTime(1479.98, now + 0.22);
+    ringGain.gain.setValueAtTime(0.001, now + 0.04);
+    ringGain.gain.linearRampToValueAtTime(0.09, now + 0.06);
+    ringGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+    ring.connect(ringGain);
+    ringGain.connect(ctx.destination);
+    ring.start(now + 0.04);
+    ring.stop(now + 0.38);
+
+    window.setTimeout(() => void ctx.close().catch(() => {}), 550);
+  } catch {
+    // ignore
+  }
+}

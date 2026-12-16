@@ -403,4 +403,55 @@ object AgentPreferences {
     fun setQuickBlockProfile(context: Context, profileId: String, packages: Set<String>) {
         prefs(context).edit().putStringSet("quick_profile_$profileId", packages.toSet()).apply()
     }
+
+    // FocusGate v90.0: Personal Game Loop (7-Day Daily Supply Chest, Coins & Daily Combo)
+    fun getSanctuaryCoins(context: Context): Int =
+        prefs(context).getInt("game_sanctuary_coins", 25)
+
+    fun addSanctuaryCoins(context: Context, amount: Int): Int {
+        val next = (getSanctuaryCoins(context) + amount).coerceAtLeast(0)
+        prefs(context).edit().putInt("game_sanctuary_coins", next).apply()
+        return next
+    }
+
+    fun getDailyChestDay(context: Context): Int =
+        prefs(context).getInt("game_chest_day", 1).coerceIn(1, 7)
+
+    fun isDailyChestClaimedToday(context: Context, todayIso: String): Boolean =
+        prefs(context).getString("game_chest_last_iso", null) == todayIso
+
+    fun claimDailyChest(context: Context, todayIso: String): Int {
+        if (isDailyChestClaimedToday(context, todayIso)) return 0
+        val day = getDailyChestDay(context)
+        val coinsReward = when (day) {
+            1 -> 20
+            2 -> 30
+            3 -> 25
+            4 -> 35
+            5 -> 45
+            6 -> 60
+            else -> 120
+        }
+        val nextDay = if (day >= 7) 1 else day + 1
+        addSanctuaryCoins(context, coinsReward)
+        prefs(context).edit()
+            .putString("game_chest_last_iso", todayIso)
+            .putInt("game_chest_day", nextDay)
+            .apply()
+        return coinsReward
+    }
+
+    fun getDailyComboCount(context: Context, todayIso: String): Int {
+        val savedDate = prefs(context).getString("game_combo_iso", null)
+        return if (savedDate == todayIso) prefs(context).getInt("game_combo_count", 0) else 0
+    }
+
+    fun incrementDailyCombo(context: Context, todayIso: String): Int {
+        val next = getDailyComboCount(context, todayIso) + 1
+        prefs(context).edit()
+            .putString("game_combo_iso", todayIso)
+            .putInt("game_combo_count", next)
+            .apply()
+        return next
+    }
 }

@@ -11,6 +11,8 @@ import { DayTimelineRibbon } from "@/components/domain/day-timeline-ribbon";
 import { EnergyCheckinPill } from "@/components/domain/energy-checkin-pill";
 import { EveningWrapupTrigger } from "@/components/domain/evening-wrapup-modal";
 import { FocusFootprintBar } from "@/components/domain/focus-footprint-bar";
+import { GameLoopHub } from "@/components/domain/game-loop-hub";
+import { GateBuddySanctuaryRoom } from "@/components/domain/gatebuddy-sanctuary-room";
 import { GettingStartedStrip } from "@/components/domain/getting-started-strip";
 import { LiveGreetingHeader } from "@/components/domain/live-greeting-header";
 import { MorningRitualBanner } from "@/components/domain/morning-ritual-banner";
@@ -267,7 +269,14 @@ export default async function DashboardPage() {
         </div>
       </div>
 
-      {/* 2. Above-the-Fold Hero Bento Stage — Living Gate Mission (~66%) + Wallet & Next Move (~34%) */}
+      {/* 2. Game Loop Hub (Daily Chest, Zero-Friction 5m Quick Play, Combo & Rested XP) */}
+      <GameLoopHub
+        todayIso={today}
+        nextTaskId={nextMove?.task.id ?? null}
+        nextTaskTitle={nextMove?.task.title ?? null}
+      />
+
+      {/* 3. Above-the-Fold Hero Bento Stage — Living Gate Mission (~66%) + Wallet & Next Move (~34%) */}
       {rankOverview ? (
         <DashboardRankPulseCard
           overview={rankOverview}
@@ -312,6 +321,13 @@ export default async function DashboardPage() {
           />
         </div>
       </section>
+
+      {/* Living GateBuddy Evolution & Customizable Sanctuary Room */}
+      <GateBuddySanctuaryRoom
+        todayIso={today}
+        completedToday={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length}
+        isFocusing={Boolean(activeSession)}
+      />
 
       {/* 3. Unified Tabbed Day Pulse Bento (Timeline · Focus Footprint · 7-Day Peek · Wins & Energy) */}
       <DayPulseTabs

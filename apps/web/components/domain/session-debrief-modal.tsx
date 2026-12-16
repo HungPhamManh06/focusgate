@@ -1,7 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { CheckCircle2, Flame, Sparkles, Timer, Volume2, VolumeX, Wind, X } from "lucide-react";
+import { CheckCircle2, Flame, Sparkles, Swords, Timer, Volume2, VolumeX, Wind, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import {
@@ -9,6 +10,12 @@ import {
   CHIME_MUTED_KEY,
   playZenChime,
 } from "@/components/domain/celebration-fx";
+import {
+  loadGameLoopState,
+  recordGameAction,
+  saveGameLoopState,
+} from "@/lib/domain/game-loop-engine";
+import { playBossCritSfx } from "@/lib/domain/gate-sfx";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -28,6 +35,12 @@ export function SessionDebriefModal() {
   const [payload, setPayload] = useState<DebriefPayload | null>(null);
   const [quality, setQuality] = useState<FocusQuality | null>(null);
   const [chimeMuted, setChimeMuted] = useState(false);
+  const [bossHit, setBossHit] = useState<{
+    damage: number;
+    coins: number;
+    isCrit: boolean;
+    comboCount: number;
+  } | null>(null);
 
   useEffect(() => {
     try {
@@ -37,7 +50,19 @@ export function SessionDebriefModal() {
       const parsed = JSON.parse(raw) as DebriefPayload;
       if (parsed && Date.now() - parsed.completedAt < 120_000) {
         setPayload(parsed);
+        const todayKey = new Date().toISOString().slice(0, 10);
+        const gameState = loadGameLoopState(todayKey);
+        const baseCoins = Math.max(15, Math.min(60, parsed.minutes));
+        const reward = recordGameAction(gameState, todayKey, baseCoins);
+        saveGameLoopState(reward.state);
+        setBossHit({
+          damage: reward.bossDamage,
+          coins: reward.coinsEarned,
+          isCrit: reward.isCrit,
+          comboCount: reward.combo.count,
+        });
         playZenChime();
+        playBossCritSfx();
       }
       window.sessionStorage.removeItem(DEBRIEF_STORAGE_KEY);
     } catch {
@@ -159,6 +184,46 @@ export function SessionDebriefModal() {
               </p>
             </div>
           </div>
+
+          {/* Visual Boss Slash Hit Banner */}
+          {bossHit ? (
+            <div
+              className={cn(
+                "mt-3 flex items-center gap-3 rounded-2xl border p-3",
+                bossHit.isCrit
+                  ? "border-amber-400/50 bg-amber-500/15"
+                  : "border-danger/35 bg-danger/10",
+              )}
+            >
+              <div className="relative size-11 shrink-0 overflow-hidden rounded-full border border-danger/45 bg-surface animate-bounce">
+                <Image
+                  src="/rank/boss.jpg"
+                  alt="Season Boss"
+                  fill
+                  sizes="44px"
+                  unoptimized
+                  className="object-cover object-[68%_38%]"
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 text-[11.5px] font-bold text-ink">
+                  <Swords className="size-3.5 text-danger" />
+                  {bossHit.isCrit
+                    ? isVi
+                      ? `⚡ CHÍ MẠNG TRÙM MÙA! -${bossHit.damage} HP`
+                      : `⚡ BOSS CRITICAL HIT! -${bossHit.damage} HP`
+                    : isVi
+                      ? `⚔️ Đòn đánh Trùm Mùa: -${bossHit.damage} HP`
+                      : `⚔️ Season Boss Hit: -${bossHit.damage} HP`}
+                </p>
+                <p className="mt-0.5 text-[11px] text-ink-soft tabular-nums">
+                  {isVi
+                    ? `Rơi +${bossHit.coins} 🪙 cho Phòng GateBuddy · 🔥 Combo ${bossHit.comboCount}`
+                    : `Looted +${bossHit.coins} 🪙 for GateBuddy Room · 🔥 Combo ${bossHit.comboCount}`}
+                </p>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         <div className="px-6 py-5">

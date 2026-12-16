@@ -1509,6 +1509,118 @@ fun HomeScreen(
                         strictMode = strictFrictionMode,
                         isFocusing = heroFocusing,
                     )
+                    // FocusGate v90.0: Personal Game Loop Strip (Daily Supply Chest + 5m Quick Play + Coins/Combo)
+                    val todayKey = remember { java.time.LocalDate.now().toString() }
+                    var sanctuaryCoins by remember { mutableIntStateOf(AgentPreferences.getSanctuaryCoins(context)) }
+                    var dailyCombo by remember { mutableIntStateOf(AgentPreferences.getDailyComboCount(context, todayKey)) }
+                    var chestClaimedToday by remember { mutableStateOf(AgentPreferences.isDailyChestClaimedToday(context, todayKey)) }
+                    var gameFeedback by remember { mutableStateOf<String?>(null) }
+                    val chestDay = remember(chestClaimedToday) { AgentPreferences.getDailyChestDay(context) }
+
+                    Spacer(Modifier.height(10.dp))
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        shape = RoundedCornerShape(18.dp),
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (dailyCombo > 0) {
+                                        "🔥 Combo $dailyCombo · 🪙 $sanctuaryCoins"
+                                    } else {
+                                        if (isVi) "🪙 $sanctuaryCoins Xu Kỷ Luật" else "🪙 $sanctuaryCoins Coins"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                if (!chestClaimedToday) {
+                                    Button(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            val gained = AgentPreferences.claimDailyChest(context, todayKey)
+                                            if (gained > 0) {
+                                                sanctuaryCoins = AgentPreferences.getSanctuaryCoins(context)
+                                                chestClaimedToday = true
+                                                gameFeedback = if (isVi) {
+                                                    "🎁 Đã mở Rương Ngày $chestDay: +$gained 🪙!"
+                                                } else {
+                                                    "🎁 Claimed Day $chestDay Chest: +$gained 🪙!"
+                                                }
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                    ) {
+                                        Text(
+                                            text = if (isVi) "🎁 Rương N$chestDay" else "🎁 Day $chestDay",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = if (isVi) "✓ Đã mở rương hôm nay" else "✓ Chest claimed",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF10B981),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                            if (!gameFeedback.isNullOrBlank()) {
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = gameFeedback.orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF10B981),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val endsAt = System.currentTimeMillis() + 5 * 60_000L
+                                    val warmTitle = if (isVi) "▶ Khởi động nhanh 5p" else "▶ 5m Quick Warm-up"
+                                    AgentPreferences.setActiveFocusRunning(context, true)
+                                    AgentPreferences.setActiveFocusEndsAt(context, endsAt)
+                                    AgentPreferences.setActiveFocusTitle(context, warmTitle)
+                                    dailyCombo = AgentPreferences.incrementDailyCombo(context, todayKey)
+                                    sanctuaryCoins = AgentPreferences.addSanctuaryCoins(context, 10)
+                                    Notifications.showLiveFocusNotification(
+                                        context = context,
+                                        taskTitle = warmTitle,
+                                        endsAtEpochMs = endsAt,
+                                        isPaused = false,
+                                    )
+                                    FocusGateWidgetProvider.updateAll(context)
+                                    FocusGateStreakWidgetProvider.updateAll(context)
+                                    scope.launch(Dispatchers.IO) {
+                                        runCatching { PlanSyncManager.startRemoteFocusSession(context, 5) }
+                                    }
+                                    gameFeedback = if (isVi) {
+                                        "⚡ Đã vào trận khởi động 5p (+10 🪙 · Combo $dailyCombo)!"
+                                    } else {
+                                        "⚡ Started 5m Quick Play (+10 🪙 · Combo $dailyCombo)!"
+                                    }
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = if (isVi) "▶ Vào trận ngay (5p khởi động chống lười)" else "▶ Quick Play (5m Anti-Friction Warm-up)",
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
                     if (planUnlocked) {
                         Spacer(Modifier.height(10.dp))
                         Surface(

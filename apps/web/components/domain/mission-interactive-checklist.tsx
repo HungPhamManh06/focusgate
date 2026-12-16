@@ -19,7 +19,12 @@ import type { PlanStatus, PlanTask } from "@/lib/data/types";
 import { GateUnlockCelebration } from "@/components/domain/gate-unlock-celebration";
 import { KindBadge } from "@/components/domain/labels";
 import { useToast } from "@/components/ui/toast";
-import { playGateUnlockSfx, playTabSwitchSfx } from "@/lib/domain/gate-sfx";
+import {
+  loadGameLoopState,
+  recordGameAction,
+  saveGameLoopState,
+} from "@/lib/domain/game-loop-engine";
+import { playComboTickSfx, playGateUnlockSfx } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
 
 export function MissionInteractiveChecklist({
@@ -37,6 +42,12 @@ export function MissionInteractiveChecklist({
   const [expanded, setExpanded] = useState(false);
   const [hideDone, setHideDone] = useState(false);
   const [celebrateUnlock, setCelebrateUnlock] = useState(false);
+  const [lootBurst, setLootBurst] = useState<{
+    coins: number;
+    isCrit: boolean;
+    comboLabel: string;
+    comboCount: number;
+  } | null>(null);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [optimisticDone, setOptimisticDone] = useState<Record<string, boolean>>({});
   const [quickTitle, setQuickTitle] = useState("");
@@ -79,24 +90,39 @@ export function MissionInteractiveChecklist({
         setOptimisticDone((prev) => ({ ...prev, [task.id]: false }));
         toast.push("error", res.error);
       } else {
+        const todayKey = new Date().toISOString().slice(0, 10);
+        const gameState = loadGameLoopState(todayKey);
+        const baseCoins = task.kind === "must_do" ? 15 : 10;
+        const reward = recordGameAction(gameState, todayKey, baseCoins);
+        saveGameLoopState(reward.state);
+        setLootBurst({
+          coins: reward.coinsEarned,
+          isCrit: reward.isCrit,
+          comboLabel: isVi ? reward.combo.labelVi : reward.combo.labelEn,
+          comboCount: reward.combo.count,
+        });
+        window.setTimeout(() => setLootBurst(null), 2600);
+
         if (remainingBefore <= 1) {
           playGateUnlockSfx();
           setCelebrateUnlock(true);
           toast.push(
             "success",
             isVi
-              ? `Xuất sắc! Bạn đã hoàn thành "${task.title}" — Cổng ngày đã sẵn sàng.`
-              : `Awesome! Completed "${task.title}" — today's gate is ready.`,
+              ? `Xuất sắc! Hoàn thành "${task.title}" (+${reward.coinsEarned} 🪙${reward.isCrit ? " · ⚡ CRIT!" : ""}) — Cổng ngày đã sẵn sàng.`
+              : `Awesome! Completed "${task.title}" (+${reward.coinsEarned} 🪙${reward.isCrit ? " · ⚡ CRIT!" : ""}) — today's gate is ready.`,
             {
               label: isVi ? "Nghỉ ngắn →" : "Chill break →",
               onClick: () => router.push("/relax"),
             },
           );
         } else {
-          playTabSwitchSfx();
+          playComboTickSfx(reward.combo.count, reward.isCrit);
           toast.push(
             "success",
-            isVi ? `Đã hoàn thành "${task.title}"!` : `Completed "${task.title}"!`,
+            isVi
+              ? `Hoàn thành "${task.title}"! +${reward.coinsEarned} 🪙${reward.isCrit ? " · ⚡ CRIT ×2!" : ""} (Combo ${reward.combo.count})`
+              : `Completed "${task.title}"! +${reward.coinsEarned} 🪙${reward.isCrit ? " · ⚡ CRIT ×2!" : ""} (Combo ${reward.combo.count})`,
           );
         }
       }
@@ -123,6 +149,29 @@ export function MissionInteractiveChecklist({
         visible={celebrateUnlock}
         onDone={() => setCelebrateUnlock(false)}
       />
+      {lootBurst ? (
+        <div
+          role="status"
+          aria-live="polite"
+          className={cn(
+            "fg-animate-in mb-2 flex items-center justify-between rounded-xl border px-3 py-1.5 text-[11.5px] font-semibold",
+            lootBurst.isCrit
+              ? "border-amber-400/60 bg-amber-500/15 text-amber-300"
+              : "border-accent/40 bg-accent-soft/70 text-accent",
+          )}
+        >
+          <span>
+            {lootBurst.isCrit
+              ? isVi
+                ? `⚡ CHÍ MẠNG ×2! +${lootBurst.coins} 🪙`
+                : `⚡ CRITICAL ×2! +${lootBurst.coins} 🪙`
+              : `+${lootBurst.coins} 🪙`}
+          </span>
+          <span>
+            🔥 Combo {lootBurst.comboCount} · {lootBurst.comboLabel}
+          </span>
+        </div>
+      ) : null}
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
         <div className="flex flex-wrap items-center gap-2">
           <span>
