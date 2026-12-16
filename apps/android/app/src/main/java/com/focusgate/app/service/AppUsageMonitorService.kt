@@ -242,6 +242,7 @@ class AppUsageMonitorService : Service() {
         scope.launch(Dispatchers.Main.immediate) {
             val shown = overlayController.showFlipDecision(
                 taskTitle = activeTitle,
+                focusEndsAtMs = AgentPreferences.getActiveFocusEndsAt(this@AppUsageMonitorService),
                 onContinueFocus = {
                     Notifications.cancelFlipUpWarningNotification(this@AppUsageMonitorService)
                     hideOverlayNow()

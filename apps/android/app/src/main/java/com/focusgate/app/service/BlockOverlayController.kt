@@ -113,6 +113,7 @@ class BlockOverlayController(private val context: Context) {
 
     fun showFlipDecision(
         taskTitle: String,
+        focusEndsAtMs: Long = 0L,
         onContinueFocus: () -> Unit,
         onPauseFocus: (pauseMinutes: Int) -> Unit,
         onGiveUpFocus: () -> Unit,
@@ -130,6 +131,7 @@ class BlockOverlayController(private val context: Context) {
                 FocusGateTheme(preset = preset) {
                     FlipUpDecisionOverlayContent(
                         taskTitle = taskTitle,
+                        focusEndsAtMs = focusEndsAtMs,
                         isVi = AgentPreferences.getLanguage(context) == "vi",
                         countdownTotalSeconds = 15,
                         onContinueFocus = onContinueFocus,

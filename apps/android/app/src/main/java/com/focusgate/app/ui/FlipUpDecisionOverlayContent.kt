@@ -58,6 +58,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun FlipUpDecisionOverlayContent(
     taskTitle: String,
+    focusEndsAtMs: Long = 0L,
     isVi: Boolean,
     countdownTotalSeconds: Int = 15,
     onContinueFocus: () -> Unit,
@@ -66,15 +67,25 @@ fun FlipUpDecisionOverlayContent(
 ) {
     val haptic = LocalHapticFeedback.current
     var secondsLeft by remember { mutableIntStateOf(countdownTotalSeconds) }
+    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var pickingPauseMinutes by remember { mutableStateOf(false) }
     var pauseMinutesInput by remember { mutableStateOf("2") }
 
     val parsedPauseMinutes = pauseMinutesInput.trim().toIntOrNull()?.takeIf { it in 1..15 }
+    val sessionRemainingSec = if (focusEndsAtMs > 0L) {
+        ((focusEndsAtMs - nowMs) / 1_000L).coerceAtLeast(0L)
+    } else {
+        0L
+    }
+    val remMin = sessionRemainingSec / 60L
+    val remSec = sessionRemainingSec % 60L
+    val sessionRemainingText = String.format("%02d:%02d", remMin, remSec)
 
     LaunchedEffect(Unit) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         while (secondsLeft > 0) {
             delay(1_000L)
+            nowMs = System.currentTimeMillis()
             // Keep ticking even while picking pause minutes so user decides briskly,
             // preventing indefinite stalling on the overlay!
             secondsLeft -= 1
@@ -103,10 +114,10 @@ fun FlipUpDecisionOverlayContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // 15-second glowing countdown badge
+            // 15-second glowing countdown badge + live Focus session remaining time
             Box(
                 modifier = Modifier
-                    .size(104.dp)
+                    .size(148.dp)
                     .clip(CircleShape)
                     .background(
                         (if (secondsLeft <= 5) Color(0xFFF43F5E) else Color(0xFFF59E0B)).copy(alpha = 0.16f),
@@ -118,11 +129,14 @@ fun FlipUpDecisionOverlayContent(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
                         text = "${secondsLeft}s",
                         color = if (secondsLeft <= 5) Color(0xFFFDA4AF) else Color(0xFFFDE68A),
-                        fontSize = 34.sp,
+                        fontSize = 36.sp,
                         fontWeight = FontWeight.ExtraBold,
                     )
                     Text(
@@ -131,6 +145,19 @@ fun FlipUpDecisionOverlayContent(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                     )
+                    if (focusEndsAtMs > 0L) {
+                        Text(
+                            text = if (isVi) "⏱ Còn $sessionRemainingText" else "⏱ $sessionRemainingText left",
+                            color = Color(0xFF34D399),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .padding(top = 4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFF10B981).copy(alpha = 0.18f))
+                                .padding(horizontal = 10.dp, vertical = 2.dp),
+                        )
+                    }
                 }
             }
 
