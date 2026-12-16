@@ -463,6 +463,13 @@ object AgentPreferences {
         prefs(context).edit().putBoolean("v92_flip_to_focus_enabled", enabled).apply()
     }
 
+    fun isFlipFocusSessionActive(context: Context): Boolean =
+        prefs(context).getBoolean("v92_flip_focus_session_active", false)
+
+    fun setFlipFocusSessionActive(context: Context, active: Boolean) {
+        prefs(context).edit().putBoolean("v92_flip_focus_session_active", active).apply()
+    }
+
     fun isIntentGateEnabled(context: Context): Boolean =
         prefs(context).getBoolean("v92_intent_gate_enabled", true)
 

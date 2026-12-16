@@ -1589,6 +1589,7 @@ fun HomeScreen(
                                     val endsAt = System.currentTimeMillis() + 5 * 60_000L
                                     val warmTitle = if (isVi) "▶ Khởi động nhanh 5p" else "▶ 5m Quick Warm-up"
                                     AgentPreferences.setActiveFocusRunning(context, true)
+                                    AgentPreferences.setFlipFocusSessionActive(context, true)
                                     AgentPreferences.setActiveFocusEndsAt(context, endsAt)
                                     AgentPreferences.setActiveFocusTitle(context, warmTitle)
                                     dailyCombo = AgentPreferences.incrementDailyCombo(context, todayKey)
@@ -1641,6 +1642,7 @@ fun HomeScreen(
                                     val endsAt = System.currentTimeMillis() + 25 * 60_000L
                                     val flipTitle = if (isVi) "📱 Úp máy Tập Trung 25p" else "📱 Flip-to-Focus 25m"
                                     AgentPreferences.setActiveFocusRunning(context, true)
+                                    AgentPreferences.setFlipFocusSessionActive(context, true)
                                     AgentPreferences.setActiveFocusEndsAt(context, endsAt)
                                     AgentPreferences.setActiveFocusTitle(context, flipTitle)
                                     com.focusgate.app.service.FlipToFocusController.vibrateConfirm(context)
@@ -3561,6 +3563,7 @@ fun HomeScreen(
                                     val endsAt = System.currentTimeMillis() + 60 * 60_000L
                                     AgentPreferences.setMonitorEnabled(context, true)
                                     AgentPreferences.setActiveFocusRunning(context, true)
+                                    AgentPreferences.setFlipFocusSessionActive(context, true)
                                     AgentPreferences.setActiveFocusEndsAt(context, endsAt)
                                     AgentPreferences.setActiveFocusTitle(
                                         context,

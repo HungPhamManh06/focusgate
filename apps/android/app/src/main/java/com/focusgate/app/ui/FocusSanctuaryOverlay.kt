@@ -104,7 +104,7 @@ fun FocusSanctuaryOverlay(
                         }
                     }
                 } else {
-                    liftedGraceLeft = 10
+                    liftedGraceLeft = 15
                 }
             }
             ctrl.start()
@@ -589,7 +589,7 @@ fun FocusSanctuaryOverlay(
                         Text(
                             text = when {
                                 isFaceDown -> if (isVi) "📱 Đang úp máy · Deep Focus + Auto-DND đang chạy!" else "📱 Face-down · Deep Focus + Auto-DND active!"
-                                liftedGraceLeft > 0 -> if (isVi) "⚠️ Bạn vừa nhấc máy! Úp lại trong ${liftedGraceLeft}s để giữ Combo!" else "⚠️ Phone lifted! Flip back within ${liftedGraceLeft}s to keep Combo!"
+                                liftedGraceLeft > 0 -> if (isVi) "⏳ Bạn vừa ngửa máy (${liftedGraceLeft}s): úp xuống để tiếp tục, hoặc chọn Tạm dừng / Bỏ cuộc" else "⏳ Phone lifted (${liftedGraceLeft}s): flip back to continue, or Pause / Give up"
                                 else -> if (isVi) "📱 Mẹo: Úp mặt điện thoại xuống bàn để tự bật Deep Focus" else "📱 Tip: Flip phone face-down for auto Deep Focus"
                             },
                             color = if (liftedGraceLeft > 0) Color(0xFFFBBF24) else if (isFaceDown) Color(0xFF34D399) else Color(0xFF94A3B8),
@@ -597,6 +597,41 @@ fun FocusSanctuaryOverlay(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
+                        if (liftedGraceLeft > 0) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        liftedGraceLeft = 0
+                                    },
+                                ) {
+                                    Text(if (isVi) "▶ Tiếp tục" else "▶ Continue", color = Color(0xFF34D399), fontSize = 11.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        liftedGraceLeft = 0
+                                        AgentPreferences.setActiveFocusRunning(context, false)
+                                        AgentPreferences.setFlipFocusSessionActive(context, false)
+                                        onDismiss()
+                                    },
+                                ) {
+                                    Text(if (isVi) "⏸ Tạm dừng" else "⏸ Pause", color = Color(0xFFFDE68A), fontSize = 11.sp)
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        liftedGraceLeft = 0
+                                        AgentPreferences.setActiveFocusRunning(context, false)
+                                        AgentPreferences.setFlipFocusSessionActive(context, false)
+                                        AgentPreferences.setActiveFocusEndsAt(context, 0L)
+                                        onDismiss()
+                                    },
+                                ) {
+                                    Text(if (isVi) "🏳️ Bỏ cuộc" else "🏳️ Give up", color = Color(0xFFF87171), fontSize = 11.sp)
+                                }
+                            }
+                        }
                     }
                     if (minimalOledMode) {
                         Row(

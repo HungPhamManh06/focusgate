@@ -17,6 +17,7 @@ import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.focusgate.app.ui.BlockOverlayContent
+import com.focusgate.app.ui.FlipUpDecisionOverlayContent
 import com.focusgate.app.ui.theme.FocusGateTheme
 import com.focusgate.app.util.AgentPreferences
 
@@ -107,6 +108,52 @@ class BlockOverlayController(private val context: Context) {
     fun isShowingFor(packageName: String): Boolean =
         view != null && shownPackage == packageName
 
+    fun isShowingFlipDecision(): Boolean =
+        isShowingFor(FLIP_DECISION_TAG)
+
+    fun showFlipDecision(
+        taskTitle: String,
+        onContinueFocus: () -> Unit,
+        onPauseFocus: () -> Unit,
+        onGiveUpFocus: () -> Unit,
+    ): Boolean {
+        if (isShowingFlipDecision()) return true
+        hide()
+
+        val owner = OverlayLifecycleOwner().also { it.create() }
+        val overlay = ComposeView(context).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setContent {
+                val preset = AgentPreferences.getAppThemePreset(context)
+                FocusGateTheme(preset = preset) {
+                    FlipUpDecisionOverlayContent(
+                        taskTitle = taskTitle,
+                        isVi = AgentPreferences.getLanguage(context) == "vi",
+                        countdownTotalSeconds = 15,
+                        onContinueFocus = onContinueFocus,
+                        onPauseFocus = onPauseFocus,
+                        onGiveUpFocus = onGiveUpFocus,
+                    )
+                }
+            }
+        }
+
+        return try {
+            windowManager.addView(overlay, layoutParams())
+            view = overlay
+            lifecycleOwner = owner
+            shownPackage = FLIP_DECISION_TAG
+            true
+        } catch (throwable: Throwable) {
+            Log.w(TAG, "Could not add flip-up decision overlay", throwable)
+            runCatching { overlay.disposeComposition() }
+            owner.destroy()
+            false
+        }
+    }
+
     private fun layoutParams(): WindowManager.LayoutParams {
         val flags = if (AgentPreferences.isStrictFrictionMode(context)) {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -153,5 +200,6 @@ class BlockOverlayController(private val context: Context) {
 
     private companion object {
         const val TAG = "FocusGateOverlay"
+        const val FLIP_DECISION_TAG = "__focusgate_flip_decision__"
     }
 }

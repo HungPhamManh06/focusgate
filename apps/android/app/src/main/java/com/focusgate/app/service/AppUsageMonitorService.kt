@@ -160,36 +160,98 @@ class AppUsageMonitorService : Service() {
     }
 
     private fun handleFlipToFocus(faceDown: Boolean) {
-        if (!faceDown) return
         if (!AgentPreferences.isFlipToFocusEnabled(this)) return
-        if (AgentPreferences.isActiveFocusRunning(this)) return
 
-        val now = System.currentTimeMillis()
-        val endsAt = now + 25 * 60_000L
-        val isVi = AgentPreferences.getLanguage(this) == "vi"
-        val title = if (isVi) "📱 Úp máy Tập Trung 25p" else "📱 Flip-to-Focus 25m"
+        if (faceDown) {
+            // Case A: User flipped back face-down during the 15s Decision Overlay -> auto-resume!
+            if (overlayController.isShowingFlipDecision()) {
+                hideOverlayNow()
+                FlipToFocusController.vibrateConfirm(this)
+                return
+            }
+            // Case B: Focus already running -> mark this session as flip-tracked so lifting triggers 15s decision
+            if (AgentPreferences.isActiveFocusRunning(this)) {
+                AgentPreferences.setFlipFocusSessionActive(this, true)
+                return
+            }
 
-        AgentPreferences.setActiveFocusRunning(this, true)
-        AgentPreferences.setActiveFocusEndsAt(this, endsAt)
-        AgentPreferences.setActiveFocusTitle(this, title)
-        FlipToFocusController.vibrateConfirm(this)
+            // Case C: Start a fresh 25-minute Deep Focus session automatically!
+            val now = System.currentTimeMillis()
+            val endsAt = now + 25 * 60_000L
+            val isVi = AgentPreferences.getLanguage(this) == "vi"
+            val title = if (isVi) "📱 Úp máy Tập Trung 25p" else "📱 Flip-to-Focus 25m"
 
+            AgentPreferences.setActiveFocusRunning(this, true)
+            AgentPreferences.setFlipFocusSessionActive(this, true)
+            AgentPreferences.setActiveFocusEndsAt(this, endsAt)
+            AgentPreferences.setActiveFocusTitle(this, title)
+            FlipToFocusController.vibrateConfirm(this)
+
+            val nm = getSystemService(NotificationManager::class.java)
+            if (nm != null && nm.isNotificationPolicyAccessGranted) {
+                runCatching {
+                    nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                }
+            }
+
+            Notifications.showLiveFocusNotification(
+                context = this,
+                taskTitle = title,
+                endsAtEpochMs = endsAt,
+                isPaused = false,
+            )
+            FocusGateWidgetProvider.updateAll(this)
+            scope.launch(Dispatchers.IO) {
+                runCatching { PlanSyncManager.startRemoteFocusSession(this@AppUsageMonitorService, 25) }
+            }
+        } else {
+            // Phone lifted FACE-UP while a Flip-to-Focus session is active -> show 15s Decision Overlay!
+            if (!AgentPreferences.isActiveFocusRunning(this)) return
+            if (!AgentPreferences.isFlipFocusSessionActive(this)) return
+
+            val activeTitle = AgentPreferences.getActiveFocusTitle(this)
+                ?.takeIf { it.isNotBlank() }
+                ?: if (AgentPreferences.getLanguage(this) == "vi") "📱 Úp máy Tập Trung" else "📱 Flip-to-Focus"
+            scope.launch(Dispatchers.Main.immediate) {
+                val shown = overlayController.showFlipDecision(
+                    taskTitle = activeTitle,
+                    onContinueFocus = {
+                        hideOverlayNow()
+                    },
+                    onPauseFocus = {
+                        hideOverlayNow()
+                        AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, false)
+                        AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, false)
+                        restoreNormalDnd()
+                        Notifications.showLiveFocusNotification(
+                            context = this@AppUsageMonitorService,
+                            taskTitle = activeTitle,
+                            endsAtEpochMs = AgentPreferences.getActiveFocusEndsAt(this@AppUsageMonitorService),
+                            isPaused = true,
+                        )
+                        FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    },
+                    onGiveUpFocus = {
+                        hideOverlayNow()
+                        AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, false)
+                        AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, false)
+                        AgentPreferences.setActiveFocusEndsAt(this@AppUsageMonitorService, 0L)
+                        restoreNormalDnd()
+                        Notifications.cancelLiveFocusNotification(this@AppUsageMonitorService)
+                        FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    },
+                )
+                if (shown) isOverlayVisible = true
+            }
+        }
+    }
+
+    private fun restoreNormalDnd() {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm != null && nm.isNotificationPolicyAccessGranted) {
             runCatching {
-                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
             }
-        }
-
-        Notifications.showLiveFocusNotification(
-            context = this,
-            taskTitle = title,
-            endsAtEpochMs = endsAt,
-            isPaused = false,
-        )
-        FocusGateWidgetProvider.updateAll(this)
-        scope.launch(Dispatchers.IO) {
-            runCatching { PlanSyncManager.startRemoteFocusSession(this@AppUsageMonitorService, 25) }
         }
     }
 
@@ -503,6 +565,10 @@ class AppUsageMonitorService : Service() {
         val current = resolveCurrentForeground(manager, now)
         if (current != foregroundPackage) {
             foregroundPackage = current
+        }
+
+        if (overlayController.isShowingFlipDecision()) {
+            return
         }
 
         if (current == null || current == packageName || emergencyActive) {
