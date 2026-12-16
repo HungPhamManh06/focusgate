@@ -216,6 +216,9 @@ class AppUsageMonitorService : Service() {
 
             AgentPreferences.setActiveFocusRunning(this, true)
             AgentPreferences.setFlipFocusSessionActive(this, true)
+            AgentPreferences.setActiveFocusMode(this, "pomodoro_25_5")
+            AgentPreferences.setActiveFocusPlannedMinutes(this, 25)
+            AgentPreferences.setActiveFocusStartedAt(this, now)
             AgentPreferences.setActiveFocusEndsAt(this, endsAt)
             AgentPreferences.setActiveFocusTitle(this, title)
             FlipToFocusController.vibrateConfirm(this)
@@ -315,8 +318,8 @@ class AppUsageMonitorService : Service() {
         if (overlayController.isShowingFlipDecision()) return
 
         val activeTitle = AgentPreferences.getActiveFocusTitle(this)
-            ?.takeIf { it.isNotBlank() }
-            ?: if (AgentPreferences.getLanguage(this) == "vi") "📱 Úp máy Tập Trung" else "📱 Flip-to-Focus"
+            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            ?: if (AgentPreferences.getLanguage(this) == "vi") "📱 Úp máy Tập Trung 25p" else "📱 Flip-to-Focus 25m"
 
         Notifications.showFlipUpWarningNotification(this, activeTitle)
         FlipToFocusController.vibrateConfirm(this)
@@ -325,6 +328,7 @@ class AppUsageMonitorService : Service() {
             val shown = overlayController.showFlipDecision(
                 taskTitle = activeTitle,
                 focusEndsAtMs = AgentPreferences.getActiveFocusEndsAt(this@AppUsageMonitorService),
+                focusStartedAtMs = AgentPreferences.getActiveFocusStartedAt(this@AppUsageMonitorService),
                 onContinueFocus = {
                     Notifications.cancelFlipUpWarningNotification(this@AppUsageMonitorService)
                     hideOverlayNow()

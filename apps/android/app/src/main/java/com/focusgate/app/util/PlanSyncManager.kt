@@ -361,19 +361,31 @@ object PlanSyncManager {
                     val session = json.optJSONObject("session")
                     if (active && session != null) {
                         val id = session.optString("id", "")
-                        val title = session.optString("taskTitle", "").ifBlank { "Focus Sprint" }
-                        val mode = session.optString("mode", "pomodoro_25_5")
+                        val rawTitle = if (session.isNull("taskTitle")) "" else session.optString("taskTitle", "").trim()
+                        val existingLocalTitle = AgentPreferences.getActiveFocusTitle(context)
+                            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                        val title = rawTitle.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                            ?: existingLocalTitle
+                            ?: if (AgentPreferences.getLanguage(context) == "vi") "Phiên Tập Trung" else "Focus Sprint"
+                        val mode = if (session.isNull("mode")) "pomodoro_25_5" else session.optString("mode", "pomodoro_25_5")
                         val plannedMinutes = session.optInt("plannedMinutes", 25).coerceAtLeast(1)
-                        val remainingSec = session.optLong("remainingSeconds", 0L)
-                        val elapsedSec = if (session.has("elapsedSeconds")) {
+                        val rawRemainingSec = if (session.isNull("remainingSeconds")) -1L else session.optLong("remainingSeconds", -1L)
+                        val elapsedSec = if (session.has("elapsedSeconds") && !session.isNull("elapsedSeconds")) {
                             session.optLong("elapsedSeconds", 0L).coerceAtLeast(0L)
+                        } else if (rawRemainingSec >= 0L) {
+                            (plannedMinutes * 60L - rawRemainingSec).coerceAtLeast(0L)
                         } else {
-                            (plannedMinutes * 60L - remainingSec).coerceAtLeast(0L)
+                            0L
+                        }
+                        val remainingSec = when {
+                            mode == "open_ended" -> 0L
+                            rawRemainingSec > 0L -> rawRemainingSec
+                            else -> (plannedMinutes * 60L - elapsedSec).coerceAtLeast(0L)
                         }
                         val status = session.optString("status", "running")
                         val nowMs = System.currentTimeMillis()
                         val startedAtMs = nowMs - elapsedSec * 1000L
-                        val endsAt = nowMs + remainingSec * 1000L
+                        val endsAt = if (mode == "open_ended") 0L else nowMs + remainingSec * 1000L
                         AgentPreferences.setActiveFocusRunning(context, status == "running")
                         AgentPreferences.setActiveFocusSessionId(context, id)
                         AgentPreferences.setActiveFocusTitle(context, title)

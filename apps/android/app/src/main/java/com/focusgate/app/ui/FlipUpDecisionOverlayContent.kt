@@ -59,6 +59,7 @@ import kotlinx.coroutines.delay
 fun FlipUpDecisionOverlayContent(
     taskTitle: String,
     focusEndsAtMs: Long = 0L,
+    focusStartedAtMs: Long = 0L,
     isVi: Boolean,
     countdownTotalSeconds: Int = 15,
     onContinueFocus: () -> Unit,
@@ -71,15 +72,23 @@ fun FlipUpDecisionOverlayContent(
     var pickingPauseMinutes by remember { mutableStateOf(false) }
     var pauseMinutesInput by remember { mutableStateOf("2") }
 
+    val safeTitle = taskTitle.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+        ?: if (isVi) "Phiên Tập Trung" else "Focus Session"
     val parsedPauseMinutes = pauseMinutesInput.trim().toIntOrNull()?.takeIf { it in 1..15 }
-    val sessionRemainingSec = if (focusEndsAtMs > 0L) {
-        ((focusEndsAtMs - nowMs) / 1_000L).coerceAtLeast(0L)
-    } else {
-        0L
+    val hasCountdownTarget = focusEndsAtMs > nowMs
+    val timerPillText = when {
+        hasCountdownTarget -> {
+            val sec = ((focusEndsAtMs - nowMs) / 1_000L).coerceAtLeast(0L)
+            val mmss = String.format("%02d:%02d", sec / 60L, sec % 60L)
+            if (isVi) "⏱ Còn $mmss" else "⏱ $mmss left"
+        }
+        focusStartedAtMs > 0L -> {
+            val sec = ((nowMs - focusStartedAtMs) / 1_000L).coerceAtLeast(0L)
+            val mmss = String.format("%02d:%02d", sec / 60L, sec % 60L)
+            if (isVi) "⏱ Đã chạy $mmss" else "⏱ $mmss elapsed"
+        }
+        else -> null
     }
-    val remMin = sessionRemainingSec / 60L
-    val remSec = sessionRemainingSec % 60L
-    val sessionRemainingText = String.format("%02d:%02d", remMin, remSec)
 
     LaunchedEffect(Unit) {
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -145,9 +154,9 @@ fun FlipUpDecisionOverlayContent(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                     )
-                    if (focusEndsAtMs > 0L) {
+                    if (timerPillText != null) {
                         Text(
-                            text = if (isVi) "⏱ Còn $sessionRemainingText" else "⏱ $sessionRemainingText left",
+                            text = timerPillText,
                             color = Color(0xFF34D399),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
@@ -171,9 +180,9 @@ fun FlipUpDecisionOverlayContent(
 
             Text(
                 text = if (isVi) {
-                    "Đang chạy: $taskTitle\nÚp mặt điện thoại xuống trong ${secondsLeft}s để tiếp tục, hoặc đặt số phút tạm dừng — quá 15s phiên sẽ bị HUỶ."
+                    "Đang chạy: $safeTitle\nÚp mặt điện thoại xuống trong ${secondsLeft}s để tiếp tục, hoặc đặt số phút tạm dừng — quá 15s phiên sẽ bị HUỶ."
                 } else {
-                    "Active: $taskTitle\nFlip face-down within ${secondsLeft}s to resume, or set exact pause minutes — session CANCELS at 0s."
+                    "Active: $safeTitle\nFlip face-down within ${secondsLeft}s to resume, or set exact pause minutes — session CANCELS at 0s."
                 },
                 color = Color(0xFFCBD5E1),
                 style = MaterialTheme.typography.bodyMedium,
