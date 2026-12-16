@@ -1632,6 +1632,39 @@ fun HomeScreen(
                     var flipToFocusEnabled by remember {
                         mutableStateOf(AgentPreferences.isFlipToFocusEnabled(context))
                     }
+                    DisposableEffect(context, flipToFocusEnabled) {
+                        if (!flipToFocusEnabled) {
+                            onDispose {}
+                        } else {
+                            val homeFlip = com.focusgate.app.service.FlipToFocusController(context) { faceDown ->
+                                if (faceDown && !AgentPreferences.isActiveFocusRunning(context)) {
+                                    val endsAt = System.currentTimeMillis() + 25 * 60_000L
+                                    val flipTitle = if (isVi) "📱 Úp máy Tập Trung 25p" else "📱 Flip-to-Focus 25m"
+                                    AgentPreferences.setActiveFocusRunning(context, true)
+                                    AgentPreferences.setActiveFocusEndsAt(context, endsAt)
+                                    AgentPreferences.setActiveFocusTitle(context, flipTitle)
+                                    com.focusgate.app.service.FlipToFocusController.vibrateConfirm(context)
+                                    Notifications.showLiveFocusNotification(
+                                        context = context,
+                                        taskTitle = flipTitle,
+                                        endsAtEpochMs = endsAt,
+                                        isPaused = false,
+                                    )
+                                    FocusGateWidgetProvider.updateAll(context)
+                                    scope.launch(Dispatchers.IO) {
+                                        runCatching { PlanSyncManager.startRemoteFocusSession(context, 25) }
+                                    }
+                                    gameFeedback = if (isVi) {
+                                        "📱 Đã tự bật Focus 25p khi úp máy!"
+                                    } else {
+                                        "📱 Auto-started 25m Flip-to-Focus!"
+                                    }
+                                }
+                            }
+                            homeFlip.start()
+                            onDispose { homeFlip.stop() }
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
                     Card(
                         shape = RoundedCornerShape(18.dp),

@@ -2,6 +2,7 @@ package com.focusgate.app.service
 
 import android.app.AlarmManager
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.app.usage.UsageEvents
@@ -108,20 +109,41 @@ class AppUsageMonitorService : Service() {
     private val screenWakeChannel = Channel<Unit>(Channel.CONFLATED)
     private val syncWakeChannel = Channel<Unit>(Channel.CONFLATED)
     private var screenReceiverRegistered = false
+    private var flipToFocusController: FlipToFocusController? = null
+    private var screenOffFlipPauseJob: kotlinx.coroutines.Job? = null
 
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenInteractive = false
+                    // Keep Flip-to-Focus active for 12s after locking screen so
+                    // "lock screen -> place face-down on desk" works reliably, then pause to save battery.
+                    screenOffFlipPauseJob?.cancel()
+                    screenOffFlipPauseJob = scope.launch {
+                        delay(12_000L)
+                        if (!screenInteractive) {
+                            withContext(Dispatchers.Main.immediate) {
+                                flipToFocusController?.stop()
+                            }
+                        }
+                    }
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     screenInteractive = true
+                    screenOffFlipPauseJob?.cancel()
+                    if (AgentPreferences.isFlipToFocusEnabled(this@AppUsageMonitorService)) {
+                        flipToFocusController?.start()
+                    }
                     screenWakeChannel.trySend(Unit)
                     syncWakeChannel.trySend(Unit)
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     screenInteractive = true
+                    screenOffFlipPauseJob?.cancel()
+                    if (AgentPreferences.isFlipToFocusEnabled(this@AppUsageMonitorService)) {
+                        flipToFocusController?.start()
+                    }
                     MobileRpgEngine.recordPhonePickup(this@AppUsageMonitorService)
                     if (AgentPreferences.isBedtimeEnabled(this@AppUsageMonitorService) &&
                         !AgentPreferences.isCurrentlyBedtime(this@AppUsageMonitorService) &&
@@ -137,9 +159,48 @@ class AppUsageMonitorService : Service() {
         }
     }
 
+    private fun handleFlipToFocus(faceDown: Boolean) {
+        if (!faceDown) return
+        if (!AgentPreferences.isFlipToFocusEnabled(this)) return
+        if (AgentPreferences.isActiveFocusRunning(this)) return
+
+        val now = System.currentTimeMillis()
+        val endsAt = now + 25 * 60_000L
+        val isVi = AgentPreferences.getLanguage(this) == "vi"
+        val title = if (isVi) "📱 Úp máy Tập Trung 25p" else "📱 Flip-to-Focus 25m"
+
+        AgentPreferences.setActiveFocusRunning(this, true)
+        AgentPreferences.setActiveFocusEndsAt(this, endsAt)
+        AgentPreferences.setActiveFocusTitle(this, title)
+        FlipToFocusController.vibrateConfirm(this)
+
+        val nm = getSystemService(NotificationManager::class.java)
+        if (nm != null && nm.isNotificationPolicyAccessGranted) {
+            runCatching {
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+            }
+        }
+
+        Notifications.showLiveFocusNotification(
+            context = this,
+            taskTitle = title,
+            endsAtEpochMs = endsAt,
+            isPaused = false,
+        )
+        FocusGateWidgetProvider.updateAll(this)
+        scope.launch(Dispatchers.IO) {
+            runCatching { PlanSyncManager.startRemoteFocusSession(this@AppUsageMonitorService, 25) }
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         overlayController = BlockOverlayController(this)
+        flipToFocusController = FlipToFocusController(this) { faceDown ->
+            handleFlipToFocus(faceDown)
+        }.also {
+            if (AgentPreferences.isFlipToFocusEnabled(this)) it.start()
+        }
         isRunning = true
         screenInteractive = getSystemService(PowerManager::class.java)?.isInteractive ?: true
         runCatching {
@@ -196,6 +257,9 @@ class AppUsageMonitorService : Service() {
             runCatching { unregisterReceiver(screenStateReceiver) }
             screenReceiverRegistered = false
         }
+        screenOffFlipPauseJob?.cancel()
+        flipToFocusController?.stop()
+        flipToFocusController = null
         appliedBlockedPackages = emptySet()
         appliedExemptPackages = emptySet()
         hideOverlayNow()
