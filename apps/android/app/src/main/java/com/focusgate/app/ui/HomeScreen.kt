@@ -1633,6 +1633,12 @@ fun HomeScreen(
                     var flipToFocusEnabled by remember {
                         mutableStateOf(AgentPreferences.isFlipToFocusEnabled(context))
                     }
+                    var sessionAlertMode by remember {
+                        mutableStateOf(AgentPreferences.getSessionEndAlertMode(context))
+                    }
+                    val pendingBreak = AgentPreferences.isPendingBreakAfterFocus(context)
+                    val activeBreakEndsAt = AgentPreferences.getBreakEndsAtMs(context)
+                    val isBreakingNow = activeBreakEndsAt > System.currentTimeMillis()
                     DisposableEffect(context, flipToFocusEnabled) {
                         if (!flipToFocusEnabled) {
                             onDispose {}
@@ -1806,6 +1812,56 @@ fun HomeScreen(
                                         maxLines = 1,
                                     )
                                 }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    val nextMode = when (sessionAlertMode) {
+                                        "both" -> "sound"
+                                        "sound" -> "vibrate"
+                                        else -> "both"
+                                    }
+                                    sessionAlertMode = nextMode
+                                    AgentPreferences.setSessionEndAlertMode(context, nextMode)
+                                    com.focusgate.app.service.FlipToFocusController.triggerSessionAlert(context, nextMode)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = when (sessionAlertMode) {
+                                        "sound" -> if (isVi) "🔊 Báo hết phiên & nghỉ: Chỉ Âm thanh" else "🔊 End-of-Session Alert: Sound Only"
+                                        "vibrate" -> if (isVi) "📳 Báo hết phiên & nghỉ: Chỉ Rung" else "📳 End-of-Session Alert: Vibrate Only"
+                                        else -> if (isVi) "🔔 Báo hết phiên & nghỉ: Âm thanh + Rung" else "🔔 End-of-Session Alert: Sound + Vibrate"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
+                            if (pendingBreak) {
+                                Text(
+                                    text = if (isVi) {
+                                        "🎉 Xong 25p Tập Trung! Hãy NGỬA điện thoại lên để bắt đầu 5p nghỉ ngơi."
+                                    } else {
+                                        "🎉 25m Focus Done! Flip phone FACE-UP to start your 5m break."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF10B981),
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            } else if (isBreakingNow) {
+                                val remMins = (((activeBreakEndsAt - System.currentTimeMillis()) / 60_000L) + 1L).coerceAtLeast(1L)
+                                Text(
+                                    text = if (isVi) {
+                                        "☕ Đang nghỉ ngơi (~${remMins}p, ngửa máy) · Hết giờ máy sẽ báo úp xuống để tiếp tục!"
+                                    } else {
+                                        "☕ On 5m Face-Up Break (~${remMins}m left) · Alert will remind you to flip back down!"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF38BDF8),
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
                         }
                     }

@@ -5,6 +5,7 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.media.RingtoneManager
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -103,6 +104,44 @@ class FlipToFocusController(
                     )
                 } else {
                     vibrator.vibrate(longArrayOf(0, 80, 70, 110), -1)
+                }
+            }
+        }
+
+        /**
+         * Fires the user-selected end-of-session / end-of-break alert:
+         * - "sound": plays default notification chime
+         * - "vibrate": plays 3-pulse distinctive vibration
+         * - "both": plays both chime and vibration
+         */
+        @Suppress("DEPRECATION")
+        fun triggerSessionAlert(context: Context, mode: String) {
+            if (mode == "vibrate" || mode == "both") {
+                runCatching {
+                    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        val vm = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                        vm?.defaultVibrator
+                    } else {
+                        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                    }
+                    if (vibrator != null) {
+                        val pattern = longArrayOf(0, 180, 110, 180, 110, 260)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            vibrator.vibrate(VibrationEffect.createWaveform(pattern, -1))
+                        } else {
+                            vibrator.vibrate(pattern, -1)
+                        }
+                    }
+                }
+            }
+            if (mode == "sound" || mode == "both") {
+                runCatching {
+                    val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                        ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                    if (uri != null) {
+                        val ringtone = RingtoneManager.getRingtone(context.applicationContext, uri)
+                        ringtone?.play()
+                    }
                 }
             }
         }

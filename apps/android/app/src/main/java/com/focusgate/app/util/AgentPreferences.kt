@@ -470,6 +470,30 @@ object AgentPreferences {
         prefs(context).edit().putBoolean("v92_flip_focus_session_active", active).apply()
     }
 
+    /** "both" | "sound" | "vibrate" */
+    fun getSessionEndAlertMode(context: Context): String =
+        prefs(context).getString("v92_session_end_alert_mode", "both") ?: "both"
+
+    fun setSessionEndAlertMode(context: Context, mode: String) {
+        val safe = if (mode in setOf("both", "sound", "vibrate")) mode else "both"
+        prefs(context).edit().putString("v92_session_end_alert_mode", safe).apply()
+    }
+
+    /** True ONLY immediately after a 25m focus session finishes, waiting for the user to flip face-up for 5m break. */
+    fun isPendingBreakAfterFocus(context: Context): Boolean =
+        prefs(context).getBoolean("v92_pending_break_after_focus", false)
+
+    fun setPendingBreakAfterFocus(context: Context, pending: Boolean) {
+        prefs(context).edit().putBoolean("v92_pending_break_after_focus", pending).apply()
+    }
+
+    fun getBreakEndsAtMs(context: Context): Long =
+        prefs(context).getLong("v92_break_ends_at_ms", 0L)
+
+    fun setBreakEndsAtMs(context: Context, endsAtMs: Long) {
+        prefs(context).edit().putLong("v92_break_ends_at_ms", endsAtMs).apply()
+    }
+
     fun isIntentGateEnabled(context: Context): Boolean =
         prefs(context).getBoolean("v92_intent_gate_enabled", true)
 

@@ -24,6 +24,7 @@ object NotificationIds {
     const val EMERGENCY_ALERT = 1004
     const val LIVE_FOCUS_NOTIFICATION = 1005
     const val FLIP_UP_WARNING_ALERT = 1006
+    const val BREAK_CYCLE_ALERT = 1007
 }
 
 object Notifications {
@@ -327,6 +328,66 @@ object Notifications {
 
     fun cancelFlipUpWarningNotification(context: Context) {
         NotificationManagerCompat.from(context).cancel(NotificationIds.FLIP_UP_WARNING_ALERT)
+    }
+
+    fun showSessionCompleteBreakReadyNotification(context: Context) {
+        val isVi = AgentPreferences.getLanguage(context) == "vi"
+        val openIntent = PendingIntent.getActivity(
+            context,
+            10070,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, NotificationIds.CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(
+                if (isVi) "🎉 Xong 25p Tập Trung!" else "🎉 25m Focus Complete!",
+            )
+            .setContentText(
+                if (isVi) {
+                    "Hãy NGỬA màn hình điện thoại lên để bắt đầu 5 phút nghỉ ngơi nhé!"
+                } else {
+                    "Flip your phone FACE-UP now to begin your 5-minute break!"
+                },
+            )
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        post(context, NotificationIds.BREAK_CYCLE_ALERT, notification)
+    }
+
+    fun showBreakEndedResumeNotification(context: Context) {
+        val isVi = AgentPreferences.getLanguage(context) == "vi"
+        val openIntent = PendingIntent.getActivity(
+            context,
+            10071,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, NotificationIds.CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(
+                if (isVi) "⏰ Hết 5 phút nghỉ ngơi!" else "⏰ 5-Minute Break Over!",
+            )
+            .setContentText(
+                if (isVi) {
+                    "Hãy ÚP mặt điện thoại xuống bàn để vào phiên tập trung 25p tiếp theo!"
+                } else {
+                    "Flip your phone FACE-DOWN on the desk to start your next 25m focus sprint!"
+                },
+            )
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        post(context, NotificationIds.BREAK_CYCLE_ALERT, notification)
     }
 
     private fun post(context: Context, id: Int, notification: Notification) {
