@@ -114,7 +114,7 @@ class BlockOverlayController(private val context: Context) {
     fun showFlipDecision(
         taskTitle: String,
         onContinueFocus: () -> Unit,
-        onPauseFocus: () -> Unit,
+        onPauseFocus: (pauseMinutes: Int) -> Unit,
         onGiveUpFocus: () -> Unit,
     ): Boolean {
         if (isShowingFlipDecision()) return true
@@ -141,7 +141,22 @@ class BlockOverlayController(private val context: Context) {
         }
 
         return try {
-            windowManager.addView(overlay, layoutParams())
+            // Focusable so user can type custom pause minutes cleanly when choosing Timed Pause!
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.OPAQUE,
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                setTitle("FocusGateFlipDecision")
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode =
+                        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+            windowManager.addView(overlay, params)
             view = overlay
             lifecycleOwner = owner
             shownPackage = FLIP_DECISION_TAG

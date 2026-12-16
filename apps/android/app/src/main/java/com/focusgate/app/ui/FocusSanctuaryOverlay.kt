@@ -86,6 +86,8 @@ fun FocusSanctuaryOverlay(
     var minimalOledMode by remember { mutableStateOf(false) }
     var isFaceDown by remember { mutableStateOf(false) }
     var liftedGraceLeft by remember { mutableStateOf(0) }
+    var liftedWasTriggered by remember { mutableStateOf(false) }
+    var sanctuaryPausePicking by remember { mutableStateOf(false) }
     val flipEnabled = remember(context) { AgentPreferences.isFlipToFocusEnabled(context) }
 
     DisposableEffect(context, flipEnabled) {
@@ -96,6 +98,8 @@ fun FocusSanctuaryOverlay(
                 isFaceDown = faceDown
                 if (faceDown) {
                     liftedGraceLeft = 0
+                    liftedWasTriggered = false
+                    sanctuaryPausePicking = false
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     val nm = context.getSystemService(NotificationManager::class.java)
                     if (nm != null && nm.isNotificationPolicyAccessGranted) {
@@ -104,6 +108,7 @@ fun FocusSanctuaryOverlay(
                         }
                     }
                 } else {
+                    liftedWasTriggered = true
                     liftedGraceLeft = 15
                 }
             }
@@ -112,10 +117,19 @@ fun FocusSanctuaryOverlay(
         }
     }
 
-    LaunchedEffect(liftedGraceLeft) {
+    LaunchedEffect(liftedGraceLeft, liftedWasTriggered) {
         if (liftedGraceLeft > 0) {
             delay(1_000L)
             liftedGraceLeft -= 1
+        } else if (liftedWasTriggered) {
+            // Over 15s without pausing or flipping face-down -> CANCEL the session!
+            liftedWasTriggered = false
+            AgentPreferences.setActiveFocusRunning(context, false)
+            AgentPreferences.setFlipFocusSessionActive(context, false)
+            AgentPreferences.setActiveFocusEndsAt(context, 0L)
+            com.focusgate.app.util.Notifications.cancelLiveFocusNotification(context)
+            FocusGateWidgetProvider.updateAll(context)
+            onDismiss()
         }
     }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -598,37 +612,65 @@ fun FocusSanctuaryOverlay(
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
                         if (liftedGraceLeft > 0) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        liftedGraceLeft = 0
-                                    },
+                            if (sanctuaryPausePicking) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(if (isVi) "▶ Tiếp tục" else "▶ Continue", color = Color(0xFF34D399), fontSize = 11.sp)
+                                    listOf(1, 2, 3, 5).forEach { mins ->
+                                        OutlinedButton(
+                                            onClick = {
+                                                liftedWasTriggered = false
+                                                liftedGraceLeft = 0
+                                                sanctuaryPausePicking = false
+                                                AgentPreferences.setActiveFocusRunning(context, false)
+                                                AgentPreferences.setFlipFocusSessionActive(context, false)
+                                                com.focusgate.app.util.Notifications.showLiveFocusNotification(
+                                                    context = context,
+                                                    taskTitle = if (isVi) "⏸ Tạm dừng ${mins}p · $taskTitle" else "⏸ Paused ${mins}m · $taskTitle",
+                                                    endsAtEpochMs = System.currentTimeMillis() + mins * 60_000L,
+                                                    isPaused = true,
+                                                )
+                                                FocusGateWidgetProvider.updateAll(context)
+                                                onDismiss()
+                                            },
+                                        ) {
+                                            Text(if (isVi) "${mins}p" else "${mins}m", color = Color(0xFFFDE68A), fontSize = 11.sp)
+                                        }
+                                    }
                                 }
-                                OutlinedButton(
-                                    onClick = {
-                                        liftedGraceLeft = 0
-                                        AgentPreferences.setActiveFocusRunning(context, false)
-                                        AgentPreferences.setFlipFocusSessionActive(context, false)
-                                        onDismiss()
-                                    },
+                            } else {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text(if (isVi) "⏸ Tạm dừng" else "⏸ Pause", color = Color(0xFFFDE68A), fontSize = 11.sp)
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        liftedGraceLeft = 0
-                                        AgentPreferences.setActiveFocusRunning(context, false)
-                                        AgentPreferences.setFlipFocusSessionActive(context, false)
-                                        AgentPreferences.setActiveFocusEndsAt(context, 0L)
-                                        onDismiss()
-                                    },
-                                ) {
-                                    Text(if (isVi) "🏳️ Bỏ cuộc" else "🏳️ Give up", color = Color(0xFFF87171), fontSize = 11.sp)
+                                    OutlinedButton(
+                                        onClick = {
+                                            liftedWasTriggered = false
+                                            liftedGraceLeft = 0
+                                        },
+                                    ) {
+                                        Text(if (isVi) "▶ Tiếp tục" else "▶ Continue", color = Color(0xFF34D399), fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { sanctuaryPausePicking = true },
+                                    ) {
+                                        Text(if (isVi) "⏸ Tạm dừng..." else "⏸ Pause...", color = Color(0xFFFDE68A), fontSize = 11.sp)
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            liftedWasTriggered = false
+                                            liftedGraceLeft = 0
+                                            AgentPreferences.setActiveFocusRunning(context, false)
+                                            AgentPreferences.setFlipFocusSessionActive(context, false)
+                                            AgentPreferences.setActiveFocusEndsAt(context, 0L)
+                                            com.focusgate.app.util.Notifications.cancelLiveFocusNotification(context)
+                                            FocusGateWidgetProvider.updateAll(context)
+                                            onDismiss()
+                                        },
+                                    ) {
+                                        Text(if (isVi) "🏳️ Huỷ" else "🏳️ Cancel", color = Color(0xFFF87171), fontSize = 11.sp)
+                                    }
                                 }
                             }
                         }

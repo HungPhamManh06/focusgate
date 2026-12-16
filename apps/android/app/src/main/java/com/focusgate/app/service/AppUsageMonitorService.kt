@@ -111,6 +111,7 @@ class AppUsageMonitorService : Service() {
     private var screenReceiverRegistered = false
     private var flipToFocusController: FlipToFocusController? = null
     private var screenOffFlipPauseJob: kotlinx.coroutines.Job? = null
+    private var timedPauseResumeJob: kotlinx.coroutines.Job? = null
 
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -218,20 +219,57 @@ class AppUsageMonitorService : Service() {
                     onContinueFocus = {
                         hideOverlayNow()
                     },
-                    onPauseFocus = {
+                    onPauseFocus = { pauseMinutes ->
                         hideOverlayNow()
+                        val nowMs = System.currentTimeMillis()
+                        val remainingMs = (AgentPreferences.getActiveFocusEndsAt(this@AppUsageMonitorService) - nowMs)
+                            .coerceAtLeast(60_000L)
+                        val resumeAtMs = nowMs + pauseMinutes * 60_000L
+                        val isVi = AgentPreferences.getLanguage(this@AppUsageMonitorService) == "vi"
+                        val pauseTitle = if (isVi) {
+                            "⏸ Tạm dừng ${pauseMinutes}p · $activeTitle"
+                        } else {
+                            "⏸ Paused ${pauseMinutes}m · $activeTitle"
+                        }
+
                         AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, false)
                         AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, false)
                         restoreNormalDnd()
                         Notifications.showLiveFocusNotification(
                             context = this@AppUsageMonitorService,
-                            taskTitle = activeTitle,
-                            endsAtEpochMs = AgentPreferences.getActiveFocusEndsAt(this@AppUsageMonitorService),
+                            taskTitle = pauseTitle,
+                            endsAtEpochMs = resumeAtMs,
                             isPaused = true,
                         )
                         FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+
+                        // Auto-resume Focus when exact pause duration expires so rhythm is never lost!
+                        timedPauseResumeJob?.cancel()
+                        timedPauseResumeJob = scope.launch {
+                            delay(pauseMinutes * 60_000L)
+                            val newEndsAt = System.currentTimeMillis() + remainingMs
+                            AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, true)
+                            AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, true)
+                            AgentPreferences.setActiveFocusEndsAt(this@AppUsageMonitorService, newEndsAt)
+                            AgentPreferences.setActiveFocusTitle(this@AppUsageMonitorService, activeTitle)
+                            FlipToFocusController.vibrateConfirm(this@AppUsageMonitorService)
+                            val nm = getSystemService(NotificationManager::class.java)
+                            if (nm != null && nm.isNotificationPolicyAccessGranted) {
+                                runCatching {
+                                    nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                                }
+                            }
+                            Notifications.showLiveFocusNotification(
+                                context = this@AppUsageMonitorService,
+                                taskTitle = activeTitle,
+                                endsAtEpochMs = newEndsAt,
+                                isPaused = false,
+                            )
+                            FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                        }
                     },
                     onGiveUpFocus = {
+                        timedPauseResumeJob?.cancel()
                         hideOverlayNow()
                         AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, false)
                         AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, false)
@@ -320,6 +358,7 @@ class AppUsageMonitorService : Service() {
             screenReceiverRegistered = false
         }
         screenOffFlipPauseJob?.cancel()
+        timedPauseResumeJob?.cancel()
         flipToFocusController?.stop()
         flipToFocusController = null
         appliedBlockedPackages = emptySet()
