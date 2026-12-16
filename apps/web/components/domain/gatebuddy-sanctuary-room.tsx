@@ -2,7 +2,7 @@
 
 import { Check, ShoppingBag, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
-import { InteractiveGateBuddy, type RobotMood } from "@/components/ui/ai-robot-avatar";
+import { type RobotMood } from "@/components/ui/ai-robot-avatar";
 import {
   buyOrToggleDecor,
   createDefaultGameLoopState,
@@ -12,6 +12,7 @@ import {
   SANCTUARY_DECOR_CATALOG,
   saveGameLoopState,
   type GameLoopState,
+  type RoomDecorItem,
 } from "@/lib/domain/game-loop-engine";
 import { playChestOpenSfx, playTabSwitchSfx } from "@/lib/domain/gate-sfx";
 import { useLocale } from "@/components/i18n/language-provider";
@@ -19,6 +20,14 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { GateBuddyRoomDiorama } from "./gatebuddy-room-diorama";
+
+function slotLabel(slot: RoomDecorItem["slot"], isVi: boolean): string {
+  if (slot === "desk") return isVi ? "Trên bàn gỗ" : "On desk";
+  if (slot === "wall") return isVi ? "Trên tường/kệ" : "Wall / shelf";
+  if (slot === "sky") return isVi ? "Khung cửa sổ" : "Window sky";
+  return isVi ? "Trên thảm sàn" : "On floor rug";
+}
 
 export function GateBuddySanctuaryRoom({
   todayIso,
@@ -33,6 +42,7 @@ export function GateBuddySanctuaryRoom({
   const toast = useToast();
   const [state, setState] = useState<GameLoopState>(() => createDefaultGameLoopState());
   const [shopOpen, setShopOpen] = useState(false);
+  const [pettedMood, setPettedMood] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -61,16 +71,19 @@ export function GateBuddySanctuaryRoom({
       )
     : 100;
 
-  const hasGalaxy = state.activeDecorIds.includes("galaxy");
-  const hasNeon = state.activeDecorIds.includes("neon");
-  const hasRain = state.activeDecorIds.includes("rain");
-  const activeItems = SANCTUARY_DECOR_CATALOG.filter((d) => state.activeDecorIds.includes(d.id));
+  const buddyMood: RobotMood = pettedMood
+    ? "petted"
+    : isFocusing
+      ? "focus"
+      : completedToday >= 2 || state.comboCount >= 2
+        ? "success"
+        : "idle";
 
-  const buddyMood: RobotMood = isFocusing
-    ? "focus"
-    : completedToday >= 2 || state.comboCount >= 2
-      ? "success"
-      : "idle";
+  function handleBuddyTap() {
+    playTabSwitchSfx();
+    setPettedMood(true);
+    window.setTimeout(() => setPettedMood(false), 1600);
+  }
 
   function handleDecorClick(decorId: string) {
     const item = SANCTUARY_DECOR_CATALOG.find((d) => d.id === decorId);
@@ -92,8 +105,8 @@ export function GateBuddySanctuaryRoom({
       toast.push(
         "success",
         isVi
-          ? `✨ Đã mua & đặt "${item.emoji} ${item.nameVi}" vào phòng GateBuddy!`
-          : `✨ Bought & placed "${item.emoji} ${item.nameEn}" in GateBuddy's room!`,
+          ? `✨ Đã đặt "${item.nameVi}" vào ${slotLabel(item.slot, true).toLowerCase()} trong phòng GateBuddy!`
+          : `✨ Placed "${item.nameEn}" in GateBuddy's room!`,
       );
     } else {
       playTabSwitchSfx();
@@ -112,8 +125,8 @@ export function GateBuddySanctuaryRoom({
           </CardTitle>
           <p className="mt-0.5 text-[11.5px] text-muted">
             {isVi
-              ? "Hoàn thành việc & phiên tập trung để tiến hóa GateBuddy và sắm đồ trang trí phòng."
-              : "Complete tasks & focus blocks to evolve GateBuddy and decorate its sanctuary."}
+              ? "Mỗi món đồ bạn mua sẽ xuất hiện thành vật phẩm thật ngay trong phòng học của GateBuddy."
+              : "Every item you unlock appears as a real animated object inside GateBuddy's cozy study room."}
           </p>
         </div>
 
@@ -140,83 +153,41 @@ export function GateBuddySanctuaryRoom({
       </CardHeader>
 
       <CardContent className="space-y-3 pt-2">
-        {/* Illustrated Living Room Stage */}
-        <div
-          className={cn(
-            "relative flex min-h-[168px] flex-col items-center justify-between overflow-hidden rounded-2xl border border-line/80 px-4 py-4 transition-all",
-            hasGalaxy
-              ? "bg-gradient-to-b from-indigo-950/90 via-slate-900/85 to-surface-2/90"
-              : "bg-gradient-to-b from-surface-2/60 to-surface-2/95",
-          )}
-        >
-          {/* Neon aura */}
-          {hasNeon ? (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute -top-10 left-1/2 size-44 -translate-x-1/2 rounded-full bg-purple-500/25 blur-3xl"
-            />
-          ) : null}
+        {/* Realistic 2.5D Illustrated Study Room Diorama */}
+        <div className="relative">
+          <GateBuddyRoomDiorama
+            activeDecorIds={state.activeDecorIds}
+            buddyMood={buddyMood}
+            buddyStageLevel={stage.level}
+            isVi={isVi}
+            onBuddyInteract={handleBuddyTap}
+          />
 
-          {/* Rain window overlay */}
-          {hasRain ? (
-            <div
-              aria-hidden
-              className="pointer-events-none absolute right-4 top-3 rounded-lg border border-sky-400/25 bg-sky-950/50 px-2.5 py-1 text-[11px] text-sky-200"
-            >
-              🌧️ {isVi ? "Mưa nhẹ ngoài cửa sổ" : "Soft rain outside"}
-            </div>
-          ) : null}
-
-          {/* Active Decor Shelf */}
-          {activeItems.length > 0 ? (
-            <div className="relative z-10 flex flex-wrap items-center justify-center gap-2">
-              {activeItems.map((item) => (
-                <span
-                  key={item.id}
-                  title={isVi ? item.nameVi : item.nameEn}
-                  className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-black/25 px-2.5 py-0.5 text-[11.5px] text-ink backdrop-blur-sm"
-                >
-                  <span className="text-[15px]">{item.emoji}</span>
-                  <span className="hidden sm:inline">{isVi ? item.nameVi : item.nameEn}</span>
-                </span>
-              ))}
-            </div>
-          ) : (
-            <p className="relative z-10 text-[11px] text-muted">
-              {isVi
-                ? "Phòng còn trống — bấm Trang trí để mua món đồ đầu tiên bằng Xu Kỷ Luật!"
-                : "Room is cozy & minimal — open Decor to buy your first item with Coins!"}
+          {/* Subtle bottom-left Evolution Glass Pill */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/70 bg-surface-2/55 px-3.5 py-2 text-[11.5px]">
+            <p className="text-ink-soft">
+              {completedToday > 0
+                ? isVi
+                  ? `Hôm nay bạn đã xong ${completedToday} việc — GateBuddy đang tràn đầy năng lượng!`
+                  : `${completedToday} tasks cleared today — GateBuddy is thriving!`
+                : isVi
+                  ? "Chạm vào GateBuddy để chơi cùng, hoặc mở Trang trí để sắm thêm đồ cho căn phòng!"
+                  : "Tap GateBuddy to say hi, or open Decor to furnish your cozy studio!"}
             </p>
-          )}
-
-          {/* Living GateBuddy Avatar */}
-          <div className="relative z-10 my-2 flex items-center gap-4">
-            <InteractiveGateBuddy size={92} baseMood={buddyMood} isVi={isVi} />
-            <div className="max-w-[230px]">
-              <p className="text-[12.5px] font-semibold text-ink">
-                {completedToday > 0
+            <div className="flex min-w-[170px] items-center gap-2">
+              <span className="shrink-0 text-[10.5px] text-muted tabular-nums">
+                {stage.nextActions
                   ? isVi
-                    ? `Hôm nay bạn đã xong ${completedToday} việc! Tụi mình đang tiến hóa đó ✨`
-                    : `${completedToday} tasks cleared today! We're evolving together ✨`
+                    ? `Tiến hóa ${state.totalActions}/${stage.nextActions}`
+                    : `Evo ${state.totalActions}/${stage.nextActions}`
                   : isVi
-                    ? "Làm 1 phiên 5p khởi động với mình nhé, mình sẽ lớn lên theo từng việc bạn xong!"
-                    : "Start a 5m warm-up with me — I evolve with every win you log!"}
-              </p>
-              <div className="mt-2">
-                <div className="flex items-center justify-between text-[10px] text-muted tabular-nums">
-                  <span>
-                    {stage.nextActions
-                      ? isVi
-                        ? `Tiến hóa: ${state.totalActions}/${stage.nextActions} mốc`
-                        : `Evolution: ${state.totalActions}/${stage.nextActions}`
-                      : isVi
-                        ? "👑 Cấp tiến hóa tối đa!"
-                        : "👑 Max evolution reached!"}
-                  </span>
-                  <span>{evoPct}%</span>
-                </div>
-                <Progress value={evoPct} tone="accent" className="mt-1 h-1.5" />
-              </div>
+                    ? "👑 Tối đa"
+                    : "👑 Max"}
+              </span>
+              <Progress value={evoPct} tone="accent" className="h-1.5 w-24" />
+              <span className="font-mono text-[10.5px] font-semibold text-accent tabular-nums">
+                {evoPct}%
+              </span>
             </div>
           </div>
         </div>
@@ -246,8 +217,13 @@ export function GateBuddySanctuaryRoom({
                 >
                   <span className="flex min-w-0 items-center gap-2">
                     <span className="text-[18px]">{item.emoji}</span>
-                    <span className="truncate font-medium">
-                      {isVi ? item.nameVi : item.nameEn}
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">
+                        {isVi ? item.nameVi : item.nameEn}
+                      </span>
+                      <span className="block text-[9.5px] text-muted">
+                        {slotLabel(item.slot, isVi)}
+                      </span>
                     </span>
                   </span>
                   {owned ? (
