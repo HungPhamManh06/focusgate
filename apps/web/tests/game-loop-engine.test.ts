@@ -4,11 +4,17 @@ import {
   buyOrToggleDecor,
   canClaimDailyChest,
   claimDailyChest,
+  classifyTaskStat,
   createDefaultGameLoopState,
   getComboTier,
   getGateBuddyStage,
+  getHunterTitle,
+  openLootCrate,
   recordGameAction,
+  setActiveRoomTheme,
+  startFlashBounty,
   syncDailyVisit,
+  unlockSkillNode,
 } from "../lib/domain/game-loop-engine.ts";
 
 describe("game-loop-engine (v90.0)", () => {
@@ -80,5 +86,96 @@ describe("game-loop-engine (v90.0)", () => {
     const unequipped = buyOrToggleDecor(bought.state, "bonsai");
     assert.equal(unequipped.status, "unequipped");
     assert.deepEqual(unequipped.state.activeDecorIds, []);
+  });
+
+  it("classifies Solo Leveling 4 stats (INT/STR/WIS/CRE) and evolves Hunter Title", () => {
+    assert.equal(classifyTaskStat("Tập tạ 30 phút ở gym"), "str");
+    assert.equal(classifyTaskStat("Học lập trình TypeScript & IELTS"), "int");
+    assert.equal(classifyTaskStat("Thiết kế UI dự án FocusGate"), "cre");
+    assert.equal(classifyTaskStat("Dọn phòng & lên kế hoạch ngày"), "wis");
+
+    const scholarTitle = getHunterTitle({ int: 40, str: 5, wis: 10, cre: 5 }, 6);
+    assert.equal(scholarTitle.titleEn, "Shadow Scholar");
+    const vanguardTitle = getHunterTitle({ int: 5, str: 45, wis: 10, cre: 5 }, 6);
+    assert.equal(vanguardTitle.titleEn, "Iron Vanguard");
+  });
+
+  it("deals live Daily Boss damage, triggers Ultimate on Must-do, and drops Boss Crate on defeat", () => {
+    let state = syncDailyVisit(createDefaultGameLoopState(), "2026-12-16");
+    assert.ok(state.dailyBoss);
+    const initialHp = state.dailyBoss.hp;
+
+    // Ultimate strike on Must-do deals 1.65x damage
+    const hit = recordGameAction(state, "2026-12-16", 20, 0.5, {
+      taskTitle: "Học thuật toán",
+      isMustDo: true,
+      lootRoll: 0.99, // suppress random crate so we test deterministic boss drop next
+    });
+    assert.equal(hit.isUltimate, true);
+    assert.equal(hit.statKey, "int");
+    assert.equal(hit.state.dailyBoss?.hp, Math.max(0, initialHp - hit.bossDamage));
+
+    // Drop HP low and finish the Boss
+    const lowBossState = {
+      ...hit.state,
+      dailyBoss: { ...hit.state.dailyBoss!, hp: 50 },
+    };
+    const kill = recordGameAction(lowBossState, "2026-12-16", 15, 0.5, {
+      taskTitle: "Tập tạ ngực",
+      lootRoll: 0.99,
+    });
+    assert.equal(kill.bossDefeatedNow, true);
+    assert.equal(kill.state.dailyBoss?.defeated, true);
+    assert.equal(kill.state.bossesDefeated, 1);
+    assert.equal(kill.state.unopenedCrates.length, 1);
+    assert.ok(kill.earnedSp >= 1);
+  });
+
+  it("drops Loot Crates and opens them to grant coins and 3D-exclusive Relics", () => {
+    const state = syncDailyVisit(createDefaultGameLoopState(), "2026-12-16");
+    const res = recordGameAction(state, "2026-12-16", 15, 0.5, {
+      taskTitle: "Code feature",
+      lootRoll: 0.01, // guaranteed legendary drop (< 0.08 * 0.4)
+    });
+    assert.ok(res.droppedCrate);
+    assert.equal(res.droppedCrate.rarity, "legendary");
+
+    const opened = openLootCrate(res.state, res.droppedCrate.id, 0.2);
+    assert.ok(opened.reward);
+    assert.ok(opened.reward.coins >= 150);
+    assert.ok(opened.reward.relic);
+    assert.equal(opened.state.ownedRelicIds.includes(opened.reward.relic.id), true);
+    assert.equal(opened.state.activeRelicIds.includes(opened.reward.relic.id), true);
+  });
+
+  it("activates & completes timed Flash Bounties and unlocks 3-Branch Skill Tree passives", () => {
+    const now = 1_765_900_000_000;
+    let state = syncDailyVisit(createDefaultGameLoopState(), "2026-12-16");
+    state = startFlashBounty(state, "2026-12-16", now);
+    assert.ok(state.flashBounty?.startedAtMs === now);
+
+    // Complete required actions within countdown
+    let completedBounty = false;
+    const target = state.flashBounty!.targetActions;
+    for (let i = 0; i < target; i++) {
+      const r = recordGameAction(state, "2026-12-16", 10, 0.8, {
+        taskTitle: "Study session",
+        nowMs: now + 60_000 * (i + 1),
+        lootRoll: 0.99,
+      });
+      state = r.state;
+      if (r.flashBountyCompleted) completedBounty = true;
+    }
+    assert.equal(completedBounty, true);
+    assert.equal(state.flashBounty?.completed, true);
+
+    // Skill Tree unlocking + prerequisite enforcement + 3D theme unlock
+    const lockedAttempt = unlockSkillNode(state, "lucky_hands");
+    assert.equal(lockedAttempt.status, "locked");
+
+    const unlockCyber = unlockSkillNode({ ...state, skillPoints: 2 }, "theme_cyberpunk");
+    assert.equal(unlockCyber.status, "unlocked");
+    assert.equal(unlockCyber.state.activeRoomTheme, "cyberpunk");
+    assert.equal(setActiveRoomTheme(unlockCyber.state, "kyoto").activeRoomTheme, "cyberpunk");
   });
 });

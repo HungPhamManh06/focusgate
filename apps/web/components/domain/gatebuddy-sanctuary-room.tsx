@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Check, ShoppingBag, Sparkles } from "lucide-react";
+import { Check, Gift, Palette, ShoppingBag, Sparkles, Swords, Trees } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type RobotMood } from "@/components/ui/ai-robot-avatar";
 import {
@@ -12,8 +12,11 @@ import {
   loadGameLoopState,
   SANCTUARY_DECOR_CATALOG,
   saveGameLoopState,
+  setActiveRoomTheme,
   type GameLoopState,
   type RoomDecorItem,
+  type RoomTheme3DId,
+  type UnopenedLootCrate,
 } from "@/lib/domain/game-loop-engine";
 import { playChestOpenSfx, playTabSwitchSfx } from "@/lib/domain/gate-sfx";
 import { useLocale } from "@/components/i18n/language-provider";
@@ -21,6 +24,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { LootCrateModal } from "./loot-crate-modal";
+import { LootVaultPanel, SkillTreePanel, SoloLevelingStatsPanel } from "./rpg-progression-tabs";
 const GateBuddyRoomDiorama = dynamic(
   () => import("./gatebuddy-room-diorama").then((m) => m.GateBuddyRoomDiorama),
   {
@@ -52,7 +57,8 @@ export function GateBuddySanctuaryRoom({
   const isVi = useLocale() === "vi";
   const toast = useToast();
   const [state, setState] = useState<GameLoopState>(() => createDefaultGameLoopState());
-  const [shopOpen, setShopOpen] = useState(false);
+  const [activeTab, setActiveTab] = useState<"none" | "decor" | "stats" | "skills" | "vault">("none");
+  const [openingCrate, setOpeningCrate] = useState<UnopenedLootCrate | null>(null);
   const [pettedMood, setPettedMood] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -141,16 +147,41 @@ export function GateBuddySanctuaryRoom({
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-full border border-line bg-surface-2 px-2.5 py-1 font-mono text-[11px] font-semibold text-ink tabular-nums">
             🪙 {state.coins}
           </span>
+          {state.skillPoints > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                playTabSwitchSfx();
+                setActiveTab((cur) => (cur === "skills" ? "none" : "skills"));
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-300 transition-all hover:bg-amber-500/25 active:scale-95"
+            >
+              ✨ {state.skillPoints} SP
+            </button>
+          ) : null}
+          {state.unopenedCrates.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setOpeningCrate(state.unopenedCrates[0] ?? null)}
+              className="inline-flex animate-pulse items-center gap-1 rounded-full border border-purple-400/60 bg-purple-500/20 px-2.5 py-1 text-[11px] font-bold text-purple-200 transition-all hover:bg-purple-500/30 active:scale-95"
+            >
+              <Gift className="size-3.5" />
+              {state.unopenedCrates.length}
+            </button>
+          ) : null}
           <button
             type="button"
-            onClick={() => setShopOpen((v) => !v)}
+            onClick={() => {
+              playTabSwitchSfx();
+              setActiveTab((cur) => (cur === "decor" ? "none" : "decor"));
+            }}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-all active:scale-95",
-              shopOpen
+              activeTab === "decor"
                 ? "border-accent bg-accent text-accent-ink"
                 : "border-line bg-surface-2 text-ink-soft hover:border-accent/45 hover:text-ink",
             )}
@@ -168,23 +199,61 @@ export function GateBuddySanctuaryRoom({
         <div className="relative">
           <GateBuddyRoomDiorama
             activeDecorIds={state.activeDecorIds}
+            activeRelicIds={state.activeRelicIds}
+            roomTheme={state.activeRoomTheme}
+            hasDroneAlly={state.unlockedSkills.includes("drone_ally")}
+            isAwakened={completedToday > 0 || state.comboCount > 0}
             buddyMood={buddyMood}
             buddyStageLevel={stage.level}
             isVi={isVi}
             onBuddyInteract={handleBuddyTap}
           />
 
-          {/* Subtle bottom-left Evolution Glass Pill */}
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line/70 bg-surface-2/55 px-3.5 py-2 text-[11.5px]">
-            <p className="text-ink-soft">
-              {completedToday > 0
-                ? isVi
-                  ? `Hôm nay bạn đã xong ${completedToday} việc — GateBuddy đang tràn đầy năng lượng!`
-                  : `${completedToday} tasks cleared today — GateBuddy is thriving!`
-                : isVi
-                  ? "Chạm vào GateBuddy để chơi cùng, hoặc mở Trang trí để sắm thêm đồ cho căn phòng!"
-                  : "Tap GateBuddy to say hi, or open Decor to furnish your cozy studio!"}
-            </p>
+          {/* Compact RPG Tab Strip & Evolution Progress */}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line/70 bg-surface-2/55 px-3 py-2 text-[11.5px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "decor", icon: ShoppingBag, vi: "Trang trí 3D", en: "3D Decor" },
+                  { id: "stats", icon: Swords, vi: "Chỉ số RPG", en: "RPG Stats" },
+                  {
+                    id: "skills",
+                    icon: Trees,
+                    vi: `Cây Kỹ Năng${state.skillPoints > 0 ? ` (${state.skillPoints})` : ""}`,
+                    en: `Skill Tree${state.skillPoints > 0 ? ` (${state.skillPoints})` : ""}`,
+                  },
+                  {
+                    id: "vault",
+                    icon: Gift,
+                    vi: `Hòm & Relics${state.unopenedCrates.length > 0 ? ` (${state.unopenedCrates.length})` : ""}`,
+                    en: `Vault${state.unopenedCrates.length > 0 ? ` (${state.unopenedCrates.length})` : ""}`,
+                  },
+                ] as const
+              ).map((tab) => {
+                const Icon = tab.icon;
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      playTabSwitchSfx();
+                      setActiveTab((cur) => (cur === tab.id ? "none" : tab.id));
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-all active:scale-95",
+                      active
+                        ? "border-accent bg-accent text-accent-ink"
+                        : "border-line/80 bg-surface/80 text-ink-soft hover:border-accent/45 hover:text-ink",
+                    )}
+                  >
+                    <Icon className="size-3" />
+                    {isVi ? tab.vi : tab.en}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="flex min-w-[170px] items-center gap-2">
               <span className="shrink-0 text-[10.5px] text-muted tabular-nums">
                 {stage.nextActions
@@ -203,64 +272,139 @@ export function GateBuddySanctuaryRoom({
           </div>
         </div>
 
-        {/* Expandable Decor Shop */}
-        {shopOpen ? (
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {SANCTUARY_DECOR_CATALOG.map((item) => {
-              const owned = state.ownedDecorIds.includes(item.id);
-              const active = state.activeDecorIds.includes(item.id);
-              const affordable = state.coins >= item.cost;
-              return (
+        {/* Tab 1: 3D Decor Shop + Skill-Tree 3D Room Lighting Switcher */}
+        {activeTab === "decor" ? (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line/70 bg-surface-2/45 px-3 py-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-ink-soft">
+                <Palette className="size-3.5 text-accent" />
+                {isVi ? "Ánh sáng phòng 3D:" : "3D Room Lighting:"}
+              </span>
+              {(
+                [
+                  { id: "classic" as RoomTheme3DId, labelVi: "Chill Corner", labelEn: "Chill Corner", unlocked: true },
+                  {
+                    id: "cyberpunk" as RoomTheme3DId,
+                    labelVi: "🌆 Cyberpunk Neon",
+                    labelEn: "🌆 Cyberpunk Neon",
+                    unlocked: state.unlockedSkills.includes("theme_cyberpunk"),
+                  },
+                  {
+                    id: "kyoto" as RoomTheme3DId,
+                    labelVi: "🏮 Zen Kyoto Gold",
+                    labelEn: "🏮 Zen Kyoto Gold",
+                    unlocked: state.unlockedSkills.includes("theme_kyoto"),
+                  },
+                ]
+              ).map((th) => (
                 <button
-                  key={item.id}
+                  key={th.id}
                   type="button"
-                  onClick={() => handleDecorClick(item.id)}
+                  disabled={!th.unlocked}
+                  onClick={() => {
+                    const next = setActiveRoomTheme(state, th.id);
+                    saveGameLoopState(next);
+                    setState(next);
+                    playTabSwitchSfx();
+                  }}
                   className={cn(
-                    "flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-[11.5px] transition-all active:scale-95",
-                    active
-                      ? "border-accent bg-accent-soft/60 text-ink"
-                      : owned
-                        ? "border-success/35 bg-success-soft/25 text-ink-soft hover:border-accent/45"
-                        : affordable
-                          ? "border-line bg-surface-2/60 text-ink hover:border-accent/50"
-                          : "border-line/60 bg-surface-2/30 text-muted opacity-75",
+                    "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-all",
+                    state.activeRoomTheme === th.id
+                      ? "border-accent bg-accent text-accent-ink"
+                      : th.unlocked
+                        ? "border-line bg-surface text-ink-soft hover:border-accent/45"
+                        : "border-dashed border-line/70 bg-surface/40 text-muted opacity-60",
                   )}
                 >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span className="text-[18px]">{item.emoji}</span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">
-                        {isVi ? item.nameVi : item.nameEn}
-                      </span>
-                      <span className="block text-[9.5px] text-muted">
-                        {slotLabel(item.slot, isVi)}
-                      </span>
-                    </span>
-                  </span>
-                  {owned ? (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-success">
-                      {active ? (
-                        <>
-                          <Check className="size-3" /> {isVi ? "Đang đặt" : "On"}
-                        </>
-                      ) : isVi ? (
-                        "Đặt vào"
-                      ) : (
-                        "Place"
-                      )}
-                    </span>
-                  ) : (
-                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums">
-                      <Sparkles className="size-2.5 text-accent" />
-                      {item.cost} 🪙
-                    </span>
-                  )}
+                  {th.unlocked ? "" : "🔒 "}
+                  {isVi ? th.labelVi : th.labelEn}
                 </button>
-              );
-            })}
+              ))}
+            </div>
+
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {SANCTUARY_DECOR_CATALOG.map((item) => {
+                const owned = state.ownedDecorIds.includes(item.id);
+                const active = state.activeDecorIds.includes(item.id);
+                const affordable = state.coins >= item.cost;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleDecorClick(item.id)}
+                    className={cn(
+                      "flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-[11.5px] transition-all active:scale-95",
+                      active
+                        ? "border-accent bg-accent-soft/60 text-ink"
+                        : owned
+                          ? "border-success/35 bg-success-soft/25 text-ink-soft hover:border-accent/45"
+                          : affordable
+                            ? "border-line bg-surface-2/60 text-ink hover:border-accent/50"
+                            : "border-line/60 bg-surface-2/30 text-muted opacity-75",
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span className="text-[18px]">{item.emoji}</span>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">
+                          {isVi ? item.nameVi : item.nameEn}
+                        </span>
+                        <span className="block text-[9.5px] text-muted">
+                          {slotLabel(item.slot, isVi)}
+                        </span>
+                      </span>
+                    </span>
+                    {owned ? (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-success">
+                        {active ? (
+                          <>
+                            <Check className="size-3" /> {isVi ? "Đang đặt" : "On"}
+                          </>
+                        ) : isVi ? (
+                          "Đặt vào"
+                        ) : (
+                          "Place"
+                        )}
+                      </span>
+                    ) : (
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums">
+                        <Sparkles className="size-2.5 text-accent" />
+                        {item.cost} 🪙
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         ) : null}
+
+        {/* Tab 2: Solo Leveling 4-Stat Radar */}
+        {activeTab === "stats" ? <SoloLevelingStatsPanel state={state} isVi={isVi} /> : null}
+
+        {/* Tab 3: 3-Branch Personal Skill Tree */}
+        {activeTab === "skills" ? (
+          <SkillTreePanel state={state} isVi={isVi} onStateChange={setState} />
+        ) : null}
+
+        {/* Tab 4: Loot Crates & 3D Exclusive Relics Vault */}
+        {activeTab === "vault" ? (
+          <LootVaultPanel
+            state={state}
+            isVi={isVi}
+            onOpenCrate={(crate) => setOpeningCrate(crate)}
+            onStateChange={setState}
+          />
+        ) : null}
       </CardContent>
+
+      <LootCrateModal
+        crate={openingCrate}
+        state={state}
+        isVi={isVi}
+        onClose={() => setOpeningCrate(null)}
+        onStateChange={setState}
+      />
     </Card>
   );
 }

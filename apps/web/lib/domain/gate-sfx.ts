@@ -277,3 +277,99 @@ export function playBossCritSfx(): void {
     // ignore
   }
 }
+
+/**
+ * 4. Boss Defeat Victory Fanfare (triumphant brass-like chord cascade).
+ */
+export function playBossDefeatSfx(): void {
+  if (!isGateSfxEnabled()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.065;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = idx % 2 === 0 ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.12, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.62);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.66);
+    });
+    window.setTimeout(() => void ctx.close().catch(() => {}), 1200);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 5. Gacha Loot Crate Reveal SFX scaled by rarity.
+ */
+export function playLootRevealSfx(rarity: "common" | "rare" | "epic" | "legendary"): void {
+  if (!isGateSfxEnabled()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const scales: Record<typeof rarity, number[]> = {
+      common: [440, 554.37, 659.25],
+      rare: [523.25, 659.25, 783.99, 1046.5],
+      epic: [587.33, 739.99, 880, 1174.66, 1479.98],
+      legendary: [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093],
+    };
+    const notes = scales[rarity];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = rarity === "legendary" || rarity === "epic" ? "triangle" : "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(rarity === "legendary" ? 0.13 : 0.09, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.5);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.52);
+    });
+    window.setTimeout(() => void ctx.close().catch(() => {}), 1200);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * 6. Crisp ascending chime for Skill Tree / Solo Leveling Stat Level-Up.
+ */
+export function playLevelUpSfx(): void {
+  if (!isGateSfxEnabled()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const now = ctx.currentTime;
+    const notes = [659.25, 880, 1174.66, 1318.5];
+    notes.forEach((freq, idx) => {
+      const start = now + idx * 0.05;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(freq, start);
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(0.1, start + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.38);
+    });
+    window.setTimeout(() => void ctx.close().catch(() => {}), 800);
+  } catch {
+    // ignore
+  }
+}

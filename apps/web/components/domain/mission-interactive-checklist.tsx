@@ -20,11 +20,17 @@ import { GateUnlockCelebration } from "@/components/domain/gate-unlock-celebrati
 import { KindBadge } from "@/components/domain/labels";
 import { useToast } from "@/components/ui/toast";
 import {
+  emitGameActionEvent,
   loadGameLoopState,
   recordGameAction,
   saveGameLoopState,
 } from "@/lib/domain/game-loop-engine";
-import { playComboTickSfx, playGateUnlockSfx } from "@/lib/domain/gate-sfx";
+import {
+  playBossCritSfx,
+  playBossDefeatSfx,
+  playComboTickSfx,
+  playGateUnlockSfx,
+} from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
 
 export function MissionInteractiveChecklist({
@@ -92,16 +98,47 @@ export function MissionInteractiveChecklist({
       } else {
         const todayKey = new Date().toISOString().slice(0, 10);
         const gameState = loadGameLoopState(todayKey);
-        const baseCoins = task.kind === "must_do" ? 15 : 10;
-        const reward = recordGameAction(gameState, todayKey, baseCoins);
+        const isMustDo = task.kind === "must_do";
+        const baseCoins = isMustDo ? 15 : 10;
+        const reward = recordGameAction(gameState, todayKey, baseCoins, Math.random(), {
+          taskTitle: task.title,
+          isMustDo,
+        });
         saveGameLoopState(reward.state);
+        emitGameActionEvent({
+          stat: reward.statKey,
+          statDelta: reward.statDelta,
+          taskTitle: task.title,
+          coinsEarned: reward.coinsEarned,
+          bossDamage: reward.bossDamage,
+          isCrit: reward.isCrit,
+          isUltimate: reward.isUltimate,
+          bossDefeated: reward.bossDefeatedNow,
+          droppedCrate: reward.droppedCrate,
+          flashBountyCompleted: reward.flashBountyCompleted,
+          atMs: Date.now(),
+        });
         setLootBurst({
           coins: reward.coinsEarned,
           isCrit: reward.isCrit,
-          comboLabel: isVi ? reward.combo.labelVi : reward.combo.labelEn,
+          comboLabel: `${isVi ? reward.combo.labelVi : reward.combo.labelEn} · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP`,
           comboCount: reward.combo.count,
         });
-        window.setTimeout(() => setLootBurst(null), 2600);
+        window.setTimeout(() => setLootBurst(null), 3200);
+
+        const crateTag = reward.droppedCrate
+          ? isVi
+            ? " · 🎁 Rơi Hòm Báu!"
+            : " · 🎁 Loot Crate Dropped!"
+          : "";
+
+        if (reward.bossDefeatedNow) {
+          playBossDefeatSfx();
+        } else if (isMustDo || reward.isCrit) {
+          playBossCritSfx();
+        } else {
+          playComboTickSfx(reward.combo.count, reward.isCrit);
+        }
 
         if (remainingBefore <= 1) {
           playGateUnlockSfx();
@@ -109,20 +146,19 @@ export function MissionInteractiveChecklist({
           toast.push(
             "success",
             isVi
-              ? `Xuất sắc! Hoàn thành "${task.title}" (+${reward.coinsEarned} 🪙${reward.isCrit ? " · ⚡ CRIT!" : ""}) — Cổng ngày đã sẵn sàng.`
-              : `Awesome! Completed "${task.title}" (+${reward.coinsEarned} 🪙${reward.isCrit ? " · ⚡ CRIT!" : ""}) — today's gate is ready.`,
+              ? `Xuất sắc! "${task.title}" (+${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${crateTag}) — Cổng ngày đã sẵn sàng.`
+              : `Awesome! "${task.title}" (+${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${crateTag}) — today's gate is ready.`,
             {
               label: isVi ? "Nghỉ ngắn →" : "Chill break →",
               onClick: () => router.push("/relax"),
             },
           );
         } else {
-          playComboTickSfx(reward.combo.count, reward.isCrit);
           toast.push(
             "success",
             isVi
-              ? `Hoàn thành "${task.title}"! +${reward.coinsEarned} 🪙${reward.isCrit ? " · ⚡ CRIT ×2!" : ""} (Combo ${reward.combo.count})`
-              : `Completed "${task.title}"! +${reward.coinsEarned} 🪙${reward.isCrit ? " · ⚡ CRIT ×2!" : ""} (Combo ${reward.combo.count})`,
+              ? `"${task.title}" +${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${crateTag}`
+              : `"${task.title}" +${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${crateTag}`,
           );
         }
       }

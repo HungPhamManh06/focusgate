@@ -1,24 +1,30 @@
 "use client";
 
 import Link from "next/link";
-import { Flame, Gift, Play, Shield, Sparkles, Zap } from "lucide-react";
+import { Clock, Flame, Gift, Play, Shield, Sparkles, Swords, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   canClaimDailyChest,
   claimDailyChest,
   createDefaultGameLoopState,
   DAILY_CHEST_SCHEDULE,
+  GAME_ACTION_EVENT,
   GAME_LOOP_UPDATED_EVENT,
   getComboTier,
+  getDailyBossSpecForDate,
   loadGameLoopState,
   saveGameLoopState,
+  startFlashBounty,
   type DailyChestReward,
+  type GameActionEventDetail,
   type GameLoopState,
+  type UnopenedLootCrate,
 } from "@/lib/domain/game-loop-engine";
-import { playChestOpenSfx, playFocusStartSfx } from "@/lib/domain/gate-sfx";
+import { playChestOpenSfx, playFocusStartSfx, playTabSwitchSfx } from "@/lib/domain/gate-sfx";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { LootCrateModal } from "./loot-crate-modal";
 
 export function GameLoopHub({
   todayIso,
@@ -35,6 +41,9 @@ export function GameLoopHub({
   const [mounted, setMounted] = useState(false);
   const [chestOpening, setChestOpening] = useState(false);
   const [recentReward, setRecentReward] = useState<DailyChestReward | null>(null);
+  const [openingCrate, setOpeningCrate] = useState<UnopenedLootCrate | null>(null);
+  const [bossHitPopup, setBossHitPopup] = useState<{ dmg: number; crit: boolean; ult: boolean } | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
     setState(loadGameLoopState(todayIso));
@@ -44,8 +53,20 @@ export function GameLoopHub({
       const detail = (e as CustomEvent<GameLoopState>).detail;
       if (detail) setState(detail);
     };
+    const onAction = (e: Event) => {
+      const detail = (e as CustomEvent<GameActionEventDetail>).detail;
+      if (!detail) return;
+      setBossHitPopup({ dmg: detail.bossDamage, crit: detail.isCrit, ult: detail.isUltimate });
+      window.setTimeout(() => setBossHitPopup(null), 2200);
+    };
     window.addEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
-    return () => window.removeEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
+    window.addEventListener(GAME_ACTION_EVENT, onAction);
+    const tick = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => {
+      window.removeEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
+      window.removeEventListener(GAME_ACTION_EVENT, onAction);
+      window.clearInterval(tick);
+    };
   }, [todayIso]);
 
   if (!mounted) return null;
@@ -266,6 +287,153 @@ export function GameLoopHub({
           </div>
         </div>
       </div>
+
+      {/* Live Daily Boss Fight Strip + Timed Flash Bounty Contract + Quick Crate Button */}
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1.1fr)]">
+        {/* Live Daily Boss HP Bar */}
+        {state.dailyBoss ? (() => {
+          const bossSpec = getDailyBossSpecForDate(state.dailyBoss.dateIso);
+          const hpPct = Math.max(
+            0,
+            Math.min(100, Math.round((state.dailyBoss.hp / Math.max(1, state.dailyBoss.maxHp)) * 100)),
+          );
+          return (
+            <div
+              className={cn(
+                "relative overflow-hidden rounded-2xl border px-4 py-3 shadow-card backdrop-blur-md transition-transform",
+                state.dailyBoss.defeated
+                  ? "border-success/45 bg-success-soft/25"
+                  : bossHitPopup
+                    ? "scale-[0.99] border-rose-400/65 bg-rose-500/10"
+                    : "border-line bg-surface/90",
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xl">{bossSpec.emoji}</span>
+                  <div>
+                    <p className="flex items-center gap-1.5 text-[12.5px] font-bold text-ink">
+                      <Swords className="size-3.5 text-rose-400" />
+                      {isVi ? bossSpec.nameVi : bossSpec.nameEn}
+                    </p>
+                    <p className="text-[10.5px] text-muted">
+                      {state.dailyBoss.defeated
+                        ? isVi
+                          ? "🏆 ĐÃ HẠ GỤC BOSS HÔM NAY! (+1 Hòm Sử Thi & +1 SP)"
+                          : "🏆 DAILY BOSS DEFEATED! (+1 Epic Crate & +1 SP)"
+                        : isVi
+                          ? `${bossSpec.titleVi} · Tick Must-do để tung Chiêu Cuối!`
+                          : `${bossSpec.titleEn} · Complete Must-dos for Ultimate Strikes!`}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {bossHitPopup ? (
+                    <span className="fg-animate-in rounded-full bg-rose-500/20 px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-rose-300">
+                      -{bossHitPopup.dmg} HP{bossHitPopup.ult ? " · ULT!" : ""}{bossHitPopup.crit ? " ⚡CRIT" : ""}
+                    </span>
+                  ) : null}
+                  <span className="font-mono text-[11.5px] font-bold text-ink tabular-nums">
+                    {state.dailyBoss.hp} / {state.dailyBoss.maxHp} HP
+                  </span>
+                </div>
+              </div>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-surface-2">
+                <div
+                  className={cn(
+                    "h-full rounded-full transition-all duration-500",
+                    state.dailyBoss.defeated
+                      ? "bg-success"
+                      : "bg-gradient-to-r from-rose-500 via-pink-500 to-amber-400",
+                  )}
+                  style={{ width: `${hpPct}%` }}
+                />
+              </div>
+            </div>
+          );
+        })() : null}
+
+        {/* Flash Bounty Timed Contract + Unopened Crates */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-line bg-surface/90 px-4 py-3 shadow-card backdrop-blur-md">
+          {state.flashBounty ? (() => {
+            const b = state.flashBounty;
+            const remainingSec =
+              b.expiresAtMs && b.startedAtMs && !b.completed
+                ? Math.max(0, Math.floor((b.expiresAtMs - nowMs) / 1000))
+                : null;
+            const expired = remainingSec === 0;
+            const mm = remainingSec !== null ? String(Math.floor(remainingSec / 60)).padStart(2, "0") : "";
+            const ss = remainingSec !== null ? String(remainingSec % 60).padStart(2, "0") : "";
+            return (
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                  <Zap className="size-3.5" />
+                  {isVi ? "Hợp Đồng Chớp Nhoáng" : "Flash Bounty"}
+                  {remainingSec !== null && !expired ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] tabular-nums">
+                      <Clock className="size-2.5" /> {mm}:{ss}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="mt-0.5 truncate text-[12px] font-semibold text-ink">
+                  {b.completed
+                    ? isVi
+                      ? `✅ Đã săn xong hợp đồng hôm nay! (+${b.rewardCoins} 🪙)`
+                      : `✅ Today's Flash Bounty cleared! (+${b.rewardCoins} 🪙)`
+                    : isVi
+                      ? `${b.titleVi} (+${b.rewardCoins} 🪙 + Hòm)`
+                      : `${b.titleEn} (+${b.rewardCoins} 🪙 + Crate)`}
+                </p>
+              </div>
+            );
+          })() : null}
+
+          <div className="flex items-center gap-1.5">
+            {state.flashBounty && !state.flashBounty.completed && (!state.flashBounty.startedAtMs || (state.flashBounty.expiresAtMs !== null && nowMs > state.flashBounty.expiresAtMs)) ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const next = startFlashBounty(state, todayIso);
+                  saveGameLoopState(next);
+                  setState(next);
+                  playTabSwitchSfx();
+                  toast.push(
+                    "success",
+                    isVi
+                      ? "⚡ Đã nhận Hợp Đồng Chớp Nhoáng! Hoàn thành task kịp giờ để nhận thưởng đậm!"
+                      : "⚡ Flash Bounty accepted! Finish your task before time runs out!",
+                  );
+                }}
+                className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-slate-950 transition-all hover:bg-amber-400 active:scale-95"
+              >
+                <Zap className="size-3" />
+                {isVi ? "Nhận Kèo" : "Accept"}
+              </button>
+            ) : null}
+
+            {state.unopenedCrates.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setOpeningCrate(state.unopenedCrates[0] ?? null)}
+                className="inline-flex animate-pulse items-center gap-1.5 rounded-full border border-purple-400/70 bg-purple-500/20 px-3 py-1.5 text-[11px] font-bold text-purple-200 transition-all hover:bg-purple-500/30 active:scale-95"
+              >
+                <Gift className="size-3.5" />
+                {isVi
+                  ? `Mở ${state.unopenedCrates.length} Hòm`
+                  : `Open ${state.unopenedCrates.length}`}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+
+      <LootCrateModal
+        crate={openingCrate}
+        state={state}
+        isVi={isVi}
+        onClose={() => setOpeningCrate(null)}
+        onStateChange={setState}
+      />
     </section>
   );
 }

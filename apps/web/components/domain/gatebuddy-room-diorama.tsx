@@ -1,15 +1,24 @@
 "use client";
 
-import { CloudRain, MoonStar, Snowflake, Sun } from "lucide-react";
+import { CloudRain, Dumbbell, MoonStar, Snowflake, Sparkles, Sun } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { type RobotMood } from "@/components/ui/ai-robot-avatar";
+import {
+  GAME_ACTION_EVENT,
+  type GameActionEventDetail,
+  type RoomTheme3DId,
+} from "@/lib/domain/game-loop-engine";
 import { cn } from "@/lib/utils";
 
 type WeatherMode = "sunset" | "rain" | "snow" | "galaxy";
 
 interface GateBuddyRoomDioramaProps {
   activeDecorIds: string[];
+  activeRelicIds?: string[];
+  roomTheme?: RoomTheme3DId;
+  hasDroneAlly?: boolean;
+  isAwakened?: boolean;
   buddyMood: RobotMood;
   buddyStageLevel: number;
   isVi: boolean;
@@ -530,6 +539,10 @@ function createExteriorSceneryRenderer(): ExteriorSceneryRenderer {
 
 export function GateBuddyRoomDiorama({
   activeDecorIds,
+  activeRelicIds = [],
+  roomTheme = "classic",
+  hasDroneAlly = false,
+  isAwakened = true,
   buddyMood,
   buddyStageLevel,
   isVi,
@@ -546,14 +559,23 @@ export function GateBuddyRoomDiorama({
 
   const weatherRef = useRef<WeatherMode>(weather);
   const decorRef = useRef<string[]>(activeDecorIds);
+  const relicsRef = useRef<string[]>(activeRelicIds);
+  const themeRef = useRef<RoomTheme3DId>(roomTheme);
+  const droneRef = useRef<boolean>(hasDroneAlly);
+  const awakenedRef = useRef<boolean>(isAwakened);
   const moodRef = useRef<RobotMood>(buddyMood);
   const stageRef = useRef<number>(buddyStageLevel);
   const isViRef = useRef<boolean>(isVi);
   const onInteractRef = useRef(onBuddyInteract);
   const speechTimeoutRef = useRef<number | null>(null);
+  const actionTriggerRef = useRef<((mode: "workout" | "celebrate", label?: string) => void) | null>(null);
 
   weatherRef.current = weather;
   decorRef.current = activeDecorIds;
+  relicsRef.current = activeRelicIds;
+  themeRef.current = roomTheme;
+  droneRef.current = hasDroneAlly;
+  awakenedRef.current = isAwakened;
   moodRef.current = buddyMood;
   stageRef.current = buddyStageLevel;
   isViRef.current = isVi;
@@ -1420,6 +1442,155 @@ export function GateBuddyRoomDiorama({
     trophyGroup.add(tCup);
     room.add(trophyGroup);
 
+    // 11b. 4 LOOT-EXCLUSIVE 3D RELICS (Only dropped from Loot Crates!)
+    // (1) Hologram 3D Rotating Globe on Desk
+    const holoGlobeGroup = new THREE.Group();
+    holoGlobeGroup.position.set(-2.42, 1.48, -0.02);
+    const holoBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.11, 0.14, 0.06, 14),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.3 }),
+    );
+    holoBase.position.set(0, -0.25, 0);
+    holoGlobeGroup.add(holoBase);
+    const holoSphere = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.18, 1),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.85 }),
+    );
+    holoGlobeGroup.add(holoSphere);
+    const holoCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1, 12, 12),
+      new THREE.MeshBasicMaterial({ color: 0x22f3ff, transparent: true, opacity: 0.35 }),
+    );
+    holoGlobeGroup.add(holoCore);
+    room.add(holoGlobeGroup);
+
+    // (2) Mini Katana Wall Rack on Blue Wall
+    const katanaGroup = new THREE.Group();
+    katanaGroup.position.set(-3.1, 2.32, 1.55);
+    const bladeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.15 });
+    const hiltMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.6 });
+    [0, 0.22].forEach((ky) => {
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.92), bladeMat);
+      blade.position.set(0.04, ky, -0.08);
+      katanaGroup.add(blade);
+      const hilt = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.26), hiltMat);
+      hilt.position.set(0.04, ky, 0.48);
+      katanaGroup.add(hilt);
+    });
+    room.add(katanaGroup);
+
+    // (3) Levitating Arcane Crystal above upper shelf
+    const crystalGroup = new THREE.Group();
+    crystalGroup.position.set(-2.85, 4.45, -1.65);
+    const crystalMesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.22, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xc084fc,
+        emissive: 0xa855f7,
+        emissiveIntensity: 0.75,
+        roughness: 0.15,
+        metalness: 0.3,
+      }),
+    );
+    crystalGroup.add(crystalMesh);
+    room.add(crystalGroup);
+
+    // (4) 24K Golden Dumbbells on Gym Rack
+    const goldDumbbellGroup = new THREE.Group();
+    goldDumbbellGroup.position.set(1.94, 0.62, 1.06);
+    [-0.22, 0.22].forEach((gx) => {
+      const gdb = new THREE.Group();
+      gdb.position.set(gx, 0, 0);
+      const gRod = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.24, 10), goldMat);
+      gRod.rotation.x = Math.PI / 2;
+      gdb.add(gRod);
+      [-0.12, 0.12].forEach((gz) => {
+        const gPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.08, 8), goldMat);
+        gPlate.rotation.x = Math.PI / 2;
+        gPlate.position.set(0, 0, gz);
+        gdb.add(gPlate);
+      });
+      goldDumbbellGroup.add(gdb);
+    });
+    room.add(goldDumbbellGroup);
+
+    // 11c. STANDING WORKOUT BOY ON HOME GYM MAT (appears dynamically when completing STR / Gym tasks!)
+    const workoutBoyGroup = new THREE.Group();
+    workoutBoyGroup.position.set(1.42, 0.05, 1.72);
+    workoutBoyGroup.rotation.y = -Math.PI / 4;
+    workoutBoyGroup.visible = false;
+    room.add(workoutBoyGroup);
+
+    const wTorso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.38, 10, 14), hoodieMat);
+    wTorso.position.set(0, 0.96, 0);
+    wTorso.castShadow = true;
+    workoutBoyGroup.add(wTorso);
+    const wHead = new THREE.Mesh(new THREE.SphereGeometry(0.21, 18, 16), hoodieMat);
+    wHead.position.set(0, 1.44, 0);
+    wHead.castShadow = true;
+    workoutBoyGroup.add(wHead);
+    [-0.13, 0.13].forEach((lx) => {
+      const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.46, 8, 10), pantsMat);
+      leg.position.set(lx, 0.38, 0);
+      workoutBoyGroup.add(leg);
+      const sh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.22), shoeMat);
+      sh.position.set(lx, 0.06, 0.04);
+      workoutBoyGroup.add(sh);
+    });
+    const wBarLiftRig = new THREE.Group();
+    wBarLiftRig.position.set(0, 1.15, 0.24);
+    workoutBoyGroup.add(wBarLiftRig);
+    const wBar = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 1.32, 12), chromeMat);
+    wBar.rotation.z = Math.PI / 2;
+    wBarLiftRig.add(wBar);
+    [-0.5, 0.5].forEach((px) => {
+      const wp = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.07, 16), accentPlateMat);
+      wp.rotation.z = Math.PI / 2;
+      wp.position.set(px, 0, 0);
+      wBarLiftRig.add(wp);
+    });
+    [-0.28, 0.28].forEach((ax) => {
+      const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.34, 8, 10), hoodieMat);
+      arm.position.set(ax, -0.14, -0.12);
+      arm.rotation.x = 0.7;
+      wBarLiftRig.add(arm);
+    });
+
+    // 11d. 3D CELEBRATION FIREWORK SPARKLES (bursts when completing Study/Focus tasks!)
+    const fireworkColors = [0x38f8ff, 0xf472b6, 0xfacc15, 0x4ade80, 0xc084fc];
+    const fireworkParticles = Array.from({ length: 24 }, (_, idx) => {
+      const mesh = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.08, 0),
+        new THREE.MeshBasicMaterial({
+          color: fireworkColors[idx % fireworkColors.length],
+          transparent: true,
+          opacity: 0,
+        }),
+      );
+      mesh.visible = false;
+      room.add(mesh);
+      return {
+        mesh,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        life: 0,
+      };
+    });
+
+    const triggerFireworks = () => {
+      fireworkParticles.forEach((p, idx) => {
+        const angle = (idx / fireworkParticles.length) * Math.PI * 2 + Math.random() * 0.3;
+        const spd = 1.1 + Math.random() * 1.4;
+        p.mesh.position.set(-0.6, 2.35, -0.6);
+        p.vx = Math.cos(angle) * spd;
+        p.vy = 1.6 + Math.random() * 1.8;
+        p.vz = Math.sin(angle) * spd;
+        p.life = 1.0;
+        p.mesh.visible = true;
+      });
+    };
+
     // 12. AUTONOMOUS ROAMING 3D GATEBUDDY ROBOT!
     const buddyGroup = new THREE.Group();
     buddyGroup.position.set(0.55, 0, -0.45);
@@ -1507,6 +1678,22 @@ export function GateBuddyRoomDiorama({
     bFootR.position.set(0.12, 0.16, 0);
     buddyRig.add(bFootR);
 
+    // 12b. SKILL-TREE COMPANION 3D DRONE orbiting GateBuddy!
+    const droneGroup = new THREE.Group();
+    droneGroup.visible = false;
+    buddyGroup.add(droneGroup);
+    const droneCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.1, 14, 12),
+      new THREE.MeshBasicMaterial({ color: 0x38f8ff }),
+    );
+    droneGroup.add(droneCore);
+    const droneRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.16, 0.02, 8, 22),
+      new THREE.MeshBasicMaterial({ color: 0xf472b6 }),
+    );
+    droneRing.rotation.x = Math.PI / 2;
+    droneGroup.add(droneRing);
+
     // Summon Floor Ripple Ring (appears when clicking the floor!)
     const rippleMat = new THREE.MeshBasicMaterial({
       color: 0x38f8ff,
@@ -1530,7 +1717,59 @@ export function GateBuddyRoomDiorama({
       hop: 0,
       rippleLife: 0,
       wpIdx: 0,
+      workoutTimer: 0,
+      celebrateFlash: 0,
+      energyLerp: awakenedRef.current ? 1 : 0,
     };
+
+    const triggerRoomReaction = (mode: "workout" | "celebrate", label?: string) => {
+      if (mode === "workout") {
+        buddyState.workoutTimer = 8.5;
+        buddyState.tx = 0.65;
+        buddyState.tz = 1.45;
+        buddyState.waitTimer = 8.5;
+        buddyState.hop = 1.0;
+        showSpeech(
+          label ??
+            (isViRef.current
+              ? "💪 Đang nâng tạ cùng bạn! +STR cực cháy!"
+              : "💪 Lifting together! +STR boost!"),
+        );
+      } else {
+        buddyState.celebrateFlash = 1.0;
+        buddyState.hop = 1.0;
+        triggerFireworks();
+        showSpeech(
+          label ??
+            (isViRef.current
+              ? "🎆 Tuyệt vời! Pháo hoa chúc mừng xong việc!"
+              : "🎆 Awesome! Celebration fireworks!"),
+        );
+      }
+    };
+    actionTriggerRef.current = triggerRoomReaction;
+
+    const onGameAction = (e: Event) => {
+      const detail = (e as CustomEvent<GameActionEventDetail>).detail;
+      if (!detail) return;
+      const statLabel = detail.stat.toUpperCase();
+      if (detail.stat === "str") {
+        triggerRoomReaction(
+          "workout",
+          isViRef.current
+            ? `💪 +${detail.statDelta} STR · Boss -${detail.bossDamage} HP!`
+            : `💪 +${detail.statDelta} STR · Boss -${detail.bossDamage} HP!`,
+        );
+      } else {
+        triggerRoomReaction(
+          "celebrate",
+          isViRef.current
+            ? `🎆 +${detail.statDelta} ${statLabel} · Boss -${detail.bossDamage} HP${detail.isCrit ? " (CRIT!)" : ""}`
+            : `🎆 +${detail.statDelta} ${statLabel} · Boss -${detail.bossDamage} HP${detail.isCrit ? " (CRIT!)" : ""}`,
+        );
+      }
+    };
+    window.addEventListener(GAME_ACTION_EVENT, onGameAction);
 
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
@@ -1677,18 +1916,100 @@ export function GateBuddyRoomDiorama({
         lastExteriorUpdate = t;
         const lightning = exteriorScenery.update(appliedWeather, t);
         const baseTheme = WEATHER_THEMES[appliedWeather];
-        windowSun.intensity = baseTheme.sunIntensity + lightning * 1.4;
-        rayMat.opacity = baseTheme.rayOpacity + lightning * 0.16;
+        // Tamagotchi Room Energy Awakening multiplier (0.45 sleepy dim -> 1.0 full vibrant light)
+        const targetEnergy = awakenedRef.current ? 1 : 0;
+        buddyState.energyLerp = THREE.MathUtils.lerp(buddyState.energyLerp, targetEnergy, 0.08);
+        const energyMult = 0.46 + buddyState.energyLerp * 0.54;
+        windowSun.intensity = baseTheme.sunIntensity * energyMult + lightning * 1.4 + buddyState.celebrateFlash * 0.9;
+        hemiLight.intensity = 0.42 + buddyState.energyLerp * 0.46;
+        rayMat.opacity = baseTheme.rayOpacity * (0.45 + buddyState.energyLerp * 0.55) + lightning * 0.16;
       }
 
-      // Sync shop decor visibility
+      // Sync Skill-Tree 3D Room Lighting Themes
+      const rTheme = themeRef.current;
+      if (rTheme === "cyberpunk") {
+        leftWallMat.color.setHex(0x2e1065);
+        rightWallMat.color.setHex(0x9d174d);
+        wallRimMat.color.setHex(0x22d3ee);
+        wallRimMat.emissive.setHex(0x06b6d4);
+      } else if (rTheme === "kyoto") {
+        leftWallMat.color.setHex(0x1f3a36);
+        rightWallMat.color.setHex(0xb45309);
+        wallRimMat.color.setHex(0xfbbf24);
+        wallRimMat.emissive.setHex(0xd97706);
+      } else {
+        leftWallMat.color.setHex(0x2463d8);
+        rightWallMat.color.setHex(WEATHER_THEMES[appliedWeather].wallRight);
+        wallRimMat.color.setHex(WEATHER_THEMES[appliedWeather].wallRim);
+        wallRimMat.emissive.setHex(0xd9468f);
+      }
+
+      // Sync shop decor + Loot-Exclusive 3D Relics + Companion Drone visibility
       const curDecor = decorRef.current;
+      const curRelics = relicsRef.current;
       bonsaiGroup.visible = curDecor.includes("bonsai");
       matchaGroup.visible = curDecor.includes("matcha");
       catGroup.visible = curDecor.includes("cat");
-      neonMesh.visible = curDecor.includes("neon");
-      neonLight.intensity = curDecor.includes("neon") ? 2.4 : 0;
+      neonMesh.visible = curDecor.includes("neon") || rTheme === "cyberpunk";
+      neonLight.intensity = curDecor.includes("neon") || rTheme === "cyberpunk" ? 2.4 : 0;
       trophyGroup.visible = curDecor.includes("trophy");
+
+      holoGlobeGroup.visible = curRelics.includes("holo_globe");
+      katanaGroup.visible = curRelics.includes("katana_stand");
+      crystalGroup.visible = curRelics.includes("floating_crystal");
+      goldDumbbellGroup.visible = curRelics.includes("gold_dumbbell");
+      droneGroup.visible = droneRef.current;
+
+      // Animate 3D Relics & Companion Drone
+      if (holoGlobeGroup.visible) {
+        holoSphere.rotation.y += dt * 1.1;
+        holoSphere.rotation.x = Math.sin(t * 0.8) * 0.25;
+      }
+      if (crystalGroup.visible) {
+        crystalMesh.rotation.y += dt * 1.5;
+        crystalGroup.position.y = 4.45 + Math.sin(t * 2.4) * 0.1;
+      }
+      if (droneGroup.visible) {
+        droneGroup.position.set(
+          Math.cos(t * 2.1) * 0.65,
+          1.35 + Math.sin(t * 3.4) * 0.12,
+          Math.sin(t * 2.1) * 0.65,
+        );
+        droneRing.rotation.z += dt * 3.5;
+      }
+
+      // Task-Reactive Workout Animation (Boy lifts barbell on Home Gym mat!)
+      if (buddyState.workoutTimer > 0) {
+        buddyState.workoutTimer = Math.max(0, buddyState.workoutTimer - dt);
+        boyGroup.visible = false;
+        barbellGroup.visible = false;
+        workoutBoyGroup.visible = true;
+        const rep = Math.sin(t * 5.2);
+        wBarLiftRig.position.y = 1.12 + rep * 0.34;
+        wBarLiftRig.position.z = 0.24 - Math.max(0, rep) * 0.1;
+      } else {
+        boyGroup.visible = true;
+        barbellGroup.visible = true;
+        workoutBoyGroup.visible = false;
+      }
+
+      // 3D Celebration Fireworks Physics
+      if (buddyState.celebrateFlash > 0) {
+        buddyState.celebrateFlash = Math.max(0, buddyState.celebrateFlash - dt * 1.4);
+      }
+      fireworkParticles.forEach((p) => {
+        if (p.life > 0) {
+          p.life = Math.max(0, p.life - dt * 0.72);
+          p.vy -= 3.4 * dt;
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          p.mesh.rotation.x += dt * 4;
+          p.mesh.rotation.y += dt * 5;
+          (p.mesh.material as THREE.MeshBasicMaterial).opacity = p.life;
+          if (p.life <= 0) p.mesh.visible = false;
+        }
+      });
 
       // Evolve GateBuddy shell color slightly by stage level
       const stg = stageRef.current;
@@ -1795,6 +2116,7 @@ export function GateBuddyRoomDiorama({
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener(GAME_ACTION_EVENT, onGameAction);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       if (speechTimeoutRef.current) window.clearTimeout(speechTimeoutRef.current);
 
@@ -1841,13 +2163,46 @@ export function GateBuddyRoomDiorama({
       )}
 
       {/* Top-Left Minimal Floating Badge */}
-      <div className="pointer-events-none absolute top-3 left-3 flex items-center gap-2 rounded-full border border-white/10 bg-[#0b1024]/75 px-3 py-1 text-[11px] font-medium text-white/85 backdrop-blur-md">
-        <span className="inline-block size-2 animate-pulse rounded-full bg-emerald-400" />
-        <span>
-          {isVi
-            ? "Phòng 3D Chill Corner · Kéo để xoay nhẹ · Bấm sàn gọi GateBuddy"
-            : "3D Chill Corner · Drag to orbit · Click floor to summon GateBuddy"}
-        </span>
+      <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#0b1024]/75 px-3 py-1 text-[11px] font-medium text-white/85 backdrop-blur-md">
+          <span
+            className={cn(
+              "inline-block size-2 rounded-full",
+              isAwakened ? "animate-pulse bg-emerald-400" : "bg-amber-400/80",
+            )}
+          />
+          <span>
+            {isAwakened
+              ? isVi
+                ? "Phòng 3D Thức Tỉnh · Kéo xoay · Bấm sàn gọi Buddy"
+                : "3D Room Awakened · Drag orbit · Click floor for Buddy"
+              : isVi
+                ? "🌙 Chờ đánh thức · Xong 1 việc nhỏ để thắp sáng phòng!"
+                : "🌙 Sleepy Mode · Finish 1 task to light up the room!"}
+          </span>
+        </div>
+      </div>
+
+      {/* Bottom-Left Quick 3D Action Preview Buttons (Gym / Celebrate) */}
+      <div className="absolute bottom-3 left-3 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => actionTriggerRef.current?.("workout")}
+          title={isVi ? "Xem nhân vật tập tạ 3D" : "Preview 3D gym workout"}
+          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0b1024]/75 px-2.5 py-1 text-[10.5px] font-medium text-white/80 backdrop-blur-md transition-all hover:border-cyan-400/50 hover:text-white active:scale-95"
+        >
+          <Dumbbell className="size-3 text-cyan-300" />
+          <span>{isVi ? "Tập tạ" : "Workout"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => actionTriggerRef.current?.("celebrate")}
+          title={isVi ? "Bắn pháo hoa 3D ăn mừng" : "Trigger 3D celebration"}
+          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-[#0b1024]/75 px-2.5 py-1 text-[10.5px] font-medium text-white/80 backdrop-blur-md transition-all hover:border-pink-400/50 hover:text-white active:scale-95"
+        >
+          <Sparkles className="size-3 text-pink-300" />
+          <span>{isVi ? "Pháo hoa" : "Celebrate"}</span>
+        </button>
       </div>
 
       {/* Interactive GateBuddy Speech Bubble */}

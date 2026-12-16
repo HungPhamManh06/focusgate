@@ -11,6 +11,7 @@ import {
   playZenChime,
 } from "@/components/domain/celebration-fx";
 import {
+  emitGameActionEvent,
   loadGameLoopState,
   recordGameAction,
   saveGameLoopState,
@@ -53,8 +54,25 @@ export function SessionDebriefModal() {
         const todayKey = new Date().toISOString().slice(0, 10);
         const gameState = loadGameLoopState(todayKey);
         const baseCoins = Math.max(15, Math.min(60, parsed.minutes));
-        const reward = recordGameAction(gameState, todayKey, baseCoins);
+        const reward = recordGameAction(gameState, todayKey, baseCoins, Math.random(), {
+          taskTitle: parsed.taskTitle ?? "Focus Session",
+          isFocusSession: true,
+          isMustDo: parsed.minutes >= 25,
+        });
         saveGameLoopState(reward.state);
+        emitGameActionEvent({
+          stat: reward.statKey,
+          statDelta: reward.statDelta,
+          taskTitle: parsed.taskTitle ?? "Focus Session",
+          coinsEarned: reward.coinsEarned,
+          bossDamage: reward.bossDamage,
+          isCrit: reward.isCrit,
+          isUltimate: reward.isUltimate,
+          bossDefeated: reward.bossDefeatedNow,
+          droppedCrate: reward.droppedCrate,
+          flashBountyCompleted: reward.flashBountyCompleted,
+          atMs: Date.now(),
+        });
         setBossHit({
           damage: reward.bossDamage,
           coins: reward.coinsEarned,
