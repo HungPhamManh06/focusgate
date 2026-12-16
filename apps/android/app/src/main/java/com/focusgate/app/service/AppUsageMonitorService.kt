@@ -118,12 +118,12 @@ class AppUsageMonitorService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenInteractive = false
-                    // Keep Flip-to-Focus active for 12s after locking screen so
-                    // "lock screen -> place face-down on desk" works reliably, then pause to save battery.
+                    // NEVER stop Flip-to-Focus while a focus session is active (so lifting after screen-off
+                    // is ALWAYS detected!). Only pause 12s after screen-off when idle to save battery.
                     screenOffFlipPauseJob?.cancel()
                     screenOffFlipPauseJob = scope.launch {
                         delay(12_000L)
-                        if (!screenInteractive) {
+                        if (!screenInteractive && !AgentPreferences.isActiveFocusRunning(this@AppUsageMonitorService)) {
                             withContext(Dispatchers.Main.immediate) {
                                 flipToFocusController?.stop()
                             }
@@ -135,6 +135,14 @@ class AppUsageMonitorService : Service() {
                     screenOffFlipPauseJob?.cancel()
                     if (AgentPreferences.isFlipToFocusEnabled(this@AppUsageMonitorService)) {
                         flipToFocusController?.start()
+                    }
+                    // If user wakes screen while phone is face-up during a Flip-to-Focus session,
+                    // immediately show the 15s decision overlay + lock-screen heads-up warning!
+                    if (AgentPreferences.isActiveFocusRunning(this@AppUsageMonitorService) &&
+                        AgentPreferences.isFlipFocusSessionActive(this@AppUsageMonitorService) &&
+                        flipToFocusController?.isCurrentlyFaceDown() != true
+                    ) {
+                        triggerFlipUpDecisionOverlay()
                     }
                     screenWakeChannel.trySend(Unit)
                     syncWakeChannel.trySend(Unit)
@@ -153,6 +161,13 @@ class AppUsageMonitorService : Service() {
                         MobileRpgEngine.markBedtimeSurvived(this@AppUsageMonitorService)
                     }
                     FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    // Re-trigger on unlock so the 15s overlay appears right over the unlocked screen!
+                    if (AgentPreferences.isActiveFocusRunning(this@AppUsageMonitorService) &&
+                        AgentPreferences.isFlipFocusSessionActive(this@AppUsageMonitorService) &&
+                        flipToFocusController?.isCurrentlyFaceDown() != true
+                    ) {
+                        triggerFlipUpDecisionOverlay()
+                    }
                     screenWakeChannel.trySend(Unit)
                     syncWakeChannel.trySend(Unit)
                 }
@@ -167,6 +182,7 @@ class AppUsageMonitorService : Service() {
             // Case A: User flipped back face-down during the 15s Decision Overlay -> auto-resume!
             if (overlayController.isShowingFlipDecision()) {
                 hideOverlayNow()
+                Notifications.cancelFlipUpWarningNotification(this)
                 FlipToFocusController.vibrateConfirm(this)
                 return
             }
@@ -207,80 +223,92 @@ class AppUsageMonitorService : Service() {
             }
         } else {
             // Phone lifted FACE-UP while a Flip-to-Focus session is active -> show 15s Decision Overlay!
-            if (!AgentPreferences.isActiveFocusRunning(this)) return
-            if (!AgentPreferences.isFlipFocusSessionActive(this)) return
+            triggerFlipUpDecisionOverlay()
+        }
+    }
 
-            val activeTitle = AgentPreferences.getActiveFocusTitle(this)
-                ?.takeIf { it.isNotBlank() }
-                ?: if (AgentPreferences.getLanguage(this) == "vi") "📱 Úp máy Tập Trung" else "📱 Flip-to-Focus"
-            scope.launch(Dispatchers.Main.immediate) {
-                val shown = overlayController.showFlipDecision(
-                    taskTitle = activeTitle,
-                    onContinueFocus = {
-                        hideOverlayNow()
-                    },
-                    onPauseFocus = { pauseMinutes ->
-                        hideOverlayNow()
-                        val nowMs = System.currentTimeMillis()
-                        val remainingMs = (AgentPreferences.getActiveFocusEndsAt(this@AppUsageMonitorService) - nowMs)
-                            .coerceAtLeast(60_000L)
-                        val resumeAtMs = nowMs + pauseMinutes * 60_000L
-                        val isVi = AgentPreferences.getLanguage(this@AppUsageMonitorService) == "vi"
-                        val pauseTitle = if (isVi) {
-                            "⏸ Tạm dừng ${pauseMinutes}p · $activeTitle"
-                        } else {
-                            "⏸ Paused ${pauseMinutes}m · $activeTitle"
+    private fun triggerFlipUpDecisionOverlay() {
+        if (!AgentPreferences.isActiveFocusRunning(this)) return
+        if (!AgentPreferences.isFlipFocusSessionActive(this)) return
+        if (overlayController.isShowingFlipDecision()) return
+
+        val activeTitle = AgentPreferences.getActiveFocusTitle(this)
+            ?.takeIf { it.isNotBlank() }
+            ?: if (AgentPreferences.getLanguage(this) == "vi") "📱 Úp máy Tập Trung" else "📱 Flip-to-Focus"
+
+        Notifications.showFlipUpWarningNotification(this, activeTitle)
+        FlipToFocusController.vibrateConfirm(this)
+
+        scope.launch(Dispatchers.Main.immediate) {
+            val shown = overlayController.showFlipDecision(
+                taskTitle = activeTitle,
+                onContinueFocus = {
+                    Notifications.cancelFlipUpWarningNotification(this@AppUsageMonitorService)
+                    hideOverlayNow()
+                },
+                onPauseFocus = { pauseMinutes ->
+                    Notifications.cancelFlipUpWarningNotification(this@AppUsageMonitorService)
+                    hideOverlayNow()
+                    val nowMs = System.currentTimeMillis()
+                    val remainingMs = (AgentPreferences.getActiveFocusEndsAt(this@AppUsageMonitorService) - nowMs)
+                        .coerceAtLeast(60_000L)
+                    val resumeAtMs = nowMs + pauseMinutes * 60_000L
+                    val isVi = AgentPreferences.getLanguage(this@AppUsageMonitorService) == "vi"
+                    val pauseTitle = if (isVi) {
+                        "⏸ Tạm dừng ${pauseMinutes}p · $activeTitle"
+                    } else {
+                        "⏸ Paused ${pauseMinutes}m · $activeTitle"
+                    }
+
+                    AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, false)
+                    AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, false)
+                    restoreNormalDnd()
+                    Notifications.showLiveFocusNotification(
+                        context = this@AppUsageMonitorService,
+                        taskTitle = pauseTitle,
+                        endsAtEpochMs = resumeAtMs,
+                        isPaused = true,
+                    )
+                    FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+
+                    // Auto-resume Focus when exact pause duration expires so rhythm is never lost!
+                    timedPauseResumeJob?.cancel()
+                    timedPauseResumeJob = scope.launch {
+                        delay(pauseMinutes * 60_000L)
+                        val newEndsAt = System.currentTimeMillis() + remainingMs
+                        AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, true)
+                        AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, true)
+                        AgentPreferences.setActiveFocusEndsAt(this@AppUsageMonitorService, newEndsAt)
+                        AgentPreferences.setActiveFocusTitle(this@AppUsageMonitorService, activeTitle)
+                        FlipToFocusController.vibrateConfirm(this@AppUsageMonitorService)
+                        val nm = getSystemService(NotificationManager::class.java)
+                        if (nm != null && nm.isNotificationPolicyAccessGranted) {
+                            runCatching {
+                                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                            }
                         }
-
-                        AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, false)
-                        AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, false)
-                        restoreNormalDnd()
                         Notifications.showLiveFocusNotification(
                             context = this@AppUsageMonitorService,
-                            taskTitle = pauseTitle,
-                            endsAtEpochMs = resumeAtMs,
-                            isPaused = true,
+                            taskTitle = activeTitle,
+                            endsAtEpochMs = newEndsAt,
+                            isPaused = false,
                         )
                         FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
-
-                        // Auto-resume Focus when exact pause duration expires so rhythm is never lost!
-                        timedPauseResumeJob?.cancel()
-                        timedPauseResumeJob = scope.launch {
-                            delay(pauseMinutes * 60_000L)
-                            val newEndsAt = System.currentTimeMillis() + remainingMs
-                            AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, true)
-                            AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, true)
-                            AgentPreferences.setActiveFocusEndsAt(this@AppUsageMonitorService, newEndsAt)
-                            AgentPreferences.setActiveFocusTitle(this@AppUsageMonitorService, activeTitle)
-                            FlipToFocusController.vibrateConfirm(this@AppUsageMonitorService)
-                            val nm = getSystemService(NotificationManager::class.java)
-                            if (nm != null && nm.isNotificationPolicyAccessGranted) {
-                                runCatching {
-                                    nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-                                }
-                            }
-                            Notifications.showLiveFocusNotification(
-                                context = this@AppUsageMonitorService,
-                                taskTitle = activeTitle,
-                                endsAtEpochMs = newEndsAt,
-                                isPaused = false,
-                            )
-                            FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
-                        }
-                    },
-                    onGiveUpFocus = {
-                        timedPauseResumeJob?.cancel()
-                        hideOverlayNow()
-                        AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, false)
-                        AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, false)
-                        AgentPreferences.setActiveFocusEndsAt(this@AppUsageMonitorService, 0L)
-                        restoreNormalDnd()
-                        Notifications.cancelLiveFocusNotification(this@AppUsageMonitorService)
-                        FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
-                    },
-                )
-                if (shown) isOverlayVisible = true
-            }
+                    }
+                },
+                onGiveUpFocus = {
+                    timedPauseResumeJob?.cancel()
+                    Notifications.cancelFlipUpWarningNotification(this@AppUsageMonitorService)
+                    hideOverlayNow()
+                    AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, false)
+                    AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, false)
+                    AgentPreferences.setActiveFocusEndsAt(this@AppUsageMonitorService, 0L)
+                    restoreNormalDnd()
+                    Notifications.cancelLiveFocusNotification(this@AppUsageMonitorService)
+                    FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                },
+            )
+            if (shown) isOverlayVisible = true
         }
     }
 

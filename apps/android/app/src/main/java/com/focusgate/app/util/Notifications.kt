@@ -23,6 +23,7 @@ object NotificationIds {
     const val BLOCK_FAILED_ALERT = 1003
     const val EMERGENCY_ALERT = 1004
     const val LIVE_FOCUS_NOTIFICATION = 1005
+    const val FLIP_UP_WARNING_ALERT = 1006
 }
 
 object Notifications {
@@ -291,6 +292,41 @@ object Notifications {
 
     fun cancelLiveFocusNotification(context: Context) {
         NotificationManagerCompat.from(context).cancel(NotificationIds.LIVE_FOCUS_NOTIFICATION)
+    }
+
+    fun showFlipUpWarningNotification(context: Context, taskTitle: String) {
+        val isVi = AgentPreferences.getLanguage(context) == "vi"
+        val openIntent = PendingIntent.getActivity(
+            context,
+            10060,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, NotificationIds.CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle(
+                if (isVi) "⚠️ Bạn vừa ngửa điện thoại! (15s)" else "⚠️ Phone lifted! (15s to decide)",
+            )
+            .setContentText(
+                if (isVi) {
+                    "Úp máy xuống trong 15s để giữ '$taskTitle', hoặc mở để chọn số phút tạm dừng — quá 15s phiên sẽ bị HUỶ!"
+                } else {
+                    "Flip face-down within 15s to keep '$taskTitle', or pause — session cancels at 0s!"
+                },
+            )
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .setContentIntent(openIntent)
+            .build()
+        post(context, NotificationIds.FLIP_UP_WARNING_ALERT, notification)
+    }
+
+    fun cancelFlipUpWarningNotification(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NotificationIds.FLIP_UP_WARNING_ALERT)
     }
 
     private fun post(context: Context, id: Int, notification: Notification) {

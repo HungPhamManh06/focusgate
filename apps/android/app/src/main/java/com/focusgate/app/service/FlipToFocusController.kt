@@ -15,7 +15,7 @@ import kotlin.math.abs
  * Ultra-low-power Flip-to-Focus accelerometer detector.
  * Detects when the phone is placed FLAT face-down on a desk
  * (|x| < 3.8, |y| < 3.8, z < -8.0 m/s^2 for 1.5s) — preventing pocket false triggers —
- * and emits transitions so AppUsageMonitorService & HomeScreen can auto-start Deep Focus + Auto-DND.
+ * and reliably detects lifting face-up (z > -4.0 m/s^2) even after screen-off / wake cycles.
  */
 class FlipToFocusController(
     context: Context,
@@ -27,9 +27,21 @@ class FlipToFocusController(
 
     private var registered = false
     private var faceDownSinceMs = 0L
+    private var faceUpSinceMs = 0L
+
+    @Volatile
     private var lastReportedFaceDown = false
 
+    @Volatile
+    private var lastZ = 9.8f
+
     fun isAvailable(): Boolean = accelerometer != null
+
+    fun isCurrentlyFaceDown(): Boolean = lastZ < -7.5f
+
+    fun seedFaceDownState(faceDown: Boolean) {
+        lastReportedFaceDown = faceDown
+    }
 
     fun start() {
         if (registered || accelerometer == null) return
@@ -42,7 +54,7 @@ class FlipToFocusController(
         sensorManager?.unregisterListener(this)
         registered = false
         faceDownSinceMs = 0L
-        lastReportedFaceDown = false
+        faceUpSinceMs = 0L
     }
 
     override fun onSensorChanged(event: SensorEvent?) {
@@ -51,18 +63,22 @@ class FlipToFocusController(
         val x = values[0]
         val y = values[1]
         val z = values[2]
+        lastZ = z
         val now = System.currentTimeMillis()
 
         val flatFaceDown = abs(x) < 3.8f && abs(y) < 3.8f && z < -8.0f
         if (flatFaceDown) {
+            faceUpSinceMs = 0L
             if (faceDownSinceMs == 0L) faceDownSinceMs = now
             if (!lastReportedFaceDown && now - faceDownSinceMs >= 1_500L) {
                 lastReportedFaceDown = true
                 onFaceDownChanged(true)
             }
-        } else if (z > -3.5f) {
+        } else if (z > -4.0f) {
             faceDownSinceMs = 0L
-            if (lastReportedFaceDown) {
+            if (faceUpSinceMs == 0L) faceUpSinceMs = now
+            // Brief 400ms debounce so accidental table bumps don't trigger false lift
+            if (lastReportedFaceDown && now - faceUpSinceMs >= 400L) {
                 lastReportedFaceDown = false
                 onFaceDownChanged(false)
             }
