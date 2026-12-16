@@ -216,59 +216,316 @@ function createGodRayTexture(colorHex: string): THREE.CanvasTexture {
   return tex;
 }
 
-function createWindowSkyTexture(mode: WeatherMode): THREE.CanvasTexture {
+function createGlassSheenTexture(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext("2d")!;
-  const theme = WEATHER_THEMES[mode];
 
-  const grad = ctx.createLinearGradient(0, 0, 256, 256);
-  grad.addColorStop(0, theme.skyTop);
-  grad.addColorStop(0.55, theme.skyMid);
-  grad.addColorStop(1, theme.skyBot);
-  ctx.fillStyle = grad;
+  ctx.clearRect(0, 0, 256, 256);
+  const sheen = ctx.createLinearGradient(0, 0, 256, 256);
+  sheen.addColorStop(0, "rgba(255,255,255,0.14)");
+  sheen.addColorStop(0.28, "rgba(255,255,255,0.02)");
+  sheen.addColorStop(0.45, "rgba(255,255,255,0.12)");
+  sheen.addColorStop(0.55, "rgba(255,255,255,0.01)");
+  sheen.addColorStop(1, "rgba(255,255,255,0.06)");
+  ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, 256, 256);
-
-  if (mode === "galaxy") {
-    for (let i = 0; i < 45; i++) {
-      const sx = (i * 53 + 17) % 240 + 8;
-      const sy = (i * 89 + 23) % 240 + 8;
-      ctx.fillStyle = i % 3 === 0 ? "#fde68a" : "#ffffff";
-      ctx.beginPath();
-      ctx.arc(sx, sy, (i % 3) * 0.8 + 1, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else if (mode === "sunset") {
-    // Soft glowing clouds
-    ctx.fillStyle = "rgba(255,255,255,0.28)";
-    ctx.beginPath();
-    ctx.ellipse(90, 90, 62, 22, -0.2, 0, Math.PI * 2);
-    ctx.ellipse(175, 148, 72, 26, -0.15, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (mode === "snow") {
-    ctx.fillStyle = "rgba(255,255,255,0.65)";
-    for (let i = 0; i < 32; i++) {
-      ctx.beginPath();
-      ctx.arc((i * 41 + 13) % 244 + 6, (i * 67 + 19) % 244 + 6, (i % 3) + 1.4, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  } else {
-    ctx.strokeStyle = "rgba(191,219,254,0.45)";
-    ctx.lineWidth = 1.6;
-    for (let i = 0; i < 24; i++) {
-      const rx = (i * 31) % 250;
-      const ry = (i * 47) % 220;
-      ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.lineTo(rx - 8, ry + 26);
-      ctx.stroke();
-    }
-  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+interface ExteriorSceneryRenderer {
+  texture: THREE.CanvasTexture;
+  update: (mode: WeatherMode, t: number) => number; // returns lightning flash intensity (0..1)
+  dispose: () => void;
+}
+
+function createExteriorSceneryRenderer(): ExteriorSceneryRenderer {
+  const W = 512;
+  const H = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+
+  // Pre-seed deterministic skyline buildings, stars, clouds, snow & rain
+  const buildings = Array.from({ length: 16 }, (_, i) => ({
+    x: i * 34 - 8,
+    w: 24 + ((i * 19) % 22),
+    h: 72 + ((i * 47 + 23) % 108),
+    seed: i * 17 + 5,
+  }));
+  const stars = Array.from({ length: 64 }, (_, i) => ({
+    x: ((i * 79 + 19) % 496) + 8,
+    y: ((i * 53 + 11) % 330) + 10,
+    r: (i % 3) * 0.75 + 0.9,
+    phase: i * 0.9,
+    warm: i % 4 === 0,
+  }));
+  const clouds = Array.from({ length: 6 }, (_, i) => ({
+    baseX: i * 105,
+    y: 78 + (i % 3) * 58,
+    rx: 68 + (i % 3) * 28,
+    ry: 22 + (i % 2) * 10,
+    speed: 10 + (i % 3) * 6,
+  }));
+  const rainDrops = Array.from({ length: 48 }, (_, i) => ({
+    x: (i * 43 + 13) % W,
+    y: (i * 71 + 29) % H,
+    len: 22 + (i % 4) * 9,
+    speed: 360 + (i % 5) * 65,
+  }));
+  const snowFlakes = Array.from({ length: 56 }, (_, i) => ({
+    x: (i * 37 + 17) % W,
+    y: (i * 61 + 23) % H,
+    r: 1.5 + (i % 4) * 1.1,
+    speed: 32 + (i % 4) * 18,
+    sway: 0.8 + (i % 3) * 0.5,
+    phase: i * 1.3,
+  }));
+
+  const drawSkyline = (mode: WeatherMode, t: number) => {
+    // Distant mountain / hill range
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    ctx.lineTo(0, H - 155);
+    ctx.quadraticCurveTo(95, H - 235, 195, H - 165);
+    ctx.quadraticCurveTo(310, H - 255, 420, H - 175);
+    ctx.quadraticCurveTo(475, H - 210, W, H - 155);
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    ctx.fillStyle =
+      mode === "sunset"
+        ? "rgba(88, 28, 135, 0.58)"
+        : mode === "snow"
+          ? "rgba(51, 65, 115, 0.72)"
+          : mode === "galaxy"
+            ? "rgba(30, 15, 68, 0.78)"
+            : "rgba(15, 23, 42, 0.72)";
+    ctx.fill();
+
+    // Snow-capped ridge highlight in snow mode
+    if (mode === "snow") {
+      ctx.strokeStyle = "rgba(224, 242, 254, 0.45)";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(0, H - 155);
+      ctx.quadraticCurveTo(95, H - 235, 195, H - 165);
+      ctx.quadraticCurveTo(310, H - 255, 420, H - 175);
+      ctx.stroke();
+    }
+
+    // Foreground cozy city skyline silhouette + lit apartment windows
+    buildings.forEach((b) => {
+      const topY = H - b.h;
+      ctx.fillStyle =
+        mode === "sunset"
+          ? "#2a1242"
+          : mode === "snow"
+            ? "#1e2948"
+            : mode === "galaxy"
+              ? "#0f0728"
+              : "#0b1224";
+      ctx.fillRect(b.x, topY, b.w, b.h);
+
+      // Tiny warm / neon apartment windows
+      const cols = Math.max(2, Math.floor((b.w - 6) / 8));
+      const rows = Math.max(3, Math.floor((b.h - 14) / 14));
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const hash = (b.seed + r * 7 + c * 13) % 11;
+          if (hash < 5) continue;
+          const flicker = 0.72 + 0.28 * Math.sin(t * 0.9 + hash + r);
+          if (mode === "rain") {
+            ctx.fillStyle =
+              hash % 3 === 0
+                ? `rgba(56, 189, 248, ${0.8 * flicker})`
+                : hash % 3 === 1
+                  ? `rgba(244, 114, 182, ${0.75 * flicker})`
+                  : `rgba(253, 224, 71, ${0.75 * flicker})`;
+          } else {
+            ctx.fillStyle = `rgba(254, 240, 138, ${0.78 * flicker})`;
+          }
+          ctx.fillRect(b.x + 4 + c * 8, topY + 8 + r * 14, 4, 6);
+        }
+      }
+    });
+  };
+
+  const update = (mode: WeatherMode, t: number): number => {
+    let lightning = 0;
+
+    // 1. Multi-stop atmospheric sky gradient
+    const sky = ctx.createLinearGradient(0, 0, 0, H);
+    if (mode === "sunset") {
+      sky.addColorStop(0, "#4c1d95");
+      sky.addColorStop(0.38, "#a855f7");
+      sky.addColorStop(0.72, "#f472b6");
+      sky.addColorStop(1, "#fdba74");
+    } else if (mode === "rain") {
+      sky.addColorStop(0, "#0b132b");
+      sky.addColorStop(0.45, "#1c2e4a");
+      sky.addColorStop(0.82, "#334e6f");
+      sky.addColorStop(1, "#486581");
+    } else if (mode === "snow") {
+      sky.addColorStop(0, "#1e2761");
+      sky.addColorStop(0.45, "#4c63b6");
+      sky.addColorStop(0.78, "#93c5fd");
+      sky.addColorStop(1, "#dbeafe");
+    } else {
+      sky.addColorStop(0, "#050217");
+      sky.addColorStop(0.45, "#1b0b42");
+      sky.addColorStop(0.78, "#4c1d95");
+      sky.addColorStop(1, "#701a75");
+    }
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // 2. Celestial bodies & atmospheric features
+    if (mode === "sunset") {
+      // Glowing low twilight sun with soft radial bloom
+      const sunX = 335;
+      const sunY = 278;
+      const sunHalo = ctx.createRadialGradient(sunX, sunY, 12, sunX, sunY, 155);
+      sunHalo.addColorStop(0, "rgba(255, 247, 214, 0.98)");
+      sunHalo.addColorStop(0.26, "rgba(253, 186, 116, 0.72)");
+      sunHalo.addColorStop(0.6, "rgba(244, 114, 182, 0.25)");
+      sunHalo.addColorStop(1, "rgba(244, 114, 182, 0)");
+      ctx.fillStyle = sunHalo;
+      ctx.fillRect(0, 0, W, H);
+
+      // Softly drifting golden-pink clouds
+      clouds.forEach((cl) => {
+        const cx = ((cl.baseX + t * cl.speed) % (W + cl.rx * 2)) - cl.rx;
+        ctx.fillStyle = "rgba(255, 228, 242, 0.34)";
+        ctx.beginPath();
+        ctx.ellipse(cx, cl.y, cl.rx, cl.ry, -0.06, 0, Math.PI * 2);
+        ctx.ellipse(cx + cl.rx * 0.45, cl.y + 8, cl.rx * 0.62, cl.ry * 0.75, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (mode === "galaxy") {
+      // Diagonal Milky Way nebula ribbon
+      ctx.save();
+      ctx.translate(W * 0.5, H * 0.38);
+      ctx.rotate(-0.42);
+      const neb = ctx.createLinearGradient(0, -90, 0, 90);
+      neb.addColorStop(0, "rgba(192, 132, 252, 0)");
+      neb.addColorStop(0.35, "rgba(232, 121, 249, 0.24)");
+      neb.addColorStop(0.55, "rgba(56, 189, 248, 0.22)");
+      neb.addColorStop(1, "rgba(192, 132, 252, 0)");
+      ctx.fillStyle = neb;
+      ctx.fillRect(-380, -95, 760, 190);
+      ctx.restore();
+
+      // Twinkling stars
+      stars.forEach((s) => {
+        const alpha = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(t * 2.4 + s.phase));
+        ctx.fillStyle = s.warm ? `rgba(254, 240, 138, ${alpha})` : `rgba(255, 255, 255, ${alpha})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      // Glowing crescent moon
+      const mx = 148;
+      const my = 122;
+      const mGlow = ctx.createRadialGradient(mx, my, 10, mx, my, 78);
+      mGlow.addColorStop(0, "rgba(254, 249, 195, 0.55)");
+      mGlow.addColorStop(1, "rgba(254, 249, 195, 0)");
+      ctx.fillStyle = mGlow;
+      ctx.fillRect(mx - 80, my - 80, 160, 160);
+      ctx.fillStyle = "#fef9c3";
+      ctx.beginPath();
+      ctx.arc(mx, my, 24, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#170938";
+      ctx.beginPath();
+      ctx.arc(mx + 9, my - 6, 21, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Occasional shooting star every ~6.5 seconds
+      const cycle = t % 6.5;
+      if (cycle < 0.85) {
+        const p = cycle / 0.85;
+        const sx = 460 - p * 360;
+        const sy = 50 + p * 175;
+        const tail = ctx.createLinearGradient(sx, sy, sx + 78, sy - 38);
+        tail.addColorStop(0, "rgba(255,255,255,0.95)");
+        tail.addColorStop(1, "rgba(56,189,248,0)");
+        ctx.strokeStyle = tail;
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 78, sy - 38);
+        ctx.stroke();
+      }
+    } else if (mode === "snow") {
+      // Soft winter moon glow
+      const glow = ctx.createRadialGradient(365, 118, 8, 365, 118, 95);
+      glow.addColorStop(0, "rgba(241, 245, 249, 0.88)");
+      glow.addColorStop(0.32, "rgba(186, 230, 253, 0.42)");
+      glow.addColorStop(1, "rgba(186, 230, 253, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(260, 18, 210, 210);
+    } else if (mode === "rain") {
+      // Storm clouds + gentle distant lightning pulse every ~9s
+      const stormCycle = t % 9.2;
+      if (stormCycle > 8.65 && stormCycle < 8.85) {
+        lightning = Math.sin(((stormCycle - 8.65) / 0.2) * Math.PI) * 0.75;
+        ctx.fillStyle = `rgba(186, 230, 253, ${lightning * 0.35})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      clouds.forEach((cl) => {
+        const cx = ((cl.baseX + t * (cl.speed * 1.4)) % (W + cl.rx * 2)) - cl.rx;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.5)";
+        ctx.beginPath();
+        ctx.ellipse(cx, cl.y * 0.85, cl.rx * 1.15, cl.ry * 1.15, 0, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    // 3. Distant mountains & cozy glowing city skyline
+    drawSkyline(mode, t);
+
+    // 4. Foreground animated weather particles (Rain streaks / Drifting Snow)
+    if (mode === "rain") {
+      ctx.strokeStyle = "rgba(186, 230, 253, 0.62)";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      rainDrops.forEach((d) => {
+        const ry = (d.y + t * d.speed) % (H + 40) - 20;
+        const rx = (d.x - t * (d.speed * 0.22) + W * 20) % W;
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - d.len * 0.24, ry + d.len);
+      });
+      ctx.stroke();
+    } else if (mode === "snow") {
+      snowFlakes.forEach((f) => {
+        const fy = (f.y + t * f.speed) % (H + 20) - 10;
+        const fx = (f.x + Math.sin(t * f.sway + f.phase) * 26 + W) % W;
+        ctx.fillStyle = f.r > 3 ? "rgba(255,255,255,0.88)" : "rgba(224,242,254,0.68)";
+        ctx.beginPath();
+        ctx.arc(fx, fy, f.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+
+    texture.needsUpdate = true;
+    return lightning;
+  };
+
+  update("sunset", 0);
+
+  return {
+    texture,
+    update,
+    dispose: () => texture.dispose(),
+  };
 }
 
 export function GateBuddyRoomDiorama({
@@ -448,11 +705,43 @@ export function GateBuddyRoomDiorama({
     leftWall.receiveShadow = true;
     room.add(leftWall);
 
-    // Right wall (at z = -3.2)
-    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(6.4 + wallT, wallH, wallT), rightWallMat);
-    rightWall.position.set(-wallT / 2, wallH / 2, -3.2 - wallT / 2);
-    rightWall.receiveShadow = true;
-    room.add(rightWall);
+    // Right wall (at z = -3.2) built from 4 segments around a TRUE recessed window cutout -> ZERO Z-fighting!
+    const winCenterX = 0.85;
+    const winCenterY = 2.75;
+    const winW = 2.95;
+    const winH = 2.55;
+    const winMinX = winCenterX - winW / 2;
+    const winMaxX = winCenterX + winW / 2;
+    const winMinY = winCenterY - winH / 2;
+    const winMaxY = winCenterY + winH / 2;
+    const rightWallZ = -3.2 - wallT / 2;
+
+    // Left panel of right wall (x from -3.2 - wallT to winMinX)
+    const rwLeftW = winMinX - (-3.2 - wallT);
+    const rwLeft = new THREE.Mesh(new THREE.BoxGeometry(rwLeftW, wallH, wallT), rightWallMat);
+    rwLeft.position.set(-3.2 - wallT + rwLeftW / 2, wallH / 2, rightWallZ);
+    rwLeft.receiveShadow = true;
+    room.add(rwLeft);
+
+    // Right panel of right wall (x from winMaxX to 3.2)
+    const rwRightW = 3.2 - winMaxX;
+    const rwRight = new THREE.Mesh(new THREE.BoxGeometry(rwRightW, wallH, wallT), rightWallMat);
+    rwRight.position.set(winMaxX + rwRightW / 2, wallH / 2, rightWallZ);
+    rwRight.receiveShadow = true;
+    room.add(rwRight);
+
+    // Bottom panel below window
+    const rwBot = new THREE.Mesh(new THREE.BoxGeometry(winW, winMinY, wallT), rightWallMat);
+    rwBot.position.set(winCenterX, winMinY / 2, rightWallZ);
+    rwBot.receiveShadow = true;
+    room.add(rwBot);
+
+    // Top panel above window
+    const rwTopH = wallH - winMaxY;
+    const rwTop = new THREE.Mesh(new THREE.BoxGeometry(winW, rwTopH, wallT), rightWallMat);
+    rwTop.position.set(winCenterX, winMaxY + rwTopH / 2, rightWallZ);
+    rwTop.receiveShadow = true;
+    room.add(rwTop);
 
     // Coral-pink top wall rims & front edge trims (signature Chill Corner look!)
     const leftTopRim = new THREE.Mesh(new THREE.BoxGeometry(wallT + 0.04, 0.12, 6.48), wallRimMat);
@@ -480,43 +769,53 @@ export function GateBuddyRoomDiorama({
     rightBase.position.set(0, 0.11, -3.17);
     room.add(rightBase);
 
-    // 3. LARGE RECESSED DOUBLE WINDOW ON RIGHT WALL (z = -3.2) + VOLUMETRIC GOD RAYS
+    // 3. LARGE RECESSED DOUBLE WINDOW ON RIGHT WALL (true depth cutout) + LIVE EXTERIOR SCENERY + VOLUMETRIC GOD RAYS
     const windowGroup = new THREE.Group();
-    windowGroup.position.set(0.85, 2.75, -3.18);
+    windowGroup.position.set(winCenterX, winCenterY, -3.2);
     room.add(windowGroup);
 
     const winFrameMat = new THREE.MeshStandardMaterial({ color: 0x9b7084, roughness: 0.55 });
-    const winW = 2.95;
-    const winH = 2.55;
     const frameThick = 0.14;
 
-    // Outer frame bars
-    const topBar = new THREE.Mesh(new THREE.BoxGeometry(winW + frameThick * 2, frameThick, 0.18), winFrameMat);
-    topBar.position.set(0, winH / 2 + frameThick / 2, 0.04);
+    // Outer frame bars & deep sill (cleanly proud of the wall cutout)
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(winW + frameThick * 2, frameThick, 0.32), winFrameMat);
+    topBar.position.set(0, winH / 2 + frameThick / 2, -0.06);
     windowGroup.add(topBar);
-    const botBar = new THREE.Mesh(new THREE.BoxGeometry(winW + frameThick * 2, frameThick, 0.22), winFrameMat);
-    botBar.position.set(0, -winH / 2 - frameThick / 2, 0.06);
+    const botBar = new THREE.Mesh(new THREE.BoxGeometry(winW + frameThick * 2, frameThick, 0.38), winFrameMat);
+    botBar.position.set(0, -winH / 2 - frameThick / 2, -0.03);
     windowGroup.add(botBar);
-    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(frameThick, winH, 0.18), winFrameMat);
-    leftBar.position.set(-winW / 2 - frameThick / 2, 0, 0.04);
+    const leftBar = new THREE.Mesh(new THREE.BoxGeometry(frameThick, winH, 0.32), winFrameMat);
+    leftBar.position.set(-winW / 2 - frameThick / 2, 0, -0.06);
     windowGroup.add(leftBar);
-    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(frameThick, winH, 0.18), winFrameMat);
-    rightBar.position.set(winW / 2 + frameThick / 2, 0, 0.04);
+    const rightBar = new THREE.Mesh(new THREE.BoxGeometry(frameThick, winH, 0.32), winFrameMat);
+    rightBar.position.set(winW / 2 + frameThick / 2, 0, -0.06);
     windowGroup.add(rightBar);
     // Center vertical & horizontal mullions
     const midV = new THREE.Mesh(new THREE.BoxGeometry(0.11, winH, 0.16), winFrameMat);
-    midV.position.set(0, 0, 0.03);
+    midV.position.set(0, 0, -0.04);
     windowGroup.add(midV);
     const midH = new THREE.Mesh(new THREE.BoxGeometry(winW, 0.08, 0.14), winFrameMat);
-    midH.position.set(0, 0.08, 0.02);
+    midH.position.set(0, 0.08, -0.04);
     windowGroup.add(midH);
 
-    // Glowing Sky/Weather Glass Plane
-    let currentSkyTex = createWindowSkyTexture(weatherRef.current);
-    const skyGlassMat = new THREE.MeshBasicMaterial({ map: currentSkyTex });
-    const skyGlass = new THREE.Mesh(new THREE.PlaneGeometry(winW, winH), skyGlassMat);
-    skyGlass.position.set(0, 0, -0.02);
-    windowGroup.add(skyGlass);
+    // Live Animated Exterior World Backdrop recessed cleanly at z = -0.25 (zero Z-fighting!)
+    const exteriorScenery = createExteriorSceneryRenderer();
+    const skyBackdropMat = new THREE.MeshBasicMaterial({ map: exteriorScenery.texture });
+    const skyBackdrop = new THREE.Mesh(new THREE.PlaneGeometry(winW + 0.04, winH + 0.04), skyBackdropMat);
+    skyBackdrop.position.set(0, 0, -0.25);
+    windowGroup.add(skyBackdrop);
+
+    // Subtle Glass Reflection Sheen Plane cleanly separated at z = -0.09
+    const glassSheenTex = createGlassSheenTexture();
+    const glassSheenMat = new THREE.MeshBasicMaterial({
+      map: glassSheenTex,
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false,
+    });
+    const glassSheen = new THREE.Mesh(new THREE.PlaneGeometry(winW, winH), glassSheenMat);
+    glassSheen.position.set(0, 0, -0.09);
+    windowGroup.add(glassSheen);
 
     // Volumetric God-Rays streaming from window panes diagonally onto the desk & floor!
     let currentRayTex = createGodRayTexture(WEATHER_THEMES[weatherRef.current].rayColor);
@@ -537,11 +836,13 @@ export function GateBuddyRoomDiorama({
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(ro.w, ro.h), rayMat);
       plane.position.set(ro.x - 0.85, ro.y - 1.35, ro.z + 1.55);
       plane.rotation.set(-0.85, -0.35, -0.45);
+      plane.renderOrder = 6;
       rayGroup.add(plane);
 
       const crossPlane = new THREE.Mesh(new THREE.PlaneGeometry(ro.w * 0.9, ro.h), rayMat);
       crossPlane.position.set(ro.x - 0.85, ro.y - 1.35, ro.z + 1.55);
       crossPlane.rotation.set(-0.85, 0.35, -0.45);
+      crossPlane.renderOrder = 6;
       rayGroup.add(crossPlane);
     });
     room.add(rayGroup);
@@ -1342,6 +1643,7 @@ export function GateBuddyRoomDiorama({
 
     // Track weather changes cleanly without recreating the WebGL context
     let appliedWeather: WeatherMode = weatherRef.current;
+    let lastExteriorUpdate = -1;
 
     const clock = new THREE.Clock();
     let rafId = 0;
@@ -1352,7 +1654,8 @@ export function GateBuddyRoomDiorama({
       const t = clock.elapsedTime;
 
       // Sync weather theme dynamically
-      if (appliedWeather !== weatherRef.current) {
+      const weatherChanged = appliedWeather !== weatherRef.current;
+      if (weatherChanged) {
         appliedWeather = weatherRef.current;
         const theme = WEATHER_THEMES[appliedWeather];
         windowSun.color.setHex(theme.sunColor);
@@ -1362,16 +1665,20 @@ export function GateBuddyRoomDiorama({
         rightWallMat.color.setHex(theme.wallRight);
         wallRimMat.color.setHex(theme.wallRim);
 
-        currentSkyTex.dispose();
-        currentSkyTex = createWindowSkyTexture(appliedWeather);
-        skyGlassMat.map = currentSkyTex;
-        skyGlassMat.needsUpdate = true;
-
         currentRayTex.dispose();
         currentRayTex = createGodRayTexture(theme.rayColor);
         rayMat.map = currentRayTex;
         rayMat.opacity = theme.rayOpacity;
         rayMat.needsUpdate = true;
+      }
+
+      // Live animated exterior sky, skyline, drifting clouds, rain, snow & shooting stars (~30fps for crisp zero-lag perf)
+      if (weatherChanged || t - lastExteriorUpdate >= 0.033) {
+        lastExteriorUpdate = t;
+        const lightning = exteriorScenery.update(appliedWeather, t);
+        const baseTheme = WEATHER_THEMES[appliedWeather];
+        windowSun.intensity = baseTheme.sunIntensity + lightning * 1.4;
+        rayMat.opacity = baseTheme.rayOpacity + lightning * 0.16;
       }
 
       // Sync shop decor visibility
@@ -1495,7 +1802,8 @@ export function GateBuddyRoomDiorama({
       rugTex.dispose();
       screenCodeTex.dispose();
       screenDashTex.dispose();
-      currentSkyTex.dispose();
+      exteriorScenery.dispose();
+      glassSheenTex.dispose();
       currentRayTex.dispose();
       renderer.dispose();
     };
