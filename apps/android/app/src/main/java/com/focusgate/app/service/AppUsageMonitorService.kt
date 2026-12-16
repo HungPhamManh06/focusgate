@@ -33,6 +33,7 @@ import com.focusgate.app.ui.LockScreenWallpaperRenderer
 import com.focusgate.app.ui.MainActivity
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.EmergencyAccess
+import com.focusgate.app.util.MobileRpgEngine
 import com.focusgate.app.util.NotificationIds
 import com.focusgate.app.util.Notifications
 import com.focusgate.app.util.PermissionChecks
@@ -114,8 +115,21 @@ class AppUsageMonitorService : Service() {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenInteractive = false
                 }
-                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                Intent.ACTION_SCREEN_ON -> {
                     screenInteractive = true
+                    screenWakeChannel.trySend(Unit)
+                    syncWakeChannel.trySend(Unit)
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    screenInteractive = true
+                    MobileRpgEngine.recordPhonePickup(this@AppUsageMonitorService)
+                    if (AgentPreferences.isBedtimeEnabled(this@AppUsageMonitorService) &&
+                        !AgentPreferences.isCurrentlyBedtime(this@AppUsageMonitorService) &&
+                        AgentPreferences.canUseEmergencyToday(this@AppUsageMonitorService)
+                    ) {
+                        MobileRpgEngine.markBedtimeSurvived(this@AppUsageMonitorService)
+                    }
+                    FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
                     screenWakeChannel.trySend(Unit)
                     syncWakeChannel.trySend(Unit)
                 }
@@ -452,7 +466,13 @@ class AppUsageMonitorService : Service() {
             deviceEssential = deviceEssential,
         ))
 
-        if (!isBlocked) {
+        val intentGateHit = !isBlocked &&
+            unlockedByPlan &&
+            AgentPreferences.isIntentGateEnabled(this) &&
+            current in blockedPackages &&
+            !MobileRpgEngine.isIntentWindowActive(this, current, now)
+
+        if (!isBlocked && !intentGateHit) {
             hideOverlay()
             lastShownBlockFor = null
             return
@@ -462,7 +482,11 @@ class AppUsageMonitorService : Service() {
         if (lastShownBlockFor == current && isOverlayVisible && overlayController.isShowingFor(current)) {
             return
         }
-        showBlockScreen(current)
+        if (intentGateHit) {
+            showIntentGateScreen(current)
+        } else {
+            showBlockScreen(current)
+        }
     }
 
     private fun activityKey(packageName: String, className: String?): String =
@@ -639,8 +663,17 @@ class AppUsageMonitorService : Service() {
             overlayController.show(
                 packageName = packageName,
                 appLabel = appLabel,
-                onBackHome = ::goHome,
-                onOpenFocusGate = ::openFocusGate,
+                isIntentGateMode = false,
+                onBackHome = {
+                    MobileRpgEngine.recordResistCounterAttack(this@AppUsageMonitorService)
+                    FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    goHome()
+                },
+                onOpenFocusGate = {
+                    MobileRpgEngine.recordResistCounterAttack(this@AppUsageMonitorService)
+                    FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    openFocusGate()
+                },
                 onEmergency = ::startEmergencyFromOverlay,
             )
         }
@@ -659,6 +692,49 @@ class AppUsageMonitorService : Service() {
                 lastBlockFailureAt = now
                 Notifications.notifyBlockScreenFailed(this, packageName)
             }
+        }
+    }
+
+    private suspend fun showIntentGateScreen(packageName: String) {
+        val appLabel = runCatching {
+            val info = packageManager.getApplicationInfo(packageName, 0)
+            packageManager.getApplicationLabel(info).toString()
+        }.getOrDefault(packageName)
+
+        val shown = withContext(Dispatchers.Main.immediate) {
+            overlayController.show(
+                packageName = packageName,
+                appLabel = appLabel,
+                isIntentGateMode = true,
+                onBackHome = {
+                    MobileRpgEngine.recordResistCounterAttack(
+                        this@AppUsageMonitorService,
+                        baseCoins = 10,
+                        baseDamage = 50,
+                    )
+                    FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    goHome()
+                },
+                onOpenFocusGate = {
+                    MobileRpgEngine.recordResistCounterAttack(
+                        this@AppUsageMonitorService,
+                        baseCoins = 10,
+                        baseDamage = 50,
+                    )
+                    FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    openFocusGate()
+                },
+                onEmergency = ::startEmergencyFromOverlay,
+                onGrantIntentMinutes = { mins ->
+                    MobileRpgEngine.grantIntentWindow(this@AppUsageMonitorService, packageName, mins)
+                    hideOverlayNow()
+                    lastShownBlockFor = null
+                },
+            )
+        }
+        isOverlayVisible = shown
+        if (shown) {
+            lastShownBlockFor = packageName
         }
     }
 

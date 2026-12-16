@@ -94,7 +94,15 @@ object Notifications {
                 emergencyPresentation.message
             emergencyActive || emergencyPresentation?.state == EmergencyPresentationState.EMERGENCY_ACTIVE ->
                 emergencyPresentation?.message ?: context.getString(R.string.notification_emergency_active)
-            tasksPreview.isNotBlank() -> "$tasksPreview$timeSuffix"
+            tasksPreview.isNotBlank() -> {
+                val rpg = MobileRpgEngine.loadSnapshot(context)
+                val hud = if (isVi) {
+                    "📱 Mở máy: ${rpg.pickupsToday}/${rpg.pickupGoal} · 🛡️ Kháng: ${rpg.resistStreakToday}"
+                } else {
+                    "📱 Pickups: ${rpg.pickupsToday}/${rpg.pickupGoal} · 🛡️ Resisted: ${rpg.resistStreakToday}"
+                }
+                "$hud · $tasksPreview$timeSuffix"
+            }
             else -> "${context.getString(R.string.notification_text)}$timeSuffix"
         }
 

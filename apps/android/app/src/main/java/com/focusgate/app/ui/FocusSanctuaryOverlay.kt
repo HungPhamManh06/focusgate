@@ -3,8 +3,12 @@ package com.focusgate.app.ui
 import android.app.Activity
 import android.app.NotificationManager
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.view.WindowManager
+import com.focusgate.app.service.FlipToFocusController
+import com.focusgate.app.util.AgentPreferences
+import com.focusgate.app.util.MobileRpgEngine
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -79,6 +83,41 @@ fun FocusSanctuaryOverlay(
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    var minimalOledMode by remember { mutableStateOf(false) }
+    var isFaceDown by remember { mutableStateOf(false) }
+    var liftedGraceLeft by remember { mutableStateOf(0) }
+    val flipEnabled = remember(context) { AgentPreferences.isFlipToFocusEnabled(context) }
+
+    DisposableEffect(context, flipEnabled) {
+        if (!flipEnabled) {
+            onDispose {}
+        } else {
+            val ctrl = FlipToFocusController(context) { faceDown ->
+                isFaceDown = faceDown
+                if (faceDown) {
+                    liftedGraceLeft = 0
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val nm = context.getSystemService(NotificationManager::class.java)
+                    if (nm != null && nm.isNotificationPolicyAccessGranted) {
+                        runCatching {
+                            nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                        }
+                    }
+                } else {
+                    liftedGraceLeft = 10
+                }
+            }
+            ctrl.start()
+            onDispose { ctrl.stop() }
+        }
+    }
+
+    LaunchedEffect(liftedGraceLeft) {
+        if (liftedGraceLeft > 0) {
+            delay(1_000L)
+            liftedGraceLeft -= 1
+        }
+    }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var breathingMode by remember { mutableStateOf(false) }
     var flipClockMode by remember { mutableStateOf(false) }
@@ -131,7 +170,9 @@ fun FocusSanctuaryOverlay(
         }
     }
 
-    val bgStops = when (themePreset) {
+    val bgStops = if (minimalOledMode) {
+        listOf(Color.Black, Color.Black, Color.Black)
+    } else when (themePreset) {
         "espresso" -> listOf(Color(0xFF09140C), Color(0xFF060A07), Color(0xFF040705))
         "obsidian" -> listOf(Color(0xFF000000), Color(0xFF050508), Color(0xFF000000))
         "matcha" -> listOf(Color(0xFF102218), Color(0xFF0A1610), Color(0xFF060D09))
@@ -528,6 +569,81 @@ fun FocusSanctuaryOverlay(
                                 fontWeight = if (dndActive) FontWeight.Bold else FontWeight.Medium,
                             )
                         }
+                        TextButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                minimalOledMode = !minimalOledMode
+                            },
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (minimalOledMode) accent.copy(alpha = 0.24f) else Color.Transparent),
+                        ) {
+                            Text(
+                                text = if (minimalOledMode) "⬛ OLED ✓" else "⬛ OLED",
+                                color = if (minimalOledMode) accent else Color(0xFFFAF7F5),
+                                fontWeight = if (minimalOledMode) FontWeight.Bold else FontWeight.Medium,
+                            )
+                        }
+                    }
+                    if (flipEnabled) {
+                        Text(
+                            text = when {
+                                isFaceDown -> if (isVi) "📱 Đang úp máy · Deep Focus + Auto-DND đang chạy!" else "📱 Face-down · Deep Focus + Auto-DND active!"
+                                liftedGraceLeft > 0 -> if (isVi) "⚠️ Bạn vừa nhấc máy! Úp lại trong ${liftedGraceLeft}s để giữ Combo!" else "⚠️ Phone lifted! Flip back within ${liftedGraceLeft}s to keep Combo!"
+                                else -> if (isVi) "📱 Mẹo: Úp mặt điện thoại xuống bàn để tự bật Deep Focus" else "📱 Tip: Flip phone face-down for auto Deep Focus"
+                            },
+                            color = if (liftedGraceLeft > 0) Color(0xFFFBBF24) else if (isFaceDown) Color(0xFF34D399) else Color(0xFF94A3B8),
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        )
+                    }
+                    if (minimalOledMode) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_DIAL).apply {
+                                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                            },
+                                        )
+                                    }
+                                },
+                            ) {
+                                Text(if (isVi) "📞 Gọi" else "📞 Phone", color = Color(0xFFE2E8F0), fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_MAIN).apply {
+                                                addCategory(Intent.CATEGORY_APP_MESSAGING)
+                                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                            },
+                                        )
+                                    }
+                                },
+                            ) {
+                                Text(if (isVi) "💬 Tin nhắn" else "💬 SMS", color = Color(0xFFE2E8F0), fontSize = 11.sp)
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0")).apply {
+                                                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                            },
+                                        )
+                                    }
+                                },
+                            ) {
+                                Text(if (isVi) "🗺️ Bản đồ" else "🗺️ Maps", color = Color(0xFFE2E8F0), fontSize = 11.sp)
+                            }
+                        }
                     }
                     if (breakDone) {
                         Text(
@@ -549,6 +665,9 @@ fun FocusSanctuaryOverlay(
                     Button(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            val mins = ((totalDurationMs / 60_000L).toInt()).coerceIn(5, 120)
+                            MobileRpgEngine.recordFocusWin(context, mins)
+                            FocusGateWidgetProvider.updateAll(context)
                             onComplete()
                         },
                         shape = RoundedCornerShape(999.dp),

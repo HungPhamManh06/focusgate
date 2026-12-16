@@ -73,10 +73,14 @@ fun BlockOverlayContent(
     topPriorityTask: String = "",
     strictFrictionMode: Boolean = false,
     isBedtimeMode: Boolean = false,
+    isIntentGateMode: Boolean = false,
     themePreset: String = "auto",
+    onGrantIntentMinutes: ((Int) -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    val rpgSnap = remember(context) { com.focusgate.app.util.MobileRpgEngine.loadSnapshot(context) }
+    var intentSecondsLeft by remember(isIntentGateMode) { mutableIntStateOf(if (isIntentGateMode) 5 else 0) }
     var confirmEmergency by remember { mutableStateOf(false) }
     var countdownSeconds by remember { mutableIntStateOf(30) }
     var breathPauseActive by remember { mutableStateOf(false) }
@@ -98,6 +102,17 @@ fun BlockOverlayContent(
         ),
         label = "breath_scale",
     )
+
+    LaunchedEffect(isIntentGateMode) {
+        if (isIntentGateMode) {
+            intentSecondsLeft = 5
+            while (intentSecondsLeft > 0) {
+                delay(1_000L)
+                intentSecondsLeft -= 1
+            }
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
 
     LaunchedEffect(confirmEmergency) {
         if (confirmEmergency) {
@@ -398,19 +413,108 @@ fun BlockOverlayContent(
                 )
             }
 
-            OutlinedButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onBackHome()
-                },
+            // v92.0 Block-to-Loot Boss Counter-Attack Banner + 5s Mindful Intent Gate
+            Surface(
+                color = Color.White.copy(alpha = 0.06f),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp),
+                    .padding(top = 12.dp)
+                    .border(1.dp, overlayAccent.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
             ) {
-                Text(
-                    if (isVi) "Về màn hình chính" else "Back to Home screen",
-                    color = Color(0xFFD9CBCD),
-                )
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val bossName = if (isVi) rpgSnap.bossSpec.nameVi else rpgSnap.bossSpec.nameEn
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${rpgSnap.bossSpec.emoji} $bossName",
+                            color = Color(0xFFFAF7F5),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp,
+                        )
+                        Text(
+                            text = "🛡️ ${rpgSnap.resistStreakToday} · ${rpgSnap.bossHp}/${rpgSnap.bossMaxHp} HP",
+                            color = overlayAccent,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.5.sp,
+                        )
+                    }
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = {
+                            (rpgSnap.bossHp.toFloat() / rpgSnap.bossMaxHp.coerceAtLeast(1).toFloat())
+                                .coerceIn(0f, 1f)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(999.dp)),
+                        color = Color(0xFFF43F5E),
+                        trackColor = Color.White.copy(alpha = 0.14f),
+                    )
+                    Button(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onBackHome()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = overlayAccent,
+                            contentColor = overlayOnAccent,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (isIntentGateMode) {
+                                if (isVi) "🛡️ Thôi không lướt nữa (+10 🪙 · Boss -50 HP)"
+                                else "🛡️ Skip scrolling (+10 🪙 · Boss -50 HP)"
+                            } else {
+                                if (isVi) "🛡️ Quay đầu tập trung (+15 🪙 · Boss -80 HP · +WIS)"
+                                else "🛡️ Counter-Attack & Refocus (+15 🪙 · Boss -80 HP)"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    if (isIntentGateMode && onGrantIntentMinutes != null) {
+                        Text(
+                            text = if (intentSecondsLeft > 0) {
+                                if (isVi) "⏳ Cổng Ý Định: hít thở ${intentSecondsLeft}s trước khi chọn thời gian lướt…"
+                                else "⏳ Mindful Intent Gate: pause ${intentSecondsLeft}s before choosing a limit…"
+                            } else {
+                                if (isVi) "Bạn thực sự cần dùng $appLabel trong bao lâu?"
+                                else "How many minutes do you intentionally need $appLabel?"
+                            },
+                            color = Color(0xFFD9CBCD),
+                            fontSize = 11.5.sp,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(2, 5, 10).forEach { mins ->
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onGrantIntentMinutes(mins)
+                                    },
+                                    enabled = intentSecondsLeft == 0,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = if (isVi) "${mins}p" else "${mins}m",
+                                        color = if (intentSecondsLeft == 0) Color(0xFFFAF7F5) else Color(0xFF7A686B),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (confirmEmergency) {

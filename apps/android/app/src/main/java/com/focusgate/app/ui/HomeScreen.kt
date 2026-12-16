@@ -1621,6 +1621,159 @@ fun HomeScreen(
                             }
                         }
                     }
+
+                    // FocusGate v92.0: Anti-Distraction Fortress & Mobile RPG Companion Card
+                    var mobileRpg by remember {
+                        mutableStateOf(com.focusgate.app.util.MobileRpgEngine.loadSnapshot(context))
+                    }
+                    var intentGateEnabled by remember {
+                        mutableStateOf(AgentPreferences.isIntentGateEnabled(context))
+                    }
+                    var flipToFocusEnabled by remember {
+                        mutableStateOf(AgentPreferences.isFlipToFocusEnabled(context))
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val bossTitle = if (isVi) mobileRpg.bossSpec.nameVi else mobileRpg.bossSpec.nameEn
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${mobileRpg.bossSpec.emoji} $bossTitle",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = if (mobileRpg.bossDefeated) {
+                                        if (isVi) "🏆 ĐÃ HẠ GỤC" else "🏆 DEFEATED"
+                                    } else {
+                                        "${mobileRpg.bossHp}/${mobileRpg.bossMaxHp} HP"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (mobileRpg.bossDefeated) Color(0xFF10B981) else Color(0xFFF43F5E),
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = {
+                                    (mobileRpg.bossHp.toFloat() / mobileRpg.bossMaxHp.coerceAtLeast(1).toFloat())
+                                        .coerceIn(0f, 1f)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(999.dp)),
+                                color = if (mobileRpg.bossDefeated) Color(0xFF10B981) else Color(0xFFF43F5E),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = if (isVi) {
+                                        "📱 Mở máy: ${mobileRpg.pickupsToday}/${mobileRpg.pickupGoal}"
+                                    } else {
+                                        "📱 Pickups: ${mobileRpg.pickupsToday}/${mobileRpg.pickupGoal}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (mobileRpg.pickupsToday > mobileRpg.pickupGoal) {
+                                        Color(0xFFF59E0B)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = if (isVi) {
+                                        "🛡️ Kháng cám dỗ: ${mobileRpg.resistStreakToday} · 🪙 ${mobileRpg.coins}"
+                                    } else {
+                                        "🛡️ Resisted: ${mobileRpg.resistStreakToday} · 🪙 ${mobileRpg.coins}"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF10B981),
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
+                            Text(
+                                text = "INT ${mobileRpg.statInt}  ·  STR ${mobileRpg.statStr}  ·  WIS ${mobileRpg.statWis}  ·  CRE ${mobileRpg.statCre}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            if (mobileRpg.morningChestReady) {
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val claimed = com.focusgate.app.util.MobileRpgEngine.claimMorningVictoryChest(context)
+                                        if (claimed != null) {
+                                            mobileRpg = claimed
+                                            gameFeedback = if (isVi) {
+                                                "🌅 Đã mở Rương Bình Minh (+40 🪙 · +6 WIS)!"
+                                            } else {
+                                                "🌅 Opened Morning Victory Chest (+40 🪙 · +6 WIS)!"
+                                            }
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = if (isVi) "🌅 Mở Rương Bình Minh (+40 🪙 · Giữ vững Giờ Ngủ!)" else "🌅 Claim Morning Victory Chest (+40 🪙)",
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        intentGateEnabled = !intentGateEnabled
+                                        AgentPreferences.setIntentGateEnabled(context, intentGateEnabled)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = if (isVi) {
+                                            if (intentGateEnabled) "⏳ Cổng Ý Định ✓" else "⏳ Cổng Ý Định: Tắt"
+                                        } else {
+                                            if (intentGateEnabled) "⏳ Intent Gate ✓" else "⏳ Intent Gate: Off"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        flipToFocusEnabled = !flipToFocusEnabled
+                                        AgentPreferences.setFlipToFocusEnabled(context, flipToFocusEnabled)
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = if (isVi) {
+                                            if (flipToFocusEnabled) "📱 Úp máy Focus ✓" else "📱 Úp máy: Tắt"
+                                        } else {
+                                            if (flipToFocusEnabled) "📱 Flip Focus ✓" else "📱 Flip: Off"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
                     if (planUnlocked) {
                         Spacer(Modifier.height(10.dp))
                         Surface(

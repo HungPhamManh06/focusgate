@@ -59,8 +59,15 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
                 else -> "🔒 "
             }
             val preview = AgentPreferences.getWidgetTasksPreview(context)
+            val rpg = com.focusgate.app.util.MobileRpgEngine.loadSnapshot(context)
+            val rpgStrip = if (isVi) {
+                "📱 Mở: ${rpg.pickupsToday}/${rpg.pickupGoal} · 🛡️ Kháng: ${rpg.resistStreakToday} · ${rpg.bossSpec.emoji} ${rpg.bossHp}HP"
+            } else {
+                "📱 Pickups: ${rpg.pickupsToday}/${rpg.pickupGoal} · 🛡️ ${rpg.resistStreakToday} · ${rpg.bossSpec.emoji} ${rpg.bossHp}HP"
+            }
+            val combinedPreview = if (preview.isNotBlank()) "$rpgStrip\n$preview" else rpgStrip
             views.setTextViewText(R.id.widget_status, "$statusPrefix$summary$syncTag")
-            views.setTextViewText(R.id.widget_tasks_preview, preview)
+            views.setTextViewText(R.id.widget_tasks_preview, combinedPreview)
             views.setTextViewText(
                 R.id.widget_focus_btn,
                 if (focusRunning) {

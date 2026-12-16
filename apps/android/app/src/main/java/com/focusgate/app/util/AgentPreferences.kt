@@ -454,4 +454,26 @@ object AgentPreferences {
             .apply()
         return next
     }
+
+    // FocusGate v92.0: Anti-Distraction Fortress settings (Flip-to-Focus, 5s Intent Gate, Pickup Goal)
+    fun isFlipToFocusEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("v92_flip_to_focus_enabled", true)
+
+    fun setFlipToFocusEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("v92_flip_to_focus_enabled", enabled).apply()
+    }
+
+    fun isIntentGateEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("v92_intent_gate_enabled", true)
+
+    fun setIntentGateEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("v92_intent_gate_enabled", enabled).apply()
+    }
+
+    fun getPickupDailyGoal(context: Context): Int =
+        prefs(context).getInt("v92_pickup_daily_goal", 25).coerceIn(5, 100)
+
+    fun setPickupDailyGoal(context: Context, goal: Int) {
+        prefs(context).edit().putInt("v92_pickup_daily_goal", goal.coerceIn(5, 100)).apply()
+    }
 }

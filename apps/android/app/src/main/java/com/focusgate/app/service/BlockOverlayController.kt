@@ -32,9 +32,11 @@ class BlockOverlayController(private val context: Context) {
     fun show(
         packageName: String,
         appLabel: String,
+        isIntentGateMode: Boolean = false,
         onBackHome: () -> Unit,
         onOpenFocusGate: () -> Unit,
         onEmergency: () -> Unit,
+        onGrantIntentMinutes: ((Int) -> Unit)? = null,
     ): Boolean {
         if (isShowingFor(packageName)) return true
         hide()
@@ -60,6 +62,7 @@ class BlockOverlayController(private val context: Context) {
                         topPriorityTask = topPriorityTask,
                         strictFrictionMode = AgentPreferences.isStrictFrictionMode(context),
                         isBedtimeMode = AgentPreferences.isCurrentlyBedtime(context),
+                        isIntentGateMode = isIntentGateMode,
                         themePreset = preset,
                         onBackHome = onBackHome,
                         onOpenFocusGate = onOpenFocusGate,
@@ -67,6 +70,7 @@ class BlockOverlayController(private val context: Context) {
                             AgentPreferences.markEmergencyUsedToday(context)
                             onEmergency()
                         },
+                        onGrantIntentMinutes = onGrantIntentMinutes,
                     )
                 }
             }
