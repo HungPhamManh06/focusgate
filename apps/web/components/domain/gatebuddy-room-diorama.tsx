@@ -7,7 +7,11 @@ import {
   Minimize2,
   MoonStar,
   Music,
+  Pause,
+  Play,
   RotateCcw,
+  SkipBack,
+  SkipForward,
   Snowflake,
   Sparkles,
   Sun,
@@ -17,6 +21,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { type RobotMood } from "@/components/ui/ai-robot-avatar";
+import { useRoomMusic } from "@/components/shell/room-music-provider";
 import {
   GAME_ACTION_EVENT,
   type GameActionEventDetail,
@@ -593,6 +598,13 @@ export function GateBuddyRoomDiorama({
 }: GateBuddyRoomDioramaProps) {
   const stageWrapRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const {
+    activeTrack: musicTrack,
+    isPlaying: musicIsPlaying,
+    togglePlayPause: toggleMusicPlayPause,
+    playNext: playNextMusic,
+    playPrev: playPrevMusic,
+  } = useRoomMusic();
   const [weather, setWeather] = useState<WeatherMode>(() => {
     if (activeDecorIds.includes("galaxy")) return "galaxy";
     if (activeDecorIds.includes("rain")) return "rain";
@@ -602,7 +614,6 @@ export function GateBuddyRoomDiorama({
   const [webglError, setWebglError] = useState(false);
   const [zoomPct, setZoomPct] = useState<number>(108);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
-  const [nowPlayingTitle, setNowPlayingTitle] = useState<string | null>(null);
 
   const weatherRef = useRef<WeatherMode>(weather);
   const decorRef = useRef<string[]>(activeDecorIds);
@@ -622,6 +633,7 @@ export function GateBuddyRoomDiorama({
   const fullscreenRef = useRef<boolean>(false);
 
   fullscreenRef.current = isFullscreen;
+  musicPlayingRef.current = musicIsPlaying;
 
   weatherRef.current = weather;
   decorRef.current = activeDecorIds;
@@ -984,6 +996,21 @@ export function GateBuddyRoomDiorama({
       bar.position.set(0.165, 0.06, -0.12 + idx * 0.08);
       speakerGroup.add(bar);
       return bar;
+    });
+
+    // 6 Glowing 3D Musical Note Orbs rising gently from the Speaker when music is playing!
+    const musicNoteOrbs = Array.from({ length: 6 }, (_, i) => {
+      const orb = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.045, 0),
+        new THREE.MeshBasicMaterial({
+          color: eqColors[i % eqColors.length],
+          transparent: true,
+          opacity: 0,
+        }),
+      );
+      orb.position.set(0, 0.25, 0);
+      speakerGroup.add(orb);
+      return { mesh: orb, phase: i * 1.05 };
     });
 
     // 4. WALL DECOR ON LEFT WALL (x = -3.2): FRAMED POSTER + 2 FLOATING BOOKSHELVES FULL OF 3D BOOKS
@@ -1892,7 +1919,6 @@ export function GateBuddyRoomDiorama({
       const detail = (e as CustomEvent<RoomMusicStateEventDetail>).detail;
       if (!detail) return;
       musicPlayingRef.current = Boolean(detail.playing);
-      setNowPlayingTitle(detail.playing ? (detail.title ?? null) : null);
     };
     window.addEventListener(ROOM_MUSIC_STATE_EVENT, onMusicState);
 
@@ -2188,6 +2214,21 @@ export function GateBuddyRoomDiorama({
           : 0.22;
         bar.scale.y = THREE.MathUtils.lerp(bar.scale.y, activeScale, Math.min(1, dt * 14));
       });
+      musicNoteOrbs.forEach((no) => {
+        const mat = no.mesh.material as THREE.MeshBasicMaterial;
+        if (musicPlayingRef.current) {
+          const cycle = (t * 0.65 + no.phase) % 1;
+          no.mesh.position.set(
+            Math.sin(t * 2.2 + no.phase) * 0.18,
+            0.26 + cycle * 0.95,
+            Math.cos(t * 1.9 + no.phase) * 0.18,
+          );
+          no.mesh.rotation.y += dt * 3;
+          mat.opacity = Math.sin(cycle * Math.PI) * 0.85;
+        } else {
+          mat.opacity = THREE.MathUtils.lerp(mat.opacity, 0, Math.min(1, dt * 8));
+        }
+      });
 
       // 1. Spin ceiling fan smoothly
       fanRotor.rotation.y += dt * 3.1;
@@ -2354,9 +2395,9 @@ export function GateBuddyRoomDiorama({
         </div>
       )}
 
-      {/* Top-Left Minimal Floating Badge + Now Playing Music Pill */}
-      <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#0b1024]/75 px-3 py-1 text-[11px] font-medium text-white/85 backdrop-blur-md">
+      {/* Top-Left Minimal Floating Badge + Interactive Chill Corner Mini Music Dock */}
+      <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2">
+        <div className="pointer-events-none flex items-center gap-2 rounded-full border border-white/10 bg-[#0b1024]/75 px-3 py-1 text-[11px] font-medium text-white/85 backdrop-blur-md">
           <span
             className={cn(
               "inline-block size-2 rounded-full",
@@ -2373,10 +2414,34 @@ export function GateBuddyRoomDiorama({
                 : "🌙 Sleepy Mode · Finish 1 task to light up the room!"}
           </span>
         </div>
-        {nowPlayingTitle ? (
-          <div className="flex items-center gap-1.5 rounded-full border border-pink-400/35 bg-[#1b0f2e]/85 px-3 py-1 text-[11px] font-semibold text-pink-200 backdrop-blur-md">
-            <Music className="size-3 animate-pulse text-pink-400" />
-            <span className="max-w-[200px] truncate">{nowPlayingTitle}</span>
+        {musicTrack ? (
+          <div className="flex items-center gap-1 rounded-full border border-pink-400/40 bg-[#180d29]/88 py-1 pr-1.5 pl-2.5 text-[11px] font-semibold text-pink-100 shadow-lg backdrop-blur-md">
+            <Music className={cn("size-3 text-pink-400", musicIsPlaying && "animate-pulse")} />
+            <span className="max-w-[140px] truncate sm:max-w-[190px]">{musicTrack.title}</span>
+            <button
+              type="button"
+              onClick={playPrevMusic}
+              title={isVi ? "Bài trước" : "Previous"}
+              className="rounded-full p-1 text-white/75 hover:bg-white/10 hover:text-white"
+            >
+              <SkipBack className="size-3" />
+            </button>
+            <button
+              type="button"
+              onClick={toggleMusicPlayPause}
+              title={musicIsPlaying ? (isVi ? "Tạm dừng" : "Pause") : isVi ? "Tiếp tục" : "Play"}
+              className="flex size-6 items-center justify-center rounded-full bg-pink-500 text-white hover:bg-pink-400 active:scale-90"
+            >
+              {musicIsPlaying ? <Pause className="size-3 fill-current" /> : <Play className="size-3 fill-current" />}
+            </button>
+            <button
+              type="button"
+              onClick={playNextMusic}
+              title={isVi ? "Bài tiếp" : "Next"}
+              className="rounded-full p-1 text-white/75 hover:bg-white/10 hover:text-white"
+            >
+              <SkipForward className="size-3" />
+            </button>
           </div>
         ) : null}
       </div>

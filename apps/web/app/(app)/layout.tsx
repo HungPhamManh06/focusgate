@@ -26,6 +26,7 @@ import { KeyboardShortcuts } from "@/components/shell/keyboard-shortcuts";
 import { LiveSyncHeartbeat } from "@/components/shell/live-sync-heartbeat";
 import { NavigationProgress } from "@/components/shell/navigation-progress";
 import { NetworkStatusBanner } from "@/components/shell/network-status-banner";
+import { RoomMusicProvider } from "@/components/shell/room-music-provider";
 import { StickyScrollHeader } from "@/components/shell/sticky-scroll-header";
 import { TopProgressBar } from "@/components/shell/top-progress-bar";
 
@@ -91,6 +92,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <LanguageProvider language={language}>
       <ToastProvider>
+      <RoomMusicProvider>
       <AmbientVisualShell gateUnlocked={gateUnlocked} />
       <a
         href="#main-content"
@@ -167,6 +169,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <MobileNav language={language} />
         </div>
       </div>
+      </RoomMusicProvider>
       </ToastProvider>
     </LanguageProvider>
   );

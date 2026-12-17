@@ -6,45 +6,36 @@ import {
   History,
   Link2,
   Music,
+  Pause,
   Play,
   Repeat,
+  Repeat1,
   Search,
+  Shuffle,
+  SkipBack,
+  SkipForward,
   Square,
   Star,
   Trash2,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   CURATED_LOFI_PRESETS,
-  emitRoomMusicState,
-  loadRoomMusicHistory,
-  parseYouTubeUrl,
-  removeTrackFromHistory,
-  saveRoomMusicHistory,
-  togglePinTrack,
-  upsertTrackHistory,
-  type RoomMusicTrack,
+  type RoomMusicMood,
 } from "@/lib/domain/room-music-history";
-import { playTabSwitchSfx } from "@/lib/domain/gate-sfx";
+import { useRoomMusic } from "@/components/shell/room-music-provider";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
-async function fetchYouTubeOembedMeta(
-  normalizedUrl: string,
-): Promise<{ title?: string; author?: string }> {
-  try {
-    const endpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(normalizedUrl)}&format=json`;
-    const res = await fetch(endpoint);
-    if (!res.ok) return {};
-    const data = (await res.json()) as { title?: string; author_name?: string };
-    return {
-      title: typeof data.title === "string" ? data.title.trim() : undefined,
-      author: typeof data.author_name === "string" ? data.author_name.trim() : undefined,
-    };
-  } catch {
-    return {};
-  }
-}
+type HistoryFilter = "all" | "pinned" | RoomMusicMood;
+
+const MOOD_BADGES: Record<RoomMusicMood, { emoji: string; vi: string; en: string }> = {
+  study: { emoji: "📚", vi: "Học bài", en: "Study" },
+  gym: { emoji: "💪", vi: "Tập Gym", en: "Gym" },
+  chill: { emoji: "🌙", vi: "Chill", en: "Chill" },
+};
 
 export function RoomMusicPlayer({
   visible,
@@ -54,101 +45,74 @@ export function RoomMusicPlayer({
   isVi: boolean;
 }) {
   const toast = useToast();
+  const {
+    history,
+    activeTrack,
+    isPlaying,
+    prefs,
+    showVideo,
+    loadingUrl,
+    playFromUrl,
+    playTrack,
+    togglePlayPause,
+    playNext,
+    playPrev,
+    stop,
+    setVolume,
+    toggleMute,
+    cycleLoopMode,
+    toggleShuffle,
+    setShowVideo,
+    togglePin,
+    updateMood,
+    removeTrack,
+  } = useRoomMusic();
+
   const [urlInput, setUrlInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [history, setHistory] = useState<RoomMusicTrack[]>([]);
-  const [activeTrack, setActiveTrack] = useState<RoomMusicTrack | null>(null);
-  const [loopEnabled, setLoopEnabled] = useState(true);
-  const [showVideo, setShowVideo] = useState(false);
-  const [loadingUrl, setLoadingUrl] = useState(false);
-
-  useEffect(() => {
-    setHistory(loadRoomMusicHistory());
-  }, []);
-
-  useEffect(() => {
-    emitRoomMusicState({
-      playing: Boolean(activeTrack),
-      title: activeTrack?.title ?? null,
-    });
-  }, [activeTrack]);
+  const [filter, setFilter] = useState<HistoryFilter>("all");
 
   const filteredHistory = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return history;
-    return history.filter(
-      (t) =>
+    return history.filter((t) => {
+      if (filter === "pinned" && !t.pinned) return false;
+      if (filter !== "all" && filter !== "pinned" && t.mood !== filter) return false;
+      if (!q) return true;
+      return (
         t.title.toLowerCase().includes(q) ||
         (t.author ?? "").toLowerCase().includes(q) ||
-        t.videoId.toLowerCase().includes(q),
-    );
-  }, [history, searchQuery]);
+        t.videoId.toLowerCase().includes(q)
+      );
+    });
+  }, [history, searchQuery, filter]);
 
-  async function playFromUrlInput(e: React.FormEvent) {
+  if (!visible) return null;
+
+  async function handleSubmitUrl(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = parseYouTubeUrl(urlInput);
-    if (!parsed) {
+    const res = await playFromUrl(urlInput);
+    if (!res.ok) {
       toast.push(
         "error",
         isVi
-          ? "Link YouTube chưa hợp lệ. Hãy dán link dạng youtube.com/watch?v=... hoặc youtu.be/..."
-          : "Invalid YouTube link. Paste a youtube.com/watch?v=... or youtu.be/... URL.",
+          ? "Link YouTube chưa hợp lệ. Hãy dán link bài hát hoặc playlist YouTube!"
+          : "Invalid YouTube URL. Paste any YouTube video or playlist link!",
       );
       return;
     }
-
-    setLoadingUrl(true);
-    playTabSwitchSfx();
-    const existing = history.find((t) => t.videoId === parsed.videoId);
-    const meta = existing?.title ? { title: existing.title, author: existing.author } : await fetchYouTubeOembedMeta(parsed.normalizedUrl);
-    const nextHistory = upsertTrackHistory(history, {
-      videoId: parsed.videoId,
-      title: meta.title || `YouTube (${parsed.videoId})`,
-      author: meta.author,
-      thumbnailUrl: parsed.thumbnailUrl,
-      url: parsed.normalizedUrl,
-    });
-    saveRoomMusicHistory(nextHistory);
-    setHistory(nextHistory);
-    const playing = nextHistory.find((t) => t.videoId === parsed.videoId) ?? null;
-    setActiveTrack(playing);
     setUrlInput("");
-    setLoadingUrl(false);
   }
 
-  function playTrack(track: Omit<RoomMusicTrack, "lastPlayedAtMs" | "playCount">) {
-    playTabSwitchSfx();
-    const nextHistory = upsertTrackHistory(history, track);
-    saveRoomMusicHistory(nextHistory);
-    setHistory(nextHistory);
-    const playing = nextHistory.find((t) => t.videoId === track.videoId) ?? null;
-    setActiveTrack(playing);
+  function cycleTrackMood(videoId: string, current: RoomMusicMood | undefined) {
+    const order: Array<RoomMusicMood | undefined> = ["study", "gym", "chill", undefined];
+    const next = order[(order.indexOf(current) + 1) % order.length];
+    updateMood(videoId, next);
   }
-
-  function handleTogglePin(videoId: string) {
-    playTabSwitchSfx();
-    const next = togglePinTrack(history, videoId);
-    saveRoomMusicHistory(next);
-    setHistory(next);
-  }
-
-  function handleDelete(videoId: string) {
-    playTabSwitchSfx();
-    const next = removeTrackFromHistory(history, videoId);
-    saveRoomMusicHistory(next);
-    setHistory(next);
-  }
-
-  const embedSrc = activeTrack
-    ? `https://www.youtube.com/embed/${activeTrack.videoId}?autoplay=1&rel=0&modestbranding=1${
-        loopEnabled ? `&loop=1&playlist=${activeTrack.videoId}` : ""
-      }`
-    : null;
 
   return (
-    <div className={cn("space-y-3 rounded-2xl border border-line/80 bg-surface-2/45 p-4", !visible && "hidden")}>
-      {/* Paste YouTube URL Bar */}
-      <form onSubmit={(e) => void playFromUrlInput(e)} className="flex flex-col gap-2 sm:flex-row">
+    <div className="space-y-3 rounded-2xl border border-line/80 bg-surface-2/45 p-4">
+      {/* Paste YouTube URL or Playlist Bar */}
+      <form onSubmit={(e) => void handleSubmitUrl(e)} className="flex flex-col gap-2 sm:flex-row">
         <div className="relative flex-1">
           <Link2 className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted" />
           <input
@@ -157,8 +121,8 @@ export function RoomMusicPlayer({
             onChange={(e) => setUrlInput(e.target.value)}
             placeholder={
               isVi
-                ? "Dán link nhạc YouTube (youtube.com, youtu.be, music.youtube.com)..."
-                : "Paste any YouTube music URL (youtube.com, youtu.be, music.youtube.com)..."
+                ? "Dán link bài hát hoặc Playlist YouTube (nhạc phát xuyên mọi trang)..."
+                : "Paste any YouTube video or playlist URL (plays across all pages)..."
             }
             className="w-full rounded-xl border border-line bg-surface py-2 pr-3 pl-9 text-[12px] text-ink placeholder:text-muted focus:border-accent focus:outline-none"
           />
@@ -173,95 +137,211 @@ export function RoomMusicPlayer({
         </button>
       </form>
 
-      {/* Active Now-Playing Bar + Collapsible Embedded YouTube Player */}
-      {activeTrack && embedSrc ? (
-        <div className="space-y-2 rounded-xl border border-accent/40 bg-surface/85 p-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2.5">
+      {/* Spotify-Style Active Player Bar */}
+      {activeTrack ? (
+        <div className="space-y-3 rounded-xl border border-accent/40 bg-surface/85 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={activeTrack.thumbnailUrl}
                 alt={activeTrack.title}
-                className="size-10 shrink-0 rounded-lg border border-line/70 object-cover"
+                className="size-11 shrink-0 rounded-lg border border-line/70 object-cover"
               />
               <div className="min-w-0">
                 <p className="flex items-center gap-1.5 truncate text-[12.5px] font-bold text-ink">
-                  <Music className="size-3.5 shrink-0 animate-pulse text-accent" />
+                  <Music
+                    className={cn(
+                      "size-3.5 shrink-0 text-accent",
+                      isPlaying && "animate-pulse",
+                    )}
+                  />
                   <span className="truncate">{activeTrack.title}</span>
                 </p>
                 <p className="text-[10.5px] text-muted">
-                  {activeTrack.author
-                    ? `${activeTrack.author} · `
-                    : ""}
-                  {isVi ? "Đang phát qua loa 3D trong phòng" : "Playing through 3D room speaker"}
+                  {activeTrack.author ? `${activeTrack.author} · ` : ""}
+                  {isPlaying
+                    ? isVi
+                      ? "Đang phát xuyên trang qua loa 3D"
+                      : "Playing globally through 3D speaker"
+                    : isVi
+                      ? "Đã tạm dừng (giữ nguyên vị trí)"
+                      : "Paused (position preserved)"}
                 </p>
               </div>
             </div>
 
+            {/* Primary Transport Controls: Prev · Pause/Play · Next */}
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => setLoopEnabled((v) => !v)}
-                title={isVi ? "Lặp lại bài này" : "Loop track"}
-                className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
-                  loopEnabled
-                    ? "border-accent bg-accent-soft/60 text-accent"
-                    : "border-line bg-surface-2 text-muted hover:text-ink",
+                onClick={playPrev}
+                title={isVi ? "Bài trước" : "Previous"}
+                aria-label="Previous"
+                className="flex size-8 items-center justify-center rounded-full border border-line bg-surface-2 text-ink-soft transition-colors hover:border-accent/45 hover:text-ink active:scale-90"
+              >
+                <SkipBack className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={togglePlayPause}
+                title={isPlaying ? (isVi ? "Tạm dừng" : "Pause") : isVi ? "Tiếp tục phát" : "Resume"}
+                aria-label={isPlaying ? "Pause" : "Play"}
+                className="inline-flex h-8 items-center gap-1.5 rounded-full bg-accent px-3.5 text-[11.5px] font-bold text-accent-ink shadow-sm transition-all hover:opacity-95 active:scale-95"
+              >
+                {isPlaying ? (
+                  <>
+                    <Pause className="size-3.5 fill-current" />
+                    {isVi ? "Tạm dừng" : "Pause"}
+                  </>
+                ) : (
+                  <>
+                    <Play className="size-3.5 fill-current" />
+                    {isVi ? "Tiếp tục" : "Resume"}
+                  </>
                 )}
-              >
-                <Repeat className="size-3" />
-                {isVi ? "Lặp" : "Loop"}
               </button>
               <button
                 type="button"
-                onClick={() => setShowVideo((v) => !v)}
-                className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[11px] font-semibold text-ink-soft hover:text-ink"
+                onClick={playNext}
+                title={isVi ? "Bài tiếp theo" : "Next"}
+                aria-label="Next"
+                className="flex size-8 items-center justify-center rounded-full border border-line bg-surface-2 text-ink-soft transition-colors hover:border-accent/45 hover:text-ink active:scale-90"
               >
-                {showVideo ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
-                {showVideo ? (isVi ? "Ẩn video" : "Hide video") : isVi ? "Hiện video" : "Video"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveTrack(null)}
-                className="inline-flex items-center gap-1 rounded-full border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/25"
-              >
-                <Square className="size-3 fill-current" />
-                {isVi ? "Dừng" : "Stop"}
+                <SkipForward className="size-3.5" />
               </button>
             </div>
           </div>
 
-          {/* Keep iframe mounted even when video is hidden so audio continues smoothly! */}
-          <div
-            className={cn(
-              "overflow-hidden rounded-xl border border-line/70 transition-all",
-              showVideo ? "h-[210px] w-full" : "h-0 w-0 border-0 opacity-0",
-            )}
-          >
-            <iframe
-              key={`${activeTrack.videoId}-${loopEnabled ? "loop" : "once"}`}
-              src={embedSrc}
-              title={activeTrack.title}
-              allow="autoplay; encrypted-media; picture-in-picture"
-              allowFullScreen
-              className="h-full w-full"
-            />
+          {/* Secondary Row: Volume Slider + Shuffle + Loop Mode + Video Toggle + Stop */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2.5">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleMute}
+                aria-label={prefs.muted ? "Unmute" : "Mute"}
+                className="rounded-lg p-1 text-ink-soft hover:bg-surface-2 hover:text-ink"
+              >
+                {prefs.muted || prefs.volume === 0 ? (
+                  <VolumeX className="size-4 text-rose-400" />
+                ) : (
+                  <Volume2 className="size-4 text-accent" />
+                )}
+              </button>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={prefs.muted ? 0 : prefs.volume}
+                onChange={(e) => setVolume(Number(e.target.value))}
+                aria-label={isVi ? "Âm lượng nhạc" : "Music volume"}
+                className="h-1.5 w-24 cursor-pointer accent-accent sm:w-28"
+              />
+              <span className="w-8 font-mono text-[10.5px] font-semibold text-muted tabular-nums">
+                {prefs.muted ? "0%" : `${prefs.volume}%`}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={toggleShuffle}
+                title={isVi ? "Phát ngẫu nhiên" : "Shuffle"}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors",
+                  prefs.shuffle
+                    ? "border-accent bg-accent-soft/60 text-accent"
+                    : "border-line bg-surface-2 text-muted hover:text-ink",
+                )}
+              >
+                <Shuffle className="size-3" />
+                {isVi ? "Trộn" : "Shuffle"}
+              </button>
+              <button
+                type="button"
+                onClick={cycleLoopMode}
+                title={isVi ? "Chế độ lặp" : "Loop mode"}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors",
+                  prefs.loopMode !== "off"
+                    ? "border-accent bg-accent-soft/60 text-accent"
+                    : "border-line bg-surface-2 text-muted hover:text-ink",
+                )}
+              >
+                {prefs.loopMode === "one" ? <Repeat1 className="size-3" /> : <Repeat className="size-3" />}
+                {prefs.loopMode === "one"
+                  ? isVi
+                    ? "Lặp 1 bài"
+                    : "Loop 1"
+                  : prefs.loopMode === "all"
+                    ? isVi
+                      ? "Lặp DS"
+                      : "Loop All"
+                    : isVi
+                      ? "Không lặp"
+                      : "No Loop"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowVideo(!showVideo)}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors",
+                  showVideo
+                    ? "border-accent bg-accent-soft/60 text-accent"
+                    : "border-line bg-surface-2 text-ink-soft hover:text-ink",
+                )}
+              >
+                {showVideo ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+                {showVideo ? (isVi ? "Ẩn video" : "Hide") : isVi ? "Video nổi" : "Video"}
+              </button>
+              <button
+                type="button"
+                onClick={stop}
+                className="inline-flex items-center gap-1 rounded-full border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[10.5px] font-semibold text-rose-300 hover:bg-rose-500/25"
+              >
+                <Square className="size-2.5 fill-current" />
+                {isVi ? "Tắt hẳn" : "Stop"}
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
 
-      {/* Listening History Section */}
+      {/* Listening History + Mood Filter Chips */}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="flex items-center gap-1.5 text-[12px] font-bold text-ink">
-            <History className="size-3.5 text-accent" />
-            {isVi
-              ? `Lịch sử bài đã nghe (${history.length})`
-              : `Listening History (${history.length})`}
-          </p>
-          {history.length > 3 ? (
-            <div className="relative w-full sm:w-52">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 flex items-center gap-1.5 text-[12px] font-bold text-ink">
+              <History className="size-3.5 text-accent" />
+              {isVi ? `Lịch sử (${history.length})` : `History (${history.length})`}
+            </span>
+            {(
+              [
+                { id: "all" as HistoryFilter, label: isVi ? "Tất cả" : "All" },
+                { id: "pinned" as HistoryFilter, label: isVi ? "★ Ghim" : "★ Pinned" },
+                { id: "study" as HistoryFilter, label: isVi ? "📚 Học bài" : "📚 Study" },
+                { id: "gym" as HistoryFilter, label: isVi ? "💪 Gym" : "💪 Gym" },
+                { id: "chill" as HistoryFilter, label: isVi ? "🌙 Chill" : "🌙 Chill" },
+              ]
+            ).map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setFilter(chip.id)}
+                className={cn(
+                  "rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition-colors",
+                  filter === chip.id
+                    ? "border-accent bg-accent text-accent-ink"
+                    : "border-line bg-surface text-muted hover:text-ink",
+                )}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          {history.length > 2 ? (
+            <div className="relative w-full sm:w-48">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3 -translate-y-1/2 text-muted" />
               <input
                 type="text"
@@ -275,9 +355,10 @@ export function RoomMusicPlayer({
         </div>
 
         {filteredHistory.length > 0 ? (
-          <div className="grid max-h-[220px] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
+          <div className="grid max-h-[230px] gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
             {filteredHistory.map((track) => {
               const isCurrent = activeTrack?.videoId === track.videoId;
+              const moodMeta = track.mood ? MOOD_BADGES[track.mood] : null;
               return (
                 <div
                   key={track.videoId}
@@ -290,7 +371,7 @@ export function RoomMusicPlayer({
                 >
                   <button
                     type="button"
-                    onClick={() => playTrack(track)}
+                    onClick={() => (isCurrent ? togglePlayPause() : playTrack(track))}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -301,18 +382,27 @@ export function RoomMusicPlayer({
                     />
                     <div className="min-w-0">
                       <p className="truncate text-[11.5px] font-semibold text-ink">
+                        {isCurrent && isPlaying ? "▶ " : ""}
                         {track.title}
                       </p>
                       <p className="text-[10px] text-muted">
                         {track.author ? `${track.author} · ` : ""}
-                        {isVi ? `Đã nghe ×${track.playCount}` : `Played ×${track.playCount}`}
+                        {isVi ? `×${track.playCount}` : `×${track.playCount}`}
                       </p>
                     </div>
                   </button>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
-                      onClick={() => handleTogglePin(track.videoId)}
+                      onClick={() => cycleTrackMood(track.videoId, track.mood)}
+                      title={isVi ? "Đổi Mood (Học bài / Gym / Chill)" : "Cycle Mood Tag"}
+                      className="rounded-lg border border-line/70 bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-ink-soft hover:border-accent/50"
+                    >
+                      {moodMeta ? moodMeta.emoji : "+🏷️"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => togglePin(track.videoId)}
                       title={track.pinned ? (isVi ? "Bỏ ghim" : "Unpin") : isVi ? "Ghim yêu thích" : "Pin favorite"}
                       className={cn(
                         "rounded-lg p-1 transition-colors",
@@ -323,7 +413,7 @@ export function RoomMusicPlayer({
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDelete(track.videoId)}
+                      onClick={() => removeTrack(track.videoId)}
                       title={isVi ? "Xoá khỏi lịch sử" : "Remove from history"}
                       className="rounded-lg p-1 text-muted transition-colors hover:text-rose-400"
                     >
@@ -336,10 +426,10 @@ export function RoomMusicPlayer({
           </div>
         ) : (
           <p className="text-[11.5px] text-muted">
-            {searchQuery.trim()
+            {searchQuery.trim() || filter !== "all"
               ? isVi
-                ? "Không tìm thấy bài nào khớp từ khoá."
-                : "No matching tracks in history."
+                ? "Không có bài nào khớp bộ lọc hiện tại."
+                : "No tracks match the current filter."
               : isVi
                 ? "Chưa có bài nào trong lịch sử. Dán link YouTube ở trên hoặc chọn nhanh 1 đài Lofi bên dưới!"
                 : "No history yet. Paste a YouTube link above or pick a quick Lofi station below!"}
