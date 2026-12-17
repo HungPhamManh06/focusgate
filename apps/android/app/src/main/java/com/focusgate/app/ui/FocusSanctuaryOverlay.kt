@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun FocusSanctuaryOverlay(
@@ -129,6 +130,9 @@ fun FocusSanctuaryOverlay(
             AgentPreferences.setActiveFocusEndsAt(context, 0L)
             com.focusgate.app.util.Notifications.cancelLiveFocusNotification(context)
             FocusGateWidgetProvider.updateAll(context)
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                runCatching { com.focusgate.app.util.PlanSyncManager.updateActiveRemoteFocusSession(context, "cancel") }
+            }
             onDismiss()
         }
     }
@@ -632,6 +636,9 @@ fun FocusSanctuaryOverlay(
                                                     isPaused = true,
                                                 )
                                                 FocusGateWidgetProvider.updateAll(context)
+                                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                                    runCatching { com.focusgate.app.util.PlanSyncManager.updateActiveRemoteFocusSession(context, "pause") }
+                                                }
                                                 onDismiss()
                                             },
                                         ) {
@@ -666,6 +673,9 @@ fun FocusSanctuaryOverlay(
                                             AgentPreferences.setActiveFocusEndsAt(context, 0L)
                                             com.focusgate.app.util.Notifications.cancelLiveFocusNotification(context)
                                             FocusGateWidgetProvider.updateAll(context)
+                                            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                                runCatching { com.focusgate.app.util.PlanSyncManager.updateActiveRemoteFocusSession(context, "cancel") }
+                                            }
                                             onDismiss()
                                         },
                                     ) {

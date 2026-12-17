@@ -580,10 +580,47 @@ object PlanSyncManager {
                     .put("sessionId", sessionId)
                     .toString()
                 conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                conn.responseCode
+                if (conn.responseCode in 200..299 && (action == "complete" || action == "cancel")) {
+                    AgentPreferences.setActiveFocusSessionId(context, null)
+                }
             } finally {
                 conn.disconnect()
             }
         }
+    }
+
+    /**
+     * Bulletproof cross-platform session sync: resolves the live server sessionId even if local
+     * preferences don't have it cached yet (e.g. session started on Web or rapid cancel), then
+     * sends complete / pause / resume / cancel to /api/agent/focus-session so Web stops immediately.
+     */
+    fun updateActiveRemoteFocusSession(context: Context, action: String) {
+        var sessionId = AgentPreferences.getActiveFocusSessionId(context)
+        if (sessionId.isNullOrBlank()) {
+            // Fetch live active session ID from server first
+            withValidToken(context) { token ->
+                val url = java.net.URL("${AgentPreferences.DEFAULT_API_BASE_URL}/api/agent/focus-session")
+                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 6_000
+                    readTimeout = 6_000
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                try {
+                    if (conn.responseCode in 200..299) {
+                        val body = conn.inputStream.bufferedReader().use { it.readText() }
+                        val json = org.json.JSONObject(body)
+                        val session = json.optJSONObject("session")
+                        if (json.optBoolean("active", false) && session != null) {
+                            sessionId = session.optString("id", "").takeIf { it.isNotBlank() }
+                        }
+                    }
+                } finally {
+                    conn.disconnect()
+                }
+            }
+        }
+        val resolvedId = sessionId?.takeIf { it.isNotBlank() } ?: return
+        updateRemoteFocusSession(context, action = action, sessionId = resolvedId)
     }
 }

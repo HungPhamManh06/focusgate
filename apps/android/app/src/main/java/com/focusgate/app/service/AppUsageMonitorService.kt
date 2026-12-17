@@ -273,6 +273,12 @@ class AppUsageMonitorService : Service() {
             FlipToFocusController.triggerSessionAlert(this@AppUsageMonitorService, alertMode)
             Notifications.showSessionCompleteBreakReadyNotification(this@AppUsageMonitorService)
             FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+            // Sync completion to server so Web stops its focus timer immediately!
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    PlanSyncManager.updateActiveRemoteFocusSession(this@AppUsageMonitorService, "complete")
+                }
+            }
 
             // If user already lifted phone face-up right as the timer finished, start 5m break immediately
             if (flipToFocusController?.isCurrentlyFaceDown() != true) {
@@ -357,6 +363,11 @@ class AppUsageMonitorService : Service() {
                         isPaused = true,
                     )
                     FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    scope.launch(Dispatchers.IO) {
+                        runCatching {
+                            PlanSyncManager.updateActiveRemoteFocusSession(this@AppUsageMonitorService, "pause")
+                        }
+                    }
 
                     // Auto-resume Focus when exact pause duration expires so rhythm is never lost!
                     focusCompletionJob?.cancel()
@@ -383,6 +394,11 @@ class AppUsageMonitorService : Service() {
                         )
                         FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
                         scheduleFocusCompletionTimer(newEndsAt)
+                        scope.launch(Dispatchers.IO) {
+                            runCatching {
+                                PlanSyncManager.updateActiveRemoteFocusSession(this@AppUsageMonitorService, "resume")
+                            }
+                        }
                     }
                 },
                 onGiveUpFocus = {
@@ -396,6 +412,11 @@ class AppUsageMonitorService : Service() {
                     restoreNormalDnd()
                     Notifications.cancelLiveFocusNotification(this@AppUsageMonitorService)
                     FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    scope.launch(Dispatchers.IO) {
+                        runCatching {
+                            PlanSyncManager.updateActiveRemoteFocusSession(this@AppUsageMonitorService, "cancel")
+                        }
+                    }
                 },
             )
             if (shown) isOverlayVisible = true

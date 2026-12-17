@@ -54,21 +54,18 @@ class FocusGateTileService : TileService() {
             }
         } else {
             // Stop local focus timer & cancel live notification
-            val sessionId = AgentPreferences.getActiveFocusSessionId(this)
             AgentPreferences.setActiveFocusRunning(this, false)
+            AgentPreferences.setFlipFocusSessionActive(this, false)
             AgentPreferences.setActiveFocusEndsAt(this, 0L)
             Notifications.cancelLiveFocusNotification(this)
             com.focusgate.app.ui.FocusGateWidgetProvider.updateAll(this)
             com.focusgate.app.ui.FocusGateStreakWidgetProvider.updateAll(this)
-            if (!sessionId.isNullOrBlank()) {
-                scope.launch {
-                    runCatching {
-                        PlanSyncManager.updateRemoteFocusSession(
-                            this@FocusGateTileService,
-                            action = "complete",
-                            sessionId = sessionId,
-                        )
-                    }
+            scope.launch {
+                runCatching {
+                    PlanSyncManager.updateActiveRemoteFocusSession(
+                        this@FocusGateTileService,
+                        action = "complete",
+                    )
                 }
             }
         }
