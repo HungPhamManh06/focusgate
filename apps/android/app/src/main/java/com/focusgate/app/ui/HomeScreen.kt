@@ -1850,18 +1850,165 @@ fun HomeScreen(
                                     color = Color(0xFF10B981),
                                     fontWeight = FontWeight.Bold,
                                 )
-                            } else if (isBreakingNow) {
-                                val remMins = (((activeBreakEndsAt - System.currentTimeMillis()) / 60_000L) + 1L).coerceAtLeast(1L)
+                            }
+                        }
+                    }
+
+                    // FocusGate v93.1: Full Interactive Pomodoro Break Card (matches Web BreakTimerCard 1:1)
+                    var breakPresetMinutes by remember { mutableIntStateOf(5) }
+                    var breakEndsAtState by remember { mutableLongStateOf(AgentPreferences.getBreakEndsAtMs(context)) }
+                    var breakNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                    val breakRunningNow = breakEndsAtState > breakNowMs
+
+                    LaunchedEffect(breakEndsAtState, breakRunningNow) {
+                        while (true) {
+                            val latestStored = AgentPreferences.getBreakEndsAtMs(context)
+                            if (latestStored != breakEndsAtState) {
+                                breakEndsAtState = latestStored
+                            }
+                            breakNowMs = System.currentTimeMillis()
+                            if (breakEndsAtState <= breakNowMs && breakEndsAtState > 0L) {
+                                AgentPreferences.setBreakEndsAtMs(context, 0L)
+                                breakEndsAtState = 0L
+                            }
+                            kotlinx.coroutines.delay(1_000L)
+                        }
+                    }
+
+                    val breakRemSec = if (breakRunningNow) {
+                        ((breakEndsAtState - breakNowMs) / 1_000L).coerceAtLeast(0L).toInt()
+                    } else {
+                        breakPresetMinutes * 60
+                    }
+                    val breakMm = String.format("%02d", breakRemSec / 60)
+                    val breakSs = String.format("%02d", breakRemSec % 60)
+
+                    Spacer(Modifier.height(10.dp))
+                    Card(
+                        shape = RoundedCornerShape(18.dp),
+                        border = if (breakRunningNow) BorderStroke(1.5.dp, Color(0xFF10B981)) else null,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Text(
-                                    text = if (isVi) {
-                                        "☕ Đang nghỉ ngơi (~${remMins}p, ngửa máy) · Hết giờ máy sẽ báo úp xuống để tiếp tục!"
-                                    } else {
-                                        "☕ On 5m Face-Up Break (~${remMins}m left) · Alert will remind you to flip back down!"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF38BDF8),
+                                    text = if (isVi) "☕ Đồng hồ Nghỉ giải lao" else "☕ Pomodoro Break",
+                                    style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF10B981),
                                 )
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    listOf(5, 10, 15).forEach { mins ->
+                                        val selected = breakPresetMinutes == mins
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = if (selected) Color(0xFF10B981) else MaterialTheme.colorScheme.surfaceVariant,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    breakPresetMinutes = mins
+                                                    if (breakRunningNow) {
+                                                        val nextEnds = System.currentTimeMillis() + mins * 60_000L
+                                                        AgentPreferences.setBreakEndsAtMs(context, nextEnds)
+                                                        breakEndsAtState = nextEnds
+                                                    }
+                                                },
+                                        ) {
+                                            Text(
+                                                text = "${mins}m",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (selected) Color(0xFF042217) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text(
+                                text = "$breakMm : $breakSs",
+                                fontSize = 32.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (breakRunningNow) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurface,
+                            )
+
+                            Text(
+                                text = if (breakRunningNow) {
+                                    if (isVi) "Đang nghỉ ngơi (ngửa máy) — hết giờ máy sẽ báo úp xuống tập trung tiếp!"
+                                    else "Break running (face-up) — alert will remind you to flip back down!"
+                                } else {
+                                    if (isVi) "Nghỉ ngắn thư giãn mắt & uống nước — không ảnh hưởng thống kê tập trung."
+                                    else "Rest your eyes & hydrate — separate from verified focus stats."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        if (breakRunningNow) {
+                                            AgentPreferences.setBreakEndsAtMs(context, 0L)
+                                            breakEndsAtState = 0L
+                                            Notifications.cancelLiveFocusNotification(context)
+                                            FocusGateWidgetProvider.updateAll(context)
+                                        } else {
+                                            val ends = System.currentTimeMillis() + breakPresetMinutes * 60_000L
+                                            AgentPreferences.setBreakEndsAtMs(context, ends)
+                                            AgentPreferences.setPendingBreakAfterFocus(context, false)
+                                            breakEndsAtState = ends
+                                            Notifications.showLiveFocusNotification(
+                                                context = context,
+                                                taskTitle = if (isVi) "☕ Đang nghỉ ${breakPresetMinutes}p (Ngửa máy)" else "☕ ${breakPresetMinutes}m Break",
+                                                endsAtEpochMs = ends,
+                                                isPaused = false,
+                                            )
+                                            FocusGateWidgetProvider.updateAll(context)
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.weight(1.1f),
+                                ) {
+                                    Text(
+                                        text = if (breakRunningNow) {
+                                            if (isVi) "⏸ Dừng nghỉ" else "⏸ Stop break"
+                                        } else {
+                                            if (isVi) "▶ Bắt đầu nghỉ" else "▶ Start break"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showChillSheet = true
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(
+                                        text = if (isVi) "✨ Trạm xả hơi" else "✨ Chill Lounge",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }

@@ -6,8 +6,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { playGateUnlockSfx } from "@/lib/domain/gate-sfx";
 
 export const BREAK_AUTOSTART_STORAGE_KEY = "focusgate:auto-start-break";
+export const BREAK_ACTIVE_ENDS_AT_KEY = "focusgate:break-ends-at";
 export const BREAK_START_EVENT = "focusgate:start-break";
 
 export function BreakTimerCard() {
@@ -17,16 +19,36 @@ export function BreakTimerCard() {
   const [remainingSec, setRemainingSec] = useState(5 * 60);
   const [running, setRunning] = useState(false);
 
+  const persistBreakEndsAt = useCallback((endsAtMs: number | null) => {
+    try {
+      if (endsAtMs && endsAtMs > Date.now()) {
+        window.localStorage.setItem(BREAK_ACTIVE_ENDS_AT_KEY, String(endsAtMs));
+      } else {
+        window.localStorage.removeItem(BREAK_ACTIVE_ENDS_AT_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   const startBreak = useCallback((mins: number) => {
     const safeMins = Number.isFinite(mins) && mins >= 1 && mins <= 30 ? Math.round(mins) : 5;
     setDurationSec(safeMins * 60);
     setRemainingSec(safeMins * 60);
     setRunning(true);
+    persistBreakEndsAt(Date.now() + safeMins * 60_000);
     cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, []);
+  }, [persistBreakEndsAt]);
 
   useEffect(() => {
     try {
+      const savedEndsAt = Number(window.localStorage.getItem(BREAK_ACTIVE_ENDS_AT_KEY) ?? "0");
+      if (Number.isFinite(savedEndsAt) && savedEndsAt > Date.now()) {
+        const rem = Math.max(1, Math.round((savedEndsAt - Date.now()) / 1000));
+        setRemainingSec(rem);
+        setDurationSec((prev) => Math.max(prev, rem));
+        setRunning(true);
+      }
       const raw = window.sessionStorage.getItem(BREAK_AUTOSTART_STORAGE_KEY);
       if (raw) {
         window.sessionStorage.removeItem(BREAK_AUTOSTART_STORAGE_KEY);
@@ -56,13 +78,15 @@ export function BreakTimerCard() {
       setRemainingSec((prev) => {
         if (prev <= 1) {
           setRunning(false);
+          persistBreakEndsAt(null);
+          playGateUnlockSfx();
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [running]);
+  }, [running, persistBreakEndsAt]);
 
   const mm = String(Math.floor(remainingSec / 60)).padStart(2, "0");
   const ss = String(remainingSec % 60).padStart(2, "0");
@@ -114,7 +138,13 @@ export function BreakTimerCard() {
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => setRunning((r) => !r)}
+            onClick={() => {
+              setRunning((r) => {
+                const next = !r;
+                persistBreakEndsAt(next ? Date.now() + remainingSec * 1000 : null);
+                return next;
+              });
+            }}
           >
             {running ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
             {running ? (isVi ? "Tạm dừng" : "Pause") : isVi ? "Bắt đầu nghỉ" : "Start break"}
@@ -125,6 +155,7 @@ export function BreakTimerCard() {
             size="sm"
             onClick={() => {
               setRunning(false);
+              persistBreakEndsAt(null);
               setRemainingSec(durationSec);
             }}
           >
