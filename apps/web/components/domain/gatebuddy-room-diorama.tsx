@@ -1,6 +1,19 @@
 "use client";
 
-import { CloudRain, Dumbbell, MoonStar, Snowflake, Sparkles, Sun } from "lucide-react";
+import {
+  CloudRain,
+  Dumbbell,
+  Maximize2,
+  Minimize2,
+  MoonStar,
+  Music,
+  RotateCcw,
+  Snowflake,
+  Sparkles,
+  Sun,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { type RobotMood } from "@/components/ui/ai-robot-avatar";
@@ -9,6 +22,10 @@ import {
   type GameActionEventDetail,
   type RoomTheme3DId,
 } from "@/lib/domain/game-loop-engine";
+import {
+  ROOM_MUSIC_STATE_EVENT,
+  type RoomMusicStateEventDetail,
+} from "@/lib/domain/room-music-history";
 import { cn } from "@/lib/utils";
 
 type WeatherMode = "sunset" | "rain" | "snow" | "galaxy";
@@ -219,6 +236,32 @@ function createGodRayTexture(colorHex: string): THREE.CanvasTexture {
   sideGrad.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = sideGrad;
   ctx.fillRect(0, 0, 256, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function createFloorLightPoolTexture(colorHex: string): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d")!;
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Soft 4-pane window sunlight projection lying flat on the hardwood floor
+  ctx.filter = "blur(10px)";
+  ctx.fillStyle = colorHex;
+  const panes = [
+    [28, 28, 92, 92],
+    [136, 28, 92, 92],
+    [28, 136, 92, 92],
+    [136, 136, 92, 92],
+  ] as const;
+  panes.forEach(([x, y, w, h]) => {
+    ctx.fillRect(x, y, w, h);
+  });
+  ctx.filter = "none";
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -548,6 +591,7 @@ export function GateBuddyRoomDiorama({
   isVi,
   onBuddyInteract,
 }: GateBuddyRoomDioramaProps) {
+  const stageWrapRef = useRef<HTMLDivElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [weather, setWeather] = useState<WeatherMode>(() => {
     if (activeDecorIds.includes("galaxy")) return "galaxy";
@@ -556,6 +600,9 @@ export function GateBuddyRoomDiorama({
   });
   const [speech, setSpeech] = useState<string | null>(null);
   const [webglError, setWebglError] = useState(false);
+  const [zoomPct, setZoomPct] = useState<number>(108);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [nowPlayingTitle, setNowPlayingTitle] = useState<string | null>(null);
 
   const weatherRef = useRef<WeatherMode>(weather);
   const decorRef = useRef<string[]>(activeDecorIds);
@@ -569,6 +616,12 @@ export function GateBuddyRoomDiorama({
   const onInteractRef = useRef(onBuddyInteract);
   const speechTimeoutRef = useRef<number | null>(null);
   const actionTriggerRef = useRef<((mode: "workout" | "celebrate", label?: string) => void) | null>(null);
+  const targetZoomRef = useRef<number>(1.08);
+  const resetViewRef = useRef<(() => void) | null>(null);
+  const musicPlayingRef = useRef<boolean>(false);
+  const fullscreenRef = useRef<boolean>(false);
+
+  fullscreenRef.current = isFullscreen;
 
   weatherRef.current = weather;
   decorRef.current = activeDecorIds;
@@ -626,6 +679,16 @@ export function GateBuddyRoomDiorama({
     const baseCamTarget = new THREE.Vector3(0, 1.95, 0);
     const camSpherical = { theta: Math.PI / 4, phi: 0.96, radius: 22 };
     const targetSpherical = { theta: Math.PI / 4, phi: 0.96 };
+    let currentZoom = targetZoomRef.current;
+    camera.zoom = currentZoom;
+    camera.updateProjectionMatrix();
+
+    resetViewRef.current = () => {
+      targetZoomRef.current = 1.08;
+      targetSpherical.theta = Math.PI / 4;
+      targetSpherical.phi = 0.96;
+      setZoomPct(108);
+    };
 
     const updateCameraPos = () => {
       camera.position.set(
@@ -672,6 +735,11 @@ export function GateBuddyRoomDiorama({
     const neonLight = new THREE.PointLight(0xe879f9, 0, 7, 1.6);
     neonLight.position.set(-2.6, 3.6, 1.5);
     scene.add(neonLight);
+
+    // Warm soft center bounce light so the hardwood floor looks razor-flat & evenly lit (no dark center dip)
+    const centerBounceLight = new THREE.PointLight(0xf9a8d4, 0.55, 6.2, 1.5);
+    centerBounceLight.position.set(0.35, 1.35, -0.35);
+    scene.add(centerBounceLight);
 
     // ── ROOT ROOM GROUP ──
     const room = new THREE.Group();
@@ -839,35 +907,84 @@ export function GateBuddyRoomDiorama({
     glassSheen.position.set(0, 0, -0.09);
     windowGroup.add(glassSheen);
 
-    // Volumetric God-Rays streaming from window panes diagonally onto the desk & floor!
+    // Volumetric God-Rays cleanly trimmed ABOVE the floor (y >= 0.12) so they NEVER slice through the floor!
     let currentRayTex = createGodRayTexture(WEATHER_THEMES[weatherRef.current].rayColor);
     const rayMat = new THREE.MeshBasicMaterial({
       map: currentRayTex,
       transparent: true,
-      opacity: WEATHER_THEMES[weatherRef.current].rayOpacity,
+      opacity: WEATHER_THEMES[weatherRef.current].rayOpacity * 0.85,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     const rayGroup = new THREE.Group();
     const rayOffsets = [
-      { x: 0.15, y: 2.85, z: -2.9, w: 1.15, h: 4.9 },
-      { x: 1.45, y: 2.75, z: -2.9, w: 1.15, h: 4.9 },
+      { x: 0.25, y: 2.38, z: -2.05, w: 1.08, h: 3.05 },
+      { x: 1.48, y: 2.32, z: -2.05, w: 1.08, h: 3.05 },
     ];
     rayOffsets.forEach((ro) => {
       const plane = new THREE.Mesh(new THREE.PlaneGeometry(ro.w, ro.h), rayMat);
-      plane.position.set(ro.x - 0.85, ro.y - 1.35, ro.z + 1.55);
-      plane.rotation.set(-0.85, -0.35, -0.45);
+      plane.position.set(ro.x - 0.32, ro.y, ro.z);
+      plane.rotation.set(-0.78, -0.22, -0.32);
       plane.renderOrder = 6;
       rayGroup.add(plane);
-
-      const crossPlane = new THREE.Mesh(new THREE.PlaneGeometry(ro.w * 0.9, ro.h), rayMat);
-      crossPlane.position.set(ro.x - 0.85, ro.y - 1.35, ro.z + 1.55);
-      crossPlane.rotation.set(-0.85, 0.35, -0.45);
-      crossPlane.renderOrder = 6;
-      rayGroup.add(crossPlane);
     });
     room.add(rayGroup);
+
+    // Flat 4-Pane Window Sunlight Projection Decal ON the hardwood floor (makes the floor look razor-flat!)
+    let currentFloorPoolTex = createFloorLightPoolTexture(WEATHER_THEMES[weatherRef.current].rayColor);
+    const floorLightPoolMat = new THREE.MeshBasicMaterial({
+      map: currentFloorPoolTex,
+      transparent: true,
+      opacity: 0.22,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const floorLightPool = new THREE.Mesh(new THREE.PlaneGeometry(2.75, 2.35), floorLightPoolMat);
+    floorLightPool.rotation.x = -Math.PI / 2;
+    floorLightPool.position.set(0.38, 0.014, -1.05);
+    floorLightPool.renderOrder = 2;
+    room.add(floorLightPool);
+
+    // 18 Gentle Floating Sunlight Dust Motes inside the window beam
+    const dustMotes = Array.from({ length: 18 }, (_, i) => {
+      const m = new THREE.Mesh(
+        new THREE.SphereGeometry(0.022, 6, 6),
+        new THREE.MeshBasicMaterial({
+          color: 0xfef3c7,
+          transparent: true,
+          opacity: 0.55,
+        }),
+      );
+      const baseX = -0.3 + ((i * 37) % 100) * 0.024;
+      const baseY = 0.75 + ((i * 53) % 100) * 0.028;
+      const baseZ = -2.45 + ((i * 29) % 100) * 0.022;
+      m.position.set(baseX, baseY, baseZ);
+      room.add(m);
+      return { mesh: m, baseX, baseY, baseZ, phase: i * 0.85 };
+    });
+
+    // Retro 3D Bluetooth Speaker + 4 Glowing Equalizer LED Bars on the Study Desk (dances when YouTube plays!)
+    const speakerGroup = new THREE.Group();
+    speakerGroup.position.set(-2.05, 1.18, -2.18);
+    room.add(speakerGroup);
+    const spBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.22, 0.44),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.4 }),
+    );
+    spBody.position.set(0, 0.11, 0);
+    spBody.castShadow = true;
+    speakerGroup.add(spBody);
+    const eqColors = [0x38f8ff, 0x818cf8, 0xf472b6, 0x34d399];
+    const eqBars = eqColors.map((col, idx) => {
+      const bar = new THREE.Mesh(
+        new THREE.BoxGeometry(0.035, 0.14, 0.055),
+        new THREE.MeshBasicMaterial({ color: col }),
+      );
+      bar.position.set(0.165, 0.06, -0.12 + idx * 0.08);
+      speakerGroup.add(bar);
+      return bar;
+    });
 
     // 4. WALL DECOR ON LEFT WALL (x = -3.2): FRAMED POSTER + 2 FLOATING BOOKSHELVES FULL OF 3D BOOKS
     const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, metalness: 0.3 });
@@ -1771,6 +1888,24 @@ export function GateBuddyRoomDiorama({
     };
     window.addEventListener(GAME_ACTION_EVENT, onGameAction);
 
+    const onMusicState = (e: Event) => {
+      const detail = (e as CustomEvent<RoomMusicStateEventDetail>).detail;
+      if (!detail) return;
+      musicPlayingRef.current = Boolean(detail.playing);
+      setNowPlayingTitle(detail.playing ? (detail.title ?? null) : null);
+    };
+    window.addEventListener(ROOM_MUSIC_STATE_EVENT, onMusicState);
+
+    const onWheel = (e: WheelEvent) => {
+      // Only intercept scroll when Ctrl is held OR in Fullscreen so normal page scroll is never hijacked!
+      if (!e.ctrlKey && !fullscreenRef.current) return;
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.12 : -0.12;
+      targetZoomRef.current = THREE.MathUtils.clamp(targetZoomRef.current + delta, 0.85, 2.2);
+      setZoomPct(Math.round(targetZoomRef.current * 100));
+    };
+    renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
+
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
     let isDragging = false;
@@ -1907,8 +2042,13 @@ export function GateBuddyRoomDiorama({
         currentRayTex.dispose();
         currentRayTex = createGodRayTexture(theme.rayColor);
         rayMat.map = currentRayTex;
-        rayMat.opacity = theme.rayOpacity;
+        rayMat.opacity = theme.rayOpacity * 0.85;
         rayMat.needsUpdate = true;
+
+        currentFloorPoolTex.dispose();
+        currentFloorPoolTex = createFloorLightPoolTexture(theme.rayColor);
+        floorLightPoolMat.map = currentFloorPoolTex;
+        floorLightPoolMat.needsUpdate = true;
       }
 
       // Live animated exterior sky, skyline, drifting clouds, rain, snow & shooting stars (~30fps for crisp zero-lag perf)
@@ -2027,10 +2167,27 @@ export function GateBuddyRoomDiorama({
         buddyShellMat.emissive.setHex(0x059669);
       }
 
-      // Smooth camera interpolation
+      // Smooth camera interpolation + smooth zoom
       camSpherical.theta = THREE.MathUtils.lerp(camSpherical.theta, targetSpherical.theta, dt * 6);
       camSpherical.phi = THREE.MathUtils.lerp(camSpherical.phi, targetSpherical.phi, dt * 6);
+      if (Math.abs(currentZoom - targetZoomRef.current) > 0.001) {
+        currentZoom = THREE.MathUtils.lerp(currentZoom, targetZoomRef.current, Math.min(1, dt * 9));
+        camera.zoom = currentZoom;
+        camera.updateProjectionMatrix();
+      }
       updateCameraPos();
+
+      // Animate sunlight dust motes & 3D Speaker Equalizer bars
+      dustMotes.forEach((dm) => {
+        dm.mesh.position.y = dm.baseY + Math.sin(t * 0.7 + dm.phase) * 0.14;
+        dm.mesh.position.x = dm.baseX + Math.cos(t * 0.45 + dm.phase) * 0.08;
+      });
+      eqBars.forEach((bar, idx) => {
+        const activeScale = musicPlayingRef.current
+          ? 0.35 + Math.abs(Math.sin(t * (5.5 + idx * 1.4) + idx * 1.1)) * 1.15
+          : 0.22;
+        bar.scale.y = THREE.MathUtils.lerp(bar.scale.y, activeScale, Math.min(1, dt * 14));
+      });
 
       // 1. Spin ceiling fan smoothly
       fanRotor.rotation.y += dt * 3.1;
@@ -2117,6 +2274,8 @@ export function GateBuddyRoomDiorama({
       window.removeEventListener("pointermove", onPointerMove);
       window.removeEventListener("pointerup", onPointerUp);
       window.removeEventListener(GAME_ACTION_EVENT, onGameAction);
+      window.removeEventListener(ROOM_MUSIC_STATE_EVENT, onMusicState);
+      renderer.domElement.removeEventListener("wheel", onWheel);
       renderer.domElement.removeEventListener("pointerleave", onPointerLeave);
       if (speechTimeoutRef.current) window.clearTimeout(speechTimeoutRef.current);
 
@@ -2127,6 +2286,7 @@ export function GateBuddyRoomDiorama({
       exteriorScenery.dispose();
       glassSheenTex.dispose();
       currentRayTex.dispose();
+      currentFloorPoolTex.dispose();
       renderer.dispose();
     };
   }, []);
@@ -2138,11 +2298,40 @@ export function GateBuddyRoomDiorama({
     { id: "galaxy", icon: MoonStar, labelVi: "Ngân hà", labelEn: "Galaxy" },
   ];
 
+  const adjustZoom = (delta: number) => {
+    const next = Math.max(0.85, Math.min(2.2, Number((targetZoomRef.current + delta).toFixed(2))));
+    targetZoomRef.current = next;
+    setZoomPct(Math.round(next * 100));
+  };
+
+  const toggleFullscreen = () => {
+    const el = stageWrapRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {});
+      setIsFullscreen(false);
+    } else if (el.requestFullscreen) {
+      void el.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => setIsFullscreen((v) => !v));
+    } else {
+      setIsFullscreen((v) => !v);
+    }
+  };
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
   const bgTheme = WEATHER_THEMES[weather];
 
   return (
     <div
-      className="relative w-full overflow-hidden rounded-2xl border border-white/10 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.75)] select-none"
+      ref={stageWrapRef}
+      className={cn(
+        "relative w-full overflow-hidden border border-white/10 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.75)] select-none",
+        isFullscreen ? "fixed inset-0 z-50 rounded-none" : "rounded-2xl",
+      )}
       style={{
         background: `radial-gradient(circle at 52% 48%, rgba(236,72,153,0.16) 0%, ${bgTheme.bgHex} 58%, #040612 100%)`,
       }}
@@ -2150,7 +2339,10 @@ export function GateBuddyRoomDiorama({
       {/* Tall WebGL 3D Isometric Stage — fits entire room with zero top clipping */}
       <div
         ref={containerRef}
-        className="h-[400px] w-full cursor-grab active:cursor-grabbing sm:h-[460px] lg:h-[500px]"
+        className={cn(
+          "w-full cursor-grab active:cursor-grabbing",
+          isFullscreen ? "h-screen" : "h-[400px] sm:h-[460px] lg:h-[520px]",
+        )}
         aria-label={isVi ? "Phòng 3D Chill Corner của bạn và GateBuddy" : "Your 3D Chill Corner room with GateBuddy"}
       />
 
@@ -2162,7 +2354,7 @@ export function GateBuddyRoomDiorama({
         </div>
       )}
 
-      {/* Top-Left Minimal Floating Badge */}
+      {/* Top-Left Minimal Floating Badge + Now Playing Music Pill */}
       <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-2 rounded-full border border-white/10 bg-[#0b1024]/75 px-3 py-1 text-[11px] font-medium text-white/85 backdrop-blur-md">
           <span
@@ -2174,13 +2366,60 @@ export function GateBuddyRoomDiorama({
           <span>
             {isAwakened
               ? isVi
-                ? "Phòng 3D Thức Tỉnh · Kéo xoay · Bấm sàn gọi Buddy"
-                : "3D Room Awakened · Drag orbit · Click floor for Buddy"
+                ? "Phòng 3D · Kéo xoay · Ctrl+Cuộn để thu phóng"
+                : "3D Room · Drag orbit · Ctrl+Scroll to zoom"
               : isVi
                 ? "🌙 Chờ đánh thức · Xong 1 việc nhỏ để thắp sáng phòng!"
                 : "🌙 Sleepy Mode · Finish 1 task to light up the room!"}
           </span>
         </div>
+        {nowPlayingTitle ? (
+          <div className="flex items-center gap-1.5 rounded-full border border-pink-400/35 bg-[#1b0f2e]/85 px-3 py-1 text-[11px] font-semibold text-pink-200 backdrop-blur-md">
+            <Music className="size-3 animate-pulse text-pink-400" />
+            <span className="max-w-[200px] truncate">{nowPlayingTitle}</span>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Bottom-Right Floating Zoom & Fullscreen Controls */}
+      <div className="absolute right-3 bottom-3 flex items-center gap-1 rounded-full border border-white/15 bg-[#0b1024]/80 p-1 text-white/85 backdrop-blur-md">
+        <button
+          type="button"
+          onClick={() => adjustZoom(-0.18)}
+          title={isVi ? "Thu nhỏ" : "Zoom out"}
+          aria-label={isVi ? "Thu nhỏ" : "Zoom out"}
+          className="flex size-7 items-center justify-center rounded-full transition-colors hover:bg-white/10 active:scale-90"
+        >
+          <ZoomOut className="size-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => resetViewRef.current?.()}
+          title={isVi ? "Đặt lại góc nhìn & thu phóng" : "Reset zoom & view"}
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums transition-colors hover:bg-white/10"
+        >
+          <RotateCcw className="size-2.5 opacity-75" />
+          {zoomPct}%
+        </button>
+        <button
+          type="button"
+          onClick={() => adjustZoom(0.18)}
+          title={isVi ? "Phóng to" : "Zoom in"}
+          aria-label={isVi ? "Phóng to" : "Zoom in"}
+          className="flex size-7 items-center justify-center rounded-full transition-colors hover:bg-white/10 active:scale-90"
+        >
+          <ZoomIn className="size-3.5" />
+        </button>
+        <span className="mx-0.5 h-4 w-px bg-white/15" />
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          title={isFullscreen ? (isVi ? "Thoát toàn màn hình" : "Exit fullscreen") : (isVi ? "Toàn màn hình" : "Fullscreen")}
+          aria-label={isFullscreen ? "Exit fullscreen" : "Fullscreen"}
+          className="flex size-7 items-center justify-center rounded-full transition-colors hover:bg-white/10 active:scale-90"
+        >
+          {isFullscreen ? <Minimize2 className="size-3.5 text-pink-300" /> : <Maximize2 className="size-3.5" />}
+        </button>
       </div>
 
       {/* Bottom-Left Quick 3D Action Preview Buttons (Gym / Celebrate) */}

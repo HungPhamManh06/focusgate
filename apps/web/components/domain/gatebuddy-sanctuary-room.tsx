@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Check, Gift, Palette, ShoppingBag, Sparkles, Swords, Trees } from "lucide-react";
+import { Check, Gift, Music, Palette, ShoppingBag, Sparkles, Swords, Trees } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type RobotMood } from "@/components/ui/ai-robot-avatar";
 import {
@@ -25,6 +25,7 @@ import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { LootCrateModal } from "./loot-crate-modal";
+import { RoomMusicPlayer } from "./room-music-player";
 import { LootVaultPanel, SkillTreePanel, SoloLevelingStatsPanel } from "./rpg-progression-tabs";
 const GateBuddyRoomDiorama = dynamic(
   () => import("./gatebuddy-room-diorama").then((m) => m.GateBuddyRoomDiorama),
@@ -57,7 +58,7 @@ export function GateBuddySanctuaryRoom({
   const isVi = useLocale() === "vi";
   const toast = useToast();
   const [state, setState] = useState<GameLoopState>(() => createDefaultGameLoopState());
-  const [activeTab, setActiveTab] = useState<"none" | "decor" | "stats" | "skills" | "vault">("none");
+  const [activeTab, setActiveTab] = useState<"none" | "decor" | "music" | "stats" | "skills" | "vault">("none");
   const [openingCrate, setOpeningCrate] = useState<UnopenedLootCrate | null>(null);
   const [pettedMood, setPettedMood] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -215,6 +216,7 @@ export function GateBuddySanctuaryRoom({
               {(
                 [
                   { id: "decor", icon: ShoppingBag, vi: "Trang trí 3D", en: "3D Decor" },
+                  { id: "music", icon: Music, vi: "Âm nhạc YouTube", en: "YouTube Music" },
                   { id: "stats", icon: Swords, vi: "Chỉ số RPG", en: "RPG Stats" },
                   {
                     id: "skills",
@@ -378,6 +380,9 @@ export function GateBuddySanctuaryRoom({
             </div>
           </div>
         ) : null}
+
+        {/* Tab 1b: Always-Mounted YouTube Room Music Player + History (keeps playing across tab switches!) */}
+        <RoomMusicPlayer visible={activeTab === "music"} isVi={isVi} />
 
         {/* Tab 2: Solo Leveling 4-Stat Radar */}
         {activeTab === "stats" ? <SoloLevelingStatsPanel state={state} isVi={isVi} /> : null}
