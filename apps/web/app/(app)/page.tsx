@@ -9,6 +9,7 @@ import { AnimatedMinutes } from "@/components/ui/animated-counter";
 import { ZenViewToggle } from "@/components/shell/zen-view-toggle";
 import { DayTimelineRibbon } from "@/components/domain/day-timeline-ribbon";
 import { EnergyCheckinPill } from "@/components/domain/energy-checkin-pill";
+import { EveningClutchLauncher } from "@/components/domain/evening-clutch-launcher";
 import { EveningWrapupTrigger } from "@/components/domain/evening-wrapup-modal";
 import { FocusFootprintBar } from "@/components/domain/focus-footprint-bar";
 import { GameLoopHub } from "@/components/domain/game-loop-hub";
@@ -145,6 +146,12 @@ export default async function DashboardPage() {
               taskId={nextMove?.task.id ?? null}
               taskTitle={nextMove?.task.title ?? null}
               estimatedMinutes={nextMove?.task.estimatedMinutes}
+            />
+            <EveningClutchLauncher
+              todayIso={today}
+              remainingTasks={(plan?.tasks ?? [])
+                .filter((t) => !t.completedAt)
+                .map((t) => ({ id: t.id, title: t.title, kind: t.kind }))}
             />
             <EveningWrapupTrigger
               focusMinutes={focus.minutes}

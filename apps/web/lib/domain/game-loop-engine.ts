@@ -735,6 +735,8 @@ export interface ActionRewardOptions {
   taskTitle?: string;
   isMustDo?: boolean;
   isFocusSession?: boolean;
+  clutchBuff?: boolean;
+  rouletteBonus?: "guaranteed_rare_crate" | "double_boss_dmg" | "bonus_coins_40" | null;
   nowMs?: number;
   lootRoll?: number;
   hourOfDay?: number;
@@ -770,19 +772,24 @@ export function recordGameAction(
   const nextComboCount = sameDay ? synced.comboCount + 1 : 1;
   const combo = getComboTier(nextComboCount);
 
-  const critThreshold = synced.unlockedSkills.includes("crit_mastery") ? 0.38 : 0.25;
+  const baseCritThreshold = synced.unlockedSkills.includes("crit_mastery") ? 0.38 : 0.25;
+  const critThreshold = Math.min(0.65, baseCritThreshold + (options.clutchBuff ? 0.15 : 0));
   const isCrit = randomRoll < critThreshold;
   const isUltimate = Boolean(options.isMustDo);
   const usedRestedBuff = synced.restedBuffActive;
   const morningBonus = synced.unlockedSkills.includes("morning_rush") && hourOfDay < 12 ? 1.25 : 1.0;
-  const buffMult = (usedRestedBuff ? 1.5 : 1.0) * (isCrit ? 2.0 : 1.0) * morningBonus;
-  let coinsEarned = Math.max(5, Math.round(baseCoins * combo.multiplier * buffMult));
+  const clutchCoinMult = options.clutchBuff ? 1.5 : 1.0;
+  const buffMult = (usedRestedBuff ? 1.5 : 1.0) * (isCrit ? 2.0 : 1.0) * morningBonus * clutchCoinMult;
+  let coinsEarned =
+    Math.max(5, Math.round(baseCoins * combo.multiplier * buffMult)) +
+    (options.rouletteBonus === "bonus_coins_40" ? 40 : 0);
 
   const bossSlayerMult = synced.unlockedSkills.includes("boss_slayer") ? 1.3 : 1.0;
   const ultimateMult = isUltimate ? 1.65 : 1.0;
+  const rouletteBossMult = options.rouletteBonus === "double_boss_dmg" ? 2.0 : 1.0;
   const bossDamage = Math.max(
     25,
-    Math.round(baseCoins * 10 * combo.multiplier * (isCrit ? 1.8 : 1.0) * ultimateMult * bossSlayerMult),
+    Math.round(baseCoins * 10 * combo.multiplier * (isCrit ? 1.8 : 1.0) * ultimateMult * bossSlayerMult * rouletteBossMult),
   );
 
   // Solo Leveling Stat Gain
@@ -810,10 +817,22 @@ export function recordGameAction(
     defeated: curBoss.defeated || nextBossHp === 0,
   };
 
-  // Variable-Ratio Loot Crate Roll + Guaranteed Boss Crate on Defeat
+  // Variable-Ratio Loot Crate Roll + Guaranteed Roulette Rare Crate + Guaranteed Boss Crate on Defeat
   const nextCrates = [...synced.unopenedCrates];
   let droppedCrate = rollLootCrate(synced, options.lootRoll ?? Math.random(), nowMs);
   if (droppedCrate) nextCrates.push(droppedCrate);
+
+  if (options.rouletteBonus === "guaranteed_rare_crate") {
+    const rouletteCrate: UnopenedLootCrate = {
+      id: `roulette-crate-${nowMs}`,
+      rarity: "rare",
+      sourceVi: "Thưởng Vòng Quay Nước Rút Buổi Tối!",
+      sourceEn: "Evening Roulette Challenge Reward!",
+      createdAtMs: nowMs,
+    };
+    nextCrates.push(rouletteCrate);
+    if (!droppedCrate) droppedCrate = rouletteCrate;
+  }
 
   if (bossDefeatedNow) {
     const bossCrate: UnopenedLootCrate = {

@@ -26,6 +26,10 @@ import {
   saveGameLoopState,
 } from "@/lib/domain/game-loop-engine";
 import {
+  loadEveningClutchState,
+  saveEveningClutchState,
+} from "@/lib/domain/evening-clutch-engine";
+import {
   playBossCritSfx,
   playBossDefeatSfx,
   playComboTickSfx,
@@ -98,13 +102,25 @@ export function MissionInteractiveChecklist({
       } else {
         const todayKey = new Date().toISOString().slice(0, 10);
         const gameState = loadGameLoopState(todayKey);
+        const clutch = loadEveningClutchState(todayKey);
+        const rouletteMatched = clutch.rouletteTaskId === task.id && Boolean(clutch.rouletteBuff);
         const isMustDo = task.kind === "must_do";
         const baseCoins = isMustDo ? 15 : 10;
         const reward = recordGameAction(gameState, todayKey, baseCoins, Math.random(), {
           taskTitle: task.title,
           isMustDo,
+          clutchBuff: clutch.clutchBuffActive,
+          rouletteBonus: rouletteMatched ? clutch.rouletteBuff : null,
         });
         saveGameLoopState(reward.state);
+        if (rouletteMatched) {
+          saveEveningClutchState({
+            ...clutch,
+            rouletteTaskId: null,
+            rouletteTaskTitle: null,
+            rouletteBuff: null,
+          });
+        }
         emitGameActionEvent({
           stat: reward.statKey,
           statDelta: reward.statDelta,
@@ -118,10 +134,16 @@ export function MissionInteractiveChecklist({
           flashBountyCompleted: reward.flashBountyCompleted,
           atMs: Date.now(),
         });
+        const clutchTag = clutch.clutchBuffActive
+          ? isVi
+            ? " · 🔥 Nước Rút ×1.5"
+            : " · 🔥 Clutch ×1.5"
+          : "";
+        const rouletteTag = rouletteMatched ? " · 🎰 Roulette!" : "";
         setLootBurst({
           coins: reward.coinsEarned,
           isCrit: reward.isCrit,
-          comboLabel: `${isVi ? reward.combo.labelVi : reward.combo.labelEn} · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP`,
+          comboLabel: `${isVi ? reward.combo.labelVi : reward.combo.labelEn} · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${clutchTag}${rouletteTag}`,
           comboCount: reward.combo.count,
         });
         window.setTimeout(() => setLootBurst(null), 3200);
@@ -146,8 +168,8 @@ export function MissionInteractiveChecklist({
           toast.push(
             "success",
             isVi
-              ? `Xuất sắc! "${task.title}" (+${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${crateTag}) — Cổng ngày đã sẵn sàng.`
-              : `Awesome! "${task.title}" (+${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${crateTag}) — today's gate is ready.`,
+              ? `Xuất sắc! "${task.title}" (+${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${clutchTag}${rouletteTag}${crateTag}) — Cổng ngày đã sẵn sàng.`
+              : `Awesome! "${task.title}" (+${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${clutchTag}${rouletteTag}${crateTag}) — today's gate is ready.`,
             {
               label: isVi ? "Nghỉ ngắn →" : "Chill break →",
               onClick: () => router.push("/relax"),
@@ -157,8 +179,8 @@ export function MissionInteractiveChecklist({
           toast.push(
             "success",
             isVi
-              ? `"${task.title}" +${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${crateTag}`
-              : `"${task.title}" +${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${crateTag}`,
+              ? `"${task.title}" +${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${clutchTag}${rouletteTag}${crateTag}`
+              : `"${task.title}" +${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${clutchTag}${rouletteTag}${crateTag}`,
           );
         }
       }

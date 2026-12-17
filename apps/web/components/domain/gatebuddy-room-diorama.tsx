@@ -31,6 +31,10 @@ import {
   ROOM_MUSIC_STATE_EVENT,
   type RoomMusicStateEventDetail,
 } from "@/lib/domain/room-music-history";
+import {
+  ROOM_WEATHER_EVENT,
+  type RoomWeatherEventDetail,
+} from "@/lib/domain/evening-clutch-engine";
 import { cn } from "@/lib/utils";
 
 type WeatherMode = "sunset" | "rain" | "snow" | "galaxy";
@@ -1990,9 +1994,22 @@ export function GateBuddyRoomDiorama({
       if (buddyHits.length > 0) {
         buddyState.hop = 1.0;
         onInteractRef.current?.();
+        const isEvening = new Date().getHours() >= 19;
         const msgs = isViRef.current
-          ? ["Hehe! Cố lên nhé, xong việc rồi đi tập tạ!", "Mình đang canh góc học 2 màn hình cho bạn đây!", "Chạm vào sàn để gọi mình đi dạo nha ✨"]
-          : ["Hehe! Let's crush today's goals!", "Guarding your dual-screen desk!", "Click the floor to walk with me ✨"];
+          ? isEvening
+            ? [
+                "Chốt nốt 1 việc nhỏ 2 phút thôi, rồi tối nay quẩy thoải mái không áy náy! 🔥",
+                "Đêm rồi nhưng bật Nước Rút ×1.5 lên là xong trong chớp mắt! ✨",
+                "Hehe! Bật nhạc Lofi rồi làm nốt với mình nha 🎧",
+              ]
+            : ["Hehe! Cố lên nhé, xong việc rồi đi tập tạ!", "Mình đang canh góc học 2 màn hình cho bạn đây!", "Chạm vào sàn để gọi mình đi dạo nha ✨"]
+          : isEvening
+            ? [
+                "Just 1 tiny 2-min step, then guilt-free night time! 🔥",
+                "Evening Clutch ×1.5 is ready — let's finish strong! ✨",
+                "Turn on Lofi beats and crush the last task with me 🎧",
+              ]
+            : ["Hehe! Let's crush today's goals!", "Guarding your dual-screen desk!", "Click the floor to walk with me ✨"];
         const picked = msgs[Math.floor(Math.random() * msgs.length)];
         if (picked) showSpeech(picked);
         return;
@@ -2362,6 +2379,17 @@ export function GateBuddyRoomDiorama({
     const onFsChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
+
+  useEffect(() => {
+    const onWeatherChange = (e: Event) => {
+      const detail = (e as CustomEvent<RoomWeatherEventDetail>).detail;
+      if (detail?.weather) {
+        setWeather(detail.weather);
+      }
+    };
+    window.addEventListener(ROOM_WEATHER_EVENT, onWeatherChange);
+    return () => window.removeEventListener(ROOM_WEATHER_EVENT, onWeatherChange);
   }, []);
 
   const bgTheme = WEATHER_THEMES[weather];
