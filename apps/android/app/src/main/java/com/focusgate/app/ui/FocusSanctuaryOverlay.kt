@@ -139,8 +139,9 @@ fun FocusSanctuaryOverlay(
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var breathingMode by remember { mutableStateOf(false) }
     var flipClockMode by remember { mutableStateOf(false) }
-    var breakMode by remember { mutableStateOf(false) }
-    var breakEndsAtMs by remember { mutableLongStateOf(0L) }
+    val savedBreakEndsAt = remember(context) { AgentPreferences.getBreakEndsAtMs(context) }
+    var breakEndsAtMs by remember { mutableLongStateOf(if (savedBreakEndsAt > System.currentTimeMillis()) savedBreakEndsAt else 0L) }
+    var breakMode by remember { mutableStateOf(savedBreakEndsAt > System.currentTimeMillis()) }
     var dndActive by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
@@ -533,9 +534,41 @@ fun FocusSanctuaryOverlay(
                                 if (breakMode) {
                                     breakMode = false
                                     breakEndsAtMs = 0L
+                                    AgentPreferences.setBreakEndsAtMs(context, 0L)
+                                    AgentPreferences.setActiveFocusRunning(context, true)
+                                    com.focusgate.app.util.Notifications.showLiveFocusNotification(
+                                        context = context,
+                                        taskTitle = taskTitle,
+                                        endsAtEpochMs = endsAtEpochMs,
+                                        isPaused = false,
+                                    )
+                                    FocusGateWidgetProvider.updateAll(context)
+                                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                        runCatching {
+                                            com.focusgate.app.util.PlanSyncManager.updateActiveRemoteFocusSession(context, "resume")
+                                        }
+                                    }
                                 } else {
+                                    val newBreakEnds = System.currentTimeMillis() + 5 * 60_000L
                                     breakMode = true
-                                    breakEndsAtMs = System.currentTimeMillis() + 5 * 60_000L
+                                    breakEndsAtMs = newBreakEnds
+                                    liftedWasTriggered = false
+                                    liftedGraceLeft = 0
+                                    AgentPreferences.setBreakEndsAtMs(context, newBreakEnds)
+                                    AgentPreferences.setActiveFocusRunning(context, false)
+                                    AgentPreferences.setFlipFocusSessionActive(context, false)
+                                    com.focusgate.app.util.Notifications.showLiveFocusNotification(
+                                        context = context,
+                                        taskTitle = if (isVi) "☕ Đang nghỉ 5 phút (Ngửa máy)" else "☕ 5-Min Break (Face-Up)",
+                                        endsAtEpochMs = newBreakEnds,
+                                        isPaused = false,
+                                    )
+                                    FocusGateWidgetProvider.updateAll(context)
+                                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                                        runCatching {
+                                            com.focusgate.app.util.PlanSyncManager.updateActiveRemoteFocusSession(context, "pause")
+                                        }
+                                    }
                                 }
                             },
                             modifier = Modifier
