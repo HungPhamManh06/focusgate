@@ -202,6 +202,8 @@ fun HomeScreen(
         }
     }
     var showChillSheet by remember { mutableStateOf(false) }
+    var showLuckyDiceSheet by remember { mutableStateOf(false) }
+    var coinsRefreshTick by remember { mutableIntStateOf(0) }
     var showThemePickerSheet by remember { mutableStateOf(false) }
     var showLockScreenThemeSheet by remember { mutableStateOf(false) }
     var showAiSheet by remember { mutableStateOf(false) }
@@ -912,6 +914,22 @@ fun HomeScreen(
         }
     }
 
+    if (showLuckyDiceSheet) {
+        ModalBottomSheet(onDismissRequest = {
+            showLuckyDiceSheet = false
+            coinsRefreshTick += 1
+        }) {
+            LuckyDiceSheetContent(
+                isVi = isVi,
+                onCoinsChanged = { coinsRefreshTick += 1 },
+                onDismiss = {
+                    showLuckyDiceSheet = false
+                    coinsRefreshTick += 1
+                },
+            )
+        }
+    }
+
     if (showScratchpadSheet) {
         ModalBottomSheet(onDismissRequest = { showScratchpadSheet = false }) {
             ScratchpadSheetContent(
@@ -1511,7 +1529,7 @@ fun HomeScreen(
                     )
                     // FocusGate v90.0: Personal Game Loop Strip (Daily Supply Chest + 5m Quick Play + Coins/Combo)
                     val todayKey = remember { java.time.LocalDate.now().toString() }
-                    var sanctuaryCoins by remember { mutableIntStateOf(AgentPreferences.getSanctuaryCoins(context)) }
+                    var sanctuaryCoins by remember(coinsRefreshTick) { mutableIntStateOf(AgentPreferences.getSanctuaryCoins(context)) }
                     var dailyCombo by remember { mutableIntStateOf(AgentPreferences.getDailyComboCount(context, todayKey)) }
                     var chestClaimedToday by remember { mutableStateOf(AgentPreferences.isDailyChestClaimedToday(context, todayKey)) }
                     var gameFeedback by remember { mutableStateOf<String?>(null) }
@@ -1620,6 +1638,32 @@ fun HomeScreen(
                                     maxLines = 1,
                                 )
                             }
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showLuckyDiceSheet = true
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = if (isVi) "🎲 Xúc Xắc May Rủi (Tài Xỉu · ×2 xu)" else "🎲 Lucky Dice (Tài Xỉu · ×2 coins)",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = if (isVi) {
+                                    "🔄 Xu chỉ đồng bộ giữa web trong WebView và app này trên cùng điện thoại. Không đồng bộ giữa các thiết bị."
+                                } else {
+                                    "🔄 Coins sync only between the web page inside the app (WebView) and this app on the same phone. They do not sync across devices."
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                lineHeight = 14.sp,
+                            )
                         }
                     }
 

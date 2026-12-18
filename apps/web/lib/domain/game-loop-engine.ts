@@ -1,3 +1,11 @@
+declare global {
+  interface Window {
+    FocusGateNative?: {
+      onCoinsChanged?: (coins: number) => void;
+    };
+  }
+}
+
 export const GAME_LOOP_STORAGE_KEY = "focusgate:game-loop:v1";
 export const GAME_LOOP_UPDATED_EVENT = "focusgate:game-loop-updated";
 export const GAME_ACTION_EVENT = "focusgate:game-action-event";
@@ -967,6 +975,8 @@ export function saveGameLoopState(next: GameLoopState): void {
   try {
     window.localStorage.setItem(GAME_LOOP_STORAGE_KEY, JSON.stringify(next));
     window.dispatchEvent(new CustomEvent(GAME_LOOP_UPDATED_EVENT, { detail: next }));
+    // Android WebView bridge: mirror the room wallet to native coins.
+    window.FocusGateNative?.onCoinsChanged?.(next.coins);
   } catch {
     // ignore storage errors
   }

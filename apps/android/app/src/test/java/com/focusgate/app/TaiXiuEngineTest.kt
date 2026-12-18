@@ -1,0 +1,105 @@
+package com.focusgate.app
+
+import com.focusgate.app.util.TaiXiuDice
+import com.focusgate.app.util.TaiXiuEngine
+import com.focusgate.app.util.TaiXiuHistoryEntry
+import com.focusgate.app.util.TaiXiuOutcome
+import com.focusgate.app.util.TaiXiuSide
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TaiXiuEngineTest {
+
+    private fun seq(vararg values: Double): () -> Double {
+        var index = 0
+        return { values[index++] }
+    }
+
+    @Test
+    fun classifiesSumsBetweenXiuAndTai() {
+        for (sum in 3..10) assertEquals(TaiXiuSide.XIU, TaiXiuEngine.classify(sum))
+        for (sum in 11..18) assertEquals(TaiXiuSide.TAI, TaiXiuEngine.classify(sum))
+        assertEquals(TaiXiuSide.XIU, TaiXiuEngine.classify(10))
+        assertEquals(TaiXiuSide.TAI, TaiXiuEngine.classify(11))
+    }
+
+    @Test
+    fun rollsDiceInsideOneToSixWithRngEdges() {
+        assertEquals(TaiXiuDice(1, 1, 1), TaiXiuEngine.rollDice { 0.0 })
+        assertEquals(TaiXiuDice(6, 6, 6), TaiXiuEngine.rollDice { 0.999999 })
+        val dice = TaiXiuEngine.rollDice(seq((2 - 1) / 6.0 + 0.01, (4 - 1) / 6.0 + 0.01, (6 - 1) / 6.0 + 0.01))
+        assertEquals(TaiXiuDice(2, 4, 6), dice)
+        assertEquals(12, dice.sum)
+    }
+
+    @Test
+    fun paysDoubleOnWinAndTakesStakeOnLoss() {
+        val win = TaiXiuEngine.settle(100, TaiXiuSide.XIU, 25, TaiXiuDice(3, 3, 3))
+        assertTrue(win is TaiXiuOutcome.Settled)
+        win as TaiXiuOutcome.Settled
+        assertEquals(125, win.coinsAfter)
+        assertEquals(9, win.round.sum)
+        assertEquals(TaiXiuSide.XIU, win.round.result)
+        assertTrue(win.round.won)
+        assertEquals(50, win.round.payout)
+        assertEquals(25, win.round.net)
+
+        val lose = TaiXiuEngine.settle(100, TaiXiuSide.XIU, 25, TaiXiuDice(6, 6, 6))
+        lose as TaiXiuOutcome.Settled
+        assertEquals(75, lose.coinsAfter)
+        assertEquals(18, lose.round.sum)
+        assertFalse(lose.round.won)
+        assertEquals(0, lose.round.payout)
+        assertEquals(-25, lose.round.net)
+    }
+
+    @Test
+    fun rejectsInvalidAndUnaffordableBets() {
+        assertEquals(
+            TaiXiuOutcome.Rejected("invalid"),
+            TaiXiuEngine.settle(10, TaiXiuSide.TAI, 0, TaiXiuDice(6, 6, 6)),
+        )
+        assertEquals(
+            TaiXiuOutcome.Rejected("invalid"),
+            TaiXiuEngine.settle(10, TaiXiuSide.TAI, -5, TaiXiuDice(6, 6, 6)),
+        )
+        assertEquals(
+            TaiXiuOutcome.Rejected("insufficient"),
+            TaiXiuEngine.settle(10, TaiXiuSide.TAI, 11, TaiXiuDice(6, 6, 6)),
+        )
+    }
+
+    @Test
+    fun acceptsAllInAndSmallestStake() {
+        val allIn = TaiXiuEngine.settle(25, TaiXiuSide.TAI, 25, TaiXiuDice(6, 6, 6)) as TaiXiuOutcome.Settled
+        assertEquals(50, allIn.coinsAfter)
+        val penny = TaiXiuEngine.settle(25, TaiXiuSide.XIU, 1, TaiXiuDice(1, 1, 1)) as TaiXiuOutcome.Settled
+        assertEquals(26, penny.coinsAfter)
+    }
+
+    @Test
+    fun historyRoundTripsAndCapsAtLimit() {
+        var list = emptyList<TaiXiuHistoryEntry>()
+        for (i in 0 until TaiXiuEngine.HISTORY_LIMIT + 4) {
+            list = TaiXiuEngine.prependHistory(
+                list,
+                TaiXiuHistoryEntry(
+                    id = "h-$i",
+                    sum = if (i % 2 == 1) 12 else 8,
+                    result = if (i % 2 == 1) TaiXiuSide.TAI else TaiXiuSide.XIU,
+                    atMs = i.toLong(),
+                ),
+            )
+        }
+        assertEquals(TaiXiuEngine.HISTORY_LIMIT, list.size)
+        assertEquals("h-${TaiXiuEngine.HISTORY_LIMIT + 3}", list.first().id)
+        val raw = TaiXiuEngine.serializeHistory(list)
+        val parsed = TaiXiuEngine.parseHistory(raw)
+        assertEquals(TaiXiuEngine.HISTORY_LIMIT, parsed.size)
+        assertEquals(list.first(), parsed.first())
+        assertEquals(list.last(), parsed.last())
+        assertTrue(TaiXiuEngine.parseHistory("bad|line").isEmpty())
+    }
+}

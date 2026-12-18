@@ -1,7 +1,9 @@
 package com.focusgate.app.ui
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -39,6 +41,60 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.focusgate.app.util.AgentPreferences
+
+private const val GAME_LOOP_STORAGE_KEY = "focusgate:game-loop:v1"
+
+/** Two-way wallet bridge between the web game loop and native Android coins. */
+private class WebCoinsBridge(
+    private val context: Context,
+    private val webView: WebView,
+) {
+    @JavascriptInterface
+    fun onCoinsChanged(coins: Int) {
+        if (coins < 0) return
+        webView.post {
+            AgentPreferences.setSanctuaryCoinsFromWeb(context, coins)
+        }
+    }
+
+    @JavascriptInterface
+    fun onWebCoinsReady(coins: Int) {
+        webView.post {
+            val nativeDirty = AgentPreferences.consumeNativeCoinsDirty(context)
+            if (coins >= 0 && !nativeDirty) {
+                AgentPreferences.setSanctuaryCoinsFromWeb(context, coins)
+            } else {
+                pushNativeCoins()
+            }
+        }
+    }
+
+    fun pushNativeCoins() {
+        val nativeCoins = AgentPreferences.getSanctuaryCoins(context)
+        val js = "(function(){try{" +
+            "var k='$GAME_LOOP_STORAGE_KEY';" +
+            "var raw=localStorage.getItem(k);" +
+            "var s=raw?JSON.parse(raw):{};" +
+            "if(!s||typeof s!=='object'){s={};}" +
+            "if(s.coins!==$nativeCoins){" +
+            "s.coins=$nativeCoins;" +
+            "localStorage.setItem(k,JSON.stringify(s));" +
+            "window.dispatchEvent(new CustomEvent('focusgate:game-loop-updated',{detail:s}));" +
+            "}" +
+            "}catch(e){}})();"
+        webView.evaluateJavascript(js, null)
+    }
+
+    companion object {
+        fun pageReadyScript(): String =
+            "(function(){try{" +
+                "var raw=localStorage.getItem('$GAME_LOOP_STORAGE_KEY');" +
+                "if(raw){var s=JSON.parse(raw);" +
+                "if(s&&typeof s.coins==='number'){window.FocusGateNative.onWebCoinsReady(s.coins);return;}}" +
+                "window.FocusGateNative.onWebCoinsReady(-1);" +
+                "}catch(e){try{window.FocusGateNative.onWebCoinsReady(-1);}catch(_){}}})();"
+    }
+}
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -185,6 +241,16 @@ fun WebDashboardScreen(
                 }
             }
         }
+        Text(
+            text = if (isVi) {
+                "↔ Xu game chỉ đồng bộ giữa trang web này (trong WebView) và app trên cùng điện thoại; không đồng bộ giữa các thiết bị."
+            } else {
+                "↔ Game coins only sync between this web page (in the WebView) and the app on the same phone; they do not sync across devices."
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+        )
         if (progress in 1..99) {
             LinearProgressIndicator(
                 progress = { progress / 100f },
@@ -218,6 +284,7 @@ fun WebDashboardScreen(
                                 super.onPageFinished(view, url)
                                 canGoBack = view?.canGoBack() == true
                                 if (url != null) currentUrl = url
+                                view?.evaluateJavascript(WebCoinsBridge.pageReadyScript(), null)
                             }
                         }
                         webChromeClient = object : WebChromeClient() {
@@ -225,6 +292,10 @@ fun WebDashboardScreen(
                                 progress = newProgress
                             }
                         }
+                        addJavascriptInterface(
+                            WebCoinsBridge(ctx.applicationContext, this),
+                            "FocusGateNative",
+                        )
                         loadUrl(currentUrl)
                         webViewRef = this
                     }

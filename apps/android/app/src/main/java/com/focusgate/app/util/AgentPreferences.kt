@@ -410,8 +410,41 @@ object AgentPreferences {
 
     fun addSanctuaryCoins(context: Context, amount: Int): Int {
         val next = (getSanctuaryCoins(context) + amount).coerceAtLeast(0)
-        prefs(context).edit().putInt("game_sanctuary_coins", next).apply()
+        prefs(context).edit()
+            .putInt("game_sanctuary_coins", next)
+            .putBoolean("game_coins_native_dirty", true)
+            .apply()
         return next
+    }
+
+    /** Absolute wallet write made by a native screen (e.g. Lucky Dice). */
+    fun setSanctuaryCoinsFromNative(context: Context, coins: Int): Int {
+        val next = coins.coerceAtLeast(0)
+        prefs(context).edit()
+            .putInt("game_sanctuary_coins", next)
+            .putBoolean("game_coins_native_dirty", true)
+            .apply()
+        return next
+    }
+
+    /** Absolute wallet write coming from the web game loop state in the WebView. */
+    fun setSanctuaryCoinsFromWeb(context: Context, coins: Int): Int {
+        val next = coins.coerceAtLeast(0)
+        prefs(context).edit()
+            .putInt("game_sanctuary_coins", next)
+            .putBoolean("game_coins_native_dirty", false)
+            .apply()
+        return next
+    }
+
+    /** True once if native coins changed after the last web sync. */
+    fun consumeNativeCoinsDirty(context: Context): Boolean {
+        val p = prefs(context)
+        val dirty = p.getBoolean("game_coins_native_dirty", false)
+        if (dirty) {
+            p.edit().putBoolean("game_coins_native_dirty", false).apply()
+        }
+        return dirty
     }
 
     fun getDailyChestDay(context: Context): Int =

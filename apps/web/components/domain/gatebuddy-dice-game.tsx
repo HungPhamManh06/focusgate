@@ -1384,8 +1384,8 @@ export function GateBuddyDiceGame({
           {activeDrawer === "rules" ? (
             <p className="mt-2 leading-relaxed text-[#dfd0b4]">
               {isVi
-                ? "Bấm “LẮC XÚC XẮC” (hoặc chạm vào đĩa tròn ở giữa): 3 viên xúc xắc đỏ sẽ đổ thẳng từ trên xuống đĩa, bát úp từ trên xuống đậy kín trong 15 giây. Sau khi mở cửa cược, chọn TÀI (11–18) hoặc XỈU (3–10), chọn chip xu và bấm ĐẶT CƯỢC để mở bát. Đoán đúng nhân đôi (×2) tiền cược bằng xu phòng GateBuddy."
-                : "Click Roll (or tap the dish): 3 red dice pour straight down from above, the top-down bowl covers them for 15s. Once betting opens, pick TÀI (11–18) or XỈU (3–10), choose your chips, and press Place Bet to lift the bowl and double your stake."}
+                ? "Bấm “LẮC XÚC XẮC” (hoặc chạm vào đĩa tròn ở giữa): 3 viên xúc xắc đỏ sẽ đổ thẳng từ trên xuống đĩa, bát úp từ trên xuống đậy kín trong 15 giây. Sau khi mở cửa cược, chọn TÀI (11–18) hoặc XỈU (3–10), chọn chip xu và bấm ĐẶT CƯỢC để mở bát. Đoán đúng nhân đôi (×2) tiền cược bằng xu phòng GateBuddy. Xu được lưu trong trình duyệt này. Trên Android, web trong WebView đồng bộ xu với app trên cùng điện thoại; xu không đồng bộ giữa các thiết bị."
+                : "Click Roll (or tap the dish): 3 red dice pour straight down from above, the top-down bowl covers them for 15s. Once betting opens, pick TÀI (11–18) or XỈU (3–10), choose your chips, and press Place Bet to lift the bowl and double your stake. Coins are stored in this browser. On Android, the web page in the WebView syncs coins with the app on the same phone; coins do not sync across devices."}
             </p>
           ) : null}
 
