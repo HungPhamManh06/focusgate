@@ -33,8 +33,11 @@ import {
 import {
   appendTaiXiuHistory,
   loadTaiXiuHistory,
+  nextTaiXiuRoundSequence,
+  peekTaiXiuRoundSequence,
   rollTaiXiuDice,
   settleTaiXiuBet,
+  settleTaiXiuServerRound,
   TAI_XIU_MIN_BET,
   type DieValue,
   type TaiXiuBetOutcome,
@@ -306,6 +309,7 @@ export function GateBuddyDiceGame({
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [roundDice, setRoundDice] = useState<TaiXiuDice>([6, 5, 3]);
+  const [roundNumber, setRoundNumber] = useState(() => peekTaiXiuRoundSequence());
   const [roundKey, setRoundKey] = useState(0);
   const [countdown, setCountdown] = useState(SUSPENSE_SECONDS);
   const [result, setResult] = useState<TaiXiuResolved | null>(null);
@@ -492,6 +496,7 @@ export function GateBuddyDiceGame({
     setIsFlingingBowl(false);
     updateBowl({ x: 0, y: 0 });
     setRoundDice(rollTaiXiuDice());
+    setRoundNumber(nextTaiXiuRoundSequence());
     setResult(null);
     setSelectedSide(null);
     pendingFromServerRef.current = false;
@@ -646,21 +651,26 @@ export function GateBuddyDiceGame({
         return;
       }
 
-      const serverState: GameLoopState = {
-        ...latestStateRef.current,
-        coins: res.balance,
-      };
-      const round: TaiXiuResolved = {
-        stake: res.stake,
-        dice: res.dice as unknown as TaiXiuDice,
-        sum: res.total,
-        result: res.result,
-        side,
-        won: res.won,
-        payout: res.payout,
-        net: res.net,
-      };
-      applyPendingGuess({ ok: true, state: serverState, round }, side, true);
+      // The faces returned by the server are the round. Everything the player sees
+      // (sum, Tài/Xỉu, win, payout) is recomputed from them, so the dice under the
+      // bowl always add up to the headline result and to the coin change.
+      const settlement = settleTaiXiuServerRound(res.balance, side, parsedBet, res.dice);
+      if (!settlement) {
+        // Broken payload: never show a made-up round, just re-read the wallet.
+        const wallet = await fetchCoinWallet();
+        if (wallet) {
+          const current = latestStateRef.current;
+          if (wallet.balance !== current.coins) {
+            const next = { ...current, coins: wallet.balance };
+            saveGameLoopState(next);
+            onStateChange(next);
+          }
+        }
+        return;
+      }
+      const serverState: GameLoopState = { ...latestStateRef.current, coins: settlement.coins };
+      setRoundDice(settlement.round.dice);
+      applyPendingGuess({ ok: true, state: serverState, round: settlement.round }, side, true);
     } catch {
       setServerWallet(false);
       applyPendingGuess(localOutcome, side);
@@ -824,7 +834,7 @@ export function GateBuddyDiceGame({
 
   const taiCount = history.filter((entry) => entry.result === "tai").length;
   const xiuCount = history.length - taiCount;
-  const roundDisplayId = `#${BASE_ROUND_ID + history.length + session.rounds}`;
+  const roundDisplayId = `#${BASE_ROUND_ID + roundNumber}`;
   const roadBeads = history.slice(0, 18).reverse();
 
   const centerPlaqueText = (() => {
@@ -1078,8 +1088,8 @@ export function GateBuddyDiceGame({
                   >
                     {phase === "result" && result?.side === "tai"
                       ? result.won
-                        ? `+${result.payout} 🪙`
-                        : `-${result.stake} 🪙`
+                        ? `+${result.net} 🪙`
+                        : `${result.net} 🪙`
                       : selectedSide === "tai" && Number.isFinite(parsedBet)
                         ? `${parsedBet} 🪙`
                         : "0 🪙"}
@@ -1317,8 +1327,8 @@ export function GateBuddyDiceGame({
                   >
                     {phase === "result" && result?.side === "xiu"
                       ? result.won
-                        ? `+${result.payout} 🪙`
-                        : `-${result.stake} 🪙`
+                        ? `+${result.net} 🪙`
+                        : `${result.net} 🪙`
                       : selectedSide === "xiu" && Number.isFinite(parsedBet)
                         ? `${parsedBet} 🪙`
                         : "0 🪙"}

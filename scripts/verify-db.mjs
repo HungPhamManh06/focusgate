@@ -61,6 +61,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000033_season_recap_avatar_frames.sql",
   "supabase/migrations/20260101000034_coin_wallet.sql",
   "supabase/migrations/20260101000035_coin_wallet_rewards_sync.sql",
+  "supabase/migrations/20260101000036_tai_xiu_dice_integrity.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -4224,6 +4225,118 @@ await asUser(USER_A, async () => {
     "select public.rpc_coin_claim_activity('quick_play', 'qp-1', 'verify-qp-1', null) as r",
   );
   check("coin activity: idempotency prevents duplicate award", actDup.rows[0]?.r?.applied === false && actDup.rows[0]?.r?.balance === 35);
+});
+
+// Tài Xỉu dice integrity (0036): the three faces are the round. The stored total, the
+// side and the payout must all derive from them, or the player sees one outcome in the
+// dish and is paid for another.
+const diceRound = await asUser(USER_A, async () => {
+  const started = await db.query("select public.rpc_tai_xiu_start() as r");
+  const roundId = started.rows[0]?.r?.roundId;
+  const stored = await db.query(
+    "select dice, total, result from public.tai_xiu_rounds where id = $1",
+    [roundId],
+  );
+  const row = stored.rows[0] ?? {};
+  const faces = Array.isArray(row.dice) ? row.dice : [];
+  const faceSum = faces.reduce((total, die) => total + die, 0);
+  check("tai xiu: a round starts with three dice", typeof roundId === "string");
+  check(
+    "tai xiu: every stored face is a real die face",
+    faces.length === 3 && faces.every((die) => die >= 1 && die <= 6),
+    JSON.stringify(faces),
+  );
+  check(
+    "tai xiu: the stored total equals the sum of the faces",
+    row.total === faceSum,
+    `total=${row.total} faces=${JSON.stringify(faces)}`,
+  );
+  check(
+    "tai xiu: the stored side follows the total",
+    row.result === (faceSum >= 11 ? "tai" : "xiu"),
+    `${row.result} / ${faceSum}`,
+  );
+  return { roundId, faces, faceSum, result: row.result };
+});
+
+await asSuperuser(async () => {
+  await expectError(
+    "tai xiu: a stored side cannot contradict its own dice",
+    () =>
+      db.query(
+        "update public.tai_xiu_rounds set result = case when result = 'tai' then 'xiu' else 'tai' end where id = $1",
+        [diceRound.roundId],
+      ),
+    "check constraint",
+  );
+  await expectError(
+    "tai xiu: a stored total cannot contradict its own dice",
+    () => db.query("update public.tai_xiu_rounds set total = total + 1 where id = $1", [diceRound.roundId]),
+    "check constraint",
+  );
+  await expectError(
+    "tai xiu: an impossible face is rejected",
+    () =>
+      db.query(
+        "update public.tai_xiu_rounds set dice = array[7,1,1]::smallint[], total = 9 where id = $1",
+        [diceRound.roundId],
+      ),
+    "check constraint",
+  );
+  // Past the 15s lock so the round can be settled.
+  await db.query("update public.tai_xiu_rounds set opens_at = now() - interval '1 second' where id = $1", [
+    diceRound.roundId,
+  ]);
+});
+
+const afterWin = await asUser(USER_A, async () => {
+  const before = await db.query("select public.rpc_coin_wallet_get() as r");
+  const wonBet = await db.query("select public.rpc_tai_xiu_bet($1, $2, 1, 'verify-tx-win') as r", [
+    diceRound.roundId,
+    diceRound.result,
+  ]);
+  const won = wonBet.rows[0]?.r ?? {};
+  check(
+    "tai xiu: the winning side is paid from the faces",
+    won.total === diceRound.faceSum &&
+      won.result === diceRound.result &&
+      won.won === true &&
+      won.payout === 2 &&
+      won.net === 1,
+    JSON.stringify(won),
+  );
+  check(
+    "tai xiu: the wallet moves by the net amount",
+    won.balance === before.rows[0]?.r?.balance + 1,
+    `balance=${won.balance} before=${before.rows[0]?.r?.balance}`,
+  );
+  return won.balance;
+});
+
+const secondDice = await asUser(USER_A, async () => {
+  const second = await db.query("select public.rpc_tai_xiu_start() as r");
+  const id = second.rows[0]?.r?.roundId;
+  const row = await db.query("select result from public.tai_xiu_rounds where id = $1", [id]);
+  return { id, losingSide: row.rows[0]?.result === "tai" ? "xiu" : "tai" };
+});
+
+await asSuperuser(() =>
+  db.query("update public.tai_xiu_rounds set opens_at = now() - interval '1 second' where id = $1", [
+    secondDice.id,
+  ]),
+);
+
+await asUser(USER_A, async () => {
+  const lostBet = await db.query("select public.rpc_tai_xiu_bet($1, $2, 5, 'verify-tx-loss') as r", [
+    secondDice.id,
+    secondDice.losingSide,
+  ]);
+  const lost = lostBet.rows[0]?.r ?? {};
+  check(
+    "tai xiu: the wrong side loses exactly the stake",
+    lost.won === false && lost.payout === 0 && lost.net === -5 && lost.balance === afterWin - 5,
+    JSON.stringify(lost),
+  );
 });
 
 await db.close();

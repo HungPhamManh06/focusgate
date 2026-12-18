@@ -7,6 +7,7 @@ import com.focusgate.app.util.TaiXiuOutcome
 import com.focusgate.app.util.TaiXiuSide
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,6 +33,57 @@ class TaiXiuEngineTest {
         val dice = TaiXiuEngine.rollDice(seq((2 - 1) / 6.0 + 0.01, (4 - 1) / 6.0 + 0.01, (6 - 1) / 6.0 + 0.01))
         assertEquals(TaiXiuDice(2, 4, 6), dice)
         assertEquals(12, dice.sum)
+    }
+
+    @Test
+    fun settlesAServerRoundFromTheFacesItReturns() {
+        // 6 + 1 + 4 = 11 -> Tai. A round settled with these faces can never be shown as
+        // "Xiu 10", which is what the bowl used to reveal while paying out a loss.
+        val win = TaiXiuEngine.settleServerRound(140, TaiXiuSide.TAI, 10, TaiXiuDice(6, 1, 4))
+        assertTrue(win is TaiXiuOutcome.Settled)
+        win as TaiXiuOutcome.Settled
+        assertEquals(11, win.round.sum)
+        assertEquals(TaiXiuSide.TAI, win.round.result)
+        assertTrue(win.round.won)
+        assertEquals(20, win.round.payout)
+        assertEquals(10, win.round.net)
+        assertEquals(140, win.coinsAfter)
+
+        val loss = TaiXiuEngine.settleServerRound(140, TaiXiuSide.TAI, 10, TaiXiuDice(3, 4, 3))
+        assertTrue(loss is TaiXiuOutcome.Settled)
+        loss as TaiXiuOutcome.Settled
+        assertEquals(10, loss.round.sum)
+        assertEquals(TaiXiuSide.XIU, loss.round.result)
+        assertFalse(loss.round.won)
+        assertEquals(0, loss.round.payout)
+        assertEquals(-10, loss.round.net)
+        // The wallet always keeps the balance the server reported.
+        assertEquals(140, loss.coinsAfter)
+    }
+
+    @Test
+    fun refusesImpossibleDice() {
+        assertEquals(
+            TaiXiuOutcome.Rejected("invalid_dice"),
+            TaiXiuEngine.settle(100, TaiXiuSide.TAI, 10, TaiXiuDice(0, 5, 5)),
+        )
+        assertEquals(
+            TaiXiuOutcome.Rejected("invalid_dice"),
+            TaiXiuEngine.settle(100, TaiXiuSide.TAI, 10, TaiXiuDice(7, 1, 1)),
+        )
+        assertEquals(
+            TaiXiuOutcome.Rejected("invalid_dice"),
+            TaiXiuEngine.settleServerRound(100, TaiXiuSide.TAI, 10, TaiXiuDice(6, 1, 7)),
+        )
+
+        assertEquals(TaiXiuDice(6, 1, 4), TaiXiuEngine.sanitizeDice(listOf(6, 1, 4)))
+        assertNull(TaiXiuEngine.sanitizeDice(listOf(1, 2)))
+        assertNull(TaiXiuEngine.sanitizeDice(listOf(6, 0, 4)))
+        assertNull(TaiXiuEngine.sanitizeDice(listOf(6, 1, 7)))
+        assertNull(TaiXiuEngine.sanitizeDice(null))
+
+        assertTrue(TaiXiuDice(6, 1, 4).isValid)
+        assertFalse(TaiXiuDice(6, 1, 0).isValid)
     }
 
     @Test
@@ -101,5 +153,9 @@ class TaiXiuEngineTest {
         assertEquals(list.first(), parsed.first())
         assertEquals(list.last(), parsed.last())
         assertTrue(TaiXiuEngine.parseHistory("bad|line").isEmpty())
+        // 11 is Tài and 10 is Xỉu: a row whose side disagrees with its sum is dropped.
+        assertTrue(TaiXiuEngine.parseHistory("ok-11|11|t|1").isNotEmpty())
+        assertTrue(TaiXiuEngine.parseHistory("bad-11|11|x|1").isEmpty())
+        assertTrue(TaiXiuEngine.parseHistory("bad-10|10|t|1").isEmpty())
     }
 }
