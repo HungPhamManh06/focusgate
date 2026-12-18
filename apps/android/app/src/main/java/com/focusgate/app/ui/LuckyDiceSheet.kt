@@ -602,7 +602,9 @@ fun LuckyDiceSheetContent(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .graphicsLayer {
-                                    translationY = (10f + 16f * coinDeltaProgress.value) * density
+                                    // `density` here is the LocalDensity object captured above (it shadows
+                                    // GraphicsLayerScope.density), so ask the scope for the float scale.
+                                    translationY = (10f + 16f * coinDeltaProgress.value) * this.density
                                     alpha = (1f - coinDeltaProgress.value).coerceIn(0f, 1f)
                                 },
                         )
