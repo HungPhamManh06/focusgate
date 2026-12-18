@@ -561,17 +561,42 @@ fun LuckyDiceSheetContent(
                 .padding(horizontal = 12.dp, vertical = 2.dp),
         )
 
+        val signedInEmail = AgentPreferences.getUserEmail(context)
+        val hasToken = !AgentPreferences.getAccessToken(context).isNullOrBlank()
+        val syncErrorLabel = CoinWalletClient.lastSyncError
+        val syncStatusText = when {
+            !hasToken -> tr(
+                "⚠️ Not signed in — using local wallet on this phone.",
+                "⚠️ Chưa đăng nhập — đang dùng ví local trên điện thoại.",
+            )
+            useServer -> tr(
+                "☁️ Synced with server (${signedInEmail ?: "account"}) · shared with Web.",
+                "☁️ Đã đồng bộ Server (${signedInEmail ?: "tài khoản"}) · dùng chung với Web.",
+            )
+            else -> tr(
+                "⚠️ Server sync offline (${syncErrorLabel ?: "retrying..."}) — tap to retry.",
+                "⚠️ Chưa nối được Server (${syncErrorLabel ?: "đang thử lại..."}) — chạm để thử lại.",
+            )
+        }
         Text(
-            text = tr(
-                "🔄 Signed in: coins sync with your account on every device. Signed out: coins sync only between the web page in the WebView and this app on the same phone.",
-                "🔄 Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu chỉ đồng bộ giữa web trong WebView và app trên cùng điện thoại.",
-            ),
+            text = syncStatusText,
             fontSize = 9.sp,
             lineHeight = 12.sp,
-            color = Color(0xFFBFA780),
+            color = if (useServer) Color(0xFF86EFAC) else Color(0xFFFCD34D),
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(enabled = hasToken && !useServer) {
+                    scope.launch {
+                        val wallet = withContext(Dispatchers.IO) { CoinWalletClient.syncWallet(context) }
+                        if (wallet != null) {
+                            useServer = true
+                            val synced = AgentPreferences.setSanctuaryCoinsFromNative(context, wallet.balance)
+                            coins = synced
+                            onCoinsChanged(synced)
+                        }
+                    }
+                }
                 .padding(top = 6.dp, start = 4.dp, end = 4.dp),
         )
 

@@ -311,7 +311,7 @@ object PlanSyncManager {
         )
     }
 
-    private fun <T> withValidToken(context: Context, block: (String) -> T): T {
+    internal fun <T> withValidToken(context: Context, block: (String) -> T): T {
         val token = AgentPreferences.getAccessToken(context)
             ?: throw IllegalStateException("Please sign in first.")
         return try {

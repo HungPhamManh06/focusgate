@@ -1,6 +1,7 @@
 package com.focusgate.app.util
 
 import android.content.Context
+import com.focusgate.app.policy.UnauthorizedApiException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -44,6 +45,10 @@ object CoinWalletClient {
     @Volatile
     private var migratedThisSession = false
 
+    @Volatile
+    var lastSyncError: String? = null
+        private set
+
     private fun hasToken(context: Context): Boolean =
         !AgentPreferences.getAccessToken(context).isNullOrBlank()
 
@@ -53,33 +58,49 @@ object CoinWalletClient {
         path: String,
         body: String? = null,
     ): JSONObject? {
-        if (!hasToken(context)) return null
-        val token = AgentPreferences.getAccessToken(context) ?: return null
+        if (!hasToken(context)) {
+            lastSyncError = "not_signed_in"
+            return null
+        }
         val base = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
         return try {
-            val conn = (URL("$base$path").openConnection() as HttpURLConnection).apply {
-                requestMethod = method
-                connectTimeout = 10_000
-                readTimeout = 15_000
-                setRequestProperty("Authorization", "Bearer $token")
-                setRequestProperty("Accept", "application/json")
-                if (body != null) {
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json")
-                    outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            PlanSyncManager.withValidToken(context) { token ->
+                val conn = (URL("$base$path").openConnection() as HttpURLConnection).apply {
+                    requestMethod = method
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                    setRequestProperty("Authorization", "Bearer $token")
+                    setRequestProperty("Accept", "application/json")
+                    if (body != null) {
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                    }
+                }
+                try {
+                    val code = conn.responseCode
+                    if (code == 401) {
+                        lastSyncError = "HTTP 401"
+                        throw UnauthorizedApiException()
+                    }
+                    if (code !in 200..299) {
+                        val errText = runCatching { conn.errorStream?.bufferedReader()?.use { it.readText() } }.getOrNull().orEmpty()
+                        val errMsg = runCatching { JSONObject(errText).optString("error", "") }.getOrNull().orEmpty()
+                        lastSyncError = if (errMsg.isNotBlank()) "HTTP $code: $errMsg" else "HTTP $code"
+                        return@withValidToken null
+                    }
+                    val text = conn.inputStream.bufferedReader().use { it.readText() }
+                    lastSyncError = null
+                    if (text.isBlank()) null else JSONObject(text)
+                } finally {
+                    conn.disconnect()
                 }
             }
-            try {
-                val code = conn.responseCode
-                if (code !in 200..299) return null
-                val text = conn.inputStream.bufferedReader().use { it.readText() }
-                if (text.isBlank()) null else JSONObject(text)
-            } finally {
-                conn.disconnect()
-            }
         } catch (_: IOException) {
+            lastSyncError = "network_error"
             null
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            if (lastSyncError == null) lastSyncError = e.message ?: "sync_error"
             null
         }
     }
