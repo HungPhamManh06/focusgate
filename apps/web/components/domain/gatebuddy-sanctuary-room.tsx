@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Check, Gift, Music, Palette, ShoppingBag, Sparkles, Swords, Trees } from "lucide-react";
+import { Check, Dices, Gift, Music, Palette, ShoppingBag, Sparkles, Swords, Trees } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type RobotMood } from "@/components/ui/ai-robot-avatar";
 import {
@@ -24,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { GateBuddyDiceGame } from "./gatebuddy-dice-game";
 import { LootCrateModal } from "./loot-crate-modal";
 import { RoomMusicPlayer } from "./room-music-player";
 import { LootVaultPanel, SkillTreePanel, SoloLevelingStatsPanel } from "./rpg-progression-tabs";
@@ -58,7 +59,7 @@ export function GateBuddySanctuaryRoom({
   const isVi = useLocale() === "vi";
   const toast = useToast();
   const [state, setState] = useState<GameLoopState>(() => createDefaultGameLoopState());
-  const [activeTab, setActiveTab] = useState<"none" | "decor" | "music" | "stats" | "skills" | "vault">("none");
+  const [activeTab, setActiveTab] = useState<"none" | "decor" | "music" | "stats" | "skills" | "vault" | "dice">("none");
   const [openingCrate, setOpeningCrate] = useState<UnopenedLootCrate | null>(null);
   const [pettedMood, setPettedMood] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -216,6 +217,7 @@ export function GateBuddySanctuaryRoom({
               {(
                 [
                   { id: "decor", icon: ShoppingBag, vi: "Trang trí 3D", en: "3D Decor" },
+                  { id: "dice", icon: Dices, vi: "Xúc Xắc May Rủi", en: "Lucky Dice" },
                   { id: "music", icon: Music, vi: "Âm nhạc YouTube", en: "YouTube Music" },
                   { id: "stats", icon: Swords, vi: "Chỉ số RPG", en: "RPG Stats" },
                   {
@@ -392,7 +394,12 @@ export function GateBuddySanctuaryRoom({
           <SkillTreePanel state={state} isVi={isVi} onStateChange={setState} />
         ) : null}
 
-        {/* Tab 4: Loot Crates & 3D Exclusive Relics Vault */}
+        {/* Tab 4: Xúc Xắc May Rủi (Tài Xỉu) with room coins */}
+        {activeTab === "dice" ? (
+          <GateBuddyDiceGame state={state} isVi={isVi} onStateChange={setState} />
+        ) : null}
+
+        {/* Tab 5: Loot Crates & 3D Exclusive Relics Vault */}
         {activeTab === "vault" ? (
           <LootVaultPanel
             state={state}
