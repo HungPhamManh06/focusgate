@@ -28,6 +28,24 @@ export function sumTaiXiuDice(dice: readonly DieValue[]): number {
   return dice.reduce((total, die) => total + die, 0);
 }
 
+/** Every face must be a real die face (1..6) and there must be exactly three of them. */
+export function isValidTaiXiuDice(dice: unknown): dice is TaiXiuDice {
+  return (
+    Array.isArray(dice) &&
+    dice.length === 3 &&
+    dice.every((die) => typeof die === "number" && Number.isInteger(die) && die >= 1 && die <= 6)
+  );
+}
+
+/**
+ * Validates a dice payload (shared server, storage, URL) before it is drawn or summed.
+ * Anything else is rejected so impossible faces (0, 7) or a short array can never
+ * produce a total that disagrees with the dice on screen.
+ */
+export function sanitizeTaiXiuDice(raw: unknown): TaiXiuDice | null {
+  return isValidTaiXiuDice(raw) ? [raw[0], raw[1], raw[2]] : null;
+}
+
 export function classifyTaiXiu(sum: number): TaiXiuSide {
   return sum >= TAI_XIU_TAI_MIN_SUM ? "tai" : "xiu";
 }
@@ -76,6 +94,38 @@ export function settleTaiXiuBet(
   };
 }
 
+/** A bet the shared server already settled: the rebuilt round plus the server balance. */
+export interface TaiXiuServerSettlement {
+  round: TaiXiuResolved;
+  coins: number;
+}
+
+/**
+ * Rebuilds the round record of a bet the shared server has already settled, from the three
+ * faces it returned, against the balance it reports. The faces are the only source of truth:
+ * the sum, the side and the win are recomputed from them, so the dice revealed under the bowl
+ * can never disagree with the headline result or with the coin change.
+ * Returns null when the payload does not hold exactly three real faces.
+ */
+export function settleTaiXiuServerRound(
+  balance: number,
+  side: TaiXiuSide,
+  bet: number,
+  dice: unknown,
+): TaiXiuServerSettlement | null {
+  const faces = sanitizeTaiXiuDice(dice);
+  if (!faces) return null;
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet < TAI_XIU_MIN_BET) return null;
+  const sum = sumTaiXiuDice(faces);
+  const result = classifyTaiXiu(sum);
+  const won = result === side;
+  const payout = won ? bet * 2 : 0;
+  return {
+    coins: Math.max(0, Math.trunc(Number.isFinite(balance) ? balance : 0)),
+    round: { stake: bet, dice: faces, sum, result, side, won, payout, net: payout - bet },
+  };
+}
+
 export function resolveTaiXiuBet(
   state: GameLoopState,
   side: TaiXiuSide,
@@ -89,6 +139,32 @@ export function resolveTaiXiuBet(
     return { ok: false, reason: "insufficient", state };
   }
   return settleTaiXiuBet(state, side, bet, rollTaiXiuDice(rng));
+}
+
+export const TAI_XIU_ROUND_SEQ_KEY = "focusgate:tai-xiu-round-seq:v1";
+
+/** Sequence of the round currently on screen (1 for the very first round). */
+export function peekTaiXiuRoundSequence(): number {
+  if (typeof window === "undefined") return 1;
+  try {
+    const raw = Number(window.localStorage.getItem(TAI_XIU_ROUND_SEQ_KEY));
+    return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 1;
+  } catch {
+    return 1;
+  }
+}
+
+/** Claims the next round number; one call per round, so ids never skip or repeat. */
+export function nextTaiXiuRoundSequence(): number {
+  const next = peekTaiXiuRoundSequence() + 1;
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(TAI_XIU_ROUND_SEQ_KEY, String(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return next;
 }
 
 export const TAI_XIU_HISTORY_KEY = "focusgate:tai-xiu-history:v1";
@@ -110,6 +186,10 @@ function isHistoryEntry(value: unknown): value is TaiXiuHistoryEntry {
     entry.sum >= 3 &&
     entry.sum <= 18 &&
     (entry.result === "tai" || entry.result === "xiu") &&
+    // The bead road paints its colour from the stored side, so a row whose side disagrees
+    // with its own sum (legacy or hand-edited storage) is dropped instead of drawing a
+    // "xỉu 11" bead.
+    entry.result === classifyTaiXiu(entry.sum) &&
     typeof entry.atMs === "number"
   );
 }

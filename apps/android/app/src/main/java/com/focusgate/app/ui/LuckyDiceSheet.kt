@@ -149,6 +149,7 @@ fun LuckyDiceSheetContent(
     var betText by remember { mutableStateOf("10") }
     var selectedSide by remember { mutableStateOf<TaiXiuSide?>(null) }
     var history by remember { mutableStateOf(TaiXiuEngine.loadHistory(context)) }
+    var roundSequence by remember { mutableIntStateOf(TaiXiuEngine.peekRoundSequence(context) + 1) }
     var sessionRounds by remember { mutableIntStateOf(0) }
     var sessionWins by remember { mutableIntStateOf(0) }
     var sessionNet by remember { mutableIntStateOf(0) }
@@ -218,6 +219,7 @@ fun LuckyDiceSheetContent(
         selectedSide = null
         betText = betText.ifBlank { "10" }
         serverRoundId = null
+        roundSequence = TaiXiuEngine.nextRoundSequence(context)
         if (useServer) {
             scope.launch {
                 val round = withContext(Dispatchers.IO) { CoinWalletClient.startRound(context) }
@@ -233,6 +235,10 @@ fun LuckyDiceSheetContent(
         val nextCoins = AgentPreferences.setSanctuaryCoinsFromNative(context, outcome.coinsAfter)
         coins = nextCoins
         onCoinsChanged(nextCoins)
+        // Show exactly the faces this round was settled with. Without this the dish kept the
+        // dice rolled locally on the phone while the payout used the server roll, so the bowl
+        // could reveal a Tài-looking 11 above a "XỈU 10" result and a lost stake.
+        dice = outcome.round.dice
         val bet = outcome.round.stake
         betText = if (nextCoins <= 0) "0" else minOf(bet, nextCoins).toString()
         selectedSide = side
@@ -341,19 +347,25 @@ fun LuckyDiceSheetContent(
                 commitSettled(localOutcome, side)
                 return@launch
             }
-            val serverDice = TaiXiuDice(response.dice[0], response.dice[1], response.dice[2])
-            val round = TaiXiuRound(
-                stake = bet,
-                dice = serverDice,
-                sum = response.total,
-                result = if (response.result == "tai") TaiXiuSide.TAI else TaiXiuSide.XIU,
-                side = side,
-                won = response.won,
-                payout = response.payout,
-                net = response.net,
-            )
+            // The faces returned by the server are the round. Everything the player sees
+            // (sum, Tài/Xỉu, win, payout) is recomputed from them, so the dice under the
+            // bowl always add up to the headline result and to the coin change.
+            val serverDice = TaiXiuEngine.sanitizeDice(response.dice)
+            val settled = serverDice?.let { faces ->
+                TaiXiuEngine.settleServerRound(response.balance, side, bet, faces)
+            } as? TaiXiuOutcome.Settled
             serverBusy = false
-            commitSettled(TaiXiuOutcome.Settled(response.balance, round), side)
+            if (settled == null) {
+                // Broken payload: never show a made-up round, just re-read the wallet.
+                val wallet = withContext(Dispatchers.IO) { CoinWalletClient.fetchWallet(context) }
+                if (wallet != null) {
+                    val synced = AgentPreferences.setSanctuaryCoinsFromNative(context, wallet.balance)
+                    coins = synced
+                    onCoinsChanged(synced)
+                }
+                return@launch
+            }
+            commitSettled(settled, side)
         }
     }
 
@@ -444,7 +456,7 @@ fun LuckyDiceSheetContent(
 
     val taiCount = history.count { it.result == TaiXiuSide.TAI }
     val xiuCount = history.size - taiCount
-    val roundDisplayId = "#${LUCKY_BASE_ROUND_ID + history.size + sessionRounds}"
+    val roundDisplayId = "#${LUCKY_BASE_ROUND_ID + roundSequence}"
 
     val centerPlaqueText = when (phase) {
         LuckyPhase.DROPPING -> tr("POURING DICE...", "ĐANG ĐỔ XÚC XẮC...")
@@ -1397,7 +1409,9 @@ private fun SidePanel(
         )
         Spacer(Modifier.height(5.dp))
         val outcomeText = if (phase == LuckyPhase.RESULT && result != null && result.side == side) {
-            if (result.won) "+${result.payout} 🪙" else "-${result.stake} 🪙"
+            // Net change (+stake on a win, -stake on a loss) so it matches the coin badge
+            // and the centre plaque instead of quoting the gross x2 return.
+            if (result.won) "+${result.net} 🪙" else "${result.net} 🪙"
         } else if (selected && parsedBet != null) {
             "$parsedBet 🪙"
         } else {
