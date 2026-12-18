@@ -96,15 +96,37 @@ object TaiXiuEngine {
         )
     }
 
+    /**
+     * Escrow step: takes [bet] out of the wallet the moment the bet is placed, exactly like
+     * laying chips on the table. Returns null when the stake is invalid or unaffordable.
+     */
+    fun placeBet(coins: Int, bet: Int): Int? {
+        if (bet < MIN_BET) return null
+        if (bet > coins) return null
+        return coins - bet
+    }
+
+    /**
+     * Settlement step for a stake that is already in escrow ([escrow] is the wallet right
+     * after the bet was taken). A winning round credits the payout (2x the stake) back on
+     * top of the escrow balance; a losing round credits nothing, the stake is gone.
+     */
+    fun settleFromEscrow(escrow: Int, side: TaiXiuSide, bet: Int, dice: TaiXiuDice): TaiXiuOutcome {
+        if (bet < MIN_BET) return TaiXiuOutcome.Rejected("invalid")
+        if (!dice.isValid) return TaiXiuOutcome.Rejected("invalid_dice")
+        val round = roundOf(side, bet, dice)
+        return TaiXiuOutcome.Settled(
+            coinsAfter = escrow.coerceAtLeast(0) + round.payout,
+            round = round,
+        )
+    }
+
+    /** Bet and settle in one step, for callers whose wallet still holds the stake. */
     fun settle(coins: Int, side: TaiXiuSide, bet: Int, dice: TaiXiuDice): TaiXiuOutcome {
         if (bet < MIN_BET) return TaiXiuOutcome.Rejected("invalid")
         if (!dice.isValid) return TaiXiuOutcome.Rejected("invalid_dice")
         if (bet > coins) return TaiXiuOutcome.Rejected("insufficient")
-        val round = roundOf(side, bet, dice)
-        return TaiXiuOutcome.Settled(
-            coinsAfter = coins - bet + round.payout,
-            round = round,
-        )
+        return settleFromEscrow(coins - bet, side, bet, dice)
     }
 
     /**

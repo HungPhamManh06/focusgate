@@ -94,6 +94,46 @@ export function settleTaiXiuBet(
   };
 }
 
+/**
+ * Escrow step: the stake leaves the wallet the moment the bet is placed, exactly like
+ * laying chips on the table. Returns null when the stake is invalid or unaffordable.
+ */
+export function placeTaiXiuBet(state: GameLoopState, bet: number): GameLoopState | null {
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet < TAI_XIU_MIN_BET) return null;
+  if (bet > state.coins) return null;
+  return { ...state, coins: state.coins - bet };
+}
+
+/** A settled round whose stake was taken from the wallet when the bet was placed. */
+export interface TaiXiuEscrowSettlement {
+  round: TaiXiuResolved;
+  /** Wallet right after the round: escrow balance + payout (2x the stake) on a win. */
+  coins: number;
+}
+
+/**
+ * Settles a round whose stake is already in escrow. A winning guess credits the payout
+ * (2x the stake) back on top of the escrow balance; a losing guess credits nothing.
+ */
+export function settleTaiXiuEscrow(
+  escrow: number,
+  side: TaiXiuSide,
+  bet: number,
+  dice: unknown,
+): TaiXiuEscrowSettlement | null {
+  const faces = sanitizeTaiXiuDice(dice);
+  if (!faces) return null;
+  if (!Number.isFinite(bet) || !Number.isInteger(bet) || bet < TAI_XIU_MIN_BET) return null;
+  const sum = sumTaiXiuDice(faces);
+  const result = classifyTaiXiu(sum);
+  const won = result === side;
+  const payout = won ? bet * 2 : 0;
+  return {
+    coins: Math.max(0, Math.trunc(Number.isFinite(escrow) ? escrow : 0)) + payout,
+    round: { stake: bet, dice: faces, sum, result, side, won, payout, net: payout - bet },
+  };
+}
+
 /** A bet the shared server already settled: the rebuilt round plus the server balance. */
 export interface TaiXiuServerSettlement {
   round: TaiXiuResolved;
