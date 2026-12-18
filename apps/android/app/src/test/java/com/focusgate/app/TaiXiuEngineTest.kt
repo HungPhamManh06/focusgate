@@ -62,6 +62,32 @@ class TaiXiuEngineTest {
     }
 
     @Test
+    fun escrowTakesTheStakeThenCreditsTwiceOnAWin() {
+        // 140 -> dat cuoc 10 -> vi 130 -> 6+1+4 = 11 = Tai, doan Tai -> cong lai 20 -> 150.
+        val afterBet = TaiXiuEngine.placeBet(140, 10)
+        assertEquals(130, afterBet)
+        assertEquals(null, TaiXiuEngine.placeBet(10, 25))
+        assertEquals(null, TaiXiuEngine.placeBet(10, 0))
+
+        val win = TaiXiuEngine.settleFromEscrow(130, TaiXiuSide.TAI, 10, TaiXiuDice(6, 1, 4))
+        assertTrue(win is TaiXiuOutcome.Settled)
+        win as TaiXiuOutcome.Settled
+        assertEquals(11, win.round.sum)
+        assertTrue(win.round.won)
+        assertEquals(20, win.round.payout)
+        assertEquals(150, win.coinsAfter)
+        assertEquals(10, win.round.net)
+
+        val loss = TaiXiuEngine.settleFromEscrow(130, TaiXiuSide.TAI, 10, TaiXiuDice(3, 4, 3))
+        assertTrue(loss is TaiXiuOutcome.Settled)
+        loss as TaiXiuOutcome.Settled
+        assertEquals(10, loss.round.sum)
+        assertFalse(loss.round.won)
+        assertEquals(0, loss.round.payout)
+        assertEquals(130, loss.coinsAfter)
+    }
+
+    @Test
     fun refusesImpossibleDice() {
         assertEquals(
             TaiXiuOutcome.Rejected("invalid_dice"),

@@ -101,6 +101,20 @@ The three faces are the single source of truth for the round:
   drawing their own local roll. The dice under the bowl therefore always add up
   to the headline result and to the coin change.
 
+Wallet UX of a round (both clients, same numbers as the RPC):
+
+1. **Escrow on bet.** Placing a bet takes the stake out of the wallet
+   immediately (`placeTaiXiuBet` / `TaiXiuEngine.placeBet`) and floats a
+   `-<stake> 🪙` next to the balance. On the server this is already the case: the
+   ledger writes `tai_xiu_bet` `-stake` first.
+2. **×2 on a win.** Lifting the bowl credits `payout = 2 x stake` back
+   (`settleTaiXiuEscrow` / `TaiXiuEngine.settleFromEscrow`) and floats
+   `+<payout> 🪙`. The net result of a winning round is therefore `+stake`
+   (stake returned plus the same amount again), and `-stake` on a loss.
+3. **Server truth wins.** If the round was settled by the RPC, the client snaps
+   the wallet to the balance the server returns, and it credits any pending win
+   when the sheet or tab is closed before the bowl is lifted.
+
 History (`tai_xiu_history`) can later read the last 24 settled rounds from
 `tai_xiu_rounds` instead of device storage.
 

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createDefaultGameLoopState } from "../lib/domain/game-loop-engine.ts";
+import { createDefaultGameLoopState, type GameLoopState } from "../lib/domain/game-loop-engine.ts";
 import {
   appendTaiXiuHistory,
   classifyTaiXiu,
@@ -8,8 +8,10 @@ import {
   loadTaiXiuHistory,
   nextTaiXiuRoundSequence,
   peekTaiXiuRoundSequence,
+  placeTaiXiuBet,
   resolveTaiXiuBet,
   sanitizeTaiXiuDice,
+  settleTaiXiuEscrow,
   settleTaiXiuServerRound,
   rollTaiXiuDice,
   settleTaiXiuBet,
@@ -264,5 +266,46 @@ describe("tai-xiu dice are the source of truth", () => {
     } finally {
       globalRef.window = previous;
     }
+  });
+});
+
+describe("tai-xiu escrow: stake leaves the wallet, x2 comes back on a win", () => {
+  const wallet = (coins: number): GameLoopState => ({ ...createDefaultGameLoopState(), coins });
+
+  it("takes the stake out when the bet is placed", () => {
+    const afterBet = placeTaiXiuBet(wallet(140), 10);
+    assert.ok(afterBet);
+    assert.equal(afterBet.coins, 130);
+    assert.equal(placeTaiXiuBet(wallet(10), 25), null);
+    assert.equal(placeTaiXiuBet(wallet(10), 0), null);
+  });
+
+  it("credits exactly 2x the stake when the guess is right", () => {
+    // 140 -> bet 10 -> 130 in the wallet -> 6+1+4 = 11 = Tài, guessed Tài -> +20 -> 150.
+    const afterBet = placeTaiXiuBet(wallet(140), 10);
+    assert.ok(afterBet);
+    const settled = settleTaiXiuEscrow(afterBet.coins, "tai", 10, [6, 1, 4]);
+    assert.ok(settled);
+    assert.equal(settled.round.sum, 11);
+    assert.equal(settled.round.won, true);
+    assert.equal(settled.round.payout, 20);
+    assert.equal(settled.coins, 150);
+    assert.equal(settled.round.net, 10);
+  });
+
+  it("keeps the stake when the guess is wrong", () => {
+    const afterBet = placeTaiXiuBet(wallet(140), 10);
+    assert.ok(afterBet);
+    const settled = settleTaiXiuEscrow(afterBet.coins, "tai", 10, [3, 4, 3]);
+    assert.ok(settled);
+    assert.equal(settled.round.sum, 10);
+    assert.equal(settled.round.won, false);
+    assert.equal(settled.round.payout, 0);
+    assert.equal(settled.coins, 130);
+  });
+
+  it("does not settle impossible dice or stakes", () => {
+    assert.equal(settleTaiXiuEscrow(130, "tai", 10, [0, 5, 5]), null);
+    assert.equal(settleTaiXiuEscrow(130, "tai", 0, [6, 1, 4]), null);
   });
 });

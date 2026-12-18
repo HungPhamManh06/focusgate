@@ -1128,8 +1128,32 @@ html {
   }
 }
 
+@keyframes fgTxBetFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.8);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.1);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-7px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.95);
+  }
+}
+
 .fg-tx-win-float {
   animation: fgTxWinFloat 750ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Stake leaving the wallet (and the 2x credit coming back on a win). */
+.fg-tx-bet-float {
+  animation: fgTxBetFloat 1200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .fg-tx-coin-arc {
@@ -1150,6 +1174,7 @@ html {
   .fg-die-tumble-active,
   .fg-bowl-wobble,
   .fg-tx-win-float,
+  .fg-tx-bet-float,
   .fg-tx-coin-arc,
   .fg-tx-shimmer-sweep,
   .fg-tx-wallet-pulse {

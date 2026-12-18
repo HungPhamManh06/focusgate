@@ -35,12 +35,12 @@ import {
   loadTaiXiuHistory,
   nextTaiXiuRoundSequence,
   peekTaiXiuRoundSequence,
+  placeTaiXiuBet,
   rollTaiXiuDice,
-  settleTaiXiuBet,
+  settleTaiXiuEscrow,
   settleTaiXiuServerRound,
   TAI_XIU_MIN_BET,
   type DieValue,
-  type TaiXiuBetOutcome,
   type TaiXiuDice,
   type TaiXiuHistoryEntry,
   type TaiXiuResolved,
@@ -331,13 +331,17 @@ export function GateBuddyDiceGame({
   const [serverBusy, setServerBusy] = useState(false);
   const serverRoundRef = useRef<string | null>(null);
   const serverRoundPromiseRef = useRef<Promise<ServerTaiXiuRound | null> | null>(null);
-  const pendingFromServerRef = useRef(false);
+  /** Server balance for the pending round (null while the round runs on the local wallet). */
+  const pendingServerBalanceRef = useRef<number | null>(null);
+  /** Wallet right after the stake was taken, before the payout is credited. */
+  const pendingEscrowRef = useRef<number | null>(null);
+  const [coinDelta, setCoinDelta] = useState<{ amount: number; key: number } | null>(null);
 
   const dropTimerRef = useRef<number | null>(null);
   const coverTimerRef = useRef<number | null>(null);
   const revealTimerRef = useRef<number | null>(null);
   const dishStageRef = useRef<HTMLDivElement | null>(null);
-  const pendingOutcomeRef = useRef<Extract<TaiXiuBetOutcome, { ok: true }> | null>(null);
+  const pendingRoundRef = useRef<TaiXiuResolved | null>(null);
   const hasRevealedRef = useRef(false);
   const dragOriginRef = useRef<{
     ptrX: number;
@@ -422,6 +426,34 @@ export function GateBuddyDiceGame({
 
   useEffect(() => clearTimers, [clearTimers]);
 
+  // Never lose a pending win: if the game unmounts before the bowl is lifted, credit it.
+  useEffect(() => {
+    return () => {
+      const round = pendingRoundRef.current;
+      if (!round) return;
+      pendingRoundRef.current = null;
+      const serverBalance = pendingServerBalanceRef.current;
+      const escrow = pendingEscrowRef.current;
+      pendingServerBalanceRef.current = null;
+      pendingEscrowRef.current = null;
+      const current = latestStateRef.current;
+      const next: GameLoopState = {
+        ...current,
+        coins: Math.max(0, serverBalance ?? (escrow ?? current.coins) + round.payout),
+      };
+      saveGameLoopState(next);
+      onStateChange(next);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // The floating wallet delta ("-10 🪙" / "+20 🪙") fades away on its own.
+  useEffect(() => {
+    if (!coinDelta) return;
+    const id = window.setTimeout(() => setCoinDelta(null), 1_200);
+    return () => window.clearTimeout(id);
+  }, [coinDelta]);
+
   // Smooth coin count-up animation when wallet balance changes
   useEffect(() => {
     const startVal = displayedCoinsRef.current;
@@ -489,7 +521,9 @@ export function GateBuddyDiceGame({
   function startRound() {
     if (!canStart) return;
     clearTimers();
-    pendingOutcomeRef.current = null;
+    pendingRoundRef.current = null;
+    pendingServerBalanceRef.current = null;
+    pendingEscrowRef.current = null;
     hasRevealedRef.current = false;
     dragOriginRef.current = null;
     setIsDraggingBowl(false);
@@ -499,7 +533,6 @@ export function GateBuddyDiceGame({
     setRoundNumber(nextTaiXiuRoundSequence());
     setResult(null);
     setSelectedSide(null);
-    pendingFromServerRef.current = false;
     serverRoundRef.current = null;
     serverRoundPromiseRef.current = null;
     if (serverWallet) {
@@ -526,22 +559,13 @@ export function GateBuddyDiceGame({
 
   function finalizeReveal(directionVec?: { x: number; y: number }) {
     if (hasRevealedRef.current) return;
-    const pending = pendingOutcomeRef.current;
-    if (!pending) return;
+    const round = pendingRoundRef.current;
+    if (!round) return;
 
     hasRevealedRef.current = true;
     dragOriginRef.current = null;
     setIsDraggingBowl(false);
     setIsFlingingBowl(true);
-
-    // Re-settle against the latest wallet so coins changed while the bowl was
-    // hidden are never overwritten by an older snapshot. Server rounds already
-    // carry their final balance, so do not re-settle them locally.
-    const latest = pendingFromServerRef.current
-      ? null
-      : settleTaiXiuBet(latestStateRef.current, pending.round.side, pending.round.stake, pending.round.dice);
-    const outcome =
-      pendingFromServerRef.current || !latest?.ok ? pending : (latest as Extract<TaiXiuBetOutcome, { ok: true }>);
 
     const dx = directionVec?.x ?? 0;
     const dy = directionVec?.y ?? 0;
@@ -555,45 +579,56 @@ export function GateBuddyDiceGame({
     revealTimerRef.current = window.setTimeout(() => {
       revealTimerRef.current = null;
       setIsFlingingBowl(false);
-      setResult(outcome.round);
+      setResult(round);
       setPhase("result");
-      saveGameLoopState(outcome.state);
-      onStateChange(outcome.state);
-      if (soundEnabled) {
-        if (outcome.round.won) playTaiXiuWinSfx();
-        else playTaiXiuLossSfx();
+
+      // Credit the win: 2x the stake lands back in the wallet (the stake itself was already
+      // taken when the bet was placed). The server balance wins whenever we have it.
+      const current = latestStateRef.current;
+      const serverBalance = pendingServerBalanceRef.current;
+      const escrow = pendingEscrowRef.current;
+      pendingRoundRef.current = null;
+      pendingServerBalanceRef.current = null;
+      pendingEscrowRef.current = null;
+      const finalState: GameLoopState = {
+        ...current,
+        coins: Math.max(0, serverBalance ?? (escrow ?? current.coins) + round.payout),
+      };
+      saveGameLoopState(finalState);
+      onStateChange(finalState);
+      if (round.won) {
+        setCoinDelta({ amount: round.payout, key: Date.now() });
+        if (soundEnabled) playTaiXiuWinSfx();
+      } else if (soundEnabled) {
+        playTaiXiuLossSfx();
       }
 
       setSession((prev) => ({
         rounds: prev.rounds + 1,
-        wins: prev.wins + (outcome.round.won ? 1 : 0),
-        net: prev.net + outcome.round.net,
+        wins: prev.wins + (round.won ? 1 : 0),
+        net: prev.net + round.net,
       }));
 
       const nowMs = Date.now();
       const nextHistory = appendTaiXiuHistory({
-        id: `tx-${nowMs}-${outcome.round.sum}`,
-        sum: outcome.round.sum,
-        result: outcome.round.result,
+        id: `tx-${nowMs}-${round.sum}`,
+        sum: round.sum,
+        result: round.result,
         atMs: nowMs,
       });
       setHistory(nextHistory);
 
-      setBetText((current) => {
-        const value = Math.floor(Number(current));
-        if (!Number.isFinite(value) || value <= outcome.state.coins) return current;
-        return String(Math.max(0, outcome.state.coins));
+      setBetText((text) => {
+        const value = Math.floor(Number(text));
+        if (!Number.isFinite(value) || value <= finalState.coins) return text;
+        return String(Math.max(0, finalState.coins));
       });
     }, REVEAL_FLING_MS);
   }
 
-  function applyPendingGuess(
-    outcome: Extract<TaiXiuBetOutcome, { ok: true }>,
-    side: TaiXiuSide,
-    fromServer = false,
-  ) {
-    pendingOutcomeRef.current = outcome;
-    pendingFromServerRef.current = fromServer;
+  function applyPendingGuess(round: TaiXiuResolved, side: TaiXiuSide, serverBalance: number | null = null) {
+    pendingRoundRef.current = round;
+    pendingServerBalanceRef.current = serverBalance;
     hasRevealedRef.current = false;
     setIsDraggingBowl(false);
     setIsFlingingBowl(false);
@@ -606,8 +641,16 @@ export function GateBuddyDiceGame({
 
   async function handleGuess(side: TaiXiuSide) {
     if (!canBet || serverBusy) return;
-    const localOutcome = settleTaiXiuBet(latestStateRef.current, side, parsedBet, roundDice);
-    if (!localOutcome.ok) return;
+    const escrowState = placeTaiXiuBet(latestStateRef.current, parsedBet);
+    if (!escrowState) return;
+    const localOutcome = settleTaiXiuEscrow(escrowState.coins, side, parsedBet, roundDice);
+    if (!localOutcome) return;
+    // Escrow: the stake leaves the wallet the moment the bet is placed, so the win can be
+    // paid back as 2x the stake when the bowl is lifted.
+    pendingEscrowRef.current = escrowState.coins;
+    saveGameLoopState(escrowState);
+    onStateChange(escrowState);
+    setCoinDelta({ amount: -parsedBet, key: Date.now() });
 
     setServerBusy(true);
     try {
@@ -627,7 +670,7 @@ export function GateBuddyDiceGame({
 
       if (!serverWallet || !roundId) {
         if (serverWallet) setServerWallet(false);
-        applyPendingGuess(localOutcome, side);
+        applyPendingGuess(localOutcome.round, side);
         return;
       }
 
@@ -647,7 +690,7 @@ export function GateBuddyDiceGame({
           return;
         }
         setServerWallet(false);
-        applyPendingGuess(localOutcome, side);
+        applyPendingGuess(localOutcome.round, side);
         return;
       }
 
@@ -668,12 +711,11 @@ export function GateBuddyDiceGame({
         }
         return;
       }
-      const serverState: GameLoopState = { ...latestStateRef.current, coins: settlement.coins };
       setRoundDice(settlement.round.dice);
-      applyPendingGuess({ ok: true, state: serverState, round: settlement.round }, side, true);
+      applyPendingGuess(settlement.round, side, settlement.coins);
     } catch {
       setServerWallet(false);
-      applyPendingGuess(localOutcome, side);
+      applyPendingGuess(localOutcome.round, side);
     } finally {
       setServerBusy(false);
     }
@@ -860,7 +902,9 @@ export function GateBuddyDiceGame({
           : "DRAG BOWL IN ANY DIRECTION";
     }
     if (phase === "result" && result) {
-      const sign = result.net > 0 ? `+${result.net}` : `${result.net}`;
+      // A win credits the payout (2x the stake) on top of the escrow balance; a loss keeps
+      // the stake that already left the wallet when the bet was placed.
+      const sign = result.won ? `+${result.payout}` : `-${result.stake}`;
       return `${sign} 🪙 · ${result.result === "tai" ? "TÀI" : "XỈU"} ${result.sum}`;
     }
     return isVi ? "CHẠM BÁT ĐỂ LẮC" : "TAP DISH TO ROLL";
@@ -908,9 +952,19 @@ export function GateBuddyDiceGame({
           >
             <Coins className="size-3.5 text-amber-400" aria-hidden />
             {displayedCoins}
-            {phase === "result" && result?.won ? (
+            {coinDelta ? (
+              <span
+                key={coinDelta.key}
+                className={cn(
+                  "fg-tx-bet-float ml-0.5 inline-block text-[10px] font-black tabular-nums",
+                  coinDelta.amount > 0 ? "text-emerald-400" : "text-rose-400",
+                )}
+              >
+                {coinDelta.amount > 0 ? `+${coinDelta.amount}` : coinDelta.amount}
+              </span>
+            ) : phase === "result" && result?.won ? (
               <span className="ml-0.5 text-[10px] font-black text-emerald-400">
-                +{result.net}
+                +{result.payout}
               </span>
             ) : null}
           </span>
@@ -1088,8 +1142,8 @@ export function GateBuddyDiceGame({
                   >
                     {phase === "result" && result?.side === "tai"
                       ? result.won
-                        ? `+${result.net} 🪙`
-                        : `${result.net} 🪙`
+                        ? `+${result.payout} 🪙`
+                        : `-${result.stake} 🪙`
                       : selectedSide === "tai" && Number.isFinite(parsedBet)
                         ? `${parsedBet} 🪙`
                         : "0 🪙"}
@@ -1327,8 +1381,8 @@ export function GateBuddyDiceGame({
                   >
                     {phase === "result" && result?.side === "xiu"
                       ? result.won
-                        ? `+${result.net} 🪙`
-                        : `${result.net} 🪙`
+                        ? `+${result.payout} 🪙`
+                        : `-${result.stake} 🪙`
                       : selectedSide === "xiu" && Number.isFinite(parsedBet)
                         ? `${parsedBet} 🪙`
                         : "0 🪙"}
@@ -1598,8 +1652,8 @@ export function GateBuddyDiceGame({
           {activeDrawer === "rules" ? (
             <p className="mt-2 leading-relaxed text-[#dfd0b4]">
               {isVi
-                ? "Bấm “LẮC XÚC XẮC” (hoặc chạm vào đĩa tròn ở giữa): 3 viên xúc xắc đỏ sẽ đổ thẳng từ trên xuống đĩa, bát úp từ trên xuống đậy kín trong 15 giây. Sau khi mở cửa cược, chọn TÀI (11–18) hoặc XỈU (3–10), chọn chip xu và bấm ĐẶT CƯỢC để mở bát. Đoán đúng nhân đôi (×2) tiền cược bằng xu phòng GateBuddy. Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu lưu trong trình duyệt này; trên Android, web trong WebView đồng bộ với app trên cùng điện thoại."
-                : "Click Roll (or tap the dish): 3 red dice pour straight down from above, the top-down bowl covers them for 15s. Once betting opens, pick TÀI (11–18) or XỈU (3–10), choose your chips, and press Place Bet to lift the bowl and double your stake. Signed in: coins sync with your account on every device. Signed out: coins stay in this browser; on Android, the web page in the WebView syncs with the app on the same phone."}
+                ? "Bấm “LẮC XÚC XẮC” (hoặc chạm vào đĩa tròn ở giữa): 3 viên xúc xắc đỏ sẽ đổ thẳng từ trên xuống đĩa, bát úp từ trên xuống đậy kín trong 15 giây. Sau khi mở cửa cược, chọn TÀI (11–18) hoặc XỈU (3–10), chọn chip xu và bấm ĐẶT CƯỢC để mở bát. Vừa đặt cược là số xu cược bị trừ ngay khỏi ví; đoán đúng được cộng lại ×2 số cược (vốn + lãi), đoán sai mất số xu đã đặt. Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu lưu trong trình duyệt này; trên Android, web trong WebView đồng bộ với app trên cùng điện thoại."
+                : "Click Roll (or tap the dish): 3 red dice pour straight down from above, the top-down bowl covers them for 15s. Once betting opens, pick TÀI (11–18) or XỈU (3–10), choose your chips, and press Place Bet to lift the bowl. Your stake leaves the wallet the moment you bet, and a right guess credits ×2 the stake back (stake + winnings). Signed in: coins sync with your account on every device. Signed out: coins stay in this browser; on Android, the web page in the WebView syncs with the app on the same phone."}
             </p>
           ) : null}
 

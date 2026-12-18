@@ -162,14 +162,26 @@ fun LuckyDiceSheetContent(
     // the result stays hidden until the player lifts the bowl, exactly like the web game.
     var pendingOutcome by remember { mutableStateOf<TaiXiuOutcome.Settled?>(null) }
     var pendingSide by remember { mutableStateOf<TaiXiuSide?>(null) }
-    var holdCoins by remember { mutableStateOf<Int?>(null) }
+    // Balance the shared server reports for the pending round (null on the local wallet).
+    var pendingServerBalance by remember { mutableStateOf<Int?>(null) }
+    // Floating "+20 🪙" / "-10 🪙" next to the wallet, and the pop of the wallet badge.
+    var coinDelta by remember { mutableStateOf<Int?>(null) }
+    val coinDeltaProgress = remember { Animatable(0f) }
+    val coinPulse = remember { Animatable(1f) }
     var bowlDragX by remember { mutableFloatStateOf(0f) }
     var bowlDragY by remember { mutableFloatStateOf(0f) }
     var revealed by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
         onDispose {
-            // Sheet closed before the bowl was lifted: still record the finished round.
+            // Sheet closed before the bowl was lifted: still credit the win and record the
+            // finished round, otherwise the 2x payout would be dropped on the floor.
             pendingOutcome?.let { o ->
+                runCatching {
+                    val target = pendingServerBalance
+                        ?: (AgentPreferences.getSanctuaryCoins(context) + o.round.payout)
+                    AgentPreferences.setSanctuaryCoinsFromNative(context, target)
+                    onCoinsChanged(target)
+                }
                 val nowMs = System.currentTimeMillis()
                 runCatching {
                     TaiXiuEngine.appendHistory(
@@ -210,7 +222,7 @@ fun LuckyDiceSheetContent(
         sfx { LuckySfx.dicePourAndSlam() }
         pendingOutcome = null
         pendingSide = null
-        holdCoins = null
+        pendingServerBalance = null
         revealed = false
         bowlDragX = 0f
         bowlDragY = 0f
@@ -229,23 +241,41 @@ fun LuckyDiceSheetContent(
         roundKey += 1
     }
 
-    fun commitSettled(outcome: TaiXiuOutcome.Settled, side: TaiXiuSide) {
-        // Settle the wallet right away so closing or rotating the sheet cannot lose the round.
-        val coinsBefore = coins
-        val nextCoins = AgentPreferences.setSanctuaryCoinsFromNative(context, outcome.coinsAfter)
-        coins = nextCoins
-        onCoinsChanged(nextCoins)
+    /** Pops the wallet badge and floats the amount that just left / entered the wallet. */
+    fun flashCoinDelta(amount: Int) {
+        if (amount == 0) return
+        coinDelta = amount
+        scope.launch {
+            runCatching {
+                coinPulse.snapTo(1f)
+                coinPulse.animateTo(1.18f, tween(130))
+                coinPulse.animateTo(1f, tween(240))
+            }
+        }
+        scope.launch {
+            runCatching {
+                coinDeltaProgress.snapTo(0f)
+                coinDeltaProgress.animateTo(1f, tween(1_200, easing = LinearEasing))
+            }
+            coinDelta = null
+        }
+    }
+
+    /**
+     * Stores the settled round. The stake already left the wallet when the bet was placed, so
+     * nothing is written here: the win (2x the stake) is credited when the bowl is lifted.
+     */
+    fun commitSettled(outcome: TaiXiuOutcome.Settled, side: TaiXiuSide, serverBalance: Int? = null) {
         // Show exactly the faces this round was settled with. Without this the dish kept the
         // dice rolled locally on the phone while the payout used the server roll, so the bowl
         // could reveal a Tài-looking 11 above a "XỈU 10" result and a lost stake.
         dice = outcome.round.dice
         val bet = outcome.round.stake
-        betText = if (nextCoins <= 0) "0" else minOf(bet, nextCoins).toString()
+        betText = if (coins <= 0) "0" else minOf(bet, coins).toString()
         selectedSide = side
         result = null
-        // Keep the header balance and the bead road unchanged until the bowl is lifted.
-        holdCoins = coinsBefore
         pendingOutcome = outcome
+        pendingServerBalance = serverBalance
         pendingSide = side
         revealed = false
         bowlDragX = 0f
@@ -285,8 +315,16 @@ fun LuckyDiceSheetContent(
             sessionRounds += 1
             if (outcome.round.won) sessionWins += 1
             sessionNet += outcome.round.net
+            // Credit the win: 2x the stake lands back in the wallet (the stake itself was
+            // already taken when the bet was placed). The server balance wins when we have it.
+            val target = pendingServerBalance ?: (coins + outcome.round.payout)
             pendingOutcome = null
-            holdCoins = null
+            pendingServerBalance = null
+            if (target != coins) {
+                coins = AgentPreferences.setSanctuaryCoinsFromNative(context, target)
+                onCoinsChanged(coins)
+            }
+            if (outcome.round.won) flashCoinDelta(outcome.round.payout)
             result = outcome.round
             phase = LuckyPhase.RESULT
             if (outcome.round.won) sfx { LuckySfx.win() } else sfx { LuckySfx.loss() }
@@ -299,7 +337,7 @@ fun LuckyDiceSheetContent(
     fun submitGuess(side: TaiXiuSide) {
         if (!canBet) return
         val bet = parsedBet ?: return
-        val localOutcome = TaiXiuEngine.settle(coins, side, bet, dice) as? TaiXiuOutcome.Settled ?: return
+        if (TaiXiuEngine.placeBet(coins, bet) == null) return
         serverBusy = true
         scope.launch {
             // Make sure a signed-in user is on the server wallet before betting.
@@ -312,6 +350,24 @@ fun LuckyDiceSheetContent(
                     onCoinsChanged(synced)
                 }
             }
+
+            // Escrow: the stake leaves the wallet the moment the bet is placed, so the win can
+            // be paid back as 2x the stake when the bowl is lifted.
+            val afterStake = TaiXiuEngine.placeBet(coins, bet)
+            if (afterStake == null) {
+                serverBusy = false
+                return@launch
+            }
+            val localOutcome = TaiXiuEngine.settleFromEscrow(afterStake, side, bet, dice)
+                as? TaiXiuOutcome.Settled
+            if (localOutcome == null) {
+                serverBusy = false
+                return@launch
+            }
+            coins = AgentPreferences.setSanctuaryCoinsFromNative(context, afterStake)
+            onCoinsChanged(coins)
+            flashCoinDelta(-bet)
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 
             var roundId = serverRoundId
             if (useServer && roundId == null) {
@@ -365,7 +421,7 @@ fun LuckyDiceSheetContent(
                 }
                 return@launch
             }
-            commitSettled(settled, side)
+            commitSettled(settled, side, response.balance)
         }
     }
 
@@ -472,7 +528,9 @@ fun LuckyDiceSheetContent(
         }
         LuckyPhase.REVEALING -> tr("DRAG BOWL TO OPEN", "KÉO BÁT ĐỂ MỞ")
         LuckyPhase.RESULT -> result?.let { r ->
-            val sign = if (r.net > 0) "+${r.net}" else "${r.net}"
+            // A win credits the payout (2x the stake) on top of the escrow balance; a loss
+            // keeps the stake that already left the wallet at bet time.
+            val sign = if (r.won) "+${r.payout}" else "-${r.stake}"
             "$sign 🪙 · ${if (r.result == TaiXiuSide.TAI) "TÀI" else "XỈU"} ${r.sum}"
         } ?: ""
         LuckyPhase.IDLE -> tr("TAP DISH TO ROLL", "CHẠM BÁT ĐỂ LẮC")
@@ -517,18 +575,39 @@ fun LuckyDiceSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = "🪙 ${holdCoins ?: coins}",
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFDE68A),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0xFF1E1209))
-                        .border(1.dp, Color(0xFFD4AF6A).copy(alpha = 0.55f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                )
+                Box {
+                    Text(
+                        text = "🪙 $coins",
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (coinDelta != null && coinDelta!! < 0) Color(0xFFFCA5A5) else Color(0xFFFDE68A),
+                        modifier = Modifier
+                            .graphicsLayer {
+                                scaleX = coinPulse.value
+                                scaleY = coinPulse.value
+                            }
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0xFF1E1209))
+                            .border(1.dp, Color(0xFFD4AF6A).copy(alpha = 0.55f), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                    coinDelta?.let { delta ->
+                        Text(
+                            text = if (delta > 0) "+$delta 🪙" else "−${-delta} 🪙",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            color = if (delta > 0) Color(0xFF34D399) else Color(0xFFFB7185),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .graphicsLayer {
+                                    translationY = (10f + 16f * coinDeltaProgress.value) * density
+                                    alpha = (1f - coinDeltaProgress.value).coerceIn(0f, 1f)
+                                },
+                        )
+                    }
+                }
                 Text(
                     text = if (soundEnabled) "🔊" else "🔇",
                     fontSize = 12.sp,
@@ -1235,8 +1314,8 @@ fun LuckyDiceSheetContent(
                 when (drawer) {
                     LuckyDrawer.RULES -> Text(
                         text = tr(
-                            "Tap Roll (or tap the dish): 3 red dice drop onto the dish and the golden bowl covers them for 15 seconds. After betting opens, pick TÀI (11–18) or XỈU (3–10), choose chips and press Place Bet. A right guess doubles your stake (×2) in GateBuddy room coins.",
-                            "Bấm “LẮC XÚC XẮC” (hoặc chạm vào đĩa tròn ở giữa): 3 viên xúc xắc đỏ đổ xuống đĩa, bát vàng úp đậy kín trong 15 giây. Sau khi mở cửa cược, chọn TÀI (11–18) hoặc XỈU (3–10), chọn chip xu và bấm ĐẶT CƯỢC. Đoán đúng nhân đôi (×2) tiền cược bằng xu phòng GateBuddy.",
+                            "Tap Roll (or tap the dish): 3 red dice drop onto the dish and the golden bowl covers them for 15 seconds. After betting opens, pick TÀI (11–18) or XỈU (3–10), choose chips and press Place Bet. Your stake is taken from the wallet the moment you bet; a right guess credits ×2 the stake back (stake + winnings), a wrong guess keeps the stake.",
+                            "Bấm “LẮC XÚC XẮC” (hoặc chạm vào đĩa tròn ở giữa): 3 viên xúc xắc đỏ đổ xuống đĩa, bát vàng úp đậy kín trong 15 giây. Sau khi mở cửa cược, chọn TÀI (11–18) hoặc XỈU (3–10), chọn chip xu và bấm ĐẶT CƯỢC. Vừa đặt cược là số xu cược bị trừ ngay khỏi ví; đoán đúng được cộng lại ×2 số cược (vốn + lãi), đoán sai mất số xu đã đặt.",
                         ),
                         color = Color(0xFFDFD0B4),
                         fontSize = 10.sp,
@@ -1409,9 +1488,8 @@ private fun SidePanel(
         )
         Spacer(Modifier.height(5.dp))
         val outcomeText = if (phase == LuckyPhase.RESULT && result != null && result.side == side) {
-            // Net change (+stake on a win, -stake on a loss) so it matches the coin badge
-            // and the centre plaque instead of quoting the gross x2 return.
-            if (result.won) "+${result.net} 🪙" else "${result.net} 🪙"
+            // The winning side is credited 2x the stake back into the wallet.
+            if (result.won) "+${result.payout} 🪙" else "-${result.stake} 🪙"
         } else if (selected && parsedBet != null) {
             "$parsedBet 🪙"
         } else {
