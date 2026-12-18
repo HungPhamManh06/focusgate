@@ -152,7 +152,8 @@ object MobileRpgEngine {
 
         return MobileRpgSnapshot(
             dateIso = today,
-            coins = p.getInt(KEY_COINS, 25),
+            // Shared wallet with the Game Loop card and Lucky Dice game.
+            coins = AgentPreferences.getSanctuaryCoins(context),
             pickupsToday = p.getInt(KEY_PICKUPS, 0),
             pickupGoal = pickupGoal,
             resistStreakToday = p.getInt(KEY_RESIST, 0),
@@ -171,6 +172,7 @@ object MobileRpgEngine {
     }
 
     private fun saveSnapshot(context: Context, snap: MobileRpgSnapshot) {
+        AgentPreferences.setSanctuaryCoinsFromNative(context, snap.coins)
         prefs(context).edit()
             .putString(KEY_DATE, snap.dateIso)
             .putInt(KEY_COINS, snap.coins)

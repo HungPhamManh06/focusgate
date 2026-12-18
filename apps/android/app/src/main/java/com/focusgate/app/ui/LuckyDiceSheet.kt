@@ -1,5 +1,7 @@
 package com.focusgate.app.ui
 
+import android.media.AudioManager
+import android.media.ToneGenerator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -17,9 +19,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -35,6 +39,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,14 +70,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.focusgate.app.util.AgentPreferences
+import com.focusgate.app.util.CoinWalletClient
 import com.focusgate.app.util.TaiXiuDice
 import com.focusgate.app.util.TaiXiuEngine
 import com.focusgate.app.util.TaiXiuHistoryEntry
 import com.focusgate.app.util.TaiXiuOutcome
 import com.focusgate.app.util.TaiXiuRound
 import com.focusgate.app.util.TaiXiuSide
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class LuckyPhase { IDLE, DROPPING, COVERING, SUSPENSE, BETTING, REVEALING, RESULT }
 private enum class LuckyDrawer { NONE, RULES, STATS, HISTORY }
@@ -139,6 +147,18 @@ fun LuckyDiceSheetContent(
     var sessionWins by remember { mutableIntStateOf(0) }
     var sessionNet by remember { mutableIntStateOf(0) }
     var drawer by remember { mutableStateOf(LuckyDrawer.NONE) }
+    var soundEnabled by remember { mutableStateOf(true) }
+    var useServer by remember { mutableStateOf(false) }
+    var serverRoundId by remember { mutableStateOf<String?>(null) }
+    var serverBusy by remember { mutableStateOf(false) }
+    val tone = remember { runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }.getOrNull() }
+    DisposableEffect(Unit) {
+        onDispose { runCatching { tone?.release() } }
+    }
+    fun playTone(kind: Int, durationMs: Int) {
+        if (!soundEnabled) return
+        runCatching { tone?.startTone(kind, durationMs) }
+    }
 
     val parsedBet = betText.toIntOrNull()
     val betTooLow = parsedBet == null || parsedBet < TaiXiuEngine.MIN_BET
@@ -147,7 +167,7 @@ fun LuckyDiceSheetContent(
         (phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING) && coins >= TaiXiuEngine.MIN_BET
     val canStart = coins >= TaiXiuEngine.MIN_BET && (phase == LuckyPhase.IDLE || phase == LuckyPhase.RESULT)
     val canBet =
-        phase == LuckyPhase.BETTING && coins >= TaiXiuEngine.MIN_BET && parsedBet != null && !betTooLow && !betTooHigh
+        phase == LuckyPhase.BETTING && coins >= TaiXiuEngine.MIN_BET && parsedBet != null && !betTooLow && !betTooHigh && !serverBusy
 
     fun setBet(amount: Int) {
         if (!canAdjustStake) return
@@ -157,43 +177,142 @@ fun LuckyDiceSheetContent(
     fun startRound() {
         if (!canStart) return
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        playTone(ToneGenerator.TONE_PROP_ACK, 70)
         dice = TaiXiuEngine.rollDice()
         result = null
         selectedSide = null
         betText = betText.ifBlank { "10" }
+        serverRoundId = null
+        if (useServer) {
+            scope.launch {
+                val round = withContext(Dispatchers.IO) { CoinWalletClient.startRound(context) }
+                serverRoundId = round?.roundId
+            }
+        }
         roundKey += 1
+    }
+
+    fun commitSettled(outcome: TaiXiuOutcome.Settled, side: TaiXiuSide) {
+        // Settle the wallet right away so closing or rotating the sheet cannot lose the round.
+        val nextCoins = AgentPreferences.setSanctuaryCoinsFromNative(context, outcome.coinsAfter)
+        coins = nextCoins
+        onCoinsChanged(nextCoins)
+        val bet = outcome.round.stake
+        betText = if (nextCoins <= 0) "0" else minOf(bet, nextCoins).toString()
+        selectedSide = side
+        result = null
+        phase = LuckyPhase.REVEALING
+        sessionRounds += 1
+        if (outcome.round.won) sessionWins += 1
+        sessionNet += outcome.round.net
+        val nowMs = System.currentTimeMillis()
+        history = TaiXiuEngine.appendHistory(
+            context,
+            TaiXiuHistoryEntry(
+                id = "tx-$nowMs-${outcome.round.sum}",
+                sum = outcome.round.sum,
+                result = outcome.round.result,
+                atMs = nowMs,
+            ),
+        )
+        playTone(
+            if (outcome.round.won) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_NACK,
+            180,
+        )
+        scope.launch {
+            delay(340)
+            result = outcome.round
+            phase = LuckyPhase.RESULT
+            haptic.performHapticFeedback(
+                if (outcome.round.won) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
+            )
+        }
     }
 
     fun submitGuess(side: TaiXiuSide) {
         if (!canBet) return
         val bet = parsedBet ?: return
-        val outcome = TaiXiuEngine.settle(coins, side, bet, dice) as? TaiXiuOutcome.Settled ?: return
-        selectedSide = side
-        result = null
-        phase = LuckyPhase.REVEALING
+        val localOutcome = TaiXiuEngine.settle(coins, side, bet, dice) as? TaiXiuOutcome.Settled ?: return
+        serverBusy = true
         scope.launch {
-            delay(340)
-            val nextCoins = AgentPreferences.setSanctuaryCoinsFromNative(context, outcome.coinsAfter)
-            coins = nextCoins
-            onCoinsChanged(nextCoins)
-            result = outcome.round
-            phase = LuckyPhase.RESULT
-            sessionRounds += 1
-            if (outcome.round.won) sessionWins += 1
-            sessionNet += outcome.round.net
-            val nowMs = System.currentTimeMillis()
-            history = TaiXiuEngine.appendHistory(
-                context,
-                TaiXiuHistoryEntry(
-                    id = "tx-$nowMs-${outcome.round.sum}",
-                    sum = outcome.round.sum,
-                    result = outcome.round.result,
-                    atMs = nowMs,
-                ),
+            // Make sure a signed-in user is on the server wallet before betting.
+            if (!useServer && !AgentPreferences.getAccessToken(context).isNullOrBlank()) {
+                val wallet = withContext(Dispatchers.IO) { CoinWalletClient.migrateLocal(context, coins) }
+                if (wallet != null) {
+                    useServer = true
+                    val synced = AgentPreferences.setSanctuaryCoinsFromNative(context, wallet.balance)
+                    coins = synced
+                    onCoinsChanged(synced)
+                }
+            }
+
+            var roundId = serverRoundId
+            if (useServer && roundId == null) {
+                val round = withContext(Dispatchers.IO) { CoinWalletClient.startRound(context) }
+                roundId = round?.roundId
+                serverRoundId = roundId
+            }
+
+            if (!useServer || roundId == null) {
+                if (useServer) useServer = false
+                serverBusy = false
+                commitSettled(localOutcome, side)
+                return@launch
+            }
+
+            val idempotencyKey = "tx-android-${System.currentTimeMillis()}-${(1000..9999).random()}"
+            val response = withContext(Dispatchers.IO) {
+                CoinWalletClient.bet(context, roundId!!, side, bet, idempotencyKey)
+            }
+            if (response == null || response.dice.size != 3) {
+                // Reconcile with the server when it is reachable; otherwise fall
+                // back to the local wallet for this round.
+                val wallet = withContext(Dispatchers.IO) { CoinWalletClient.fetchWallet(context) }
+                if (wallet != null) {
+                    val synced = AgentPreferences.setSanctuaryCoinsFromNative(context, wallet.balance)
+                    coins = synced
+                    onCoinsChanged(synced)
+                    serverBusy = false
+                    return@launch
+                }
+                useServer = false
+                serverBusy = false
+                commitSettled(localOutcome, side)
+                return@launch
+            }
+            val serverDice = TaiXiuDice(response.dice[0], response.dice[1], response.dice[2])
+            val round = TaiXiuRound(
+                stake = bet,
+                dice = serverDice,
+                sum = response.total,
+                result = if (response.result == "tai") TaiXiuSide.TAI else TaiXiuSide.XIU,
+                side = side,
+                won = response.won,
+                payout = response.payout,
+                net = response.net,
             )
-            haptic.performHapticFeedback(
-                if (outcome.round.won) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
-            )
+            serverBusy = false
+            commitSettled(TaiXiuOutcome.Settled(response.balance, round), side)
+        }
+    }
+
+    // Shared server wallet for signed-in users; signed-out users stay on the local wallet.
+    // Retry a few times so a slow first request does not silently leave the game
+    // on the local wallet.
+    LaunchedEffect(Unit) {
+        if (AgentPreferences.getAccessToken(context).isNullOrBlank()) return@LaunchedEffect
+        for (attempt in 0 until 4) {
+            val wallet = withContext(Dispatchers.IO) { CoinWalletClient.migrateLocal(context, coins) }
+            if (wallet != null) {
+                useServer = true
+                if (wallet.balance != coins) {
+                    val synced = AgentPreferences.setSanctuaryCoinsFromNative(context, wallet.balance)
+                    coins = synced
+                    onCoinsChanged(synced)
+                }
+                return@LaunchedEffect
+            }
+            delay(1000)
         }
     }
 
@@ -203,6 +322,8 @@ fun LuckyDiceSheetContent(
         phase = LuckyPhase.DROPPING
         delay(480)
         phase = LuckyPhase.COVERING
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        playTone(ToneGenerator.TONE_PROP_BEEP2, 90)
         delay(210)
         countdown = TaiXiuEngine.SUSPENSE_SECONDS
         phase = LuckyPhase.SUSPENSE
@@ -212,22 +333,31 @@ fun LuckyDiceSheetContent(
         }
         if (phase == LuckyPhase.SUSPENSE) {
             phase = LuckyPhase.BETTING
+            playTone(ToneGenerator.TONE_PROP_ACK, 60)
         }
     }
 
-    val infinite = rememberInfiniteTransition(label = "lucky-dice")
-    val spin by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Restart),
-        label = "spin",
-    )
-    val wobble by infinite.animateFloat(
-        initialValue = -2.5f,
-        targetValue = 2.5f,
-        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "wobble",
-    )
+    val pouring = phase == LuckyPhase.DROPPING || phase == LuckyPhase.COVERING
+    val bowlWobbleActive = phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING
+    // Only run infinite animations while they are visible.
+    val spin: Float = if (pouring) {
+        val t = rememberInfiniteTransition(label = "dice-spin")
+        t.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Restart),
+            label = "spin",
+        ).value
+    } else 0f
+    val wobble: Float = if (bowlWobbleActive) {
+        val t = rememberInfiniteTransition(label = "bowl-wobble")
+        t.animateFloat(
+            initialValue = -2.5f,
+            targetValue = 2.5f,
+            animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "wobble",
+        ).value
+    } else 0f
     val drop = remember { Animatable(1f) }
     LaunchedEffect(roundKey) {
         if (roundKey == 0) return@LaunchedEffect
@@ -253,10 +383,6 @@ fun LuckyDiceSheetContent(
         label = "bowlAlpha",
     )
     val density = LocalDensity.current
-    val bowlWobbleActive = phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING
-    val pouring = phase == LuckyPhase.DROPPING || phase == LuckyPhase.COVERING
-    val covered = phase == LuckyPhase.COVERING || phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING ||
-        phase == LuckyPhase.REVEALING || phase == LuckyPhase.RESULT
 
     val taiCount = history.count { it.result == TaiXiuSide.TAI }
     val xiuCount = history.size - taiCount
@@ -330,6 +456,21 @@ fun LuckyDiceSheetContent(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 )
                 Text(
+                    text = if (soundEnabled) "🔊" else "🔇",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFF3D492),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xFF1A100A))
+                        .border(1.dp, Color(0xFFD8B068).copy(alpha = 0.8f), CircleShape)
+                        .clickable {
+                            soundEnabled = !soundEnabled
+                            if (!soundEnabled) runCatching { tone?.stopTone() }
+                        }
+                        .padding(horizontal = 9.dp, vertical = 8.dp),
+                )
+                Text(
                     text = "✕",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
@@ -339,7 +480,7 @@ fun LuckyDiceSheetContent(
                         .background(Color(0xFF1A100A))
                         .border(1.dp, Color(0xFFD8B068).copy(alpha = 0.8f), CircleShape)
                         .clickable { onDismiss() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
                 )
             }
         }
@@ -361,8 +502,8 @@ fun LuckyDiceSheetContent(
 
         Text(
             text = tr(
-                "🔄 Coins sync only between the web page inside the app (WebView) and this app on the same phone. They do not sync across devices.",
-                "🔄 Xu chỉ đồng bộ giữa web trong WebView và app này trên cùng điện thoại. Không đồng bộ giữa các thiết bị.",
+                "🔄 Signed in: coins sync with your account on every device. Signed out: coins sync only between the web page in the WebView and this app on the same phone.",
+                "🔄 Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu chỉ đồng bộ giữa web trong WebView và app trên cùng điện thoại.",
             ),
             fontSize = 9.sp,
             lineHeight = 12.sp,
@@ -421,206 +562,228 @@ fun LuckyDiceSheetContent(
                 Spacer(Modifier.height(6.dp))
 
                 // 3-COLUMN STAGE: [TÀI] [DISH] [XỈU]
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    SidePanel(
-                        side = TaiXiuSide.TAI,
-                        isVi = isVi,
-                        selected = selectedSide == TaiXiuSide.TAI,
-                        phase = phase,
-                        result = result,
-                        parsedBet = parsedBet,
-                        enabled = (phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING) && !betTooHigh && !betTooLow,
-                        canSubmit = phase == LuckyPhase.BETTING && selectedSide == TaiXiuSide.TAI && canBet,
-                        modifier = Modifier.weight(1f),
-                        onSelect = {
-                            if (phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING) {
-                                if (selectedSide == TaiXiuSide.TAI && phase == LuckyPhase.BETTING && canBet) {
-                                    submitGuess(TaiXiuSide.TAI)
-                                } else {
-                                    selectedSide = TaiXiuSide.TAI
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            }
-                        },
-                    )
-
-                    // CENTER DISH
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .padding(horizontal = 3.dp)
-                            .weight(1.25f),
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val compact = maxWidth < 300.dp
+                    val dishSize = if (compact) 112.dp else 132.dp
+                    val dieSize = if (compact) 26.dp else 32.dp
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
+                        SidePanel(
+                            side = TaiXiuSide.TAI,
+                            isVi = isVi,
+                            selected = selectedSide == TaiXiuSide.TAI,
+                            phase = phase,
+                            result = result,
+                            parsedBet = parsedBet,
+                            enabled = (phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING) && !betTooHigh && !betTooLow,
+                            canSubmit = phase == LuckyPhase.BETTING && selectedSide == TaiXiuSide.TAI && canBet,
+                            modifier = Modifier.weight(1f),
+                            onSelect = {
+                                if (phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING) {
+                                    if (selectedSide == TaiXiuSide.TAI && phase == LuckyPhase.BETTING && canBet) {
+                                        submitGuess(TaiXiuSide.TAI)
+                                    } else {
+                                        selectedSide = TaiXiuSide.TAI
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
+                            },
+                        )
+
+                        // CENTER DISH
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .size(LUCKY_DISH_SIZE + 14.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(0xFFFCE6A4), Color(0xFFB88644), Color(0xFF4A3014)),
-                                    ),
-                                )
-                                .clickable(enabled = canStart) { startRound() }
-                                .padding(7.dp),
+                                .padding(horizontal = 3.dp)
+                                .weight(1.25f),
                         ) {
-                            val dishPx = with(density) { (LUCKY_DISH_SIZE).toPx() }
                             Box(
                                 modifier = Modifier
-                                    .size(LUCKY_DISH_SIZE)
+                                    .size(dishSize + 14.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        Brush.radialGradient(
-                                            colors = listOf(Color(0xFF2E1B16), Color(0xFF140A08), Color(0xFF060202)),
-                                            center = Offset(dishPx * 0.48f, dishPx * 0.42f),
-                                            radius = dishPx * 0.75f,
+                                        Brush.verticalGradient(
+                                            listOf(Color(0xFFFCE6A4), Color(0xFFB88644), Color(0xFF4A3014)),
                                         ),
                                     )
-                                    .border(2.dp, Color(0xFFDA9D5C).copy(alpha = 0.4f), CircleShape),
+                                    .clickable(enabled = canStart) { startRound() }
+                                    .padding(7.dp),
                             ) {
-                                // 3 red dice in triangle formation
-                                dice.values.forEachIndexed { index, value ->
-                                    val slot = LUCKY_DICE_SLOTS[index]
-                                    val shownValue = if (pouring) LUCKY_SPIN_FACES[index] else value
-                                    val dieRot = when (index) {
-                                        0 -> -10f
-                                        1 -> 14f
-                                        else -> -16f
-                                    }
-                                    val delayFactor = index * 0.12f
-                                    val localDrop = ((drop.value - delayFactor) / (1f - delayFactor)).coerceIn(0f, 1f)
-                                    Box(
-                                        modifier = Modifier
-                                            .offset(x = slot.first, y = slot.second)
-                                            .size(LUCKY_DIE_SIZE)
-                                            .graphicsLayer {
-                                                val jump = (1f - localDrop) * with(density) { 120.dp.toPx() }
-                                                translationY = -jump
-                                                rotationZ = if (pouring) dieRot + spin * if (index % 2 == 0) 1f else -1f else dieRot
-                                                rotationX = if (pouring) spin * 0.6f else 8f
-                                                rotationY = if (pouring) spin * 0.4f else -6f
-                                                alpha = 0.35f + 0.65f * localDrop
-                                                cameraDistance = 14f * this.density
-                                            },
-                                    ) {
-                                        DieFace(value = shownValue, modifier = Modifier.size(LUCKY_DIE_SIZE))
-                                    }
-                                }
-
-                                // BOWL (drops from above, wobbles, then flings up on reveal)
-                                if (bowlAlpha > 0.01f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(LUCKY_DISH_SIZE)
-                                            .graphicsLayer {
-                                                alpha = bowlAlpha
-                                                translationY = with(density) { bowlOffsetY.dp.toPx() }
-                                                rotationZ = if (bowlWobbleActive) wobble else 0f
-                                                cameraDistance = 12f * this.density
-                                            },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        BowlFace(
-                                            modifier = Modifier.size(LUCKY_DISH_SIZE - 8.dp),
-                                            highlighted = phase == LuckyPhase.REVEALING,
+                                val dishPx = with(density) { dishSize.toPx() }
+                                Box(
+                                    modifier = Modifier
+                                        .size(dishSize)
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.radialGradient(
+                                                colors = listOf(Color(0xFF2E1B16), Color(0xFF140A08), Color(0xFF060202)),
+                                                center = Offset(dishPx * 0.48f, dishPx * 0.42f),
+                                                radius = dishPx * 0.75f,
+                                            ),
                                         )
+                                        .border(2.dp, Color(0xFFDA9D5C).copy(alpha = 0.4f), CircleShape),
+                                ) {
+                                    // Soft drop shadows under the three dice
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val diePx = with(density) { dieSize.toPx() }
+                                        val dPx = dishSize.toPx()
+                                        dice.values.forEachIndexed { index, _ ->
+                                            val posX = when (index) {
+                                                0 -> (dPx - diePx) / 2f
+                                                1 -> dPx * 0.12f
+                                                else -> dPx * 0.88f - diePx
+                                            }
+                                            val posY = if (index == 0) dPx * 0.08f else dPx * 0.45f
+                                            drawOval(
+                                                color = Color.Black.copy(alpha = 0.5f * drop.value),
+                                                topLeft = Offset(posX + diePx * 0.1f, posY + diePx * 0.95f),
+                                                size = Size(diePx * 0.9f, diePx * 0.34f),
+                                            )
+                                        }
+                                    }
+
+                                    // 3 red dice in triangle formation
+                                    dice.values.forEachIndexed { index, value ->
+                                        val shownValue = if (pouring) LUCKY_SPIN_FACES[index] else value
+                                        val dieRot = when (index) {
+                                            0 -> -10f
+                                            1 -> 14f
+                                            else -> -16f
+                                        }
+                                        val offsetX = when (index) {
+                                            0 -> (dishSize - dieSize) / 2
+                                            1 -> dishSize * 0.12f
+                                            else -> dishSize * 0.88f - dieSize
+                                        }
+                                        val offsetY = if (index == 0) dishSize * 0.08f else dishSize * 0.45f
+                                        val delayFactor = index * 0.12f
+                                        val localDrop = ((drop.value - delayFactor) / (1f - delayFactor)).coerceIn(0f, 1f)
                                         Box(
                                             modifier = Modifier
-                                                .size(58.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    Brush.linearGradient(
-                                                        listOf(Color(0xFF5D4022), Color(0xFF342010), Color(0xFF170C06)),
-                                                    ),
-                                                )
-                                                .border(2.dp, Color(0xFFF2D492).copy(alpha = 0.75f), CircleShape),
+                                                .offset(x = offsetX, y = offsetY)
+                                                .size(dieSize)
+                                                .graphicsLayer {
+                                                    val jump = (1f - localDrop) * with(density) { 120.dp.toPx() }
+                                                    translationY = -jump
+                                                    rotationZ = if (pouring) dieRot + spin * if (index % 2 == 0) 1f else -1f else dieRot
+                                                    rotationX = if (pouring) spin * 0.6f else 8f
+                                                    rotationY = if (pouring) spin * 0.4f else -6f
+                                                    alpha = 0.35f + 0.65f * localDrop
+                                                    cameraDistance = 14f * this.density
+                                                },
+                                        ) {
+                                            DieFace(value = shownValue, modifier = Modifier.size(dieSize))
+                                        }
+                                    }
+
+                                    // BOWL (drops from above, wobbles, then flings up on reveal)
+                                    if (bowlAlpha > 0.01f) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(dishSize)
+                                                .graphicsLayer {
+                                                    alpha = bowlAlpha
+                                                    translationY = with(density) { bowlOffsetY.dp.toPx() }
+                                                    rotationZ = if (bowlWobbleActive) wobble else 0f
+                                                    cameraDistance = 12f * this.density
+                                                },
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Text(
-                                                    text = when (phase) {
-                                                        LuckyPhase.SUSPENSE -> "${countdown}s"
-                                                        LuckyPhase.BETTING -> "CƯỢC"
-                                                        else -> "🎲"
-                                                    },
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontSize = 15.sp,
-                                                    fontWeight = FontWeight.Black,
-                                                    color = Color(0xFFFBBF24),
-                                                )
-                                                Text(
-                                                    text = when (phase) {
-                                                        LuckyPhase.SUSPENSE -> if (isVi) "CHỜ" else "WAIT"
-                                                        LuckyPhase.BETTING -> if (isVi) "MỞ CỬA" else "OPEN"
-                                                        else -> "FOCUS"
-                                                    },
-                                                    fontSize = 7.sp,
-                                                    fontWeight = FontWeight.Bold,
-                                                    letterSpacing = 1.sp,
-                                                    color = Color(0xFFF5D58E).copy(alpha = 0.85f),
-                                                )
+                                            BowlFace(
+                                                modifier = Modifier.size(dishSize - 8.dp),
+                                                highlighted = phase == LuckyPhase.REVEALING,
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(if (compact) 44.dp else 54.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        Brush.linearGradient(
+                                                            listOf(Color(0xFF5D4022), Color(0xFF342010), Color(0xFF170C06)),
+                                                        ),
+                                                    )
+                                                    .border(2.dp, Color(0xFFF2D492).copy(alpha = 0.75f), CircleShape),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                                    Text(
+                                                        text = when (phase) {
+                                                            LuckyPhase.SUSPENSE -> "${countdown}s"
+                                                            LuckyPhase.BETTING -> "CƯỢC"
+                                                            else -> "🎲"
+                                                        },
+                                                        fontFamily = FontFamily.Monospace,
+                                                        fontSize = if (compact) 13.sp else 15.sp,
+                                                        fontWeight = FontWeight.Black,
+                                                        color = Color(0xFFFBBF24),
+                                                    )
+                                                    Text(
+                                                        text = when (phase) {
+                                                            LuckyPhase.SUSPENSE -> if (isVi) "CHỜ" else "WAIT"
+                                                            LuckyPhase.BETTING -> if (isVi) "MỞ CỬA" else "OPEN"
+                                                            else -> "FOCUS"
+                                                        },
+                                                        fontSize = 8.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        letterSpacing = 1.sp,
+                                                        color = Color(0xFFF5D58E).copy(alpha = 0.85f),
+                                                    )
+                                                }
                                             }
                                         }
                                     }
-                                } else if (pouring) {
-                                    // shadow dot under pouring dice
-                                    Box(
-                                        modifier = Modifier
-                                            .size(LUCKY_DISH_SIZE)
-                                            .graphicsLayer { alpha = 0.4f * (1f - drop.value) },
-                                    )
                                 }
                             }
+
+                            // CRIMSON-GOLD CENTER PLAQUE
+                            Text(
+                                text = centerPlaqueText,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = when {
+                                    phase == LuckyPhase.RESULT && result?.won == true -> Color(0xFFFEF08A)
+                                    phase == LuckyPhase.RESULT && result?.won == false -> Color(0xFFFECDD3)
+                                    else -> Color(0xFFFDE68A)
+                                },
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier
+                                    .offset(y = (-6).dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color(0xFF7F1D1D), Color(0xFF500D0D), Color(0xFF2D0505)),
+                                        ),
+                                    )
+                                    .border(1.dp, Color(0xFFF2C879).copy(alpha = 0.85f), RoundedCornerShape(10.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
                         }
 
-                        // CRIMSON-GOLD CENTER PLAQUE
-                        Text(
-                            text = centerPlaqueText,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = when {
-                                phase == LuckyPhase.RESULT && result?.won == true -> Color(0xFFFEF08A)
-                                phase == LuckyPhase.RESULT && result?.won == false -> Color(0xFFFECDD3)
-                                else -> Color(0xFFFDE68A)
+                        SidePanel(
+                            side = TaiXiuSide.XIU,
+                            isVi = isVi,
+                            selected = selectedSide == TaiXiuSide.XIU,
+                            phase = phase,
+                            result = result,
+                            parsedBet = parsedBet,
+                            enabled = (phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING) && !betTooHigh && !betTooLow,
+                            canSubmit = phase == LuckyPhase.BETTING && selectedSide == TaiXiuSide.XIU && canBet,
+                            modifier = Modifier.weight(1f),
+                            onSelect = {
+                                if (phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING) {
+                                    if (selectedSide == TaiXiuSide.XIU && phase == LuckyPhase.BETTING && canBet) {
+                                        submitGuess(TaiXiuSide.XIU)
+                                    } else {
+                                        selectedSide = TaiXiuSide.XIU
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
                             },
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier
-                                .offset(y = (-6).dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(0xFF7F1D1D), Color(0xFF500D0D), Color(0xFF2D0505)),
-                                    ),
-                                )
-                                .border(1.dp, Color(0xFFF2C879).copy(alpha = 0.85f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
-
-                    SidePanel(
-                        side = TaiXiuSide.XIU,
-                        isVi = isVi,
-                        selected = selectedSide == TaiXiuSide.XIU,
-                        phase = phase,
-                        result = result,
-                        parsedBet = parsedBet,
-                        enabled = (phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING) && !betTooHigh && !betTooLow,
-                        canSubmit = phase == LuckyPhase.BETTING && selectedSide == TaiXiuSide.XIU && canBet,
-                        modifier = Modifier.weight(1f),
-                        onSelect = {
-                            if (phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING) {
-                                if (selectedSide == TaiXiuSide.XIU && phase == LuckyPhase.BETTING && canBet) {
-                                    submitGuess(TaiXiuSide.XIU)
-                                } else {
-                                    selectedSide = TaiXiuSide.XIU
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            }
-                        },
-                    )
                 }
 
                 // SUSPENSE COUNTDOWN BAR
@@ -736,6 +899,7 @@ fun LuckyDiceSheetContent(
                     fontWeight = FontWeight.Bold,
                     color = if (active) Color(0xFF451A03) else Color(0xFFF3E1BD),
                     modifier = Modifier
+                        .then(if (disabled) Modifier.graphicsLayer { alpha = 0.4f } else Modifier)
                         .clip(RoundedCornerShape(10.dp))
                         .background(
                             if (active) {
@@ -750,8 +914,7 @@ fun LuckyDiceSheetContent(
                             RoundedCornerShape(10.dp),
                         )
                         .clickable(enabled = !disabled) { setBet(amount) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .then(if (disabled) Modifier.graphicsLayer { alpha = 0.4f } else Modifier),
+                        .padding(horizontal = 11.dp, vertical = 8.dp),
                 )
             }
             Row(
@@ -1012,16 +1175,17 @@ fun LuckyDiceSheetContent(
 
 @Composable
 private fun MedallionButton(label: String, active: Boolean, onClick: () -> Unit) {
-    Text(
-        text = label,
-        fontSize = 12.sp,
+    Box(
         modifier = Modifier
+            .size(40.dp)
             .clip(CircleShape)
             .background(if (active) Color(0xFFF59E0B) else Color(0xFF1A100A))
             .border(2.dp, if (active) Color(0xFFFCD34D) else Color(0xFFD8B068).copy(alpha = 0.8f), CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-    )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text = label, fontSize = 15.sp)
+    }
 }
 
 @Composable
@@ -1157,6 +1321,7 @@ private fun SidePanel(
             textAlign = TextAlign.Center,
             maxLines = 1,
             modifier = Modifier
+                .then(if (!enabled) Modifier.graphicsLayer { alpha = 0.5f } else Modifier)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(999.dp))
                 .background(
@@ -1178,8 +1343,7 @@ private fun SidePanel(
                     },
                     RoundedCornerShape(999.dp),
                 )
-                .padding(vertical = 4.dp, horizontal = 2.dp)
-                .then(if (!enabled) Modifier.graphicsLayer { alpha = 0.5f } else Modifier),
+                .padding(vertical = 5.dp, horizontal = 2.dp),
         )
     }
 }
@@ -1188,28 +1352,52 @@ private fun SidePanel(
 private fun DieFace(value: Int, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val corner = CornerRadius(size.minDimension * 0.2f)
+        val depth = size.minDimension * 0.09f
+        // Extruded dark sides behind the top face give the die cube depth.
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(Color(0xFF7F1D1D), Color(0xFF450A0A)),
+                start = Offset.Zero,
+                end = Offset(size.width, size.height),
+            ),
+            topLeft = Offset(depth, depth),
+            cornerRadius = corner,
+        )
         drawRoundRect(
             brush = Brush.linearGradient(
                 colors = listOf(Color(0xFFEF4444), Color(0xFFB91C1C), Color(0xFF7F1D1D)),
                 start = Offset.Zero,
-                end = Offset(size.width, size.height),
+                end = Offset(size.width - depth, size.height - depth),
             ),
+            size = Size(size.width - depth, size.height - depth),
             cornerRadius = corner,
         )
         drawRoundRect(
             color = Color(0xFFFCA5A5).copy(alpha = 0.55f),
+            size = Size(size.width - depth, size.height - depth),
             cornerRadius = corner,
             style = Stroke(width = size.minDimension * 0.04f),
         )
+        // Top-left specular highlight
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(Color.White.copy(alpha = 0.35f), Color.Transparent),
+                start = Offset.Zero,
+                end = Offset(size.width * 0.45f, size.height * 0.45f),
+            ),
+            size = Size(size.width - depth, size.height - depth),
+            cornerRadius = corner,
+        )
         val pips = LUCKY_PIPS[value] ?: emptySet()
-        val cell = size.minDimension / 3.6f
-        val pad = (size.minDimension - cell * 3f) / 2f
+        val faceSize = size.minDimension - depth
+        val cell = faceSize / 3.6f
+        val pad = (faceSize - cell * 3f) / 2f
         pips.forEach { idx ->
             val col = idx % 3
             val row = idx / 3
             drawCircle(
                 color = Color(0xFFFEF2F2),
-                radius = size.minDimension * 0.072f,
+                radius = faceSize * 0.075f,
                 center = Offset(
                     x = pad + cell * col + cell / 2f,
                     y = pad + cell * row + cell / 2f,
@@ -1260,17 +1448,17 @@ private fun PillButton(
 ) {
     Box(
         modifier = modifier
+            .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.42f })
             .clip(RoundedCornerShape(999.dp))
             .background(Brush.verticalGradient(colors))
             .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(999.dp))
             .clickable(enabled = enabled, onClick = onClick)
-            .then(if (enabled) Modifier else Modifier.graphicsLayer { alpha = 0.42f })
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
-            fontSize = 10.5.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Black,
             letterSpacing = 0.6.sp,
             color = textColor,

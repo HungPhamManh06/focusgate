@@ -14,8 +14,15 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  betTaiXiuRound,
+  fetchCoinWallet,
+  migrateLocalCoins,
+  startTaiXiuRound,
+  type ServerTaiXiuRound,
+} from "@/lib/domain/coin-wallet-client";
 import { saveGameLoopState, type GameLoopState } from "@/lib/domain/game-loop-engine";
 import {
   playDicePourAndSlamSfx,
@@ -243,6 +250,51 @@ function CrestMiniDice() {
   );
 }
 
+/** Demo 50/50 bettor counters. Kept in their own component so the tick
+ * does not re-render the whole game board every 550ms. */
+function SimBettorCounters({ phase, isVi }: { phase: Phase; isVi: boolean }) {
+  const [counts, setCounts] = useState({ tai: 1942, xiu: 1958 });
+
+  useEffect(() => {
+    if (phase === "idle") return;
+    if (phase === "dropping" || phase === "covering") {
+      const base = 120 + Math.floor(Math.random() * 55);
+      const delta = Math.floor(Math.random() * 18) - 9;
+      setCounts({ tai: base, xiu: Math.max(80, base + delta) });
+      return;
+    }
+    if (phase !== "suspense" && phase !== "betting") return;
+    const id = window.setInterval(() => {
+      setCounts((prev) => {
+        const diff = prev.tai - prev.xiu;
+        const stepTai = 40 + Math.floor(Math.random() * 60) + (diff < -20 ? 14 : 0);
+        const stepXiu = 40 + Math.floor(Math.random() * 60) + (diff > 20 ? 14 : 0);
+        return { tai: prev.tai + stepTai, xiu: prev.xiu + stepXiu };
+      });
+    }, 900);
+    return () => window.clearInterval(id);
+  }, [phase]);
+
+  return (
+    <>
+      <span
+        className="inline-flex items-center gap-1 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[10px] font-bold text-[#f3d492] tabular-nums sm:text-[10.5px]"
+        title={isVi ? "Số người đang đặt TÀI (~50%)" : "Live players on TÀI (~50%)"}
+      >
+        {counts.tai.toLocaleString("en-US")}
+        <Users className="size-3 text-amber-400" />
+      </span>
+      <span
+        className="inline-flex items-center gap-1 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[10px] font-bold text-[#cbd5e1] tabular-nums sm:text-[10.5px]"
+        title={isVi ? "Số người đang đặt XỈU (~50%)" : "Live players on XỈU (~50%)"}
+      >
+        <Users className="size-3 text-slate-300" />
+        {counts.xiu.toLocaleString("en-US")}
+      </span>
+    </>
+  );
+}
+
 export function GateBuddyDiceGame({
   state,
   isVi,
@@ -268,10 +320,14 @@ export function GateBuddyDiceGame({
   const [isFlingingBowl, setIsFlingingBowl] = useState(false);
   const [displayedCoins, setDisplayedCoins] = useState(state.coins);
   const displayedCoinsRef = useRef(state.coins);
-  const [simBettors, setSimBettors] = useState<{ tai: number; xiu: number }>({
-    tai: 1942,
-    xiu: 1958,
-  });
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
+  const bowlOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [serverWallet, setServerWallet] = useState(false);
+  const [serverBusy, setServerBusy] = useState(false);
+  const serverRoundRef = useRef<string | null>(null);
+  const serverRoundPromiseRef = useRef<Promise<ServerTaiXiuRound | null> | null>(null);
+  const pendingFromServerRef = useRef(false);
 
   const dropTimerRef = useRef<number | null>(null);
   const coverTimerRef = useRef<number | null>(null);
@@ -288,11 +344,68 @@ export function GateBuddyDiceGame({
 
   useEffect(() => {
     setHistory(loadTaiXiuHistory());
-    // Random balanced initial bettor demo counts (~50/50 split)
-    const base = 1850 + Math.floor(Math.random() * 280);
-    const delta = Math.floor(Math.random() * 52) - 26;
-    setSimBettors({ tai: base, xiu: Math.max(100, base + delta) });
   }, []);
+
+  // Shared server wallet: when signed in, import the local balance once and use
+  // the server balance from then on. Retry a few times so a slow first request
+  // does not silently leave the game on the local wallet.
+  useEffect(() => {
+    let cancelled = false;
+    async function attempt() {
+      for (let i = 0; i < 4 && !cancelled; i += 1) {
+        const wallet = await migrateLocalCoins(latestStateRef.current.coins);
+        if (cancelled) return;
+        if (wallet) {
+          setServerWallet(true);
+          const current = latestStateRef.current;
+          if (wallet.balance !== current.coins) {
+            const next = { ...current, coins: wallet.balance };
+            saveGameLoopState(next);
+            onStateChange(next);
+          }
+          return;
+        }
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 1000));
+      }
+    }
+    void attempt();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Refresh from the shared wallet when the tab regains focus between rounds,
+  // or retry migration when the first attempt failed.
+  useEffect(() => {
+    const onFocus = () => {
+      if (phase !== "idle" && phase !== "result") return;
+      if (serverWallet) {
+        void fetchCoinWallet().then((wallet) => {
+          if (!wallet) return;
+          const current = latestStateRef.current;
+          if (wallet.balance !== current.coins) {
+            const next = { ...current, coins: wallet.balance };
+            saveGameLoopState(next);
+            onStateChange(next);
+          }
+        });
+      } else {
+        void migrateLocalCoins(latestStateRef.current.coins).then((wallet) => {
+          if (!wallet) return;
+          setServerWallet(true);
+          const current = latestStateRef.current;
+          if (wallet.balance !== current.coins) {
+            const next = { ...current, coins: wallet.balance };
+            saveGameLoopState(next);
+            onStateChange(next);
+          }
+        });
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [serverWallet, phase, onStateChange]);
 
   const clearTimers = useCallback(() => {
     if (dropTimerRef.current !== null) window.clearTimeout(dropTimerRef.current);
@@ -344,21 +457,14 @@ export function GateBuddyDiceGame({
     return () => window.clearTimeout(id);
   }, [phase, countdown]);
 
-  // Simulate live bettors climbing together ~50/50 while players place bets
+  // Fallback: if pointer events are lost while revealing, open the bowl automatically.
   useEffect(() => {
-    if (phase !== "suspense" && phase !== "betting") return;
-    const id = window.setInterval(() => {
-      setSimBettors((prev) => {
-        const diff = prev.tai - prev.xiu;
-        const stepTai = 42 + Math.floor(Math.random() * 68) + (diff < -20 ? 16 : 0);
-        const stepXiu = 42 + Math.floor(Math.random() * 68) + (diff > 20 ? 16 : 0);
-        return {
-          tai: prev.tai + stepTai,
-          xiu: prev.xiu + stepXiu,
-        };
-      });
-    }, 550);
-    return () => window.clearInterval(id);
+    if (phase !== "revealing") return;
+    const id = window.setTimeout(() => {
+      finalizeReveal(bowlOffsetRef.current);
+    }, 10_000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
   const coins = state.coins;
@@ -366,9 +472,15 @@ export function GateBuddyDiceGame({
   const betTooLow = !Number.isFinite(parsedBet) || parsedBet < TAI_XIU_MIN_BET;
   const betTooHigh = Number.isFinite(parsedBet) && parsedBet > coins;
   const canStart = coins >= TAI_XIU_MIN_BET && (phase === "idle" || phase === "result");
-  const canBet = phase === "betting" && coins >= TAI_XIU_MIN_BET && !betTooLow && !betTooHigh;
+  const canBet =
+    phase === "betting" && coins >= TAI_XIU_MIN_BET && !betTooLow && !betTooHigh && !serverBusy;
   const canAdjustStake =
     (phase === "suspense" || phase === "betting") && coins >= TAI_XIU_MIN_BET;
+
+  function updateBowl(next: { x: number; y: number }) {
+    bowlOffsetRef.current = next;
+    setBowlOffset(next);
+  }
 
   function startRound() {
     if (!canStart) return;
@@ -378,13 +490,20 @@ export function GateBuddyDiceGame({
     dragOriginRef.current = null;
     setIsDraggingBowl(false);
     setIsFlingingBowl(false);
-    setBowlOffset({ x: 0, y: 0 });
+    updateBowl({ x: 0, y: 0 });
     setRoundDice(rollTaiXiuDice());
     setResult(null);
     setSelectedSide(null);
-    const startBase = 120 + Math.floor(Math.random() * 55);
-    const startDelta = Math.floor(Math.random() * 18) - 9;
-    setSimBettors({ tai: startBase, xiu: Math.max(80, startBase + startDelta) });
+    pendingFromServerRef.current = false;
+    serverRoundRef.current = null;
+    serverRoundPromiseRef.current = null;
+    if (serverWallet) {
+      const promise = startTaiXiuRound();
+      serverRoundPromiseRef.current = promise;
+      void promise.then((round) => {
+        serverRoundRef.current = round?.roundId ?? null;
+      });
+    }
     setRoundKey((key) => key + 1);
     setPhase("dropping");
     if (soundEnabled) playDicePourAndSlamSfx();
@@ -402,20 +521,29 @@ export function GateBuddyDiceGame({
 
   function finalizeReveal(directionVec?: { x: number; y: number }) {
     if (hasRevealedRef.current) return;
-    const outcome = pendingOutcomeRef.current;
-    if (!outcome) return;
+    const pending = pendingOutcomeRef.current;
+    if (!pending) return;
 
     hasRevealedRef.current = true;
     dragOriginRef.current = null;
     setIsDraggingBowl(false);
     setIsFlingingBowl(true);
 
+    // Re-settle against the latest wallet so coins changed while the bowl was
+    // hidden are never overwritten by an older snapshot. Server rounds already
+    // carry their final balance, so do not re-settle them locally.
+    const latest = pendingFromServerRef.current
+      ? null
+      : settleTaiXiuBet(latestStateRef.current, pending.round.side, pending.round.stake, pending.round.dice);
+    const outcome =
+      pendingFromServerRef.current || !latest?.ok ? pending : (latest as Extract<TaiXiuBetOutcome, { ok: true }>);
+
     const dx = directionVec?.x ?? 0;
     const dy = directionVec?.y ?? 0;
     const dist = Math.hypot(dx, dy);
     const ux = dist > 4 ? dx / dist : 0.35;
     const uy = dist > 4 ? dy / dist : -0.94;
-    setBowlOffset({ x: Math.round(ux * 210), y: Math.round(uy * 210) });
+    updateBowl({ x: Math.round(ux * 210), y: Math.round(uy * 210) });
 
     if (soundEnabled) playTabSwitchSfx();
 
@@ -454,20 +582,91 @@ export function GateBuddyDiceGame({
     }, REVEAL_FLING_MS);
   }
 
-  function handleGuess(side: TaiXiuSide) {
-    if (!canBet) return;
-    const outcome = settleTaiXiuBet(state, side, parsedBet, roundDice);
-    if (!outcome.ok) return;
-
+  function applyPendingGuess(
+    outcome: Extract<TaiXiuBetOutcome, { ok: true }>,
+    side: TaiXiuSide,
+    fromServer = false,
+  ) {
     pendingOutcomeRef.current = outcome;
+    pendingFromServerRef.current = fromServer;
     hasRevealedRef.current = false;
     setIsDraggingBowl(false);
     setIsFlingingBowl(false);
-    setBowlOffset({ x: 0, y: 0 });
+    updateBowl({ x: 0, y: 0 });
     setSelectedSide(side);
     setResult(null);
     setPhase("revealing");
     if (soundEnabled) playTabSwitchSfx();
+  }
+
+  async function handleGuess(side: TaiXiuSide) {
+    if (!canBet || serverBusy) return;
+    const localOutcome = settleTaiXiuBet(latestStateRef.current, side, parsedBet, roundDice);
+    if (!localOutcome.ok) return;
+
+    setServerBusy(true);
+    try {
+      let roundId = serverRoundRef.current;
+      if (serverWallet) {
+        if (!roundId && serverRoundPromiseRef.current) {
+          const round = await serverRoundPromiseRef.current;
+          roundId = round?.roundId ?? null;
+          serverRoundRef.current = roundId;
+        }
+        if (!roundId) {
+          const round = await startTaiXiuRound();
+          roundId = round?.roundId ?? null;
+          serverRoundRef.current = roundId;
+        }
+      }
+
+      if (!serverWallet || !roundId) {
+        if (serverWallet) setServerWallet(false);
+        applyPendingGuess(localOutcome, side);
+        return;
+      }
+
+      const idempotencyKey = `tx-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const res = await betTaiXiuRound({ roundId, side, stake: parsedBet, idempotencyKey });
+      if (!res) {
+        // Server rejected or unreachable: reconcile when possible, otherwise
+        // fall back to the local wallet for this round.
+        const wallet = await fetchCoinWallet();
+        if (wallet) {
+          const current = latestStateRef.current;
+          if (wallet.balance !== current.coins) {
+            const next = { ...current, coins: wallet.balance };
+            saveGameLoopState(next);
+            onStateChange(next);
+          }
+          return;
+        }
+        setServerWallet(false);
+        applyPendingGuess(localOutcome, side);
+        return;
+      }
+
+      const serverState: GameLoopState = {
+        ...latestStateRef.current,
+        coins: res.balance,
+      };
+      const round: TaiXiuResolved = {
+        stake: res.stake,
+        dice: res.dice as unknown as TaiXiuDice,
+        sum: res.total,
+        result: res.result,
+        side,
+        won: res.won,
+        payout: res.payout,
+        net: res.net,
+      };
+      applyPendingGuess({ ok: true, state: serverState, round }, side, true);
+    } catch {
+      setServerWallet(false);
+      applyPendingGuess(localOutcome, side);
+    } finally {
+      setServerBusy(false);
+    }
   }
 
   function getDishRevealThreshold(): number {
@@ -487,8 +686,8 @@ export function GateBuddyDiceGame({
     dragOriginRef.current = {
       ptrX: e.clientX,
       ptrY: e.clientY,
-      startX: bowlOffset.x,
-      startY: bowlOffset.y,
+      startX: bowlOffsetRef.current.x,
+      startY: bowlOffsetRef.current.y,
     };
     setIsDraggingBowl(true);
   }
@@ -505,7 +704,29 @@ export function GateBuddyDiceGame({
       finalizeReveal({ x: nextX, y: nextY });
       return;
     }
-    setBowlOffset({ x: nextX, y: nextY });
+    updateBowl({ x: nextX, y: nextY });
+  }
+
+  function handleBowlKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (phase !== "revealing" || isFlingingBowl || hasRevealedRef.current) return;
+    const step = 26;
+    let nextX = bowlOffsetRef.current.x;
+    let nextY = bowlOffsetRef.current.y;
+    if (e.key === "ArrowLeft") nextX -= step;
+    else if (e.key === "ArrowRight") nextX += step;
+    else if (e.key === "ArrowUp") nextY -= step;
+    else if (e.key === "ArrowDown") nextY += step;
+    else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      finalizeReveal(bowlOffsetRef.current);
+      return;
+    } else return;
+    e.preventDefault();
+    if (Math.hypot(nextX, nextY) >= getDishRevealThreshold()) {
+      finalizeReveal({ x: nextX, y: nextY });
+    } else {
+      updateBowl({ x: nextX, y: nextY });
+    }
   }
 
   function handleBowlPointerUp(e: ReactPointerEvent<HTMLDivElement>) {
@@ -522,20 +743,15 @@ export function GateBuddyDiceGame({
 
     if (phase === "revealing" && !isFlingingBowl) {
       const releaseThreshold = getDishRevealThreshold() * 0.82;
-      if (Math.hypot(bowlOffset.x, bowlOffset.y) >= releaseThreshold) {
-        finalizeReveal(bowlOffset);
+      const current = bowlOffsetRef.current;
+      if (Math.hypot(current.x, current.y) >= releaseThreshold) {
+        finalizeReveal(current);
       }
     }
   }
 
   function handleSelectSide(side: TaiXiuSide) {
     if (phase !== "suspense" && phase !== "betting") return;
-    if (selectedSide !== side) {
-      setSimBettors((prev) => ({
-        tai: prev.tai + (side === "tai" ? 1 : selectedSide === "tai" ? -1 : 0),
-        xiu: prev.xiu + (side === "xiu" ? 1 : selectedSide === "xiu" ? -1 : 0),
-      }));
-    }
     setSelectedSide(side);
     if (soundEnabled) playTabSwitchSfx();
   }
@@ -550,7 +766,7 @@ export function GateBuddyDiceGame({
       return;
     }
     if (phase === "revealing") {
-      finalizeReveal(bowlOffset);
+      finalizeReveal(bowlOffsetRef.current);
     }
   }
 
@@ -749,13 +965,7 @@ export function GateBuddyDiceGame({
 
             {/* TOP CENTER COUNTDOWN NOTCH & LIVE 50/50 BETTOR COUNTERS */}
             <div className="flex items-center gap-1 sm:gap-3">
-              <span
-                className="inline-flex items-center gap-1 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[10px] font-bold text-[#f3d492] tabular-nums sm:text-[10.5px]"
-                title={isVi ? "Số người đang đặt TÀI (~50%)" : "Live players on TÀI (~50%)"}
-              >
-                {simBettors.tai.toLocaleString("en-US")}
-                <Users className="size-3 text-amber-400" />
-              </span>
+              <SimBettorCounters phase={phase} isVi={isVi} />
 
               <div className="flex min-w-[44px] items-center justify-center rounded-b-xl border border-t-0 border-[#c99b56]/70 bg-gradient-to-b from-[#2b1a0e] to-[#120a05] px-2.5 py-0.5 shadow-inner sm:px-3">
                 <span
@@ -777,14 +987,6 @@ export function GateBuddyDiceGame({
                         : "●"}
                 </span>
               </div>
-
-              <span
-                className="inline-flex items-center gap-1 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[10px] font-bold text-[#cbd5e1] tabular-nums sm:text-[10.5px]"
-                title={isVi ? "Số người đang đặt XỈU (~50%)" : "Live players on XỈU (~50%)"}
-              >
-                <Users className="size-3 text-slate-300" />
-                {simBettors.xiu.toLocaleString("en-US")}
-              </span>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -970,6 +1172,8 @@ export function GateBuddyDiceGame({
                     aria-valuemax={phase === "revealing" ? 100 : undefined}
                     aria-valuenow={phase === "revealing" ? peekPercent : undefined}
                     aria-hidden={phase !== "revealing"}
+                    tabIndex={phase === "revealing" ? 0 : undefined}
+                    onKeyDown={handleBowlKeyDown}
                     onPointerDown={handleBowlPointerDown}
                     onPointerMove={handleBowlPointerMove}
                     onPointerUp={handleBowlPointerUp}
@@ -1384,8 +1588,8 @@ export function GateBuddyDiceGame({
           {activeDrawer === "rules" ? (
             <p className="mt-2 leading-relaxed text-[#dfd0b4]">
               {isVi
-                ? "Bấm “LẮC XÚC XẮC” (hoặc chạm vào đĩa tròn ở giữa): 3 viên xúc xắc đỏ sẽ đổ thẳng từ trên xuống đĩa, bát úp từ trên xuống đậy kín trong 15 giây. Sau khi mở cửa cược, chọn TÀI (11–18) hoặc XỈU (3–10), chọn chip xu và bấm ĐẶT CƯỢC để mở bát. Đoán đúng nhân đôi (×2) tiền cược bằng xu phòng GateBuddy. Xu được lưu trong trình duyệt này. Trên Android, web trong WebView đồng bộ xu với app trên cùng điện thoại; xu không đồng bộ giữa các thiết bị."
-                : "Click Roll (or tap the dish): 3 red dice pour straight down from above, the top-down bowl covers them for 15s. Once betting opens, pick TÀI (11–18) or XỈU (3–10), choose your chips, and press Place Bet to lift the bowl and double your stake. Coins are stored in this browser. On Android, the web page in the WebView syncs coins with the app on the same phone; coins do not sync across devices."}
+                ? "Bấm “LẮC XÚC XẮC” (hoặc chạm vào đĩa tròn ở giữa): 3 viên xúc xắc đỏ sẽ đổ thẳng từ trên xuống đĩa, bát úp từ trên xuống đậy kín trong 15 giây. Sau khi mở cửa cược, chọn TÀI (11–18) hoặc XỈU (3–10), chọn chip xu và bấm ĐẶT CƯỢC để mở bát. Đoán đúng nhân đôi (×2) tiền cược bằng xu phòng GateBuddy. Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu lưu trong trình duyệt này; trên Android, web trong WebView đồng bộ với app trên cùng điện thoại."
+                : "Click Roll (or tap the dish): 3 red dice pour straight down from above, the top-down bowl covers them for 15s. Once betting opens, pick TÀI (11–18) or XỈU (3–10), choose your chips, and press Place Bet to lift the bowl and double your stake. Signed in: coins sync with your account on every device. Signed out: coins stay in this browser; on Android, the web page in the WebView syncs with the app on the same phone."}
             </p>
           ) : null}
 

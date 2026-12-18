@@ -1,0 +1,134 @@
+package com.focusgate.app.util
+
+import android.content.Context
+import org.json.JSONObject
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class ServerCoinWallet(
+    val balance: Int,
+    val updatedAtMs: Long,
+)
+
+data class ServerTaiXiuRound(
+    val roundId: String,
+    val opensAtMs: Long,
+)
+
+data class ServerTaiXiuBet(
+    val dice: List<Int>,
+    val total: Int,
+    val result: String,
+    val won: Boolean,
+    val stake: Int,
+    val payout: Int,
+    val net: Int,
+    val balance: Int,
+    val updatedAtMs: Long,
+)
+
+/**
+ * Shared server coin wallet for signed-in Android users (see COIN_WALLET_SYNC.md).
+ * Every method returns null when there is no session, no network, or the server
+ * rejects the call, so the game can fall back to the local wallet.
+ */
+object CoinWalletClient {
+    private fun hasToken(context: Context): Boolean =
+        !AgentPreferences.getAccessToken(context).isNullOrBlank()
+
+    private fun request(
+        context: Context,
+        method: String,
+        path: String,
+        body: String? = null,
+    ): JSONObject? {
+        if (!hasToken(context)) return null
+        val token = AgentPreferences.getAccessToken(context) ?: return null
+        val base = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
+        return try {
+            val conn = (URL("$base$path").openConnection() as HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                setRequestProperty("Authorization", "Bearer $token")
+                setRequestProperty("Accept", "application/json")
+                if (body != null) {
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json")
+                    outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                }
+            }
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) return null
+                val text = conn.inputStream.bufferedReader().use { it.readText() }
+                if (text.isBlank()) null else JSONObject(text)
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: IOException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun parseWallet(obj: JSONObject?): ServerCoinWallet? {
+        if (obj == null) return null
+        if (!obj.has("balance")) return null
+        return ServerCoinWallet(
+            balance = obj.optInt("balance", 0),
+            updatedAtMs = obj.optLong("updatedAtMs", 0L),
+        )
+    }
+
+    fun fetchWallet(context: Context): ServerCoinWallet? =
+        parseWallet(request(context, "GET", "/api/agent/coins"))
+
+    fun migrateLocal(context: Context, localBalance: Int): ServerCoinWallet? {
+        val body = JSONObject()
+            .put("localBalance", localBalance.coerceAtLeast(0))
+            .put("idempotencyKey", "android-local-wallet-migration")
+            .toString()
+        return parseWallet(request(context, "POST", "/api/agent/coins/migrate", body))
+    }
+
+    fun startRound(context: Context): ServerTaiXiuRound? {
+        val obj = request(context, "POST", "/api/agent/tai-xiu/start", "{}") ?: return null
+        val roundId = obj.optString("roundId", "")
+        if (roundId.isBlank()) return null
+        return ServerTaiXiuRound(roundId = roundId, opensAtMs = obj.optLong("opensAtMs", 0L))
+    }
+
+    fun bet(
+        context: Context,
+        roundId: String,
+        side: TaiXiuSide,
+        stake: Int,
+        idempotencyKey: String,
+    ): ServerTaiXiuBet? {
+        val sideValue = if (side == TaiXiuSide.TAI) "tai" else "xiu"
+        val body = JSONObject()
+            .put("roundId", roundId)
+            .put("side", sideValue)
+            .put("stake", stake)
+            .put("idempotencyKey", idempotencyKey)
+            .toString()
+        val obj = request(context, "POST", "/api/agent/tai-xiu/bet", body) ?: return null
+        val diceArr = obj.optJSONArray("dice") ?: return null
+        if (diceArr.length() != 3) return null
+        val dice = (0 until 3).map { diceArr.optInt(it, 1) }
+        return ServerTaiXiuBet(
+            dice = dice,
+            total = obj.optInt("total", dice.sum()),
+            result = if (obj.optString("result") == "tai") "tai" else "xiu",
+            won = obj.optBoolean("won", false),
+            stake = obj.optInt("stake", stake),
+            payout = obj.optInt("payout", 0),
+            net = obj.optInt("net", 0),
+            balance = obj.optInt("balance", 0),
+            updatedAtMs = obj.optLong("updatedAtMs", 0L),
+        )
+    }
+}

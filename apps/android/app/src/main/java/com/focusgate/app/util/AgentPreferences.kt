@@ -408,11 +408,14 @@ object AgentPreferences {
     fun getSanctuaryCoins(context: Context): Int =
         prefs(context).getInt("game_sanctuary_coins", 25)
 
+    fun getSanctuaryCoinsUpdatedAt(context: Context): Long =
+        prefs(context).getLong("game_sanctuary_coins_updated_at", 0L)
+
     fun addSanctuaryCoins(context: Context, amount: Int): Int {
         val next = (getSanctuaryCoins(context) + amount).coerceAtLeast(0)
         prefs(context).edit()
             .putInt("game_sanctuary_coins", next)
-            .putBoolean("game_coins_native_dirty", true)
+            .putLong("game_sanctuary_coins_updated_at", System.currentTimeMillis())
             .apply()
         return next
     }
@@ -422,29 +425,26 @@ object AgentPreferences {
         val next = coins.coerceAtLeast(0)
         prefs(context).edit()
             .putInt("game_sanctuary_coins", next)
-            .putBoolean("game_coins_native_dirty", true)
+            .putLong("game_sanctuary_coins_updated_at", System.currentTimeMillis())
             .apply()
         return next
     }
 
-    /** Absolute wallet write coming from the web game loop state in the WebView. */
-    fun setSanctuaryCoinsFromWeb(context: Context, coins: Int): Int {
-        val next = coins.coerceAtLeast(0)
-        prefs(context).edit()
-            .putInt("game_sanctuary_coins", next)
-            .putBoolean("game_coins_native_dirty", false)
-            .apply()
-        return next
-    }
-
-    /** True once if native coins changed after the last web sync. */
-    fun consumeNativeCoinsDirty(context: Context): Boolean {
+    /**
+     * Wallet write coming from the web game loop state in the WebView.
+     * Last write wins: the web value is applied only when it is newer than the
+     * native wallet. Returns true when the value was applied.
+     */
+    fun setSanctuaryCoinsFromWeb(context: Context, coins: Int, updatedAtMs: Long): Boolean {
+        if (coins < 0) return false
         val p = prefs(context)
-        val dirty = p.getBoolean("game_coins_native_dirty", false)
-        if (dirty) {
-            p.edit().putBoolean("game_coins_native_dirty", false).apply()
-        }
-        return dirty
+        val currentUpdatedAt = p.getLong("game_sanctuary_coins_updated_at", 0L)
+        if (updatedAtMs < currentUpdatedAt) return false
+        p.edit()
+            .putInt("game_sanctuary_coins", coins.coerceAtLeast(0))
+            .putLong("game_sanctuary_coins_updated_at", updatedAtMs.coerceAtLeast(0L))
+            .apply()
+        return true
     }
 
     fun getDailyChestDay(context: Context): Int =

@@ -1,12 +1,13 @@
 declare global {
   interface Window {
     FocusGateNative?: {
-      onCoinsChanged?: (coins: number) => void;
+      onCoinsChanged?: (coins: number, updatedAtMs: number) => void;
     };
   }
 }
 
 export const GAME_LOOP_STORAGE_KEY = "focusgate:game-loop:v1";
+export const GAME_LOOP_COINS_SYNC_KEY = "focusgate:game-loop:coins-sync:v1";
 export const GAME_LOOP_UPDATED_EVENT = "focusgate:game-loop-updated";
 export const GAME_ACTION_EVENT = "focusgate:game-action-event";
 
@@ -973,10 +974,31 @@ export function loadGameLoopState(todayIso: string): GameLoopState {
 export function saveGameLoopState(next: GameLoopState): void {
   if (typeof window === "undefined") return;
   try {
+    let previousCoins: number | null = null;
+    try {
+      const previousRaw = window.localStorage.getItem(GAME_LOOP_STORAGE_KEY);
+      if (previousRaw) {
+        const parsed = JSON.parse(previousRaw) as Partial<GameLoopState>;
+        if (typeof parsed.coins === "number") previousCoins = parsed.coins;
+      }
+    } catch {
+      previousCoins = null;
+    }
     window.localStorage.setItem(GAME_LOOP_STORAGE_KEY, JSON.stringify(next));
     window.dispatchEvent(new CustomEvent(GAME_LOOP_UPDATED_EVENT, { detail: next }));
-    // Android WebView bridge: mirror the room wallet to native coins.
-    window.FocusGateNative?.onCoinsChanged?.(next.coins);
+    // Android WebView bridge: mirror the room wallet to native coins when it changes.
+    if (previousCoins !== next.coins) {
+      const updatedAtMs = Date.now();
+      try {
+        window.localStorage.setItem(
+          GAME_LOOP_COINS_SYNC_KEY,
+          JSON.stringify({ coins: next.coins, updatedAtMs }),
+        );
+      } catch {
+        // ignore storage errors
+      }
+      window.FocusGateNative?.onCoinsChanged?.(next.coins, updatedAtMs);
+    }
   } catch {
     // ignore storage errors
   }

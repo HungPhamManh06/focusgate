@@ -1,6 +1,9 @@
 # Shared coin wallet on the server (design)
 
-Status: design only — not implemented yet.
+Status: implemented for the shared coin balance and Lucky Dice rounds (migration
+`20260101000034_coin_wallet.sql`, routes under `/api/agent/coins` and
+`/api/agent/tai-xiu`, web and Android clients). Task, chest and decor rewards
+still run on the local wallet and are not yet credited to the server wallet.
 
 ## Why
 
@@ -174,19 +177,14 @@ go through the RPCs.
   `migrate:<deviceId>`). The bigger of web local and Android local is used on
   the first sign-in device; later devices do not migrate again.
 
-## UI copy for the new mode
+## UI copy
 
-When the server wallet is active, show:
+Current copy shown by the clients:
 
-- VI: "Xu đồng bộ theo tài khoản trên mọi thiết bị."
-- EN: "Coins sync with your account on every device."
-
-Until that ships, the current copy stays accurate:
-
-- VI: "Xu chỉ đồng bộ giữa web trong WebView và app này trên cùng điện thoại.
-  Không đồng bộ giữa các thiết bị."
-- EN: "Coins sync only between the web page inside the app (WebView) and this
-  app on the same phone. They do not sync across devices."
+- VI: "Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập:
+  xu chỉ đồng bộ giữa web trong WebView và app trên cùng điện thoại."
+- EN: "Signed in: coins sync with your account on every device. Signed out: coins
+  sync only between the web page in the WebView and this app on the same phone."
 
 ## Rollout steps
 

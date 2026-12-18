@@ -33,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -915,10 +916,15 @@ fun HomeScreen(
     }
 
     if (showLuckyDiceSheet) {
-        ModalBottomSheet(onDismissRequest = {
-            showLuckyDiceSheet = false
-            coinsRefreshTick += 1
-        }) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                showLuckyDiceSheet = false
+                coinsRefreshTick += 1
+            },
+            containerColor = Color(0xFF0C0705),
+            contentColor = Color(0xFFF3E1BD),
+            dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFFB68947)) },
+        ) {
             LuckyDiceSheetContent(
                 isVi = isVi,
                 onCoinsChanged = { coinsRefreshTick += 1 },
@@ -1656,9 +1662,9 @@ fun HomeScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = if (isVi) {
-                                    "🔄 Xu chỉ đồng bộ giữa web trong WebView và app này trên cùng điện thoại. Không đồng bộ giữa các thiết bị."
+                                    "🔄 Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu chỉ đồng bộ giữa web trong WebView và app trên cùng điện thoại."
                                 } else {
-                                    "🔄 Coins sync only between the web page inside the app (WebView) and this app on the same phone. They do not sync across devices."
+                                    "🔄 Signed in: coins sync with your account on every device. Signed out: coins sync only between the web page in the WebView and this app on the same phone."
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1668,7 +1674,7 @@ fun HomeScreen(
                     }
 
                     // FocusGate v92.0: Anti-Distraction Fortress & Mobile RPG Companion Card
-                    var mobileRpg by remember {
+                    var mobileRpg by remember(coinsRefreshTick) {
                         mutableStateOf(com.focusgate.app.util.MobileRpgEngine.loadSnapshot(context))
                     }
                     var intentGateEnabled by remember {

@@ -43,26 +43,36 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.focusgate.app.util.AgentPreferences
 
 private const val GAME_LOOP_STORAGE_KEY = "focusgate:game-loop:v1"
+private const val GAME_LOOP_COINS_SYNC_KEY = "focusgate:game-loop:coins-sync:v1"
+
+/** The WebView may only load the FocusGate web app or local dev hosts. */
+private fun isAllowedWebHost(host: String?): Boolean {
+    val h = host?.lowercase() ?: return false
+    val appHost = runCatching { java.net.URI(AgentPreferences.DEFAULT_API_BASE_URL).host?.lowercase() }.getOrNull()
+    return h == appHost || h == "localhost" || h == "127.0.0.1" || h == "10.0.2.2"
+}
 
 /** Two-way wallet bridge between the web game loop and native Android coins. */
 private class WebCoinsBridge(
     private val context: Context,
     private val webView: WebView,
 ) {
+    /** Web coin change: apply only when it is newer than the native wallet. */
     @JavascriptInterface
-    fun onCoinsChanged(coins: Int) {
+    fun onCoinsChanged(coins: Int, updatedAtMs: Long) {
         if (coins < 0) return
         webView.post {
-            AgentPreferences.setSanctuaryCoinsFromWeb(context, coins)
+            AgentPreferences.setSanctuaryCoinsFromWeb(context, coins, updatedAtMs)
         }
     }
 
+    /** Called once after a page loads with the web wallet, or -1 when empty. */
     @JavascriptInterface
-    fun onWebCoinsReady(coins: Int) {
+    fun onWebCoinsReady(coins: Int, updatedAtMs: Long) {
         webView.post {
-            val nativeDirty = AgentPreferences.consumeNativeCoinsDirty(context)
-            if (coins >= 0 && !nativeDirty) {
-                AgentPreferences.setSanctuaryCoinsFromWeb(context, coins)
+            val nativeUpdatedAt = AgentPreferences.getSanctuaryCoinsUpdatedAt(context)
+            if (coins >= 0 && updatedAtMs >= nativeUpdatedAt) {
+                AgentPreferences.setSanctuaryCoinsFromWeb(context, coins, updatedAtMs)
             } else {
                 pushNativeCoins()
             }
@@ -71,16 +81,16 @@ private class WebCoinsBridge(
 
     fun pushNativeCoins() {
         val nativeCoins = AgentPreferences.getSanctuaryCoins(context)
+        val stamp = maxOf(AgentPreferences.getSanctuaryCoinsUpdatedAt(context), System.currentTimeMillis())
         val js = "(function(){try{" +
             "var k='$GAME_LOOP_STORAGE_KEY';" +
             "var raw=localStorage.getItem(k);" +
             "var s=raw?JSON.parse(raw):{};" +
             "if(!s||typeof s!=='object'){s={};}" +
-            "if(s.coins!==$nativeCoins){" +
             "s.coins=$nativeCoins;" +
             "localStorage.setItem(k,JSON.stringify(s));" +
+            "localStorage.setItem('$GAME_LOOP_COINS_SYNC_KEY',JSON.stringify({coins:$nativeCoins,updatedAtMs:$stamp}));" +
             "window.dispatchEvent(new CustomEvent('focusgate:game-loop-updated',{detail:s}));" +
-            "}" +
             "}catch(e){}})();"
         webView.evaluateJavascript(js, null)
     }
@@ -90,9 +100,12 @@ private class WebCoinsBridge(
             "(function(){try{" +
                 "var raw=localStorage.getItem('$GAME_LOOP_STORAGE_KEY');" +
                 "if(raw){var s=JSON.parse(raw);" +
-                "if(s&&typeof s.coins==='number'){window.FocusGateNative.onWebCoinsReady(s.coins);return;}}" +
-                "window.FocusGateNative.onWebCoinsReady(-1);" +
-                "}catch(e){try{window.FocusGateNative.onWebCoinsReady(-1);}catch(_){}}})();"
+                "if(s&&typeof s.coins==='number'){" +
+                "var u=0;var m=localStorage.getItem('$GAME_LOOP_COINS_SYNC_KEY');" +
+                "if(m){try{var p=JSON.parse(m);if(p&&typeof p.updatedAtMs==='number'){u=p.updatedAtMs;}}catch(e2){}}" +
+                "window.FocusGateNative.onWebCoinsReady(s.coins,u);return;}}" +
+                "window.FocusGateNative.onWebCoinsReady(-1,0);" +
+                "}catch(e){try{window.FocusGateNative.onWebCoinsReady(-1,0);}catch(_){}}})();"
     }
 }
 
@@ -243,9 +256,9 @@ fun WebDashboardScreen(
         }
         Text(
             text = if (isVi) {
-                "↔ Xu game chỉ đồng bộ giữa trang web này (trong WebView) và app trên cùng điện thoại; không đồng bộ giữa các thiết bị."
+                "↔ Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu chỉ đồng bộ giữa trang web này (trong WebView) và app trên cùng điện thoại."
             } else {
-                "↔ Game coins only sync between this web page (in the WebView) and the app on the same phone; they do not sync across devices."
+                "↔ Signed in: coins sync with your account on every device. Signed out: game coins only sync between this web page (in the WebView) and the app on the same phone."
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -278,13 +291,22 @@ fun WebDashboardScreen(
                             override fun shouldOverrideUrlLoading(
                                 view: WebView?,
                                 request: WebResourceRequest?,
-                            ): Boolean = false
+                            ): Boolean {
+                                val uri = request?.url ?: return false
+                                val scheme = uri.scheme?.lowercase()
+                                if (scheme != "http" && scheme != "https") return true
+                                // Block other sites so only the FocusGate app can reach the coin bridge.
+                                return !isAllowedWebHost(uri.host)
+                            }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
                                 canGoBack = view?.canGoBack() == true
                                 if (url != null) currentUrl = url
-                                view?.evaluateJavascript(WebCoinsBridge.pageReadyScript(), null)
+                                val host = url?.let { runCatching { android.net.Uri.parse(it).host }.getOrNull() }
+                                if (isAllowedWebHost(host)) {
+                                    view?.evaluateJavascript(WebCoinsBridge.pageReadyScript(), null)
+                                }
                             }
                         }
                         webChromeClient = object : WebChromeClient() {
