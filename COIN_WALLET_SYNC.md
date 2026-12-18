@@ -1,9 +1,6 @@
 # Shared coin wallet on the server (design)
 
-Status: implemented for the shared coin balance and Lucky Dice rounds (migration
-`20260101000034_coin_wallet.sql`, routes under `/api/agent/coins` and
-`/api/agent/tai-xiu`, web and Android clients). Task, chest and decor rewards
-still run on the local wallet and are not yet credited to the server wallet.
+Status: implemented for the shared coin balance, Lucky Dice rounds, task & plan completion, focus sessions, daily/morning chests, quick play, micro-steps, boss/bounty bonuses, energy check-in, health goal log, mindful chill resets, distraction resistance, loot crates, and 3D room decor purchases (migrations `20260101000034_coin_wallet.sql` & `20260101000035_coin_wallet_rewards_sync.sql`, routes under `/api/agent/coins/*`, `/api/agent/tai-xiu/*`, and server actions on web and native Android).
 
 ## Why
 

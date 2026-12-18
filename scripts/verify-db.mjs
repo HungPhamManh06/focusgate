@@ -59,6 +59,8 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000031_rank_boss_universal_damage.sql",
   "supabase/migrations/20260101000032_rank_unlimited_xp_and_boss_target.sql",
   "supabase/migrations/20260101000033_season_recap_avatar_frames.sql",
+  "supabase/migrations/20260101000034_coin_wallet.sql",
+  "supabase/migrations/20260101000035_coin_wallet_rewards_sync.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -4197,6 +4199,32 @@ check(
   internalRankProblems.length === 0,
   internalRankProblems.join("; ") || `${internalRankSignatures.length} internal functions`,
 );
+
+// Coin wallet security & RPC checks (0034 + 0035)
+const coinApplyBlocked = await asSuperuser(async () => {
+  const res = await db.query(
+    `select
+       has_function_privilege('authenticated'::name, 'public.rpc_coin_apply(integer,text,text,text)'::text, 'execute'::text) as authenticated,
+       has_function_privilege('anon'::name, 'public.rpc_coin_apply(integer,text,text,text)'::text, 'execute'::text) as anon`,
+  );
+  return !res.rows[0]?.authenticated && !res.rows[0]?.anon;
+});
+check("coin security: internal rpc_coin_apply is blocked for API roles", coinApplyBlocked);
+
+await asUser(USER_A, async () => {
+  const w = await db.query("select public.rpc_coin_wallet_get() as r");
+  check("coin wallet: user A initializes with default 25 coins", w.rows[0]?.r?.balance === 25);
+
+  const act1 = await db.query(
+    "select public.rpc_coin_claim_activity('quick_play', 'qp-1', 'verify-qp-1', null) as r",
+  );
+  check("coin activity: quick_play awards +10 coins", act1.rows[0]?.r?.coinsEarned === 10 && act1.rows[0]?.r?.balance === 35);
+
+  const actDup = await db.query(
+    "select public.rpc_coin_claim_activity('quick_play', 'qp-1', 'verify-qp-1', null) as r",
+  );
+  check("coin activity: idempotency prevents duplicate award", actDup.rows[0]?.r?.applied === false && actDup.rows[0]?.r?.balance === 35);
+});
 
 await db.close();
 

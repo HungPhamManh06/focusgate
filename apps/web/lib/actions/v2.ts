@@ -12,6 +12,7 @@ import {
   useStreakFreeze,
 } from "@/lib/data/v2-settings";
 import { upsertDailyHealthMetrics } from "@/lib/data/health";
+import { claimActivityCoins } from "@/lib/data/coin-wallet";
 import {
   createGoal,
   deleteGoal,
@@ -197,8 +198,28 @@ export async function saveManualHealthMetricAction(input: {
         },
       ],
     });
+    let coinsEarned: number | undefined;
+    let coinBalance: number | undefined;
+    try {
+      const coinRes = await claimActivityCoins({
+        reason: "health_goal",
+        refId: input.date,
+        idempotencyKey: `health-goal:${input.date}`,
+      });
+      coinsEarned = coinRes.coinsEarned;
+      coinBalance = coinRes.balance;
+    } catch {
+      // Non-fatal
+    }
     revalidateWorkspace();
-    return { success: `Đã lưu chỉ số sức khỏe ngày ${input.date}.` };
+    return {
+      success:
+        coinsEarned && coinsEarned > 0
+          ? `Đã lưu chỉ số sức khỏe ngày ${input.date} (+${coinsEarned} 🪙).`
+          : `Đã lưu chỉ số sức khỏe ngày ${input.date}.`,
+      ...(coinsEarned !== undefined ? { coinsEarned } : {}),
+      ...(coinBalance !== undefined ? { coinBalance } : {}),
+    };
   } catch (error) {
     return { error: friendlyDbError(error) };
   }

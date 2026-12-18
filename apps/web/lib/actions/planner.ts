@@ -16,6 +16,7 @@ import { grantEarnedTime } from "@/lib/data/v2-settings";
 import { taskKinds } from "@/lib/validation";
 import { revalidateWorkspace } from "./shared";
 import type { ActionState } from "./types";
+import { claimPlanCoinReward, claimTaskCoinReward } from "@/lib/data/coin-wallet";
 import type { TaskKind } from "@/lib/data/types";
 
 export async function createPlanAction(): Promise<ActionState> {
@@ -138,7 +139,10 @@ export async function activatePlanAction(planId: string): Promise<ActionState> {
   }
 }
 
-export async function completePlanTaskAction(planTaskId: string): Promise<ActionState> {
+export async function completePlanTaskAction(
+  planTaskId: string,
+  coinOptions?: { multiplier?: number; bonus?: number; dateIso?: string | null },
+): Promise<ActionState> {
   try {
     await completePlanTask(planTaskId);
     try {
@@ -146,8 +150,29 @@ export async function completePlanTaskAction(planTaskId: string): Promise<Action
     } catch {
       // Non-fatal if v2 RPC is not yet migrated.
     }
+    let coinsEarned: number | undefined;
+    let coinBalance: number | undefined;
+    try {
+      const coinRes = await claimTaskCoinReward({
+        taskOrPlanTaskId: planTaskId,
+        multiplier: coinOptions?.multiplier,
+        bonus: coinOptions?.bonus,
+        dateIso: coinOptions?.dateIso ?? null,
+      });
+      coinsEarned = coinRes.coinsEarned;
+      coinBalance = coinRes.balance;
+    } catch {
+      // Non-fatal if migration 0035 is not yet applied on remote DB.
+    }
     revalidateWorkspace();
-    return { success: "Task completed (+5m Earned Time)." };
+    return {
+      success:
+        coinsEarned && coinsEarned > 0
+          ? `Task completed (+5m Earned Time · +${coinsEarned} 🪙).`
+          : "Task completed (+5m Earned Time).",
+      ...(coinsEarned !== undefined ? { coinsEarned } : {}),
+      ...(coinBalance !== undefined ? { coinBalance } : {}),
+    };
   } catch (error) {
     return { error: friendlyDbError(error) };
   }
@@ -156,8 +181,24 @@ export async function completePlanTaskAction(planTaskId: string): Promise<Action
 export async function completePlanAction(planId: string): Promise<ActionState> {
   try {
     await completePlan(planId);
+    let coinsEarned: number | undefined;
+    let coinBalance: number | undefined;
+    try {
+      const coinRes = await claimPlanCoinReward(planId);
+      coinsEarned = coinRes.coinsEarned;
+      coinBalance = coinRes.balance;
+    } catch {
+      // Non-fatal if migration 0035 is not yet applied on remote DB.
+    }
     revalidateWorkspace();
-    return { success: "Day complete. Your reward is ready to claim." };
+    return {
+      success:
+        coinsEarned && coinsEarned > 0
+          ? `Day complete (+${coinsEarned} 🪙). Your reward is ready to claim.`
+          : "Day complete. Your reward is ready to claim.",
+      ...(coinsEarned !== undefined ? { coinsEarned } : {}),
+      ...(coinBalance !== undefined ? { coinBalance } : {}),
+    };
   } catch (error) {
     return { error: friendlyDbError(error) };
   }

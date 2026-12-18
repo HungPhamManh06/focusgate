@@ -326,6 +326,7 @@ fun HomeScreen(
                 earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
                 lastSyncedAtMs = System.currentTimeMillis()
                 focusSyncVersion += 1
+                coinsRefreshTick += 1
                 val topMustDos = snapshot.plan?.tasks
                     ?.filter { it.kind == "must_do" && it.status != "completed" }
                     ?.take(3)
@@ -363,6 +364,7 @@ fun HomeScreen(
                 signedInEmail = AgentPreferences.getUserEmail(context)
                 planSnapshot = snapshot
                 planUnlocked = snapshot.unlocked
+                coinsRefreshTick += 1
                 banner = "Synced with FocusGate web."
                 launch { rankState.refresh() }
             } catch (e: Exception) {
@@ -385,10 +387,12 @@ fun HomeScreen(
                 planSnapshot = snapshot
                 planUnlocked = snapshot.unlocked
                 earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
+                coinsRefreshTick += 1
+                val coinTag = if (snapshot.coinsEarned > 0) " · +${snapshot.coinsEarned} 🪙" else ""
                 gateBotCheerText = if (snapshot.unlocked) {
-                    tr("Gate unlocked! Enjoy your freedom 🎉", "Cổng đã mở! Tận hưởng nhé 🎉")
+                    tr("Gate unlocked!$coinTag 🎉", "Cổng đã mở!$coinTag 🎉")
                 } else {
-                    tr("Awesome! +5m earned 🎉", "Tuyệt vời! +5p thưởng 🎉")
+                    tr("Awesome! +5m earned$coinTag 🎉", "Tuyệt vời! +5p thưởng$coinTag 🎉")
                 }
                 scope.launch {
                     delay(3000L)
@@ -819,6 +823,18 @@ fun HomeScreen(
                 AgentPreferences.setActiveFocusEndsAt(context, 0L)
                 Notifications.cancelLiveFocusNotification(context)
                 showSanctuaryFullscreen = false
+                coinsRefreshTick += 1
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        val earned = runCatching {
+                            PlanSyncManager.updateActiveRemoteFocusSession(context, "complete")
+                        }.getOrDefault(0)
+                        if (earned <= 0) {
+                            runCatching { com.focusgate.app.util.CoinWalletClient.syncWallet(context) }
+                        }
+                    }
+                    coinsRefreshTick += 1
+                }
             },
             onDismiss = { showSanctuaryFullscreen = false },
         )
@@ -1577,6 +1593,19 @@ fun HomeScreen(
                                                 } else {
                                                     "🎁 Claimed Day $chestDay Chest: +$gained 🪙!"
                                                 }
+                                                scope.launch {
+                                                    val claim = withContext(Dispatchers.IO) {
+                                                        com.focusgate.app.util.CoinWalletClient.claimActivity(
+                                                            context = context,
+                                                            reason = "daily_chest",
+                                                            refId = todayKey,
+                                                            idempotencyKey = "daily-chest:$todayKey",
+                                                        )
+                                                    }
+                                                    if (claim != null) {
+                                                        coinsRefreshTick += 1
+                                                    }
+                                                }
                                             }
                                         },
                                         shape = RoundedCornerShape(999.dp),
@@ -1626,8 +1655,20 @@ fun HomeScreen(
                                     )
                                     FocusGateWidgetProvider.updateAll(context)
                                     FocusGateStreakWidgetProvider.updateAll(context)
-                                    scope.launch(Dispatchers.IO) {
-                                        runCatching { PlanSyncManager.startRemoteFocusSession(context, 5) }
+                                    scope.launch {
+                                        val slot = System.currentTimeMillis() / 60_000L
+                                        val serverBal = withContext(Dispatchers.IO) {
+                                            runCatching { PlanSyncManager.startRemoteFocusSession(context, 5) }
+                                            com.focusgate.app.util.CoinWalletClient.claimActivity(
+                                                context = context,
+                                                reason = "quick_play",
+                                                refId = todayKey,
+                                                idempotencyKey = "quick-play:$todayKey:$slot",
+                                            )?.balance
+                                        }
+                                        if (serverBal != null) {
+                                            coinsRefreshTick += 1
+                                        }
                                     }
                                     gameFeedback = if (isVi) {
                                         "⚡ Đã vào trận khởi động 5p (+10 🪙 · Combo $dailyCombo)!"
@@ -1660,6 +1701,17 @@ fun HomeScreen(
                                 )
                             }
                             Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = if (isVi) {
+                                    "💡 Cách kiếm xu: Xong Task (+12–25 🪙) · Phiên Focus (+12–90 🪙) · Hết Kế hoạch (+40 🪙) · Rương Ngày · Kháng cám dỗ (+12 🪙) · Tài Xỉu (×2)"
+                                } else {
+                                    "💡 Earn coins: Tasks (+12–25 🪙) · Focus (+12–90 🪙) · Plan Clear (+40 🪙) · Chests · Block Resist (+12 🪙) · Lucky Dice (×2)"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                lineHeight = 14.sp,
+                            )
+                            Spacer(Modifier.height(2.dp))
                             Text(
                                 text = if (isVi) {
                                     "🔄 Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu chỉ đồng bộ giữa web trong WebView và app trên cùng điện thoại."
@@ -1810,6 +1862,19 @@ fun HomeScreen(
                                                 "🌅 Đã mở Rương Bình Minh (+40 🪙 · +6 WIS)!"
                                             } else {
                                                 "🌅 Opened Morning Victory Chest (+40 🪙 · +6 WIS)!"
+                                            }
+                                            scope.launch {
+                                                val claim = withContext(Dispatchers.IO) {
+                                                    com.focusgate.app.util.CoinWalletClient.claimActivity(
+                                                        context = context,
+                                                        reason = "morning_chest",
+                                                        refId = todayKey,
+                                                        idempotencyKey = "morning-chest:$todayKey",
+                                                    )
+                                                }
+                                                if (claim != null) {
+                                                    coinsRefreshTick += 1
+                                                }
                                             }
                                         }
                                     },

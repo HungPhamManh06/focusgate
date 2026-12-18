@@ -472,6 +472,8 @@ export interface FocusVerificationSummary {
   minValidMinutes?: number;
   isValid: boolean;
   idempotent: boolean;
+  coinsEarned?: number;
+  coinBalance?: number;
 }
 
 export type FocusSubmissionState =
@@ -547,7 +549,11 @@ export async function executeFocusCompleteFlow(params: {
     success?: string;
     verification?: FocusVerificationSummary;
   }>;
-  onToast?: (tone: "success" | "info" | "error", message: string) => void;
+  onToast?: (
+    tone: "success" | "info" | "error",
+    message: string,
+    verification?: FocusVerificationSummary,
+  ) => void;
 }): Promise<FocusSubmissionState> {
   if (params.inFlightRef.current) {
     return { status: "completing" };
@@ -581,7 +587,11 @@ export async function executeFocusCompleteFlow(params: {
       };
       params.setSubmission(verifiedState);
       params.setConfirmEndOpen(false);
-      params.onToast?.(result.verification.isValid ? "success" : "info", message);
+      params.onToast?.(
+        result.verification.isValid ? "success" : "info",
+        message,
+        result.verification,
+      );
       return verifiedState;
     }
 

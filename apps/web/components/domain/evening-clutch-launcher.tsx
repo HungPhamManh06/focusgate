@@ -34,6 +34,7 @@ import {
   type EveningVibePreset,
 } from "@/lib/domain/evening-clutch-engine";
 import { loadGameLoopState, saveGameLoopState } from "@/lib/domain/game-loop-engine";
+import { claimActivityCoinsOnServer } from "@/lib/domain/coin-wallet-client";
 import {
   playChestOpenSfx,
   playFocusStartSfx,
@@ -244,6 +245,12 @@ export function EveningClutchLauncher({
         "success",
         isVi ? "✨ Xong 1 bước nhỏ 2 phút! +5 🪙 lấy đà cực tốt!" : "✨ 2-min micro-step done! +5 🪙 momentum!",
       );
+      void claimActivityCoinsOnServer({
+        reason: "micro_step",
+        refId: `${activeSlicerTask.id}:${stepId}`,
+        idempotencyKey: `micro-step:${todayIso}:${activeSlicerTask.id}:${stepId}`,
+        todayIso,
+      });
     }
   }
 

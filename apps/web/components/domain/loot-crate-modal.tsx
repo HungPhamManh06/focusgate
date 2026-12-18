@@ -11,6 +11,7 @@ import {
   type UnopenedLootCrate,
 } from "@/lib/domain/game-loop-engine";
 import { playLootRevealSfx } from "@/lib/domain/gate-sfx";
+import { claimActivityCoinsOnServer } from "@/lib/domain/coin-wallet-client";
 import { cn } from "@/lib/utils";
 
 const RARITY_STYLES: Record<
@@ -87,6 +88,14 @@ export function LootCrateModal({
         onStateChange(res.state);
         setRevealed(res.reward);
         playLootRevealSfx(res.reward.rarity);
+        const todayIso = new Date().toISOString().slice(0, 10);
+        void claimActivityCoinsOnServer({
+          reason: "crate_open",
+          refId: crate.id,
+          idempotencyKey: `crate:${crate.id}`,
+          amount: res.reward.coins,
+          todayIso,
+        });
       }
       setShaking(false);
     }, 480);

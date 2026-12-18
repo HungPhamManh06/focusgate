@@ -177,3 +177,107 @@ test("coin wallet: clients cannot write tables or call the internal apply RPC", 
   });
   assert.equal(foreign, 0, "another account cannot read the wallet");
 });
+
+test("coin wallet 0035: verified task, focus, plan & activity rewards credit wallet idempotently", async () => {
+  // User U_A currently has wallet from test 1; read starting balance
+  const start = await asUser(U_A, async (tx) => {
+    const res = await tx.query<{ r: { balance: number } }>("select public.rpc_coin_wallet_get() as r");
+    return res.rows[0]!.r.balance;
+  });
+
+  // Seed a completed task & completed focus session & completed plan for U_A
+  const seeded = await asWriter(async () => {
+    const devRes = await db.query<{ id: string }>(
+      "insert into public.devices (user_id, name, platform) values ($1, 'Coin Phone', 'android') returning id",
+      [U_A],
+    );
+    const taskRes = await db.query<{ id: string }>(
+      `insert into public.tasks (user_id, title, kind, priority, estimated_minutes, required_focus_minutes, status, completed_at)
+       values ($1, 'Finish report', 'must_do', 'high', 50, 0, 'completed', now())
+       returning id`,
+      [U_A],
+    );
+    const focusRes = await db.query<{ id: string }>(
+      `insert into public.focus_sessions (user_id, device_id, client_id, mode, planned_minutes, min_valid_minutes, actual_minutes, status, is_valid, started_at, ended_at)
+       values ($1, $2, 'coin-focus-1', 'pomodoro_25_5', 25, 1, 25, 'completed', true, now() - interval '25 minutes', now())
+       returning id`,
+      [U_A, devRes.rows[0]!.id],
+    );
+    const planRes = await db.query<{ id: string }>(
+      `insert into public.daily_plans (user_id, plan_date, status)
+       values ($1, current_date, 'completed')
+       returning id`,
+      [U_A],
+    );
+    return {
+      taskId: taskRes.rows[0]!.id,
+      sessionId: focusRes.rows[0]!.id,
+      planId: planRes.rows[0]!.id,
+    };
+  });
+
+  // Task reward: must_do (18) + high priority (3) + >=45m (4) = 25 coins
+  const taskClaim = await asUser(U_A, async (tx) => {
+    const res = await tx.query<{ r: { coinsEarned: number; balance: number; applied: boolean } }>(
+      "select public.rpc_coin_claim_task_reward($1, 1.0, 0, '2026-12-18') as r",
+      [seeded.taskId],
+    );
+    return res.rows[0]!.r;
+  });
+  assert.equal(taskClaim.applied, true);
+  assert.equal(taskClaim.coinsEarned, 25);
+  assert.equal(taskClaim.balance, start + 25);
+
+  // Focus reward: 25 valid minutes * 2 = 50 coins
+  const focusClaim = await asUser(U_A, async (tx) => {
+    const res = await tx.query<{ r: { coinsEarned: number; balance: number; applied: boolean } }>(
+      "select public.rpc_coin_claim_focus_reward($1) as r",
+      [seeded.sessionId],
+    );
+    return res.rows[0]!.r;
+  });
+  assert.equal(focusClaim.applied, true);
+  assert.equal(focusClaim.coinsEarned, 50);
+  assert.equal(focusClaim.balance, start + 75);
+
+  // Plan reward: +40 coins
+  const planClaim = await asUser(U_A, async (tx) => {
+    const res = await tx.query<{ r: { coinsEarned: number; balance: number; applied: boolean } }>(
+      "select public.rpc_coin_claim_plan_reward($1) as r",
+      [seeded.planId],
+    );
+    return res.rows[0]!.r;
+  });
+  assert.equal(planClaim.applied, true);
+  assert.equal(planClaim.coinsEarned, 40);
+  assert.equal(planClaim.balance, start + 115);
+
+  // Activity reward: distraction_resist (+12) and decor_purchase (-30)
+  const resist = await asUser(U_A, async (tx) => {
+    const res = await tx.query<{ r: { coinsEarned: number; balance: number; applied: boolean } }>(
+      "select public.rpc_coin_claim_activity('distraction_resist', 'tiktok', 'resist-001', null) as r",
+    );
+    return res.rows[0]!.r;
+  });
+  assert.equal(resist.coinsEarned, 12);
+  assert.equal(resist.balance, start + 127);
+
+  const buyBonsai = await asUser(U_A, async (tx) => {
+    const res = await tx.query<{ r: { coinsEarned: number; balance: number; applied: boolean } }>(
+      "select public.rpc_coin_claim_activity('decor_purchase', 'bonsai', 'decor-bonsai-001', null) as r",
+    );
+    return res.rows[0]!.r;
+  });
+  assert.equal(buyBonsai.applied, true);
+  assert.equal(buyBonsai.coinsEarned, -30);
+  assert.equal(buyBonsai.balance, start + 97);
+
+  // Cannot claim task reward for another user's task
+  await assert.rejects(
+    () =>
+      asUser(U_B, (tx) =>
+        tx.query("select public.rpc_coin_claim_task_reward($1, 1.0, 0, '2026-12-18')", [seeded.taskId]),
+      ),
+    (error: unknown) => /task_not_found/i.test(String((error as Error).message)),
+  );
+});

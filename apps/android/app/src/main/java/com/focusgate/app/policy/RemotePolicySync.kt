@@ -70,6 +70,8 @@ data class RemotePlanSnapshot(
     val openTasks: List<RemoteOpenTask> = emptyList(),
     val activeGrantMinutes: Int,
     val unlocked: Boolean,
+    val coinsEarned: Int = 0,
+    val coinBalance: Int? = null,
 )
 
 class UnauthorizedApiException : IOException("Unauthorized")
@@ -555,6 +557,8 @@ class RemoteAgentSyncClient(
     private fun parsePlanSnapshotObject(obj: Map<*, *>): RemotePlanSnapshot {
         val activeGrantMinutes = (obj["activeGrantMinutes"] as? Number)?.toInt() ?: 0
         val unlocked = obj["unlocked"] as? Boolean ?: false
+        val coinsEarned = (obj["coinsEarned"] as? Number)?.toInt() ?: 0
+        val coinBalance = (obj["coinBalance"] as? Number)?.toInt()
         val openTasks = (obj["openTasks"] as? List<*>)?.mapNotNull { entry ->
             val t = entry as? Map<*, *> ?: return@mapNotNull null
             RemoteOpenTask(
@@ -572,6 +576,8 @@ class RemoteAgentSyncClient(
                 openTasks = openTasks,
                 activeGrantMinutes = activeGrantMinutes,
                 unlocked = unlocked,
+                coinsEarned = coinsEarned,
+                coinBalance = coinBalance,
             )
         }
 
@@ -602,6 +608,8 @@ class RemoteAgentSyncClient(
             openTasks = openTasks,
             activeGrantMinutes = activeGrantMinutes,
             unlocked = unlocked,
+            coinsEarned = coinsEarned,
+            coinBalance = coinBalance,
         )
     }
 

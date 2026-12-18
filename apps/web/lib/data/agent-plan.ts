@@ -5,6 +5,7 @@ import { getTodayPlan, completePlanTask } from "./planner";
 import { ensureAutoRolloverForToday } from "./auto-rollover-service";
 import { resetStaleDailyHabitsForNewDay } from "./tasks";
 import { getWalletSummary } from "./rewards";
+import { claimPlanCoinReward, claimTaskCoinReward } from "./coin-wallet";
 import type { PlanStatus, TaskKind, TaskStatus } from "./types";
 
 export interface AgentPlanTaskItem {
@@ -38,6 +39,8 @@ export interface AgentPlanSnapshot {
   openTasks: AgentOpenTaskItem[];
   activeGrantMinutes: number;
   unlocked: boolean;
+  coinsEarned?: number;
+  coinBalance?: number;
 }
 
 const KIND_ORDER: Record<TaskKind, number> = { must_do: 0, should_do: 1, bonus: 2 };
@@ -225,9 +228,23 @@ export async function completeAgentPlanTask(
   request?: Request,
 ): Promise<AgentPlanSnapshot> {
   const ctx = await getSupabaseContext(request);
+  let totalCoinsEarned = 0;
+  let latestBalance: number | undefined;
   if (!ctx) {
     await completePlanTask(input.planTaskId);
-    return getAgentTodayPlan(request);
+    try {
+      const coinRes = await claimTaskCoinReward({ taskOrPlanTaskId: input.planTaskId });
+      totalCoinsEarned += coinRes.coinsEarned;
+      latestBalance = coinRes.balance;
+    } catch {
+      // Non-fatal
+    }
+    const snap = await getAgentTodayPlan(request);
+    return {
+      ...snap,
+      ...(totalCoinsEarned > 0 ? { coinsEarned: totalCoinsEarned } : {}),
+      ...(latestBalance !== undefined ? { coinBalance: latestBalance } : {}),
+    };
   }
 
   const current = await getAgentTodayPlan(request);
@@ -243,6 +260,14 @@ export async function completeAgentPlanTask(
       p_plan_task_id: input.planTaskId,
     }),
   );
+
+  try {
+    const taskCoinRes = await claimTaskCoinReward({ taskOrPlanTaskId: input.planTaskId }, request);
+    totalCoinsEarned += taskCoinRes.coinsEarned;
+    latestBalance = taskCoinRes.balance;
+  } catch {
+    // Non-fatal if migration 0035 is pending
+  }
 
   const snapshot = await getAgentTodayPlan(request);
   if (snapshot.plan?.allCompleted && snapshot.plan.status === "active") {
@@ -260,8 +285,25 @@ export async function completeAgentPlanTask(
         .then(() => undefined, () => undefined);
     }
 
-    return getAgentTodayPlan(request);
+    try {
+      const planCoinRes = await claimPlanCoinReward(snapshot.plan.id, request);
+      totalCoinsEarned += planCoinRes.coinsEarned;
+      latestBalance = planCoinRes.balance;
+    } catch {
+      // Non-fatal
+    }
+
+    const finalSnap = await getAgentTodayPlan(request);
+    return {
+      ...finalSnap,
+      ...(totalCoinsEarned > 0 ? { coinsEarned: totalCoinsEarned } : {}),
+      ...(latestBalance !== undefined ? { coinBalance: latestBalance } : {}),
+    };
   }
 
-  return snapshot;
+  return {
+    ...snapshot,
+    ...(totalCoinsEarned > 0 ? { coinsEarned: totalCoinsEarned } : {}),
+    ...(latestBalance !== undefined ? { coinBalance: latestBalance } : {}),
+  };
 }

@@ -16,6 +16,7 @@ import { RANK_DAILY_XP_CAP } from "@/lib/domain/rank-config";
 import { parseQuickAddRank } from "@/lib/domain/quick-add-rank";
 import { extractDateIso, parseNaturalDateFromTitle } from "@/lib/domain/upcoming-schedule";
 import { rankDomainLabel } from "@/components/domain/rank/rank-labels";
+import { claimTaskCoinReward } from "@/lib/data/coin-wallet";
 import { friendlyDbError } from "@/lib/data/errors";
 import { grantEarnedTime } from "@/lib/data/v2-settings";
 import {
@@ -115,13 +116,28 @@ export async function completeTaskAction(
     } catch {
       // Non-fatal if v2 RPC is not yet migrated.
     }
+    let coinsEarned: number | undefined;
+    let coinBalance: number | undefined;
+    try {
+      const coinRes = await claimTaskCoinReward({ taskOrPlanTaskId: taskId });
+      coinsEarned = coinRes.coinsEarned;
+      coinBalance = coinRes.balance;
+    } catch {
+      // Non-fatal if migration 0035 is not yet applied on remote DB.
+    }
     revalidateWorkspace();
     const copy = describeTaskCompletion(result, {
       isVi,
       dailyCap: RANK_DAILY_XP_CAP,
       domainLabel: (domain) => rankDomainLabel(domain, isVi),
     });
-    return { success: copy.message, ...(copy.code ? { code: copy.code } : {}) };
+    const coinSuffix = coinsEarned && coinsEarned > 0 ? ` (+${coinsEarned} 🪙)` : "";
+    return {
+      success: `${copy.message}${coinSuffix}`,
+      ...(coinsEarned !== undefined ? { coinsEarned } : {}),
+      ...(coinBalance !== undefined ? { coinBalance } : {}),
+      ...(copy.code ? { code: copy.code } : {}),
+    };
   } catch (error) {
     return { error: friendlyDbError(error) };
   }

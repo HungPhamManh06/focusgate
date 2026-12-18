@@ -5,11 +5,29 @@ import { getSupabaseContext, unwrapSupabase } from "@/lib/supabase/data-client";
 
 export type TaiXiuSide = "tai" | "xiu";
 
+export type CoinActivityReason =
+  | "daily_chest"
+  | "morning_chest"
+  | "quick_play"
+  | "micro_step"
+  | "boss_defeat"
+  | "flash_bounty"
+  | "distraction_resist"
+  | "health_goal"
+  | "checkin_bonus"
+  | "chill_reset"
+  | "crate_open"
+  | "decor_purchase";
+
 export interface CoinWalletSnapshot {
   balance: number;
   version: number;
   updatedAtMs: number;
   applied?: boolean;
+}
+
+export interface CoinClaimSnapshot extends CoinWalletSnapshot {
+  coinsEarned: number;
 }
 
 export interface TaiXiuStartResult {
@@ -194,6 +212,139 @@ export async function betTaiXiuRound(
       version: toNumber(row.version),
       updatedAtMs: toNumber(row.updatedAtMs),
     };
+  } catch (error) {
+    throw mapError(error);
+  }
+}
+
+function mapClaimSnapshot(raw: unknown): CoinClaimSnapshot {
+  const row = (raw ?? {}) as Record<string, unknown>;
+  return {
+    ...mapSnapshot(raw),
+    coinsEarned: toNumber(row.coinsEarned),
+  };
+}
+
+export async function claimTaskCoinReward(
+  input: {
+    taskOrPlanTaskId: string;
+    multiplier?: number;
+    bonus?: number;
+    dateIso?: string | null;
+  },
+  request?: Request,
+): Promise<CoinClaimSnapshot> {
+  const multiplier = Math.min(3, Math.max(1, Number(input.multiplier ?? 1) || 1));
+  const bonus = Math.min(60, Math.max(0, Math.round(Number(input.bonus ?? 0) || 0)));
+  const dateIso = input.dateIso ?? null;
+  try {
+    const ctx = await getSupabaseContext(request);
+    if (ctx) {
+      const data = unwrapSupabase(
+        await ctx.supabase.rpc("rpc_coin_claim_task_reward", {
+          p_task_or_plan_task_id: input.taskOrPlanTaskId,
+          p_multiplier: multiplier,
+          p_bonus: bonus,
+          p_date_iso: dateIso,
+        }),
+      );
+      return mapClaimSnapshot(data);
+    }
+    return await withUser(async (db) => {
+      const result = await db.query<{ result: unknown }>(
+        "select public.rpc_coin_claim_task_reward($1, $2, $3, $4) as result",
+        [input.taskOrPlanTaskId, multiplier, bonus, dateIso],
+      );
+      return mapClaimSnapshot(result.rows[0]?.result);
+    });
+  } catch (error) {
+    throw mapError(error);
+  }
+}
+
+export async function claimFocusCoinReward(
+  sessionId: string,
+  request?: Request,
+): Promise<CoinClaimSnapshot> {
+  try {
+    const ctx = await getSupabaseContext(request);
+    if (ctx) {
+      const data = unwrapSupabase(
+        await ctx.supabase.rpc("rpc_coin_claim_focus_reward", {
+          p_session_id: sessionId,
+        }),
+      );
+      return mapClaimSnapshot(data);
+    }
+    return await withUser(async (db) => {
+      const result = await db.query<{ result: unknown }>(
+        "select public.rpc_coin_claim_focus_reward($1) as result",
+        [sessionId],
+      );
+      return mapClaimSnapshot(result.rows[0]?.result);
+    });
+  } catch (error) {
+    throw mapError(error);
+  }
+}
+
+export async function claimPlanCoinReward(
+  planId: string,
+  request?: Request,
+): Promise<CoinClaimSnapshot> {
+  try {
+    const ctx = await getSupabaseContext(request);
+    if (ctx) {
+      const data = unwrapSupabase(
+        await ctx.supabase.rpc("rpc_coin_claim_plan_reward", {
+          p_plan_id: planId,
+        }),
+      );
+      return mapClaimSnapshot(data);
+    }
+    return await withUser(async (db) => {
+      const result = await db.query<{ result: unknown }>(
+        "select public.rpc_coin_claim_plan_reward($1) as result",
+        [planId],
+      );
+      return mapClaimSnapshot(result.rows[0]?.result);
+    });
+  } catch (error) {
+    throw mapError(error);
+  }
+}
+
+export async function claimActivityCoins(
+  input: {
+    reason: CoinActivityReason;
+    refId: string;
+    idempotencyKey: string;
+    amount?: number | null;
+  },
+  request?: Request,
+): Promise<CoinClaimSnapshot> {
+  const amount =
+    input.amount !== undefined && input.amount !== null ? Math.round(input.amount) : null;
+  try {
+    const ctx = await getSupabaseContext(request);
+    if (ctx) {
+      const data = unwrapSupabase(
+        await ctx.supabase.rpc("rpc_coin_claim_activity", {
+          p_reason: input.reason,
+          p_ref_id: input.refId,
+          p_idempotency_key: input.idempotencyKey,
+          p_amount: amount,
+        }),
+      );
+      return mapClaimSnapshot(data);
+    }
+    return await withUser(async (db) => {
+      const result = await db.query<{ result: unknown }>(
+        "select public.rpc_coin_claim_activity($1, $2, $3, $4) as result",
+        [input.reason, input.refId, input.idempotencyKey, amount],
+      );
+      return mapClaimSnapshot(result.rows[0]?.result);
+    });
   } catch (error) {
     throw mapError(error);
   }

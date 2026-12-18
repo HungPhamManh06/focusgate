@@ -27,6 +27,7 @@ import {
   resumeFocusAction,
 } from "@/lib/actions/focus";
 import { formatMinutes } from "@/lib/data/format";
+import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
 import type { FocusSession } from "@/lib/data/types";
 import { rankFocusXp } from "@/lib/domain/rank-focus-xp";
 import { RANK_DAILY_XP_CAP } from "@/lib/domain/rank-config";
@@ -317,8 +318,12 @@ export function FocusTimer({
         setSubmission,
         setConfirmEndOpen,
         completeAction: completeFocusAction,
-        onToast: (tone, msg) => {
+        onToast: (tone, msg, verification) => {
           toast.push(tone, msg);
+          if ((tone === "success" || tone === "info") && typeof verification?.coinBalance === "number") {
+            const todayKey = new Date().toISOString().slice(0, 10);
+            applyAuthoritativeServerBalance(todayKey, verification.coinBalance);
+          }
           if (tone === "success") {
             broadcastFocusGateSync();
             try {
@@ -357,6 +362,12 @@ export function FocusTimer({
                   taskTitle: session.taskTitle ?? null,
                   minutes: completedMins,
                   completedAt: Date.now(),
+                  ...(typeof verification?.coinsEarned === "number"
+                    ? { coinsEarned: verification.coinsEarned }
+                    : {}),
+                  ...(typeof verification?.coinBalance === "number"
+                    ? { coinBalance: verification.coinBalance }
+                    : {}),
                 }),
               );
             } catch {

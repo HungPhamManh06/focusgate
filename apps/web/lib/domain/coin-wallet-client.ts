@@ -1,4 +1,5 @@
 import type { TaiXiuSide } from "./tai-xiu-engine";
+import { loadGameLoopState, saveGameLoopState } from "./game-loop-engine";
 
 /**
  * Browser helpers for the shared server coin wallet. They return null when the
@@ -8,10 +9,29 @@ import type { TaiXiuSide } from "./tai-xiu-engine";
 
 const NO_STORE_HEADERS = { "Content-Type": "application/json" };
 
+export type CoinActivityReason =
+  | "daily_chest"
+  | "morning_chest"
+  | "quick_play"
+  | "micro_step"
+  | "boss_defeat"
+  | "flash_bounty"
+  | "distraction_resist"
+  | "health_goal"
+  | "checkin_bonus"
+  | "chill_reset"
+  | "crate_open"
+  | "decor_purchase";
+
 export interface ServerWalletSnapshot {
   balance: number;
   version: number;
   updatedAtMs: number;
+}
+
+export interface ServerCoinClaim extends ServerWalletSnapshot {
+  coinsEarned: number;
+  applied?: boolean;
 }
 
 export interface ServerTaiXiuRound {
@@ -46,6 +66,59 @@ async function postJson<T>(url: string, body: unknown): Promise<T | null> {
   } catch {
     return null;
   }
+}
+
+let migratedAttemptedThisPage = false;
+
+export function applyAuthoritativeServerBalance(todayIso: string, balance: number): void {
+  if (typeof window === "undefined" || !Number.isFinite(balance) || balance < 0) return;
+  const cur = loadGameLoopState(todayIso);
+  if (cur.coins !== balance) {
+    saveGameLoopState({ ...cur, coins: balance });
+  }
+}
+
+/**
+ * Fetches the authoritative server coin balance (attempting the one-time local
+ * migration on first call in this tab) and mirrors it into GameLoopState so all
+ * Web components stay in sync across devices.
+ */
+export async function syncServerWalletToLocal(todayIso: string): Promise<number | null> {
+  if (typeof window === "undefined") return null;
+  const current = loadGameLoopState(todayIso);
+  if (!migratedAttemptedThisPage) {
+    migratedAttemptedThisPage = true;
+    const migrated = await migrateLocalCoins(current.coins);
+    if (migrated) {
+      applyAuthoritativeServerBalance(todayIso, migrated.balance);
+      return migrated.balance;
+    }
+  }
+  const wallet = await fetchCoinWallet();
+  if (!wallet) return null;
+  applyAuthoritativeServerBalance(todayIso, wallet.balance);
+  return wallet.balance;
+}
+
+export async function claimActivityCoinsOnServer(input: {
+  reason: CoinActivityReason;
+  refId: string;
+  idempotencyKey: string;
+  amount?: number | null;
+  todayIso?: string;
+}): Promise<ServerCoinClaim | null> {
+  const res = await postJson<ServerCoinClaim>("/api/agent/coins/claim", {
+    kind: "activity",
+    reason: input.reason,
+    refId: input.refId,
+    idempotencyKey: input.idempotencyKey,
+    ...(input.amount !== undefined && input.amount !== null ? { amount: input.amount } : {}),
+  });
+  if (res && typeof res.balance === "number") {
+    const today = input.todayIso ?? new Date().toISOString().slice(0, 10);
+    applyAuthoritativeServerBalance(today, res.balance);
+  }
+  return res;
 }
 
 export async function fetchCoinWallet(): Promise<ServerWalletSnapshot | null> {

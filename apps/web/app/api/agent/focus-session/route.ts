@@ -10,6 +10,7 @@ import {
   startFocusSession,
 } from "@/lib/data/focus";
 import { isAuthorizedApiRequest } from "@/lib/supabase/api-auth";
+import { claimFocusCoinReward } from "@/lib/data/coin-wallet";
 
 export const dynamic = "force-dynamic";
 
@@ -116,6 +117,8 @@ export async function POST(request: Request) {
 
   try {
     const cmd = parsed.data;
+    let coinsEarned: number | undefined;
+    let coinBalance: number | undefined;
     if (cmd.action === "start") {
       await startFocusSession({
         taskId: cmd.taskId ?? null,
@@ -128,13 +131,28 @@ export async function POST(request: Request) {
       await resumeFocusSession(cmd.sessionId, request);
     } else if (cmd.action === "complete") {
       await completeFocusSession(cmd.sessionId, request);
+      try {
+        const coinRes = await claimFocusCoinReward(cmd.sessionId, request);
+        coinsEarned = coinRes.coinsEarned;
+        coinBalance = coinRes.balance;
+      } catch {
+        // Non-fatal if migration 0035 is pending
+      }
     } else if (cmd.action === "cancel") {
       await cancelFocusSession(cmd.sessionId, request);
     }
 
     const session = await getActiveSession(request);
     if (!session) {
-      return NextResponse.json({ active: false, session: null }, { headers: NO_STORE_HEADERS });
+      return NextResponse.json(
+        {
+          active: false,
+          session: null,
+          ...(coinsEarned !== undefined ? { coinsEarned } : {}),
+          ...(coinBalance !== undefined ? { coinBalance } : {}),
+        },
+        { headers: NO_STORE_HEADERS },
+      );
     }
     const { elapsedSeconds, remainingSeconds } = computeSessionTiming(session);
     const endsAt = new Date(Date.now() + remainingSeconds * 1000).toISOString();
@@ -142,6 +160,8 @@ export async function POST(request: Request) {
       {
         active: true,
         session: { ...session, elapsedSeconds, remainingSeconds, endsAt },
+        ...(coinsEarned !== undefined ? { coinsEarned } : {}),
+        ...(coinBalance !== undefined ? { coinBalance } : {}),
       },
       { headers: NO_STORE_HEADERS },
     );

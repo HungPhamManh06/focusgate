@@ -8,6 +8,7 @@ import {
   startFocusSession,
 } from "@/lib/data/focus";
 import { friendlyDbError } from "@/lib/data/errors";
+import { claimFocusCoinReward } from "@/lib/data/coin-wallet";
 import { getWorkspace } from "@/lib/data/workspace";
 import {
   focusStartSchema,
@@ -100,6 +101,8 @@ export interface FocusCompletionActionResult extends ActionState {
     minValidMinutes: number;
     isValid: boolean;
     idempotent: boolean;
+    coinsEarned?: number;
+    coinBalance?: number;
   };
 }
 
@@ -108,21 +111,41 @@ export async function completeFocusAction(
 ): Promise<FocusCompletionActionResult> {
   try {
     const result = await completeFocusSession(sessionId);
+    let coinsEarned: number | undefined;
+    let coinBalance: number | undefined;
+    try {
+      const coinRes = await claimFocusCoinReward(sessionId);
+      coinsEarned = coinRes.coinsEarned;
+      coinBalance = coinRes.balance;
+    } catch {
+      // Non-fatal if migration 0035 is not yet applied on remote DB.
+    }
     revalidateWorkspace();
+
+    const verification = {
+      ...result,
+      ...(coinsEarned !== undefined ? { coinsEarned } : {}),
+      ...(coinBalance !== undefined ? { coinBalance } : {}),
+    };
+    const coinTag = coinsEarned && coinsEarned > 0 ? ` (+${coinsEarned} 🪙)` : "";
 
     if (!result.isValid) {
       return {
-        success: `Session ended (${result.actualMinutes}m elapsed) — below the minimum valid focus duration, so 0m were credited.`,
-        verification: result,
+        success: `Session ended (${result.actualMinutes}m elapsed) — below the minimum valid focus duration, so 0m were credited.${coinTag}`,
+        verification,
+        ...(coinsEarned !== undefined ? { coinsEarned } : {}),
+        ...(coinBalance !== undefined ? { coinBalance } : {}),
       };
     }
 
     const capped = result.creditedMinutes < result.actualMinutes;
     return {
       success: capped
-        ? `Session verified — ${result.creditedMinutes} focused minutes credited (${result.actualMinutes}m total elapsed, capped at 2× planned duration).`
-        : `Session verified — ${result.creditedMinutes} focused minutes credited.`,
-      verification: result,
+        ? `Session verified — ${result.creditedMinutes} focused minutes credited (${result.actualMinutes}m total elapsed, capped at 2× planned duration).${coinTag}`
+        : `Session verified — ${result.creditedMinutes} focused minutes credited.${coinTag}`,
+      verification,
+      ...(coinsEarned !== undefined ? { coinsEarned } : {}),
+      ...(coinBalance !== undefined ? { coinBalance } : {}),
     };
   } catch (error) {
     return { error: friendlyDbError(error) };

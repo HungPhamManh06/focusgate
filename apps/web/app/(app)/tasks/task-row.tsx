@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, Check, Loader2, Play, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
+import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
 import { addSuggestedTaskToTodayPlanAction } from "@/lib/actions/planner";
 import {
   completeTaskAction,
@@ -176,6 +177,10 @@ export function TaskRow({
         setOptimisticCompleted(prevCompleted);
         toast.push("error", result.error);
       } else if (result.success) {
+        if (!prevCompleted && typeof result.coinBalance === "number") {
+          const todayKey = new Date().toISOString().slice(0, 10);
+          applyAuthoritativeServerBalance(todayKey, result.coinBalance);
+        }
         if (!prevCompleted && result.code === "rank_outside_plan") {
           // Completing outside today's plan earns no LIFE RANK XP. Offer the fix
           // instead of an Undo the user did not ask for.

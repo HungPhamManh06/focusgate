@@ -16,6 +16,9 @@ import {
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { playBreathChime } from "@/lib/domain/relax-audio";
+import { claimActivityCoinsOnServer } from "@/lib/domain/coin-wallet-client";
+import { loadGameLoopState, saveGameLoopState } from "@/lib/domain/game-loop-engine";
+import { useToast } from "@/components/ui/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { GateBuddyPlayPanel } from "./gatebuddy-play-panel";
@@ -43,6 +46,7 @@ const TABS: Array<{
 
 export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
   const [tab, setTab] = useState<RelaxTab>("zen");
+  const toast = useToast();
 
   // Break Guard Timer (3m / 5m / 10m) to keep relaxation intentional & bounded
   const [durationSec, setDurationSec] = useState(5 * 60);
@@ -56,13 +60,29 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
         if (prev <= 1) {
           setRunning(false);
           playBreathChime("exhale");
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const gl = loadGameLoopState(todayIso);
+          saveGameLoopState({ ...gl, coins: gl.coins + 8 });
+          toast.push(
+            "success",
+            isVi
+              ? "🌿 Xong phiên nghỉ phục hồi! +8 🪙 (tối đa 3 lần/ngày)"
+              : "🌿 Mindful break finished! +8 🪙 (up to 3x/day)",
+          );
+          const slot = Math.floor(Date.now() / 60_000);
+          void claimActivityCoinsOnServer({
+            reason: "chill_reset",
+            refId: `break-${durationSec}s`,
+            idempotencyKey: `chill-reset:${todayIso}:${slot}`,
+            todayIso,
+          });
           return 0;
         }
         return prev - 1;
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [running]);
+  }, [running, durationSec, isVi, toast]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

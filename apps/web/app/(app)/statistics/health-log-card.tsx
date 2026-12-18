@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { BarChart } from "@/components/charts/bar-chart";
 import { useToast } from "@/components/ui/toast";
+import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
 import { cn } from "@/lib/utils";
 
 type HealthPeriodTab = "week" | "month" | "year";
@@ -94,7 +95,12 @@ export function HealthLogCard({
         weightKg: weightKg.trim() ? Number(weightKg) : null,
       });
       if (res.error) toast.push("error", res.error);
-      else if (res.success) toast.push("success", res.success);
+      else if (res.success) {
+        if (typeof res.coinBalance === "number") {
+          applyAuthoritativeServerBalance(todayDate, res.coinBalance);
+        }
+        toast.push("success", res.success);
+      }
     });
   };
 

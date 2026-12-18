@@ -1013,11 +1013,31 @@ class AppUsageMonitorService : Service() {
                 onBackHome = {
                     MobileRpgEngine.recordResistCounterAttack(this@AppUsageMonitorService)
                     FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    scope.launch(Dispatchers.IO) {
+                        val today = MobileRpgEngine.todayIso()
+                        val slot = System.currentTimeMillis() / 60_000L
+                        com.focusgate.app.util.CoinWalletClient.claimActivity(
+                            context = this@AppUsageMonitorService,
+                            reason = "distraction_resist",
+                            refId = packageName,
+                            idempotencyKey = "resist:$today:$packageName:$slot",
+                        )
+                    }
                     goHome()
                 },
                 onOpenFocusGate = {
                     MobileRpgEngine.recordResistCounterAttack(this@AppUsageMonitorService)
                     FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    scope.launch(Dispatchers.IO) {
+                        val today = MobileRpgEngine.todayIso()
+                        val slot = System.currentTimeMillis() / 60_000L
+                        com.focusgate.app.util.CoinWalletClient.claimActivity(
+                            context = this@AppUsageMonitorService,
+                            reason = "distraction_resist",
+                            refId = packageName,
+                            idempotencyKey = "resist:$today:$packageName:$slot",
+                        )
+                    }
                     openFocusGate()
                 },
                 onEmergency = ::startEmergencyFromOverlay,
@@ -1059,6 +1079,16 @@ class AppUsageMonitorService : Service() {
                         baseDamage = 50,
                     )
                     FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    scope.launch(Dispatchers.IO) {
+                        val today = MobileRpgEngine.todayIso()
+                        val slot = System.currentTimeMillis() / 60_000L
+                        com.focusgate.app.util.CoinWalletClient.claimActivity(
+                            context = this@AppUsageMonitorService,
+                            reason = "distraction_resist",
+                            refId = packageName,
+                            idempotencyKey = "resist:$today:$packageName:$slot",
+                        )
+                    }
                     goHome()
                 },
                 onOpenFocusGate = {
@@ -1068,6 +1098,16 @@ class AppUsageMonitorService : Service() {
                         baseDamage = 50,
                     )
                     FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
+                    scope.launch(Dispatchers.IO) {
+                        val today = MobileRpgEngine.todayIso()
+                        val slot = System.currentTimeMillis() / 60_000L
+                        com.focusgate.app.util.CoinWalletClient.claimActivity(
+                            context = this@AppUsageMonitorService,
+                            reason = "distraction_resist",
+                            refId = packageName,
+                            idempotencyKey = "resist:$today:$packageName:$slot",
+                        )
+                    }
                     openFocusGate()
                 },
                 onEmergency = ::startEmergencyFromOverlay,

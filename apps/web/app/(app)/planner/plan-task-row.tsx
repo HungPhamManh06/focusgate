@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight, Check, FileEdit, Loader2, Lock, X } from "lucide-react";
 import { useState, useTransition } from "react";
+import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
 import {
   amendPlanTaskAction,
   completePlanTaskAction,
@@ -99,7 +100,13 @@ export function PlanTaskRow({
     startTransition(async () => {
       const result = await completePlanTaskAction(task.id);
       if (result.error) toast.push("error", result.error);
-      else if (result.success) toast.push("success", result.success);
+      else if (result.success) {
+        if (typeof result.coinBalance === "number") {
+          const todayKey = new Date().toISOString().slice(0, 10);
+          applyAuthoritativeServerBalance(todayKey, result.coinBalance);
+        }
+        toast.push("success", result.success);
+      }
     });
   }
 

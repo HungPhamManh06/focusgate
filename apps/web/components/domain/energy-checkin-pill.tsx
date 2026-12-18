@@ -4,6 +4,10 @@ import Link from "next/link";
 import { Flame, Moon, Sun, Wind } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { useToast } from "@/components/ui/toast";
+import { claimActivityCoinsOnServer } from "@/lib/domain/coin-wallet-client";
+import { loadGameLoopState, saveGameLoopState } from "@/lib/domain/game-loop-engine";
+import { playTaskTickSfx } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
 
 type EnergyLevel = "high" | "medium" | "low";
@@ -12,6 +16,7 @@ const HISTORY_KEY = "focusgate:energy-history";
 
 export function EnergyCheckinPill() {
   const isVi = useLocale() === "vi";
+  const toast = useToast();
   const todayIso = new Date().toISOString().slice(0, 10);
   const todayKey = `focusgate:energy:${todayIso}`;
   const [energy, setEnergy] = useState<EnergyLevel | null>(null);
@@ -32,6 +37,7 @@ export function EnergyCheckinPill() {
   }, [todayKey]);
 
   function pick(next: EnergyLevel) {
+    const isFirstCheckinToday = energy === null;
     setEnergy(next);
     const score = next === "high" ? 3 : next === "medium" ? 2 : 1;
     setHistory((prev) => {
@@ -44,6 +50,23 @@ export function EnergyCheckinPill() {
       }
       return updated;
     });
+    if (isFirstCheckinToday) {
+      playTaskTickSfx();
+      const gl = loadGameLoopState(todayIso);
+      saveGameLoopState({ ...gl, coins: gl.coins + 8 });
+      toast.push(
+        "success",
+        isVi
+          ? "⚡ Điểm danh năng lượng đầu ngày thành công! +8 🪙"
+          : "⚡ Daily energy check-in complete! +8 🪙",
+      );
+      void claimActivityCoinsOnServer({
+        reason: "checkin_bonus",
+        refId: todayIso,
+        idempotencyKey: `checkin-bonus:${todayIso}`,
+        todayIso,
+      });
+    }
   }
 
   const tip =

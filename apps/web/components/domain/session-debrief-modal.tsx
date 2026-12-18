@@ -27,6 +27,8 @@ export type DebriefPayload = {
   taskTitle: string | null;
   minutes: number;
   completedAt: number;
+  coinsEarned?: number;
+  coinBalance?: number;
 };
 
 type FocusQuality = "deep" | "steady" | "distracted";
@@ -59,12 +61,18 @@ export function SessionDebriefModal() {
           isFocusSession: true,
           isMustDo: parsed.minutes >= 25,
         });
-        saveGameLoopState(reward.state);
+        const authoritativeCoins =
+          typeof parsed.coinBalance === "number" ? parsed.coinBalance : reward.state.coins;
+        const authoritativeEarned =
+          typeof parsed.coinsEarned === "number" && parsed.coinsEarned > 0
+            ? parsed.coinsEarned
+            : reward.coinsEarned;
+        saveGameLoopState({ ...reward.state, coins: authoritativeCoins });
         emitGameActionEvent({
           stat: reward.statKey,
           statDelta: reward.statDelta,
           taskTitle: parsed.taskTitle ?? "Focus Session",
-          coinsEarned: reward.coinsEarned,
+          coinsEarned: authoritativeEarned,
           bossDamage: reward.bossDamage,
           isCrit: reward.isCrit,
           isUltimate: reward.isUltimate,
@@ -75,7 +83,7 @@ export function SessionDebriefModal() {
         });
         setBossHit({
           damage: reward.bossDamage,
-          coins: reward.coinsEarned,
+          coins: authoritativeEarned,
           isCrit: reward.isCrit,
           comboCount: reward.combo.count,
         });

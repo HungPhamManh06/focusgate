@@ -11,6 +11,13 @@ data class ServerCoinWallet(
     val updatedAtMs: Long,
 )
 
+data class ServerCoinClaim(
+    val coinsEarned: Int,
+    val balance: Int,
+    val updatedAtMs: Long,
+    val applied: Boolean,
+)
+
 data class ServerTaiXiuRound(
     val roundId: String,
     val opensAtMs: Long,
@@ -34,6 +41,9 @@ data class ServerTaiXiuBet(
  * rejects the call, so the game can fall back to the local wallet.
  */
 object CoinWalletClient {
+    @Volatile
+    private var migratedThisSession = false
+
     private fun hasToken(context: Context): Boolean =
         !AgentPreferences.getAccessToken(context).isNullOrBlank()
 
@@ -83,6 +93,12 @@ object CoinWalletClient {
         )
     }
 
+    fun applyServerCoins(context: Context, balance: Int, updatedAtMs: Long = System.currentTimeMillis()) {
+        if (balance < 0) return
+        val stamp = maxOf(updatedAtMs, System.currentTimeMillis())
+        AgentPreferences.setSanctuaryCoinsFromWeb(context, balance, stamp)
+    }
+
     fun fetchWallet(context: Context): ServerCoinWallet? =
         parseWallet(request(context, "GET", "/api/agent/coins"))
 
@@ -92,6 +108,53 @@ object CoinWalletClient {
             .put("idempotencyKey", "android-local-wallet-migration")
             .toString()
         return parseWallet(request(context, "POST", "/api/agent/coins/migrate", body))
+    }
+
+    /**
+     * Syncs the authoritative server coin balance to Android SharedPreferences.
+     * Attempts one-time local wallet migration first in this app process.
+     */
+    fun syncWallet(context: Context): ServerCoinWallet? {
+        if (!hasToken(context)) return null
+        val wallet = if (!migratedThisSession) {
+            migratedThisSession = true
+            migrateLocal(context, AgentPreferences.getSanctuaryCoins(context))
+                ?: fetchWallet(context)
+        } else {
+            fetchWallet(context)
+        }
+        if (wallet != null) {
+            applyServerCoins(context, wallet.balance, wallet.updatedAtMs)
+        }
+        return wallet
+    }
+
+    fun claimActivity(
+        context: Context,
+        reason: String,
+        refId: String,
+        idempotencyKey: String,
+        amount: Int? = null,
+    ): ServerCoinClaim? {
+        if (!hasToken(context)) return null
+        val payload = JSONObject()
+            .put("kind", "activity")
+            .put("reason", reason)
+            .put("refId", refId)
+            .put("idempotencyKey", idempotencyKey)
+        if (amount != null && amount > 0) {
+            payload.put("amount", amount)
+        }
+        val obj = request(context, "POST", "/api/agent/coins/claim", payload.toString()) ?: return null
+        if (!obj.has("balance")) return null
+        val claim = ServerCoinClaim(
+            coinsEarned = obj.optInt("coinsEarned", 0),
+            balance = obj.optInt("balance", 0),
+            updatedAtMs = obj.optLong("updatedAtMs", System.currentTimeMillis()),
+            applied = obj.optBoolean("applied", false),
+        )
+        applyServerCoins(context, claim.balance, claim.updatedAtMs)
+        return claim
     }
 
     fun startRound(context: Context): ServerTaiXiuRound? {

@@ -19,6 +19,10 @@ import {
   type UnopenedLootCrate,
 } from "@/lib/domain/game-loop-engine";
 import { playChestOpenSfx, playTabSwitchSfx } from "@/lib/domain/gate-sfx";
+import {
+  claimActivityCoinsOnServer,
+  syncServerWalletToLocal,
+} from "@/lib/domain/coin-wallet-client";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -67,13 +71,23 @@ export function GateBuddySanctuaryRoom({
   useEffect(() => {
     setState(loadGameLoopState(todayIso));
     setMounted(true);
+    void syncServerWalletToLocal(todayIso);
 
     const onUpdated = (e: Event) => {
       const detail = (e as CustomEvent<GameLoopState>).detail;
       if (detail) setState(detail);
     };
+    const onFocusSync = () => {
+      if (!document.hidden) void syncServerWalletToLocal(todayIso);
+    };
     window.addEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
-    return () => window.removeEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
+    window.addEventListener("focus", onFocusSync);
+    document.addEventListener("visibilitychange", onFocusSync);
+    return () => {
+      window.removeEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
+      window.removeEventListener("focus", onFocusSync);
+      document.removeEventListener("visibilitychange", onFocusSync);
+    };
   }, [todayIso]);
 
   if (!mounted) return null;
@@ -127,6 +141,12 @@ export function GateBuddySanctuaryRoom({
           ? `✨ Đã đặt "${item.nameVi}" vào ${slotLabel(item.slot, true).toLowerCase()} trong phòng GateBuddy!`
           : `✨ Placed "${item.nameEn}" in GateBuddy's room!`,
       );
+      void claimActivityCoinsOnServer({
+        reason: "decor_purchase",
+        refId: item.id,
+        idempotencyKey: `decor:${item.id}`,
+        todayIso,
+      });
     } else {
       playTabSwitchSfx();
     }

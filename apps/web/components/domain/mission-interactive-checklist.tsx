@@ -25,6 +25,7 @@ import {
   recordGameAction,
   saveGameLoopState,
 } from "@/lib/domain/game-loop-engine";
+import { claimActivityCoinsOnServer } from "@/lib/domain/coin-wallet-client";
 import {
   loadEveningClutchState,
   saveEveningClutchState,
@@ -94,25 +95,73 @@ export function MissionInteractiveChecklist({
     setBusyTaskId(task.id);
     setOptimisticDone((prev) => ({ ...prev, [task.id]: true }));
     startCompleteTransition(async () => {
-      const res = await completePlanTaskAction(task.id);
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const gameState = loadGameLoopState(todayKey);
+      const clutch = loadEveningClutchState(todayKey);
+      const rouletteMatched = clutch.rouletteTaskId === task.id && Boolean(clutch.rouletteBuff);
+      const isMustDo = task.kind === "must_do";
+      const baseCoins = isMustDo ? 18 : 12;
+      const reward = recordGameAction(gameState, todayKey, baseCoins, Math.random(), {
+        taskTitle: task.title,
+        isMustDo,
+        clutchBuff: clutch.clutchBuffActive,
+        rouletteBonus: rouletteMatched ? clutch.rouletteBuff : null,
+      });
+
+      const uiMult = Math.min(
+        3,
+        Math.max(
+          1,
+          reward.combo.multiplier *
+            (reward.isCrit ? 2 : 1) *
+            (clutch.clutchBuffActive ? 1.5 : 1),
+        ),
+      );
+      const uiBonus = rouletteMatched && clutch.rouletteBuff === "bonus_coins_40" ? 40 : 0;
+
+      const res = await completePlanTaskAction(task.id, {
+        multiplier: uiMult,
+        bonus: uiBonus,
+        dateIso: todayKey,
+      });
       setBusyTaskId(null);
       if (res.error) {
         setOptimisticDone((prev) => ({ ...prev, [task.id]: false }));
         toast.push("error", res.error);
       } else {
-        const todayKey = new Date().toISOString().slice(0, 10);
-        const gameState = loadGameLoopState(todayKey);
-        const clutch = loadEveningClutchState(todayKey);
-        const rouletteMatched = clutch.rouletteTaskId === task.id && Boolean(clutch.rouletteBuff);
-        const isMustDo = task.kind === "must_do";
-        const baseCoins = isMustDo ? 15 : 10;
-        const reward = recordGameAction(gameState, todayKey, baseCoins, Math.random(), {
-          taskTitle: task.title,
-          isMustDo,
-          clutchBuff: clutch.clutchBuffActive,
-          rouletteBonus: rouletteMatched ? clutch.rouletteBuff : null,
-        });
-        saveGameLoopState(reward.state);
+        let finalCoins =
+          typeof res.coinBalance === "number" ? res.coinBalance : reward.state.coins;
+        let finalEarned =
+          typeof res.coinsEarned === "number" && res.coinsEarned > 0
+            ? res.coinsEarned
+            : reward.coinsEarned;
+
+        if (reward.bossDefeatedNow) {
+          const bossRes = await claimActivityCoinsOnServer({
+            reason: "boss_defeat",
+            refId: todayKey,
+            idempotencyKey: `boss-defeat:${todayKey}:${Math.floor(reward.state.bossesDefeated)}`,
+            todayIso: todayKey,
+          });
+          if (bossRes && bossRes.coinsEarned > 0) {
+            finalCoins = bossRes.balance;
+            finalEarned += bossRes.coinsEarned;
+          }
+        }
+        if (reward.flashBountyCompleted) {
+          const bountyRes = await claimActivityCoinsOnServer({
+            reason: "flash_bounty",
+            refId: todayKey,
+            idempotencyKey: `flash-bounty:${todayKey}`,
+            todayIso: todayKey,
+          });
+          if (bountyRes && bountyRes.coinsEarned > 0) {
+            finalCoins = bountyRes.balance;
+            finalEarned += bountyRes.coinsEarned;
+          }
+        }
+
+        saveGameLoopState({ ...reward.state, coins: finalCoins });
         if (rouletteMatched) {
           saveEveningClutchState({
             ...clutch,
@@ -125,7 +174,7 @@ export function MissionInteractiveChecklist({
           stat: reward.statKey,
           statDelta: reward.statDelta,
           taskTitle: task.title,
-          coinsEarned: reward.coinsEarned,
+          coinsEarned: finalEarned,
           bossDamage: reward.bossDamage,
           isCrit: reward.isCrit,
           isUltimate: reward.isUltimate,
@@ -141,7 +190,7 @@ export function MissionInteractiveChecklist({
           : "";
         const rouletteTag = rouletteMatched ? " · 🎰 Roulette!" : "";
         setLootBurst({
-          coins: reward.coinsEarned,
+          coins: finalEarned,
           isCrit: reward.isCrit,
           comboLabel: `${isVi ? reward.combo.labelVi : reward.combo.labelEn} · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${clutchTag}${rouletteTag}`,
           comboCount: reward.combo.count,
@@ -168,8 +217,8 @@ export function MissionInteractiveChecklist({
           toast.push(
             "success",
             isVi
-              ? `Xuất sắc! "${task.title}" (+${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${clutchTag}${rouletteTag}${crateTag}) — Cổng ngày đã sẵn sàng.`
-              : `Awesome! "${task.title}" (+${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${clutchTag}${rouletteTag}${crateTag}) — today's gate is ready.`,
+              ? `Xuất sắc! "${task.title}" (+${finalEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${clutchTag}${rouletteTag}${crateTag}) — Cổng ngày đã sẵn sàng.`
+              : `Awesome! "${task.title}" (+${finalEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${clutchTag}${rouletteTag}${crateTag}) — today's gate is ready.`,
             {
               label: isVi ? "Nghỉ ngắn →" : "Chill break →",
               onClick: () => router.push("/relax"),
@@ -179,8 +228,8 @@ export function MissionInteractiveChecklist({
           toast.push(
             "success",
             isVi
-              ? `"${task.title}" +${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${clutchTag}${rouletteTag}${crateTag}`
-              : `"${task.title}" +${reward.coinsEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${clutchTag}${rouletteTag}${crateTag}`,
+              ? `"${task.title}" +${finalEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${clutchTag}${rouletteTag}${crateTag}`
+              : `"${task.title}" +${finalEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${clutchTag}${rouletteTag}${crateTag}`,
           );
         }
       }

@@ -21,6 +21,10 @@ import {
   type UnopenedLootCrate,
 } from "@/lib/domain/game-loop-engine";
 import { playChestOpenSfx, playFocusStartSfx, playTabSwitchSfx } from "@/lib/domain/gate-sfx";
+import {
+  claimActivityCoinsOnServer,
+  syncServerWalletToLocal,
+} from "@/lib/domain/coin-wallet-client";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -48,6 +52,7 @@ export function GameLoopHub({
   useEffect(() => {
     setState(loadGameLoopState(todayIso));
     setMounted(true);
+    void syncServerWalletToLocal(todayIso);
 
     const onUpdated = (e: Event) => {
       const detail = (e as CustomEvent<GameLoopState>).detail;
@@ -59,13 +64,24 @@ export function GameLoopHub({
       setBossHitPopup({ dmg: detail.bossDamage, crit: detail.isCrit, ult: detail.isUltimate });
       window.setTimeout(() => setBossHitPopup(null), 2200);
     };
+    const onFocusSync = () => {
+      if (!document.hidden) void syncServerWalletToLocal(todayIso);
+    };
     window.addEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
     window.addEventListener(GAME_ACTION_EVENT, onAction);
+    window.addEventListener("focus", onFocusSync);
+    document.addEventListener("visibilitychange", onFocusSync);
     const tick = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const walletPoll = window.setInterval(() => {
+      if (!document.hidden) void syncServerWalletToLocal(todayIso);
+    }, 25_000);
     return () => {
       window.removeEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
       window.removeEventListener(GAME_ACTION_EVENT, onAction);
+      window.removeEventListener("focus", onFocusSync);
+      document.removeEventListener("visibilitychange", onFocusSync);
       window.clearInterval(tick);
+      window.clearInterval(walletPoll);
     };
   }, [todayIso]);
 
@@ -95,6 +111,12 @@ export function GameLoopHub({
             ? `🎁 Đã mở Rương Ngày ${result.reward.day}: ${result.reward.bonusTagVi}!`
             : `🎁 Opened Day ${result.reward.day} Chest: ${result.reward.bonusTagEn}!`,
         );
+        void claimActivityCoinsOnServer({
+          reason: "daily_chest",
+          refId: todayIso,
+          idempotencyKey: `daily-chest:${todayIso}`,
+          todayIso,
+        });
       }
       setChestOpening(false);
     }, 320);
@@ -204,7 +226,16 @@ export function GameLoopHub({
             </div>
             <Link
               href={quickPlayHref}
-              onClick={() => playFocusStartSfx()}
+              onClick={() => {
+                playFocusStartSfx();
+                const slot = Math.floor(Date.now() / 60_000);
+                void claimActivityCoinsOnServer({
+                  reason: "quick_play",
+                  refId: nextTaskId ?? todayIso,
+                  idempotencyKey: `quick-play:${todayIso}:${slot}`,
+                  todayIso,
+                });
+              }}
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-[13px] font-bold text-accent-ink shadow-[0_6px_20px_-6px_var(--accent)] transition-all hover:scale-[1.02] hover:opacity-95 active:scale-95"
             >
               <Play className="size-4 fill-current" />
@@ -425,6 +456,18 @@ export function GameLoopHub({
             ) : null}
           </div>
         </div>
+      </div>
+
+      {/* Multi-Source Coin Earn Guide (Synced across Web & Mobile) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line/70 bg-surface-2/50 px-3.5 py-2 text-[11px] text-ink-soft">
+        <span className="font-semibold text-ink">
+          {isVi ? "🪙 Cách kiếm thêm Xu (đồng bộ Web & Mobile):" : "🪙 Ways to earn Coins (synced Web & Mobile):"}
+        </span>
+        <span className="text-muted">
+          {isVi
+            ? "Xong Task (+12–25) · Phiên Focus (+12–90) · Hết Kế hoạch (+40) · Bước nhỏ 2p (+5) · Điểm danh năng lượng (+8) · Nhật ký sức khỏe (+20) · Nghỉ Trạm xả hơi (+8) · Kháng cám dỗ Mobile (+12)"
+            : "Tasks (+12–25) · Focus (+12–90) · Plan Clear (+40) · 2m Micro-Step (+5) · Energy Check-in (+8) · Health Log (+20) · Chill Reset (+8) · Mobile Block Resist (+12)"}
+        </span>
       </div>
 
       <LootCrateModal
