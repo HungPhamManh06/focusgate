@@ -932,7 +932,10 @@ fun HomeScreen(
     }
 
     if (showLuckyDiceSheet) {
+        // Always fully expanded: never settle on a half-height detent between rounds.
+        val luckySheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
+            sheetState = luckySheetState,
             onDismissRequest = {
                 showLuckyDiceSheet = false
                 coinsRefreshTick += 1

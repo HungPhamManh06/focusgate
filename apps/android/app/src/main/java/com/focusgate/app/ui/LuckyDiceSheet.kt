@@ -1,13 +1,13 @@
 package com.focusgate.app.ui
 
-import android.media.AudioManager
-import android.media.ToneGenerator
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -16,6 +16,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -42,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +61,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -81,6 +86,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.hypot
 
 private enum class LuckyPhase { IDLE, DROPPING, COVERING, SUSPENSE, BETTING, REVEALING, RESULT }
 private enum class LuckyDrawer { NONE, RULES, STATS, HISTORY }
@@ -89,7 +95,7 @@ private val LUCKY_CHIPS = listOf(1, 5, 10, 25, 50, 100, 250, 500)
 private val LUCKY_BASE_ROUND_ID = 934042
 private val LUCKY_SPIN_FACES = listOf(1, 3, 5)
 
-private val LUCKY_PIPS: Map<Int, Set<Int>> = mapOf(
+internal val LUCKY_PIPS: Map<Int, Set<Int>> = mapOf(
     1 to setOf(4),
     2 to setOf(0, 8),
     3 to setOf(0, 4, 8),
@@ -151,13 +157,36 @@ fun LuckyDiceSheetContent(
     var useServer by remember { mutableStateOf(false) }
     var serverRoundId by remember { mutableStateOf<String?>(null) }
     var serverBusy by remember { mutableStateOf(false) }
-    val tone = remember { runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }.getOrNull() }
+    // The wallet is settled the moment the bet lands (so closing the sheet cannot lose it), but
+    // the result stays hidden until the player lifts the bowl, exactly like the web game.
+    var pendingOutcome by remember { mutableStateOf<TaiXiuOutcome.Settled?>(null) }
+    var pendingSide by remember { mutableStateOf<TaiXiuSide?>(null) }
+    var holdCoins by remember { mutableStateOf<Int?>(null) }
+    var bowlDragX by remember { mutableFloatStateOf(0f) }
+    var bowlDragY by remember { mutableFloatStateOf(0f) }
+    var revealed by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        onDispose { runCatching { tone?.release() } }
+        onDispose {
+            // Sheet closed before the bowl was lifted: still record the finished round.
+            pendingOutcome?.let { o ->
+                val nowMs = System.currentTimeMillis()
+                runCatching {
+                    TaiXiuEngine.appendHistory(
+                        context,
+                        TaiXiuHistoryEntry(
+                            id = "tx-$nowMs-${o.round.sum}",
+                            sum = o.round.sum,
+                            result = o.round.result,
+                            atMs = nowMs,
+                        ),
+                    )
+                }
+            }
+        }
     }
-    fun playTone(kind: Int, durationMs: Int) {
+    fun sfx(block: () -> Unit) {
         if (!soundEnabled) return
-        runCatching { tone?.startTone(kind, durationMs) }
+        runCatching(block)
     }
 
     val parsedBet = betText.toIntOrNull()
@@ -177,7 +206,13 @@ fun LuckyDiceSheetContent(
     fun startRound() {
         if (!canStart) return
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        playTone(ToneGenerator.TONE_PROP_ACK, 70)
+        sfx { LuckySfx.dicePourAndSlam() }
+        pendingOutcome = null
+        pendingSide = null
+        holdCoins = null
+        revealed = false
+        bowlDragX = 0f
+        bowlDragY = 0f
         dice = TaiXiuEngine.rollDice()
         result = null
         selectedSide = null
@@ -194,6 +229,7 @@ fun LuckyDiceSheetContent(
 
     fun commitSettled(outcome: TaiXiuOutcome.Settled, side: TaiXiuSide) {
         // Settle the wallet right away so closing or rotating the sheet cannot lose the round.
+        val coinsBefore = coins
         val nextCoins = AgentPreferences.setSanctuaryCoinsFromNative(context, outcome.coinsAfter)
         coins = nextCoins
         onCoinsChanged(nextCoins)
@@ -201,28 +237,53 @@ fun LuckyDiceSheetContent(
         betText = if (nextCoins <= 0) "0" else minOf(bet, nextCoins).toString()
         selectedSide = side
         result = null
+        // Keep the header balance and the bead road unchanged until the bowl is lifted.
+        holdCoins = coinsBefore
+        pendingOutcome = outcome
+        pendingSide = side
+        revealed = false
+        bowlDragX = 0f
+        bowlDragY = 0f
         phase = LuckyPhase.REVEALING
-        sessionRounds += 1
-        if (outcome.round.won) sessionWins += 1
-        sessionNet += outcome.round.net
-        val nowMs = System.currentTimeMillis()
-        history = TaiXiuEngine.appendHistory(
-            context,
-            TaiXiuHistoryEntry(
-                id = "tx-$nowMs-${outcome.round.sum}",
-                sum = outcome.round.sum,
-                result = outcome.round.result,
-                atMs = nowMs,
-            ),
-        )
-        playTone(
-            if (outcome.round.won) ToneGenerator.TONE_PROP_BEEP else ToneGenerator.TONE_PROP_NACK,
-            180,
-        )
+        sfx { LuckySfx.tabSwitch() }
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+
+    /** Lift the bowl (flung along [dirX]/[dirY]) and show the result. */
+    fun finalizeReveal(dirX: Float, dirY: Float) {
+        val outcome = pendingOutcome ?: return
+        if (revealed) return
+        revealed = true
         scope.launch {
-            delay(340)
+            sfx { LuckySfx.tabSwitch() }
+            val len = hypot(dirX, dirY)
+            val ux = if (len < 1f) 0f else dirX / len
+            val uy = if (len < 1f) -1f else dirY / len
+            val flingPx = context.resources.displayMetrics.density * 210f
+            val startX = bowlDragX
+            val startY = bowlDragY
+            animate(0f, 1f, animationSpec = tween(320, easing = FastOutLinearInEasing)) { p, _ ->
+                bowlDragX = startX + (ux * flingPx - startX) * p
+                bowlDragY = startY + (uy * flingPx - startY) * p
+            }
+            val nowMs = System.currentTimeMillis()
+            history = TaiXiuEngine.appendHistory(
+                context,
+                TaiXiuHistoryEntry(
+                    id = "tx-$nowMs-${outcome.round.sum}",
+                    sum = outcome.round.sum,
+                    result = outcome.round.result,
+                    atMs = nowMs,
+                ),
+            )
+            sessionRounds += 1
+            if (outcome.round.won) sessionWins += 1
+            sessionNet += outcome.round.net
+            pendingOutcome = null
+            holdCoins = null
             result = outcome.round
             phase = LuckyPhase.RESULT
+            if (outcome.round.won) sfx { LuckySfx.win() } else sfx { LuckySfx.loss() }
             haptic.performHapticFeedback(
                 if (outcome.round.won) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove,
             )
@@ -323,7 +384,6 @@ fun LuckyDiceSheetContent(
         delay(480)
         phase = LuckyPhase.COVERING
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-        playTone(ToneGenerator.TONE_PROP_BEEP2, 90)
         delay(210)
         countdown = TaiXiuEngine.SUSPENSE_SECONDS
         phase = LuckyPhase.SUSPENSE
@@ -333,22 +393,20 @@ fun LuckyDiceSheetContent(
         }
         if (phase == LuckyPhase.SUSPENSE) {
             phase = LuckyPhase.BETTING
-            playTone(ToneGenerator.TONE_PROP_ACK, 60)
+            sfx { LuckySfx.tabSwitch() }
         }
+    }
+
+    // Fallback: if the player never lifts the bowl, open it automatically after 10 seconds.
+    LaunchedEffect(phase, roundKey) {
+        if (phase != LuckyPhase.REVEALING) return@LaunchedEffect
+        delay(10_000)
+        finalizeReveal(bowlDragX, bowlDragY)
     }
 
     val pouring = phase == LuckyPhase.DROPPING || phase == LuckyPhase.COVERING
     val bowlWobbleActive = phase == LuckyPhase.SUSPENSE || phase == LuckyPhase.BETTING
     // Only run infinite animations while they are visible.
-    val spin: Float = if (pouring) {
-        val t = rememberInfiniteTransition(label = "dice-spin")
-        t.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Restart),
-            label = "spin",
-        ).value
-    } else 0f
     val wobble: Float = if (bowlWobbleActive) {
         val t = rememberInfiniteTransition(label = "bowl-wobble")
         t.animateFloat(
@@ -369,7 +427,7 @@ fun LuckyDiceSheetContent(
         targetValue = when (phase) {
             LuckyPhase.IDLE, LuckyPhase.DROPPING -> -170f
             LuckyPhase.COVERING, LuckyPhase.SUSPENSE, LuckyPhase.BETTING -> 0f
-            LuckyPhase.REVEALING, LuckyPhase.RESULT -> -230f
+            LuckyPhase.REVEALING, LuckyPhase.RESULT -> 0f
         },
         animationSpec = tween(if (phase == LuckyPhase.COVERING) 210 else 320, easing = FastOutSlowInEasing),
         label = "bowlY",
@@ -400,7 +458,7 @@ fun LuckyDiceSheetContent(
             }
             else -> tr("PICK TÀI OR XỈU", "CHỌN TÀI HOẶC XỈU")
         }
-        LuckyPhase.REVEALING -> tr("OPENING BOWL...", "ĐANG MỞ BÁT...")
+        LuckyPhase.REVEALING -> tr("DRAG BOWL TO OPEN", "KÉO BÁT ĐỂ MỞ")
         LuckyPhase.RESULT -> result?.let { r ->
             val sign = if (r.net > 0) "+${r.net}" else "${r.net}"
             "$sign 🪙 · ${if (r.result == TaiXiuSide.TAI) "TÀI" else "XỈU"} ${r.sum}"
@@ -408,9 +466,13 @@ fun LuckyDiceSheetContent(
         LuckyPhase.IDLE -> tr("TAP DISH TO ROLL", "CHẠM BÁT ĐỂ LẮC")
     }
 
+    // Keep the sheet at one constant, near-full height for every phase so it never shrinks
+    // when a new round starts (countdown bar, bet panel and result panel come and go).
+    val minSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.9f).dp
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = minSheetHeight)
             .background(Color(0xFF0C0705))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 10.dp, vertical = 10.dp),
@@ -444,7 +506,7 @@ fun LuckyDiceSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
-                    text = "🪙 $coins",
+                    text = "🪙 ${holdCoins ?: coins}",
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
@@ -466,7 +528,6 @@ fun LuckyDiceSheetContent(
                         .border(1.dp, Color(0xFFD8B068).copy(alpha = 0.8f), CircleShape)
                         .clickable {
                             soundEnabled = !soundEnabled
-                            if (!soundEnabled) runCatching { tone?.stopTone() }
                         }
                         .padding(horizontal = 9.dp, vertical = 8.dp),
                 )
@@ -565,7 +626,7 @@ fun LuckyDiceSheetContent(
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val compact = maxWidth < 300.dp
                     val dishSize = if (compact) 112.dp else 132.dp
-                    val dieSize = if (compact) 26.dp else 32.dp
+                    val dieSize = if (compact) 32.dp else 40.dp
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -599,6 +660,7 @@ fun LuckyDiceSheetContent(
                                 .padding(horizontal = 3.dp)
                                 .weight(1.25f),
                         ) {
+                            Box(contentAlignment = Alignment.Center) {
                             Box(
                                 modifier = Modifier
                                     .size(dishSize + 14.dp)
@@ -644,10 +706,9 @@ fun LuckyDiceSheetContent(
                                         }
                                     }
 
-                                    // 3 red dice in triangle formation
+                                    // 3 real 3D dice in triangle formation (tumble while dropping, land on value)
                                     dice.values.forEachIndexed { index, value ->
-                                        val shownValue = if (pouring) LUCKY_SPIN_FACES[index] else value
-                                        val dieRot = when (index) {
+                                        val tilt = when (index) {
                                             0 -> -10f
                                             1 -> 14f
                                             else -> -16f
@@ -660,34 +721,73 @@ fun LuckyDiceSheetContent(
                                         val offsetY = if (index == 0) dishSize * 0.08f else dishSize * 0.45f
                                         val delayFactor = index * 0.12f
                                         val localDrop = ((drop.value - delayFactor) / (1f - delayFactor)).coerceIn(0f, 1f)
+                                        val tumble = 1f - localDrop
+                                        val dir = if (index % 2 == 0) 1f else -1f
                                         Box(
                                             modifier = Modifier
                                                 .offset(x = offsetX, y = offsetY)
                                                 .size(dieSize)
                                                 .graphicsLayer {
-                                                    val jump = (1f - localDrop) * with(density) { 120.dp.toPx() }
+                                                    val jump = tumble * with(density) { 120.dp.toPx() }
                                                     translationY = -jump
-                                                    rotationZ = if (pouring) dieRot + spin * if (index % 2 == 0) 1f else -1f else dieRot
-                                                    rotationX = if (pouring) spin * 0.6f else 8f
-                                                    rotationY = if (pouring) spin * 0.4f else -6f
                                                     alpha = 0.35f + 0.65f * localDrop
-                                                    cameraDistance = 14f * this.density
                                                 },
                                         ) {
-                                            DieFace(value = shownValue, modifier = Modifier.size(dieSize))
+                                            Dice3D(
+                                                value = value,
+                                                modifier = Modifier.size(dieSize),
+                                                yawExtra = tumble * (540f + 90f * index) * dir,
+                                                pitchExtra = tumble * (360f + 120f * index) * -dir,
+                                                rollExtra = tumble * 200f * dir,
+                                                tilt = tilt,
+                                            )
                                         }
                                     }
 
-                                    // BOWL (drops from above, wobbles, then flings up on reveal)
+                                }
+                            }
                                     if (bowlAlpha > 0.01f) {
                                         Box(
                                             modifier = Modifier
                                                 .size(dishSize)
                                                 .graphicsLayer {
                                                     alpha = bowlAlpha
-                                                    translationY = with(density) { bowlOffsetY.dp.toPx() }
+                                                    translationX = bowlDragX
+                                                    translationY = with(density) { bowlOffsetY.dp.toPx() } + bowlDragY
                                                     rotationZ = if (bowlWobbleActive) wobble else 0f
                                                     cameraDistance = 12f * this.density
+                                                }
+                                                .pointerInput(phase, roundKey) {
+                                                    if (phase != LuckyPhase.REVEALING) return@pointerInput
+                                                    val threshold = dishSize.toPx() * 0.68f
+                                                    detectDragGestures(
+                                                        onDrag = { change, amount ->
+                                                            change.consume()
+                                                            if (revealed) return@detectDragGestures
+                                                            bowlDragX += amount.x
+                                                            bowlDragY += amount.y
+                                                            if (hypot(bowlDragX, bowlDragY) >= threshold) {
+                                                                finalizeReveal(bowlDragX, bowlDragY)
+                                                            }
+                                                        },
+                                                        onDragEnd = {
+                                                            if (revealed) return@detectDragGestures
+                                                            if (hypot(bowlDragX, bowlDragY) >= threshold * 0.82f) {
+                                                                finalizeReveal(bowlDragX, bowlDragY)
+                                                            } else {
+                                                                val sx = bowlDragX
+                                                                val sy = bowlDragY
+                                                                scope.launch {
+                                                                    animate(1f, 0f, animationSpec = tween(180)) { p, _ ->
+                                                                        if (!revealed) {
+                                                                            bowlDragX = sx * p
+                                                                            bowlDragY = sy * p
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        },
+                                                    )
                                                 },
                                             contentAlignment = Alignment.Center,
                                         ) {
@@ -712,6 +812,7 @@ fun LuckyDiceSheetContent(
                                                         text = when (phase) {
                                                             LuckyPhase.SUSPENSE -> "${countdown}s"
                                                             LuckyPhase.BETTING -> "CƯỢC"
+                                                            LuckyPhase.REVEALING -> "KÉO"
                                                             else -> "🎲"
                                                         },
                                                         fontFamily = FontFamily.Monospace,
@@ -723,6 +824,7 @@ fun LuckyDiceSheetContent(
                                                         text = when (phase) {
                                                             LuckyPhase.SUSPENSE -> if (isVi) "CHỜ" else "WAIT"
                                                             LuckyPhase.BETTING -> if (isVi) "MỞ CỬA" else "OPEN"
+                                                            LuckyPhase.REVEALING -> if (isVi) "MỞ BÁT" else "OPEN"
                                                             else -> "FOCUS"
                                                         },
                                                         fontSize = 8.sp,
@@ -734,7 +836,6 @@ fun LuckyDiceSheetContent(
                                             }
                                         }
                                     }
-                                }
                             }
 
                             // CRIMSON-GOLD CENTER PLAQUE
@@ -1003,7 +1104,7 @@ fun LuckyDiceSheetContent(
                     LuckyPhase.RESULT -> tr("NEW ROUND", "VÁN MỚI")
                     LuckyPhase.DROPPING, LuckyPhase.COVERING -> tr("ROLLING...", "ĐANG LẮC...")
                     LuckyPhase.SUSPENSE -> tr("WAIT ${countdown}s", "CHỜ ${countdown}s")
-                    LuckyPhase.REVEALING -> tr("OPENING...", "ĐANG MỞ...")
+                    LuckyPhase.REVEALING -> tr("DRAG BOWL", "KÉO BÁT")
                     LuckyPhase.BETTING -> tr("PLACE BET", "ĐẶT CƯỢC")
                 },
                 enabled = primaryEnabled,

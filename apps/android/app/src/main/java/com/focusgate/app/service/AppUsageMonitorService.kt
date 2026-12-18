@@ -798,7 +798,11 @@ class AppUsageMonitorService : Service() {
         val settingsGuardHit = !unlockedByPlan &&
             AgentPreferences.isSettingsGuardEnabled(this) &&
             current in SETTINGS_GUARD_PACKAGES
+        // Whitelist-only mode blocks EVERYTHING that is not exempt/essential (notes, workout,
+        // browser...). It is synced silently from the server profile, so it must never override
+        // an explicit blocklist: when the user picked apps to restrict, only those are blocked.
         val whitelistBlockHit = !unlockedByPlan &&
+            blockedPackages.isEmpty() &&
             AgentPreferences.isWhitelistFocusMode(this) &&
             AgentPreferences.isActiveFocusRunning(this) &&
             !PolicyEvaluator.isEssential(current, deviceEssential) &&
