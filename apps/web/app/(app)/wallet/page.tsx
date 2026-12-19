@@ -36,6 +36,7 @@ import { EarnedTimeCard } from "./earned-time-card";
 import { FocusBalanceScale } from "./focus-balance-scale";
 import { LeisureBatteryBar } from "./leisure-battery-bar";
 import { QuickRedeemVault } from "./quick-redeem-vault";
+import { RealRewardShopCard } from "./real-reward-shop-card";
 import { RewardTierCard } from "./reward-tier-card";
 import { RewardWishlistCard } from "./reward-wishlist-card";
 import { SpendForm } from "./spend-form";
@@ -158,6 +159,8 @@ export default async function WalletPage() {
           icon={TrendingDown}
         />
       </section>
+
+      <RealRewardShopCard isVi={isVi} />
 
       <WalletTabsShell
         passPanel={
