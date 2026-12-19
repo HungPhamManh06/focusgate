@@ -635,6 +635,10 @@ export function GateBuddyRoomDiorama({
   const resetViewRef = useRef<(() => void) | null>(null);
   const musicPlayingRef = useRef<boolean>(false);
   const fullscreenRef = useRef<boolean>(false);
+  // The three.js stage renders every frame, so it must not keep burning a core while
+  // it is scrolled out of view (the room music panel sits below it) or while the tab
+  // is in the background - that starvation is what made music stutter there.
+  const stageVisibleRef = useRef<boolean>(true);
 
   fullscreenRef.current = isFullscreen;
   musicPlayingRef.current = musicIsPlaying;
@@ -649,6 +653,35 @@ export function GateBuddyRoomDiorama({
   stageRef.current = buddyStageLevel;
   isViRef.current = isVi;
   onInteractRef.current = onBuddyInteract;
+
+  // Pause the 60 fps WebGL loop when the stage is scrolled out of view or the tab is
+  // in the background. The music panel lives below this stage, so while the user is
+  // actually listening the room was still rendering shadows on the GPU for nothing.
+  useEffect(() => {
+    const node = containerRef.current;
+    let intersecting = true;
+    const apply = () => {
+      stageVisibleRef.current = intersecting && !document.hidden;
+    };
+    const observer =
+      typeof IntersectionObserver === "undefined"
+        ? null
+        : new IntersectionObserver(
+            (entries) => {
+              intersecting = entries.some((entry) => entry.isIntersecting);
+              apply();
+            },
+            { threshold: 0 },
+          );
+    if (observer && node) observer.observe(node);
+    document.addEventListener("visibilitychange", apply);
+    apply();
+    return () => {
+      observer?.disconnect();
+      document.removeEventListener("visibilitychange", apply);
+      stageVisibleRef.current = true;
+    };
+  }, []);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -2067,6 +2100,10 @@ export function GateBuddyRoomDiorama({
 
     const animate = () => {
       rafId = window.requestAnimationFrame(animate);
+      // Idle when nobody can see the stage: keep the last frame on screen and skip the
+      // whole GPU pass. `getDelta()` is clamped below, so a long pause cannot make the
+      // scene jump when it resumes.
+      if (!stageVisibleRef.current) return;
       const dt = Math.min(clock.getDelta(), 0.05);
       const t = clock.elapsedTime;
 

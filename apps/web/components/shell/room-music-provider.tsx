@@ -29,6 +29,20 @@ import {
   type RoomMusicPrefs,
   type RoomMusicTrack,
 } from "@/lib/domain/room-music-history";
+import {
+  buildYouTubeCommand,
+  buildYouTubeEmbedSrc,
+  buildYouTubeHandshake,
+  isFatalYouTubeError,
+  parseYouTubePlayerMessage,
+  YOUTUBE_COMMAND_CONFIRM_MS,
+  YOUTUBE_EMBED_ORIGIN,
+  YOUTUBE_HANDSHAKE_DELAYS_MS,
+  YOUTUBE_STATE_BUFFERING,
+  YOUTUBE_STATE_PAUSED,
+  YOUTUBE_STATE_PLAYING,
+  type YouTubePlayerState,
+} from "@/lib/domain/room-music-embed";
 import { playTabSwitchSfx } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +67,10 @@ export interface RoomMusicContextValue {
   history: RoomMusicTrack[];
   activeTrack: RoomMusicTrack | null;
   isPlaying: boolean;
+  /** True while YouTube is buffering (state 3) - the music is silent but not stuck. */
+  buffering: boolean;
+  /** Set when the embed refused the track (region lock, embedding disabled, …). */
+  playbackError: number | null;
   prefs: RoomMusicPrefs;
   showVideo: boolean;
   loadingUrl: boolean;
@@ -90,13 +108,30 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
   const [prefs, setPrefs] = useState<RoomMusicPrefs>(DEFAULT_ROOM_MUSIC_PREFS);
   const [showVideo, setShowVideo] = useState(false);
   const [loadingUrl, setLoadingUrl] = useState(false);
+  const [buffering, setBuffering] = useState(false);
+  const [playbackError, setPlaybackError] = useState<number | null>(null);
 
   const historyRef = useRef(history);
   const activeTrackRef = useRef(activeTrack);
   const prefsRef = useRef(prefs);
+  const isPlayingRef = useRef(isPlaying);
   historyRef.current = history;
   activeTrackRef.current = activeTrack;
   prefsRef.current = prefs;
+  isPlayingRef.current = isPlaying;
+
+  // Transport handshake bookkeeping. See lib/domain/room-music-embed.ts: the widget
+  // channel only accepts commands once the `listening` handshake landed, and the
+  // embedded player boots *after* iframe.onload, so the handshake is retried.
+  const handshakeTimersRef = useRef<number[]>([]);
+  const confirmTimerRef = useRef<number | null>(null);
+  const playerStateRef = useRef<YouTubePlayerState | null>(null);
+  const channelAliveRef = useRef(false);
+  const expectedPlayingRef = useRef<boolean | null>(null);
+  const persistPrefsTimerRef = useRef<number | null>(null);
+  const skipTimerRef = useRef<number | null>(null);
+  // Guards against an infinite skip loop when every saved track refuses to embed.
+  const autoSkipCountRef = useRef(0);
 
   useEffect(() => {
     setHistory(loadRoomMusicHistory());
@@ -107,18 +142,91 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
     try {
-      win.postMessage(
-        JSON.stringify({
-          event: "command",
-          func,
-          args,
-        }),
-        "*",
-      );
+      win.postMessage(buildYouTubeCommand(func, args), YOUTUBE_EMBED_ORIGIN);
     } catch {
       // ignore cross-origin postMessage errors
     }
   }, []);
+
+  const applyTransportPrefs = useCallback(() => {
+    sendYtCommand("setVolume", [prefsRef.current.volume]);
+    sendYtCommand(prefsRef.current.muted ? "mute" : "unMute");
+  }, [sendYtCommand]);
+
+  /**
+   * (Re)opens the widget channel.
+   *
+   * The embed only accepts `command` messages after it received a `listening`
+   * handshake, and its own script boots *after* `iframe.onLoad` fires. A single
+   * handshake on load - what this player used to do - is usually dropped, and
+   * then every later pause/skip/volume command is silently ignored while the UI
+   * keeps claiming "playing". That is the "music is stuck" bug, so the
+   * handshake is retried on a short schedule and each attempt re-applies volume
+   * plus the current play intent.
+   */
+  const startHandshake = useCallback(() => {
+    handshakeTimersRef.current.forEach((id) => window.clearTimeout(id));
+    handshakeTimersRef.current = [];
+    YOUTUBE_HANDSHAKE_DELAYS_MS.forEach((delay) => {
+      const id = window.setTimeout(() => {
+        const win = iframeRef.current?.contentWindow;
+        if (!win) return;
+        try {
+          win.postMessage(buildYouTubeHandshake(), YOUTUBE_EMBED_ORIGIN);
+        } catch {
+          return;
+        }
+        applyTransportPrefs();
+        if (isPlayingRef.current && !channelAliveRef.current) sendYtCommand("playVideo");
+      }, delay);
+      handshakeTimersRef.current.push(id);
+    });
+  }, [applyTransportPrefs, sendYtCommand]);
+
+  /**
+   * Sends play/pause and verifies that the player actually changed state. If it
+   * did not, the command is retried once and the UI then falls back to the
+   * state the player reports instead of staying optimistically "playing".
+   */
+  const requestPlayback = useCallback(
+    (wantPlaying: boolean) => {
+      const expected = wantPlaying ? YOUTUBE_STATE_PLAYING : YOUTUBE_STATE_PAUSED;
+      expectedPlayingRef.current = wantPlaying;
+      sendYtCommand(wantPlaying ? "playVideo" : "pauseVideo");
+      if (confirmTimerRef.current) window.clearTimeout(confirmTimerRef.current);
+
+      const settle = (attempt: number) => {
+        confirmTimerRef.current = window.setTimeout(() => {
+          confirmTimerRef.current = null;
+          const actual = playerStateRef.current;
+          if (actual === expected || actual === YOUTUBE_STATE_BUFFERING) return;
+          if (attempt < 2) {
+            startHandshake();
+            sendYtCommand(wantPlaying ? "playVideo" : "pauseVideo");
+            settle(attempt + 1);
+            return;
+          }
+          if (actual !== null) setIsPlaying(actual === YOUTUBE_STATE_PLAYING);
+        }, YOUTUBE_COMMAND_CONFIRM_MS);
+      };
+      settle(0);
+    },
+    [sendYtCommand, startHandshake],
+  );
+
+  useEffect(
+    () => () => {
+      handshakeTimersRef.current.forEach((id) => window.clearTimeout(id));
+      handshakeTimersRef.current = [];
+      if (confirmTimerRef.current) window.clearTimeout(confirmTimerRef.current);
+      if (skipTimerRef.current) window.clearTimeout(skipTimerRef.current);
+      if (persistPrefsTimerRef.current) {
+        window.clearTimeout(persistPrefsTimerRef.current);
+        saveRoomMusicPrefs(prefsRef.current);
+      }
+    },
+    [],
+  );
 
   // Broadcast live play/pause state to 3D Room Speaker Equalizer & Floating Dock
   useEffect(() => {
@@ -128,6 +236,28 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
     });
   }, [activeTrack, isPlaying]);
 
+  /**
+   * A new track renders a brand-new iframe, so the old handshake/state bookkeeping
+   * must be dropped: the fresh player boots from scratch and has to be handshaken
+   * again (that happens in its own onLoad).
+   */
+  const resetTransportForNewTrack = useCallback(() => {
+    channelAliveRef.current = false;
+    playerStateRef.current = null;
+    expectedPlayingRef.current = null;
+    autoSkipCountRef.current = 0;
+    setBuffering(false);
+    setPlaybackError(null);
+    if (confirmTimerRef.current) {
+      window.clearTimeout(confirmTimerRef.current);
+      confirmTimerRef.current = null;
+    }
+    if (skipTimerRef.current) {
+      window.clearTimeout(skipTimerRef.current);
+      skipTimerRef.current = null;
+    }
+  }, []);
+
   const playTrack = useCallback(
     (track: Omit<RoomMusicTrack, "lastPlayedAtMs" | "playCount">) => {
       playTabSwitchSfx();
@@ -135,10 +265,11 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
       saveRoomMusicHistory(nextHistory);
       setHistory(nextHistory);
       const picked = nextHistory.find((t) => t.videoId === track.videoId) ?? null;
+      resetTransportForNewTrack();
       setActiveTrack(picked);
       setIsPlaying(true);
     },
-    [],
+    [resetTransportForNewTrack],
   );
 
   const playNext = useCallback(() => {
@@ -158,34 +289,73 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
     if (prev) playTrack(prev);
   }, [playTrack]);
 
-  // Listen to YouTube IFrame API state changes (Play / Pause / Ended -> auto-next!)
+  // Listen to the embed's messages: play/pause state, buffering, ended -> auto-next,
+  // and errors (region lock / embedding disabled) so a dead track never looks frozen.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
+      // Only youtube.com frames may drive the jukebox; everything else is ignored
+      // (the room also receives postMessages from the Windows agent & co.).
       if (typeof event.origin === "string" && !event.origin.includes("youtube.com")) return;
-      let data: unknown = event.data;
-      if (typeof data === "string") {
-        try {
-          data = JSON.parse(data);
-        } catch {
-          return;
+      const msg = parseYouTubePlayerMessage(event.data);
+      if (!msg) return;
+      // Any message proves the widget channel is open and commands will land.
+      channelAliveRef.current = true;
+
+      if (msg.errorCode !== undefined) {
+        setBuffering(false);
+        setPlaybackError(msg.errorCode);
+        if (!isFatalYouTubeError(msg.errorCode)) return;
+        // This track can never play here: skip instead of sitting on a silent player.
+        autoSkipCountRef.current += 1;
+        if (skipTimerRef.current) window.clearTimeout(skipTimerRef.current);
+        skipTimerRef.current = window.setTimeout(() => {
+          skipTimerRef.current = null;
+          if (autoSkipCountRef.current <= 3 && historyRef.current.length > 1) {
+            playNext();
+          } else {
+            setIsPlaying(false);
+          }
+        }, 900);
+        return;
+      }
+
+      if (msg.playerState === undefined) return;
+      playerStateRef.current = msg.playerState;
+      const expected = expectedPlayingRef.current
+        ? YOUTUBE_STATE_PLAYING
+        : expectedPlayingRef.current === false
+          ? YOUTUBE_STATE_PAUSED
+          : null;
+      if (expected !== null && (msg.playerState === expected || msg.playerState === YOUTUBE_STATE_BUFFERING)) {
+        if (confirmTimerRef.current) {
+          window.clearTimeout(confirmTimerRef.current);
+          confirmTimerRef.current = null;
         }
       }
-      if (!data || typeof data !== "object") return;
-      const obj = data as { event?: string; info?: number | { playerState?: number } };
-      const stateVal =
-        obj.event === "onStateChange" && typeof obj.info === "number"
-          ? obj.info
-          : obj.event === "infoDelivery" && obj.info && typeof obj.info === "object"
-            ? obj.info.playerState
-            : undefined;
-      if (stateVal === undefined) return;
 
-      if (stateVal === 1) {
+      if (msg.playerState === YOUTUBE_STATE_PLAYING) {
+        setBuffering(false);
+        setPlaybackError(null);
+        autoSkipCountRef.current = 0;
+        expectedPlayingRef.current = null;
         setIsPlaying(true);
-      } else if (stateVal === 2) {
+        return;
+      }
+      if (msg.playerState === YOUTUBE_STATE_BUFFERING) {
+        // Buffering is not "stuck": surface it so the UI can say "loading".
+        setBuffering(true);
+        return;
+      }
+      if (msg.playerState === YOUTUBE_STATE_PAUSED) {
+        setBuffering(false);
+        expectedPlayingRef.current = null;
         setIsPlaying(false);
-      } else if (stateVal === 0) {
-        // Track ended!
+        return;
+      }
+      if (msg.playerState === 0) {
+        // Track ended -> honour the loop mode.
+        setBuffering(false);
+        expectedPlayingRef.current = null;
         if (prefsRef.current.loopMode === "one") {
           sendYtCommand("seekTo", [0, true]);
           sendYtCommand("playVideo");
@@ -224,31 +394,29 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
     saveRoomMusicHistory(nextHistory);
     setHistory(nextHistory);
     const picked = nextHistory.find((t) => t.videoId === parsed.videoId) ?? null;
+    resetTransportForNewTrack();
     setActiveTrack(picked);
     setIsPlaying(true);
     setLoadingUrl(false);
     return { ok: true };
-  }, []);
+  }, [resetTransportForNewTrack]);
 
   const togglePlayPause = useCallback(() => {
     if (!activeTrackRef.current) return;
     playTabSwitchSfx();
-    if (isPlaying) {
-      sendYtCommand("pauseVideo");
-      setIsPlaying(false);
-    } else {
-      sendYtCommand("playVideo");
-      setIsPlaying(true);
-    }
-  }, [isPlaying, sendYtCommand]);
+    const wantPlaying = !isPlaying;
+    setIsPlaying(wantPlaying);
+    requestPlayback(wantPlaying);
+  }, [isPlaying, requestPlayback]);
 
   const stop = useCallback(() => {
     playTabSwitchSfx();
     sendYtCommand("stopVideo");
+    resetTransportForNewTrack();
     setActiveTrack(null);
     setIsPlaying(false);
     setShowVideo(false);
-  }, [sendYtCommand]);
+  }, [resetTransportForNewTrack, sendYtCommand]);
 
   const setVolume = useCallback(
     (vol: number) => {
@@ -258,8 +426,16 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
         volume: clamped,
         muted: clamped === 0,
       };
+      // Keep the command instant, but do not hit localStorage (synchronous) on
+      // every pixel of the drag: that re-render + write pair is what made the
+      // slider feel sticky while the 3D room was on screen.
+      prefsRef.current = next;
       setPrefs(next);
-      saveRoomMusicPrefs(next);
+      if (persistPrefsTimerRef.current) window.clearTimeout(persistPrefsTimerRef.current);
+      persistPrefsTimerRef.current = window.setTimeout(() => {
+        persistPrefsTimerRef.current = null;
+        saveRoomMusicPrefs(prefsRef.current);
+      }, 300);
       sendYtCommand("setVolume", [clamped]);
       if (clamped > 0) sendYtCommand("unMute");
     },
@@ -313,12 +489,11 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
 
   const embedSrc = useMemo(() => {
     if (!activeTrack) return null;
-    const origin = typeof window !== "undefined" ? encodeURIComponent(window.location.origin) : "";
-    if (activeTrack.playlistId && activeTrack.videoId.startsWith("PL_")) {
-      return `https://www.youtube.com/embed/videoseries?list=${activeTrack.playlistId}&autoplay=1&enablejsapi=1&rel=0&modestbranding=1${origin ? `&origin=${origin}` : ""}`;
-    }
-    const listParam = activeTrack.playlistId ? `&list=${activeTrack.playlistId}` : "";
-    return `https://www.youtube.com/embed/${activeTrack.videoId}?autoplay=1&enablejsapi=1&rel=0&modestbranding=1${listParam}${origin ? `&origin=${origin}` : ""}`;
+    const origin = typeof window !== "undefined" ? window.location.origin : undefined;
+    return buildYouTubeEmbedSrc(
+      { videoId: activeTrack.videoId, playlistId: activeTrack.playlistId },
+      { origin, autoplay: true },
+    );
   }, [activeTrack]);
 
   const value = useMemo<RoomMusicContextValue>(
@@ -326,6 +501,8 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
       history,
       activeTrack,
       isPlaying,
+      buffering,
+      playbackError,
       prefs,
       showVideo,
       loadingUrl,
@@ -348,6 +525,8 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
       history,
       activeTrack,
       isPlaying,
+      buffering,
+      playbackError,
       prefs,
       showVideo,
       loadingUrl,
@@ -378,8 +557,13 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
             "fixed z-40 transition-all duration-300",
             showVideo
               ? "bottom-20 left-4 w-[320px] overflow-hidden rounded-2xl border border-line bg-surface/95 shadow-2xl backdrop-blur-xl sm:bottom-5 sm:left-64"
-              : "pointer-events-none fixed bottom-0 left-0 h-px w-px overflow-hidden opacity-0",
+              : // Kept at a REAL size and on screen while invisible on purpose: Chrome
+                // throttles timers/rAF of cross-origin iframes that do not intersect the
+                // viewport, so the old 1x1 px hidden player starved YouTube's player and
+                // the audio stalled. `opacity-0` + `pointer-events-none` hide it instead.
+                "pointer-events-none bottom-4 right-4 h-[180px] w-[320px] overflow-hidden opacity-0",
           )}
+          aria-hidden={!showVideo}
         >
           {showVideo ? (
             <div className="flex items-center justify-between gap-2 border-b border-line/70 px-3 py-2 text-[11px]">
@@ -435,19 +619,20 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
             title={activeTrack.title}
             allow="autoplay; encrypted-media; picture-in-picture"
             allowFullScreen
+            referrerPolicy="strict-origin-when-cross-origin"
             onLoad={() => {
+              // The player script boots after this event, so one handshake is a coin
+              // flip. startHandshake() retries it and re-applies volume each time.
               const win = iframeRef.current?.contentWindow;
               if (!win) return;
               try {
-                // Subscribe to YouTube IFrame API events & apply saved volume
-                win.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "*");
-                sendYtCommand("setVolume", [prefsRef.current.volume]);
-                if (prefsRef.current.muted) sendYtCommand("mute");
+                win.postMessage(buildYouTubeHandshake(), YOUTUBE_EMBED_ORIGIN);
               } catch {
                 // ignore
               }
+              startHandshake();
             }}
-            className={showVideo ? "h-[180px] w-full" : "h-px w-px"}
+            className="h-[180px] w-full"
           />
         </div>
       ) : null}

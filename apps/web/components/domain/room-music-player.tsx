@@ -26,6 +26,7 @@ import {
   type RoomMusicMood,
 } from "@/lib/domain/room-music-history";
 import { useRoomMusic } from "@/components/shell/room-music-provider";
+import { describeYouTubeError } from "@/lib/domain/room-music-embed";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +50,8 @@ export function RoomMusicPlayer({
     history,
     activeTrack,
     isPlaying,
+    buffering,
+    playbackError,
     prefs,
     showVideo,
     loadingUrl,
@@ -160,14 +163,30 @@ export function RoomMusicPlayer({
                 </p>
                 <p className="text-[10.5px] text-muted">
                   {activeTrack.author ? `${activeTrack.author} · ` : ""}
-                  {isPlaying
+                  {buffering
                     ? isVi
-                      ? "Đang phát xuyên trang qua loa 3D"
-                      : "Playing globally through 3D speaker"
-                    : isVi
-                      ? "Đã tạm dừng (giữ nguyên vị trí)"
-                      : "Paused (position preserved)"}
+                      ? "Đang tải từ YouTube…"
+                      : "Loading from YouTube…"
+                    : isPlaying
+                      ? isVi
+                        ? "Đang phát xuyên trang qua loa 3D"
+                        : "Playing globally through 3D speaker"
+                      : isVi
+                        ? "Đã tạm dừng (giữ nguyên vị trí)"
+                        : "Paused (position preserved)"}
                 </p>
+                {/* A buffer is normal; a refused embed is not. Say which one it is so the
+                    music never looks silently "stuck". */}
+                {playbackError !== null ? (
+                  <p className="mt-0.5 text-[10.5px] font-semibold text-rose-400">
+                    {describeYouTubeError(playbackError, isVi) ??
+                      (isVi ? "Trình phát YouTube báo lỗi." : "YouTube player reported an error.")}
+                  </p>
+                ) : buffering ? (
+                  <p className="mt-0.5 text-[10.5px] font-semibold text-accent">
+                    {isVi ? "Đang đệm âm thanh…" : "Buffering audio…"}
+                  </p>
+                ) : null}
               </div>
             </div>
 
