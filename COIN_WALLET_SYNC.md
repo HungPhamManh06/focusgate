@@ -1,6 +1,6 @@
 # Shared coin wallet on the server (design)
 
-Status: implemented for the shared coin balance, Lucky Dice rounds, task & plan completion, focus sessions, daily/morning chests, quick play, micro-steps, boss/bounty bonuses, energy check-in, health goal log, mindful chill resets, distraction resistance, loot crates, and 3D room decor purchases (migrations `20260101000034_coin_wallet.sql`, `20260101000035_coin_wallet_rewards_sync.sql` & `20260101000036_tai_xiu_dice_integrity.sql`, routes under `/api/agent/coins/*`, `/api/agent/tai-xiu/*`, and server actions on web and native Android).
+Status: implemented for the shared coin balance, Lucky Dice rounds, task & plan completion, focus sessions, daily/morning chests, quick play, micro-steps, boss/bounty bonuses, energy check-in, health goal log, mindful chill resets, distraction resistance, loot crates, 3D room decor purchases, and the real-life reward shop (migrations `20260101000034_coin_wallet.sql`, `20260101000035_coin_wallet_rewards_sync.sql`, `20260101000036_tai_xiu_dice_integrity.sql` & `20260101000037_reward_shop.sql`, routes under `/api/agent/coins/*`, `/api/agent/tai-xiu/*`, `/api/agent/rewards/*`, and server actions on web and native Android).
 
 ## Why
 
@@ -201,6 +201,23 @@ go through the RPCs.
   device's current balance and a stable key (for example
   `migrate:<deviceId>`). The bigger of web local and Android local is used on
   the first sign-in device; later devices do not migrate again.
+
+## Real-life reward shop (where the coins go)
+
+`20260101000037_reward_shop.sql` adds a second way to spend the same server
+balance: coins buy real-life items (a 5.000đ snack costs 5.000 coins at the
+default `coins_per_vnd = 1`). It reuses `rpc_coin_apply`, so debits are
+serialised with every other wallet write and land in `coin_ledger` as
+`reward_redeem` / `reward_refund`.
+
+- Server truth: `rpc_reward_shop_get/upsert_item/archive_item/set_ratio/redeem/
+  mark_bought/cancel`. Clients can never write `reward_shop_*` tables directly.
+- Web API for Android: `GET /api/agent/rewards`, `POST /api/agent/rewards/items`,
+  `POST /api/agent/rewards/redeem`, `POST /api/agent/rewards/claim`.
+- One receipt per redemption: `open` → `bought` (no refund) or `cancelled`
+  (100% refund, exactly once, key `refund:<redemption_id>`); `redeem` takes a
+  client `idempotencyKey`, so a retried request cannot debit twice.
+- Full guide, API contract and curl examples: `docs/REAL_REWARD_SHOP.md`.
 
 ## UI copy
 

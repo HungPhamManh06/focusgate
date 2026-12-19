@@ -1,6 +1,6 @@
 # Plan — Đổi xu GateBuddy lấy món ngoài đời ("Real-Life Reward Shop")
 
-Trạng thái: **đã chốt cấu hình · Phase 1 (DB) xong**, Phase 2–5 chưa làm.
+Trạng thái: **xong Phase 1–5** (DB + web + Android + tài liệu). Hướng dẫn dùng/API: `docs/REAL_REWARD_SHOP.md`.
 
 ## 0. Cấu hình đã chốt
 
@@ -78,7 +78,7 @@ tỷ lệ mặc định 1:1 · 5.000đ ⇒ 5.000 xu · giá 0 bị từ chối �
 
 ---
 
-## 4. Phase 2 — Tầng dữ liệu + engine (web)
+## 4. Phase 2 — Tầng dữ liệu + engine (web) ✅
 
 | File | Việc |
 |---|---|
@@ -88,7 +88,7 @@ tỷ lệ mặc định 1:1 · 5.000đ ⇒ 5.000 xu · giá 0 bị từ chối �
 | `apps/web/app/api/agent/rewards/route.ts` + `{redeem,bought,cancel,items}/route.ts` (mới) | API cho Android, `isAuthorizedApiRequest`, `no-store` |
 | `apps/web/tests/reward-shop-engine.test.ts` (mới) | Test engine (giá, làm tròn, afford, phút cần thêm) |
 
-## 5. Phase 3 — UI web (phòng GateBuddy)
+## 5. Phase 3 — UI web (phòng GateBuddy) ✅
 
 - Tab thứ 7 `"rewards"` trong `apps/web/components/domain/gatebuddy-sanctuary-room.tsx`.
 - `apps/web/components/domain/reward-shop/reward-shop-panel.tsx` — số xu, form thêm món, presets (🍿 snack 5k, 🧋 trà sữa 35k, 🎬 phim 90k…).
@@ -98,15 +98,27 @@ tỷ lệ mặc định 1:1 · 5.000đ ⇒ 5.000 xu · giá 0 bị từ chối �
 - Hiệu ứng: xu trừ ngay khi đổi (`−5.000 🪙`), cộng lại khi huỷ (`+5.000 🪙`), dùng lại `gate-sfx`/`LuckySfx` + confetti; song ngữ VI/EN.
 - `/wallet`: thẻ tóm tắt + nhãn `reward_redeem` / `reward_refund` trong `wallet-ledger-list.tsx`.
 
-## 6. Phase 4 — Android
+## 6. Phase 4 — Android ✅
 
 - `util/RewardShopEngine.kt` (thuần, có unit test) + `util/RewardShopClient.kt` (gọi `/api/agent/rewards*`, `applyServerCoins`).
 - `ui/RewardShopSheet.kt` + nút mở trong phòng (`HomeScreen.kt` / `FocusSanctuaryOverlay.kt`).
 - Test: 5.000đ × 1 ⇒ 5.000 xu; thiếu xu ⇒ null; huỷ hoàn đúng 1 lần.
 
-## 7. Phase 5 — Đóng gói
+## 7. Phase 5 — Đóng gói ✅
 
 `docs/REAL_REWARD_SHOP.md` (API + ví dụ curl), cập nhật `COIN_WALLET_SYNC.md`, PR + CI xanh.
+
+---
+
+### Đã làm thực tế (ghi lại sau khi merge)
+
+- Web: `lib/domain/reward-shop-engine.ts` (+7 test), `lib/data/reward-shop.ts`, `lib/actions/reward-shop.ts`,
+  `app/api/agent/rewards/{route,items,redeem,claim}`, tab thứ 8 `"rewards"` trong
+  `gatebuddy-sanctuary-room.tsx`, `components/domain/reward-shop/reward-shop-panel.tsx`,
+  thẻ tóm tắt `app/(app)/wallet/real-reward-shop-card.tsx`.
+- Android: `util/RewardShopEngine.kt` (+5 test JVM), `util/RewardShopClient.kt`, `ui/RewardShopSheet.kt`,
+  nút mở trong khung xu của `HomeScreen.kt`.
+- Tài liệu: `docs/REAL_REWARD_SHOP.md`, cập nhật `COIN_WALLET_SYNC.md`.
 
 ---
 
@@ -124,4 +136,4 @@ tỷ lệ mặc định 1:1 · 5.000đ ⇒ 5.000 xu · giá 0 bị từ chối �
 
 1. Mở Supabase → **SQL Editor** → dán toàn bộ `supabase/migrations/20260101000037_reward_shop.sql` → Run.
 2. (tuỳ chọn) kiểm tra: `select public.rpc_reward_shop_get();` phải trả `coinsPerVnd: 1`, `items: []`.
-3. Nhắn em "làm Phase 2" để em code tầng dữ liệu + UI web, rồi Android.
+3. Xong: mở phòng GateBuddy → tab "Đổi thưởng ngoài đời", hoặc `/wallet` để xem thẻ tóm tắt.
