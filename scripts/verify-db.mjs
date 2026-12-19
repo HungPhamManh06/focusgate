@@ -62,6 +62,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000034_coin_wallet.sql",
   "supabase/migrations/20260101000035_coin_wallet_rewards_sync.sql",
   "supabase/migrations/20260101000036_tai_xiu_dice_integrity.sql",
+  "supabase/migrations/20260101000037_reward_shop.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -4336,6 +4337,196 @@ await asUser(USER_A, async () => {
     "tai xiu: the wrong side loses exactly the stake",
     lost.won === false && lost.payout === 0 && lost.net === -5 && lost.balance === afterWin - 5,
     JSON.stringify(lost),
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Reward shop: đổi xu lấy món ngoài đời (migration 0037)
+// ---------------------------------------------------------------------------
+
+const rewardInitial = await asUser(USER_A, async () => {
+  const res = await db.query("select public.rpc_reward_shop_get() as r");
+  const shop = res.rows[0]?.r ?? {};
+  check(
+    "reward shop: defaults to 1 xu = 1đ with an empty catalog",
+    shop.coinsPerVnd === 1 && Array.isArray(shop.items) && shop.items.length === 0,
+    JSON.stringify(shop).slice(0, 120),
+  );
+  check(
+    "reward shop: stats start at zero",
+    shop.stats?.coinsSpent === 0 && shop.stats?.vndSpent === 0 && shop.stats?.boughtCount === 0,
+    JSON.stringify(shop.stats),
+  );
+  const added = await db.query(
+    "select public.rpc_reward_shop_upsert_item(null, 'Snack Oishi', '🍿', 'snack', 5000) as r",
+  );
+  const item = added.rows[0]?.r ?? {};
+  check(
+    "reward shop: an item priced 5.000đ costs 5.000 xu",
+    item.priceVnd === 5000 && item.title === "Snack Oishi" && Boolean(item.id),
+    JSON.stringify(item),
+  );
+  return item.id;
+});
+
+await asUser(USER_A, async () => {
+  await expectError(
+    "reward shop: a price of 0 is rejected",
+    () => db.query("select public.rpc_reward_shop_upsert_item(null, 'Free', '🎁', 'other', 0) as r"),
+    "invalid_price",
+  );
+  await expectError(
+    "reward shop: the client cannot write the catalog directly",
+    () =>
+      db.query(
+        "insert into public.reward_shop_items (user_id, title, price_vnd) values ($1, 'Hack', 1)",
+        [USER_A],
+      ),
+    "permission denied",
+  );
+  const shop = (await db.query("select public.rpc_reward_shop_get() as r")).rows[0]?.r ?? {};
+  check(
+    "reward shop: the catalog exposes the derived coin price",
+    shop.items?.[0]?.coins === 5000 && shop.items?.[0]?.priceVnd === 5000,
+    JSON.stringify(shop.items?.[0]),
+  );
+});
+
+// Wallet with 100 xu cannot afford the snack.
+await asSuperuser(() =>
+  db.query("update public.coin_wallets set balance = 100 where user_id = $1", [USER_A]),
+);
+await asUser(USER_A, async () => {
+  await expectError(
+    "reward shop: redeeming without enough xu is refused",
+    () => db.query("select public.rpc_reward_shop_redeem($1, 'verify-reward-poor') as r", [rewardInitial]),
+    "insufficient_coins",
+  );
+});
+
+// Give user A enough xu for the snack, then redeem it for real.
+await asSuperuser(() =>
+  db.query("update public.coin_wallets set balance = 10000 where user_id = $1", [USER_A]),
+);
+
+const rewardRedeem = await asUser(USER_A, async () => {
+  const res = await db.query("select public.rpc_reward_shop_redeem($1, 'verify-reward-1') as r", [
+    rewardInitial,
+  ]);
+  const out = res.rows[0]?.r ?? {};
+  check(
+    "reward shop: redeeming takes exactly the coin price and opens a claim",
+    out.applied === true &&
+      out.coinsCharged === 5000 &&
+      out.balance === 5000 &&
+      out.redemption?.status === "open" &&
+      out.redemption?.priceVnd === 5000,
+    JSON.stringify(out).slice(0, 200),
+  );
+  const replay = (await db.query("select public.rpc_reward_shop_redeem($1, 'verify-reward-1') as r", [
+    rewardInitial,
+  ])).rows[0]?.r ?? {};
+  check(
+    "reward shop: replaying the same key never debits twice",
+    replay.applied === false &&
+      replay.balance === 5000 &&
+      replay.redemption?.id === out.redemption?.id,
+    JSON.stringify(replay).slice(0, 160),
+  );
+  const ledger = await db.query(
+    "select count(*)::int as n from public.coin_ledger where user_id = $1 and reason = 'reward_redeem'",
+    [USER_A],
+  );
+  check("reward shop: the debit lands in the coin ledger", ledger.rows[0]?.n === 1, `n=${ledger.rows[0]?.n}`);
+  return out.redemption?.id;
+});
+
+await asUser(USER_A, async () => {
+  const bought = (await db.query("select public.rpc_reward_shop_mark_bought($1) as r", [rewardRedeem]))
+    .rows[0]?.r ?? {};
+  check(
+    "reward shop: marking the item bought closes the claim",
+    bought.applied === true &&
+      bought.redemption?.status === "bought" &&
+      typeof bought.redemption?.boughtAtMs === "number",
+    JSON.stringify(bought).slice(0, 160),
+  );
+  await expectError(
+    "reward shop: a bought claim cannot be cancelled for a refund",
+    () => db.query("select public.rpc_reward_shop_cancel($1, 'changed mind') as r", [rewardRedeem]),
+    "redemption_already_bought",
+  );
+});
+
+const rewardSecond = await asUser(USER_A, async () => {
+  const added = (await db.query(
+    "select public.rpc_reward_shop_upsert_item(null, 'Trà sữa', '🧋', 'drink', 1000) as r",
+  )).rows[0]?.r ?? {};
+  const out = (await db.query("select public.rpc_reward_shop_redeem($1, 'verify-reward-2') as r", [
+    added.id,
+  ])).rows[0]?.r ?? {};
+  const cancelled = (await db.query("select public.rpc_reward_shop_cancel($1, 'thôi') as r", [
+    out.redemption?.id,
+  ])).rows[0]?.r ?? {};
+  check(
+    "reward shop: cancelling refunds the exact amount once",
+    cancelled.applied === true &&
+      cancelled.refunded === 1000 &&
+      cancelled.balance === out.balance + 1000 &&
+      cancelled.redemption?.status === "cancelled",
+    JSON.stringify(cancelled).slice(0, 200),
+  );
+  const again = (await db.query("select public.rpc_reward_shop_cancel($1, 'thôi') as r", [
+    out.redemption?.id,
+  ])).rows[0]?.r ?? {};
+  check(
+    "reward shop: a second cancel cannot mint extra coins",
+    again.applied === false && again.refunded === 0 && again.balance === cancelled.balance,
+    JSON.stringify(again).slice(0, 160),
+  );
+  const refunds = await db.query(
+    "select count(*)::int as n from public.coin_ledger where user_id = $1 and reason = 'reward_refund'",
+    [USER_A],
+  );
+  check("reward shop: the refund lands in the coin ledger", refunds.rows[0]?.n === 1, `n=${refunds.rows[0]?.n}`);
+  return out.redemption?.id;
+});
+
+await asUser(USER_A, async () => {
+  const ratio = (await db.query("select public.rpc_reward_shop_set_ratio(2) as r")).rows[0]?.r ?? {};
+  check("reward shop: the exchange ratio can be tightened", ratio.coinsPerVnd === 2, JSON.stringify(ratio));
+  const shop = (await db.query("select public.rpc_reward_shop_get() as r")).rows[0]?.r ?? {};
+  const snack = (shop.items ?? []).find((entry) => entry.title === "Snack Oishi");
+  check(
+    "reward shop: 1 xu = 2đ halves the coin price (rounded up)",
+    snack?.coins === 2500,
+    JSON.stringify(snack),
+  );
+  const rounded = (await db.query(
+    "select public.rpc_reward_shop_upsert_item(null, 'Kẹo', '🍬', 'snack', 5001) as r",
+  )).rows[0]?.r ?? {};
+  const shopAgain = (await db.query("select public.rpc_reward_shop_get() as r")).rows[0]?.r ?? {};
+  const candy = (shopAgain.items ?? []).find((entry) => entry.id === rounded.id);
+  check("reward shop: tiny prices round up, never to zero", candy?.coins === 2501, JSON.stringify(candy));
+  await db.query("select public.rpc_reward_shop_set_ratio(1) as r");
+  await db.query("select public.rpc_reward_shop_archive_item($1, true) as r", [rounded.id]);
+  const hidden = (await db.query("select public.rpc_reward_shop_get() as r")).rows[0]?.r ?? {};
+  check(
+    "reward shop: archived items disappear from the catalog but stay in receipts",
+    !(hidden.items ?? []).some((entry) => entry.id === rounded.id) && hidden.recentClaims.length >= 2,
+    JSON.stringify({ items: hidden.items?.length, recent: hidden.recentClaims?.length }),
+  );
+});
+
+await asUser(USER_B, async () => {
+  const shop = (await db.query("select public.rpc_reward_shop_get() as r")).rows[0]?.r ?? {};
+  const rows = await db.query("select count(*)::int as n from public.reward_redemptions");
+  check(
+    "RLS: another account sees an empty shop",
+    (shop.items ?? []).length === 0 &&
+      shop.stats?.coinsSpent === 0 &&
+      rows.rows[0]?.n === 0,
+    JSON.stringify({ items: shop.items?.length, rows: rows.rows[0]?.n }),
   );
 });
 
