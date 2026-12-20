@@ -27,8 +27,10 @@ export function computeFocusBaseline(
   sessions: readonly FocusHistorySession[],
 ): FocusBaseline {
   const completed = sessions.filter((session) => session.status === "completed");
+  const cancelled = sessions.filter((session) => session.status === "cancelled");
   const valid = completed.filter((session) => session.isValid);
   const sampleSize = valid.length;
+  const decided = completed.length + cancelled.length;
 
   if (sampleSize === 0) {
     return {
@@ -36,6 +38,8 @@ export function computeFocusBaseline(
       sufficient: false,
       medianActiveMinutes: null,
       validSessionRate: completed.length > 0 ? 0 : null,
+      sessionCompletionRate: decided > 0 ? completed.length / decided : null,
+      cancellationRate: decided > 0 ? cancelled.length / decided : null,
       completionRate: completed.length > 0 ? 0 : null,
       pauseRate: null,
       interruptionRate: null,
@@ -55,6 +59,11 @@ export function computeFocusBaseline(
   // validSessionRate: valid completed / completed (a valid-session ratio).
   const validSessionRate =
     completed.length > 0 ? valid.length / completed.length : null;
+
+  const sessionCompletionRate =
+    decided > 0 ? completed.length / decided : null;
+  const cancellationRate =
+    decided > 0 ? cancelled.length / decided : null;
 
   const pausedSessions = valid.filter(
     (session) => (session.pausedSeconds ?? 0) > 0,
@@ -79,6 +88,8 @@ export function computeFocusBaseline(
     sufficient: sampleSize >= MIN_HISTORY_SAMPLES,
     medianActiveMinutes,
     validSessionRate,
+    sessionCompletionRate,
+    cancellationRate,
     completionRate: validSessionRate,
     pauseRate,
     interruptionRate,

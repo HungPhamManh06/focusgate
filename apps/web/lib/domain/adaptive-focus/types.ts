@@ -23,6 +23,10 @@ export interface FocusBaseline {
   medianActiveMinutes: number | null;
   /** valid completed sessions / completed sessions (a valid-session ratio). */
   validSessionRate: number | null;
+  /** completed sessions / all non-running sessions (includes cancelled). */
+  sessionCompletionRate: number | null;
+  /** cancelled sessions / all non-running sessions. */
+  cancellationRate: number | null;
   /** @deprecated alias of validSessionRate, kept for backwards compatibility. */
   completionRate: number | null;
   pauseRate: number | null;

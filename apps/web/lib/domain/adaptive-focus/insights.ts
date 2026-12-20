@@ -129,12 +129,18 @@ export function computeSessionEffectiveness(
 export function computeEnergyRelationship(
   sessions: readonly FocusHistorySession[],
   energyByDate: Record<string, "high" | "medium" | "low">,
+  timezone: string = "UTC",
 ): EnergyRelationship {
   const byEnergy: Record<string, number[]> = { high: [], medium: [], low: [] };
   const getArr = (k: string) => byEnergy[k] ?? [];
   for (const s of sessions) {
     if (s.status !== "completed" || !s.isValid) continue;
-    const date = s.startedAt.slice(0, 10);
+    let date = s.startedAt.slice(0, 10);
+    try {
+      date = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date(s.startedAt));
+    } catch {
+      // keep UTC slice
+    }
     const energy = energyByDate[date];
     if (!energy) continue;
     const mins = s.activeSeconds > 0 ? s.activeSeconds / 60 : s.actualMinutes;

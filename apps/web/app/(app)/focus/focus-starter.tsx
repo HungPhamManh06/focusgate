@@ -9,6 +9,7 @@ import type { FocusSession } from "@/lib/data/types";
 import { formatMinutes } from "@/lib/data/format";
 import { recommendFocusPlan } from "@/lib/domain/adaptive-focus/recommendation-engine";
 import { translateReasonCode } from "@/lib/domain/adaptive-focus/reason-codes";
+import { recommendRecoveryStrategy } from "@/lib/domain/adaptive-focus/recovery";
 import type { FocusHistorySession } from "@/lib/domain/adaptive-focus/types";
 import type { FocusMode } from "@/lib/data/types";
 import { evaluateFocusStarterOptions } from "@/lib/domain/focus-timer-state";
@@ -28,6 +29,7 @@ export function FocusStarter({
   fromMoodRecovery = false,
   todaySessions = [],
   adaptiveHistory = [],
+  timezone = "UTC",
 }: {
   candidates: FocusCandidate[];
   minValidMinutes: number;
@@ -35,6 +37,7 @@ export function FocusStarter({
   fromMoodRecovery?: boolean;
   todaySessions?: FocusSession[];
   adaptiveHistory?: FocusHistorySession[];
+  timezone?: string;
 }) {
   const isVi = useLocale() === "vi";
   const starterConfig = useMemo(
@@ -63,6 +66,7 @@ export function FocusStarter({
   const toast = useToast();
   const [energy, setEnergy] = useState<"high" | "medium" | "low" | "unknown">("unknown");
   const [dismissed, setDismissed] = useState(false);
+  const [recoveryDismissed, setRecoveryDismissed] = useState(false);
 
   useEffect(() => {
     void getTodayEnergyAction().then((res) => {
@@ -93,9 +97,33 @@ export function FocusStarter({
         tasks: candidates,
         activeSession: "none",
         minValidMinutes,
+        timezone,
       }),
-    [energy, historyForRecommendation, candidates, minValidMinutes],
+    [energy, historyForRecommendation, candidates, minValidMinutes, timezone],
   );
+
+  const recovery = useMemo(() => {
+    const recent = adaptiveHistory.slice(0, 30);
+    const earlyStops = recent.filter((s) => s.status === "cancelled" || (s.status === "completed" && !s.isValid)).length;
+    const pausedSessions = recent.filter((s) => (s.pausedSeconds ?? 0) > 0).length;
+    const validCompleted = recent.filter((s) => s.status === "completed" && s.isValid);
+    const lastValid = validCompleted.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
+    const hoursSince = lastValid
+      ? (Date.now() - new Date(lastValid.startedAt).getTime()) / (60 * 60 * 1000)
+      : null;
+    const hasSmallTask = candidates.some((c) => c.requiredFocusMinutes === 0 || c.requiredFocusMinutes <= 20);
+    const recentMicroSuccess = recent.some((s) => s.sessionType === "micro_focus_1m" && s.status === "completed" && s.isValid);
+    return recommendRecoveryStrategy({
+      energy,
+      activeSession: "none",
+      recentEarlyStops: earlyStops,
+      recentPausedSessions: pausedSessions,
+      hoursSinceLastValidSession: hoursSince,
+      hasSmallTask,
+      recentMicroFocusSuccess: recentMicroSuccess,
+      dismissedRecommendations: 0,
+    });
+  }, [adaptiveHistory, candidates, energy]);
 
   function applyRecommendation() {
     if (recommendation.taskId) setTaskId(recommendation.taskId);
@@ -199,6 +227,32 @@ export function FocusStarter({
 
   return (
     <>
+      {!recoveryDismissed && recovery.mechanism !== "none" ? (
+        <div className="surface-card mb-4 border border-accent/20">
+          <div className="px-5 py-4 sm:px-7">
+            <p className="label-xs text-muted">{isVi ? "Gợi ý phục hồi" : "Recovery suggestion"}</p>
+            <p className="mt-1 text-[13px] font-semibold text-ink">
+              {isVi
+                ? recovery.mechanism === "micro_focus"
+                  ? "Thử Micro Focus 1 phút để bắt đầu nhẹ nhàng."
+                  : recovery.mechanism === "quick_focus"
+                    ? "Thử Quick Focus 2 phút để kích hoạt."
+                    : recovery.mechanism === "momentum"
+                      ? "Tăng dần với Momentum Ladder."
+                      : "Một cú reset nhẹ có thể giúp ích."
+                : recovery.summary}
+            </p>
+            <p className="mt-1 text-[11px] text-muted">
+              {recovery.reasonCodes.join(" · ")} · {isVi ? "Độ tin cậy:" : "Confidence:"} {recovery.confidence}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 px-5 py-4 sm:px-7">
+            <Button onClick={() => setRecoveryDismissed(true)} variant="ghost" size="sm">
+              {isVi ? "Bỏ qua" : "Dismiss"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
       {!dismissed && recommendation.durationMinutes > 0 ? (
         <div className="surface-card mb-4">
           <div className="border-b border-line px-5 py-4 sm:px-7">

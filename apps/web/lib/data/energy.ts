@@ -46,6 +46,41 @@ export async function getTodayEnergyCheckin(
   });
 }
 
+export async function getEnergyHistory(
+  days: number = 7,
+  request?: Request,
+): Promise<Array<{ localDate: string; energyLevel: EnergyLevelValue }>> {
+  const ctx = await getSupabaseContext(request);
+  if (ctx) {
+    const data = unwrapSupabase(
+      await ctx.supabase.rpc("rpc_energy_checkin_history", { p_days: days }),
+    ) as Array<{ localDate: string; energyLevel: string }> | null;
+    if (!Array.isArray(data)) return [];
+    return data.map((row) => ({
+      localDate: row.localDate,
+      energyLevel: row.energyLevel as EnergyLevelValue,
+    }));
+  }
+  return withUser(async (db) => {
+    const tzRes = await db.query<{ timezone: string }>(
+      "select timezone from public.profiles where id = $1",
+      [LOCAL_USER_ID],
+    );
+    const timezone = tzRes.rows[0]?.timezone ?? "UTC";
+    const today = localDateInTimezone(timezone);
+    const cutoff = new Date();
+    // approximate; server path is authoritative
+    const result = await db.query<{ local_date: string; energy_level: string }>(
+      "select local_date, energy_level from public.energy_checkins where user_id = $1 and local_date >= $2 order by local_date desc",
+      [LOCAL_USER_ID, today],
+    );
+    return result.rows.map((r) => ({
+      localDate: r.local_date,
+      energyLevel: r.energy_level as EnergyLevelValue,
+    }));
+  });
+}
+
 export async function setTodayEnergyCheckin(
   energyLevel: EnergyLevelValue,
   request?: Request,

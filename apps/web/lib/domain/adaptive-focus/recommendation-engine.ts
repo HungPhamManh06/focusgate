@@ -10,6 +10,7 @@ export interface RecommendationInput {
   activeSession: ActiveSessionState;
   minValidMinutes: number;
   now?: Date;
+  timezone?: string;
 }
 
 export interface RecommendationOutput {
@@ -144,14 +145,24 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
       }
 
       if (task.dueDate) {
-        const due = new Date(task.dueDate);
-        if (!isNaN(due.getTime())) {
-          if (due.getTime() < now.getTime()) {
+        const tz = input.timezone ?? "UTC";
+        const dueDateStr = String(task.dueDate).slice(0, 10);
+        let todayStr: string;
+        try {
+          todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(now);
+        } catch {
+          todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: "UTC" }).format(now);
+        }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dueDateStr)) {
+          if (dueDateStr < todayStr) {
             score += 60;
             taskReasons.push("TASK_OVERDUE");
           } else {
-            const days = daysBetween(now, due);
-            if (days <= DUE_SOON_DAYS) {
+            // calendar-day difference
+            const dueMs = Date.parse(dueDateStr + "T00:00:00Z");
+            const todayMs = Date.parse(todayStr + "T00:00:00Z");
+            const diffDays = Math.round((dueMs - todayMs) / (24 * 60 * 60 * 1000));
+            if (diffDays >= 0 && diffDays <= DUE_SOON_DAYS) {
               score += 35;
               taskReasons.push("TASK_DUE_SOON");
             }

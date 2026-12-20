@@ -111,23 +111,21 @@ export default async function FocusPage({
     active: Awaited<ReturnType<typeof getActiveSession>>;
     candidates: Awaited<ReturnType<typeof getFocusCandidates>>;
     sessions: Awaited<ReturnType<typeof getTodaySessions>>;
-    adaptiveHistory: Awaited<ReturnType<typeof getAdaptiveFocusHistory>>;
     summary: Awaited<ReturnType<typeof getTodayFocusSummary>>;
     plan: Awaited<ReturnType<typeof getTodayPlan>>;
   } | null = null;
   let coreErrorRaw: unknown = null;
 
   try {
-    const [workspace, active, candidates, sessions, adaptiveHistory, summary, plan] = await Promise.all([
+    const [workspace, active, candidates, sessions, summary, plan] = await Promise.all([
       getWorkspace(),
       getActiveSession(),
       getFocusCandidates(),
       getTodaySessions(10),
-      getAdaptiveFocusHistory({ days: 30 }),
       getTodayFocusSummary(),
       getTodayPlan(),
     ]);
-    core = { workspace, active, candidates, sessions, adaptiveHistory, summary, plan };
+    core = { workspace, active, candidates, sessions, summary, plan };
   } catch (error) {
     if (isAuthError(error)) throw error;
     coreErrorRaw = error;
@@ -172,7 +170,18 @@ export default async function FocusPage({
     );
   }
 
-  const { workspace, active, candidates, sessions, adaptiveHistory, summary, plan } = core!;
+  const { workspace, active, candidates, sessions, summary, plan } = core!;
+  let adaptiveHistory: Awaited<ReturnType<typeof getAdaptiveFocusHistory>> = [];
+  try {
+    adaptiveHistory = await getAdaptiveFocusHistory({ days: 30 });
+  } catch (error) {
+    if (isAuthError(error)) throw error;
+    try {
+      console.error(JSON.stringify(buildLoadDiagnosticEntry({ route: "/focus", step: "adaptiveHistory", error })));
+    } catch {
+      // ignore
+    }
+  }
   const { timezone } = workspace.profile;
   const initialTaskId = resolveInitialFocusTaskId(candidates, params.taskId ?? null);
   const readyToComplete = active ? [] : findReadyToCompletePlanTasks(plan);
@@ -207,6 +216,9 @@ export default async function FocusPage({
             <AmbientDeskClockTrigger />
             <Link href="/planner" className={buttonVariants({ variant: "outline", size: "md" })}>
               <CalendarClock className="size-4" /> {isVi ? "Kế hoạch hôm nay" : "Today's plan"}
+            </Link>
+            <Link href="/focus/insights" className={buttonVariants({ variant: "ghost", size: "md" })}>
+              {isVi ? "Insights" : "Insights"}
             </Link>
           </div>
         }
@@ -420,6 +432,7 @@ export default async function FocusPage({
                 initialTaskId={initialTaskId}
                 fromMoodRecovery={params.from === "mood-recovery"}
                 todaySessions={sessions}
+                timezone={workspace.profile.timezone}
                 adaptiveHistory={adaptiveHistory.map((entry) => ({
                   sessionId: entry.sessionId,
                   status: entry.status as "completed" | "running" | "paused" | "cancelled",

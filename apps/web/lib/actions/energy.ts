@@ -1,6 +1,6 @@
 "use server";
 
-import { getTodayEnergyCheckin, setTodayEnergyCheckin } from "@/lib/data/energy";
+import { getTodayEnergyCheckin, setTodayEnergyCheckin, getEnergyHistory } from "@/lib/data/energy";
 import type { EnergyLevelValue } from "@/lib/data/energy";
 import { friendlyDbError } from "@/lib/data/errors";
 import { revalidateWorkspace } from "./shared";
@@ -14,6 +14,15 @@ const energySchema = z.object({
 export interface EnergyCheckinActionResult extends ActionState {
   energyLevel?: EnergyLevelValue;
   localDate?: string;
+}
+
+export async function getEnergyHistoryAction(days = 7): Promise<{ history: Array<{ localDate: string; energyLevel: EnergyLevelValue }> } | { error: string }> {
+  try {
+    const history = await getEnergyHistory(days);
+    return { history };
+  } catch (error) {
+    return { error: friendlyDbError(error) };
+  }
 }
 
 export async function getTodayEnergyAction(): Promise<EnergyCheckinActionResult> {

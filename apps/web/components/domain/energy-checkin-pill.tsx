@@ -9,7 +9,7 @@ import { claimActivityCoinsOnServer } from "@/lib/domain/coin-wallet-client";
 import { loadGameLoopState, saveGameLoopState } from "@/lib/domain/game-loop-engine";
 import { playTaskTickSfx } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
-import { getTodayEnergyAction, setTodayEnergyAction } from "@/lib/actions/energy";
+import { getTodayEnergyAction, setTodayEnergyAction, getEnergyHistoryAction } from "@/lib/actions/energy";
 
 type EnergyLevel = "high" | "medium" | "low";
 
@@ -24,18 +24,10 @@ export function EnergyCheckinPill() {
   const [energy, setEnergy] = useState<EnergyLevel | null>(null);
   const [history, setHistory] = useState<Array<{ date: string; score: number }>>([]);
   const [hasCheckedIn, setHasCheckedIn] = useState(false);
+  const [pending, setPending] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || "[]") as Array<{
-        date: string;
-        score: number;
-      }>;
-      if (Array.isArray(raw)) setHistory(raw.slice(-7));
-    } catch {
-      // ignore
-    }
-    // Server is authoritative for today's check-in.
+    // Server is authoritative for today's check-in and history.
     void getTodayEnergyAction().then((res) => {
       if (res.energyLevel) {
         setEnergy(res.energyLevel);
@@ -50,41 +42,68 @@ export function EnergyCheckinPill() {
         setHasCheckedIn(false);
       }
     });
+    void getEnergyHistoryAction(7).then((res) => {
+      if ("history" in res) {
+        const mapped = res.history.map((h) => ({
+          date: h.localDate,
+          score: h.energyLevel === "high" ? 3 : h.energyLevel === "medium" ? 2 : 1,
+        }));
+        setHistory(mapped.slice(-7));
+        try {
+          window.localStorage.setItem(HISTORY_KEY, JSON.stringify(mapped.slice(-7)));
+        } catch {
+          // ignore
+        }
+      }
+    });
   }, [todayKey]);
 
-  function pick(next: EnergyLevel) {
+  async function pick(next: EnergyLevel) {
+    if (pending) return;
     const isFirstCheckinToday = !hasCheckedIn && energy === null;
+    setPending(true);
+    // Optimistic UI.
     setEnergy(next);
     setHasCheckedIn(true);
-    const score = next === "high" ? 3 : next === "medium" ? 2 : 1;
-    setHistory((prev) => {
-      const updated = [...prev.filter((p) => p.date !== todayIso), { date: todayIso, score }].slice(-7);
-      try {
-        window.localStorage.setItem(todayKey, next);
-        window.localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
-      } catch {
-        // ignore
+    try {
+      const res = await setTodayEnergyAction({ energyLevel: next });
+      if (res.error) {
+        // Roll back.
+        setEnergy(energy);
+        setHasCheckedIn(hasCheckedIn);
+        toast.push("error", isVi ? "Không lưu được năng lượng. Thử lại." : "Could not save energy. Try again.");
+        return;
       }
-      return updated;
-    });
-    void setTodayEnergyAction({ energyLevel: next });
-
-    if (isFirstCheckinToday) {
-      playTaskTickSfx();
-      const gl = loadGameLoopState(todayIso);
-      saveGameLoopState({ ...gl, coins: gl.coins + 8 });
-      toast.push(
-        "success",
-        isVi
-          ? "⚡ Điểm danh năng lượng đầu ngày thành công! +8 🪙"
-          : "⚡ Daily energy check-in complete! +8 🪙",
-      );
-      void claimActivityCoinsOnServer({
-        reason: "checkin_bonus",
-        refId: todayIso,
-        idempotencyKey: `checkin-bonus:${todayIso}`,
-        todayIso,
+      const score = next === "high" ? 3 : next === "medium" ? 2 : 1;
+      setHistory((prev) => {
+        const updated = [...prev.filter((p) => p.date !== todayIso), { date: todayIso, score }].slice(-7);
+        try {
+          window.localStorage.setItem(todayKey, next);
+          window.localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
+        } catch {
+          // ignore
+        }
+        return updated;
       });
+
+      if (isFirstCheckinToday) {
+        playTaskTickSfx();
+        // Server Coin Wallet is authoritative; claim the daily bonus there.
+        void claimActivityCoinsOnServer({
+          reason: "checkin_bonus",
+          refId: todayIso,
+          idempotencyKey: `checkin-bonus:${todayIso}`,
+          todayIso,
+        });
+        toast.push(
+          "success",
+          isVi
+            ? "⚡ Điểm danh năng lượng đầu ngày thành công! +8 🪙"
+            : "⚡ Daily energy check-in complete! +8 🪙",
+        );
+      }
+    } finally {
+      setPending(false);
     }
   }
 
@@ -124,7 +143,8 @@ export function EnergyCheckinPill() {
                 key={opt.id}
                 type="button"
                 aria-pressed={active}
-                onClick={() => pick(opt.id)}
+                disabled={pending}
+                onClick={() => void pick(opt.id)}
                 className={cn(
                   "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium transition-all active:scale-95",
                   active
