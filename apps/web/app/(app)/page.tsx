@@ -6,6 +6,7 @@ import { DashboardActivityTabs } from "@/components/domain/dashboard-activity-ta
 import { DashboardBentoCustomizer } from "@/components/domain/dashboard-bento-customizer";
 import { DayPulseTabs } from "@/components/domain/day-pulse-tabs";
 import { AnimatedMinutes } from "@/components/ui/animated-counter";
+import { RetryButton } from "@/components/ui/retry-button";
 import { ZenViewToggle } from "@/components/shell/zen-view-toggle";
 import { DayTimelineRibbon } from "@/components/domain/day-timeline-ribbon";
 import { EnergyCheckinPill } from "@/components/domain/energy-checkin-pill";
@@ -46,59 +47,77 @@ import {
   formatPlanProgressStat,
 } from "@/lib/domain/dashboard-state";
 import { generateWeeklyCoachInsights } from "@/lib/domain/focus-coach";
+import {
+  classifyLoadError,
+  createDiagnosticReference,
+  getSafeErrorMessage,
+} from "@/lib/domain/load-error";
+import type { FocusSession } from "@/lib/data/types";
+import type { Task } from "@/lib/data/types";
 
 export const dynamic = "force-dynamic";
+
+type ActiveSessionState =
+  | { status: "loaded"; session: FocusSession }
+  | { status: "empty" }
+  | { status: "error"; error: unknown };
+
+function logLoadError(route: string, step: string, error: unknown) {
+  try {
+    console.error(
+      JSON.stringify({
+        tag: "focusgate.dashboard.error",
+        route,
+        step,
+        category: classifyLoadError(error).category,
+        code: classifyLoadError(error).code,
+        status: classifyLoadError(error).status,
+        message: getSafeErrorMessage(error, "en"),
+        reference: createDiagnosticReference(error),
+      }),
+    );
+  } catch {
+    // Never let diagnostics break rendering.
+  }
+}
 
 export default async function DashboardPage() {
   let workspace!: Awaited<ReturnType<typeof getWorkspace>>;
   let plan!: Awaited<ReturnType<typeof getTodayPlan>>;
   let focus!: Awaited<ReturnType<typeof getTodayFocusSummary>>;
-  let wallet!: Awaited<ReturnType<typeof getWallet>>;
-  let upcomingRaw!: Awaited<ReturnType<typeof getUpcomingTasks>>;
-  let sessions!: Awaited<ReturnType<typeof getRecentSessions>>;
-  let counts!: Awaited<ReturnType<typeof getTaskCounts>>;
-  let activeSession: Awaited<ReturnType<typeof getActiveSession>> | null = null;
+
+  let wallet: Awaited<ReturnType<typeof getWallet>> | null = null;
+  let upcomingRaw: Awaited<ReturnType<typeof getUpcomingTasks>> = [];
+  let sessions: Awaited<ReturnType<typeof getRecentSessions>> = [];
+  let counts: Awaited<ReturnType<typeof getTaskCounts>> | null = null;
+  let activeSessionState: ActiveSessionState = { status: "empty" };
   let v2Settings: Awaited<ReturnType<typeof getV2Settings>> | null = null;
   let stalledTasks: Awaited<ReturnType<typeof getStalledTasks>> = [];
   let openTasksRaw: Awaited<ReturnType<typeof listTasks>> = [];
-  let dashboardError: string | null = null;
+  const unavailable: string[] = [];
 
+  let dashboardErrorRaw: unknown = null;
+  let dashboardReference: string | null = null;
+
+  // Required core data.
   try {
-    [
-      workspace,
-      plan,
-      focus,
-      wallet,
-      upcomingRaw,
-      sessions,
-      activeSession,
-      counts,
-      v2Settings,
-      stalledTasks,
-      openTasksRaw,
-    ] = await Promise.all([
+    [workspace, plan, focus] = await Promise.all([
       getWorkspace(),
       getTodayPlan(),
       getTodayFocusSummary(),
-      getWallet(),
-      getUpcomingTasks(5),
-      getRecentSessions(5),
-      getActiveSession().catch(() => null),
-      getTaskCounts(),
-      getV2Settings().catch(() => null),
-      getStalledTasks().catch(() => []),
-      listTasks({ view: "open" }).catch(() => []),
     ]);
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/unauthorized|please sign in/i.test(message)) throw error;
-    dashboardError = message;
+    const classification = classifyLoadError(error);
+    if (classification.category === "authentication") throw error;
+    dashboardErrorRaw = error;
+    dashboardReference = createDiagnosticReference(error);
+    logLoadError("/", "core", error);
   }
 
-  const locale = v2Settings?.language ?? "en";
-  const isVi = locale === "vi";
-
-  if (dashboardError) {
+  if (dashboardErrorRaw) {
+    const settings = await getV2Settings().catch(() => null);
+    const isVi = settings?.language === "vi";
+    const locale = isVi ? "vi" : "en";
     return (
       <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-8 sm:py-8">
         <div className="rounded-2xl border border-danger/30 bg-danger-soft px-5 py-6">
@@ -106,32 +125,126 @@ export default async function DashboardPage() {
             {isVi ? "Không thể tải bảng điều khiển" : "Could not load dashboard"}
           </h1>
           <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
-            {isVi
-              ? "Đã xảy ra lỗi khi tải dữ liệu bảng điều khiển. Vui lòng thử lại."
-              : "An error occurred while loading dashboard data. Please try again."}
+            {getSafeErrorMessage(dashboardErrorRaw, locale)}
           </p>
-          <p className="mt-1 text-[11.5px] text-muted break-all">{dashboardError}</p>
+          {dashboardReference ? (
+            <p className="mt-1 text-[11.5px] text-muted">Reference: {dashboardReference}</p>
+          ) : null}
           <div className="mt-4">
-            <Link href="/" className="inline-flex items-center justify-center rounded-xl bg-accent px-4 py-2 text-[12.5px] font-medium text-white">
-              {isVi ? "Thử lại" : "Retry"}
-            </Link>
+            <RetryButton label={isVi ? "Thử lại" : "Retry"} />
           </div>
         </div>
       </div>
     );
   }
-  const { timezone, displayName } = workspace.profile;
-  const today = todayIso(timezone);
 
+  // Important but recoverable data.
+  const recoverable = await Promise.all([
+    getWallet()
+      .then((value) => ({ ok: true as const, value }))
+      .catch((error) => {
+        logLoadError("/", "getWallet", error);
+        unavailable.push("wallet");
+        return { ok: false as const, error };
+      }),
+    getUpcomingTasks(5)
+      .then((value) => ({ ok: true as const, value }))
+      .catch((error) => {
+        logLoadError("/", "getUpcomingTasks", error);
+        unavailable.push("upcoming");
+        return { ok: false as const, error };
+      }),
+    getRecentSessions(5)
+      .then((value) => ({ ok: true as const, value }))
+      .catch((error) => {
+        logLoadError("/", "getRecentSessions", error);
+        unavailable.push("sessions");
+        return { ok: false as const, error };
+      }),
+    getTaskCounts()
+      .then((value) => ({ ok: true as const, value }))
+      .catch((error) => {
+        logLoadError("/", "getTaskCounts", error);
+        unavailable.push("counts");
+        return { ok: false as const, error };
+      }),
+    getV2Settings()
+      .then((value) => ({ ok: true as const, value }))
+      .catch((error) => {
+        logLoadError("/", "getV2Settings", error);
+        return { ok: false as const, error };
+      }),
+    getStalledTasks()
+      .then((value) => ({ ok: true as const, value }))
+      .catch((error) => {
+        logLoadError("/", "getStalledTasks", error);
+        unavailable.push("stalled");
+        return { ok: false as const, error };
+      }),
+    listTasks({ view: "open" })
+      .then((value) => ({ ok: true as const, value }))
+      .catch((error) => {
+        logLoadError("/", "listTasks", error);
+        unavailable.push("openTasks");
+        return { ok: false as const, error };
+      }),
+  ]);
+
+  const [walletR, upcomingR, sessionsR, countsR, v2R, stalledR, openTasksR] = recoverable;
+
+  if (walletR.ok) wallet = walletR.value;
+  else if (classifyLoadError(walletR.error).category === "authentication") throw walletR.error;
+
+  if (upcomingR.ok) upcomingRaw = upcomingR.value;
+  if (sessionsR.ok) sessions = sessionsR.value;
+  if (countsR.ok) counts = countsR.value;
+  if (v2R.ok) v2Settings = v2R.value;
+  if (stalledR.ok) stalledTasks = stalledR.value;
+  if (openTasksR.ok) openTasksRaw = openTasksR.value;
+
+  // Active session: explicit state, never null-on-error.
+  try {
+    const session = await getActiveSession();
+    activeSessionState = session ? { status: "loaded", session } : { status: "empty" };
+  } catch (error) {
+    if (classifyLoadError(error).category === "authentication") throw error;
+    logLoadError("/", "getActiveSession", error);
+    unavailable.push("activeSession");
+    activeSessionState = { status: "error", error };
+  }
+
+  // Optional decoration and widgets.
   const [nextMove, schedules, busyEvents, weeklyStats, weeklyHealth, rankOverview, rankChallenges] =
     await Promise.all([
-      getNextMoveCandidate(plan).catch(() => null),
-      listPlanSchedules(plan?.id ?? null).catch(() => []),
-      fetchTodayCalendarEvents(v2Settings?.calendarIcsUrl, today).catch(() => []),
-      getStatistics(7, locale).catch(() => null),
-      getHealthSummary(7, timezone).catch(() => null),
-      getRankOverview().catch(() => null),
-      getRankChallengeOverview().catch(() => null),
+      getNextMoveCandidate(plan)
+        .catch((error) => {
+          logLoadError("/", "getNextMoveCandidate", error);
+          return null;
+        }),
+      listPlanSchedules(plan?.id ?? null).catch((error) => {
+        logLoadError("/", "listPlanSchedules", error);
+        return [];
+      }),
+      fetchTodayCalendarEvents(v2Settings?.calendarIcsUrl, todayIso(workspace.profile.timezone)).catch((error) => {
+        logLoadError("/", "fetchTodayCalendarEvents", error);
+        return [];
+      }),
+      getStatistics(7, v2Settings?.language ?? "en").catch((error) => {
+        logLoadError("/", "getStatistics", error);
+        return null;
+      }),
+      getHealthSummary(7, workspace.profile.timezone).catch((error) => {
+        logLoadError("/", "getHealthSummary", error);
+        return null;
+      }),
+      getRankOverview().catch((error) => {
+        logLoadError("/", "getRankOverview", error);
+        return null;
+      }),
+      getRankChallengeOverview().catch((error) => {
+        logLoadError("/", "getRankChallengeOverview", error);
+        return null;
+      }),
     ]);
 
   const coachInsights = weeklyStats
@@ -145,29 +258,32 @@ export default async function DashboardPage() {
     : [];
 
   const dueSoonTasks = filterDueSoonTasks(upcomingRaw, nextMove?.task.id, 5);
-  const clutchTasks = openTasksRaw.slice(0, 16).map((task) => ({
+  const clutchTasks = openTasksRaw.slice(0, 16).map((task: Task) => ({
     id: task.id,
     title: task.title,
     kind: task.kind,
     status: task.status,
     inTodayPlan: (plan?.tasks ?? []).some((planTask) => planTask.taskId === task.id),
   }));
-  const firstName = displayName.split(/\s+/)[0] ?? displayName;
-  const dateLabel = new Intl.DateTimeFormat(isVi ? "vi-VN" : "en-GB", {
+  const firstName = workspace.profile.displayName.split(/\s+/)[0] ?? workspace.profile.displayName;
+  const dateLabel = new Intl.DateTimeFormat((v2Settings?.language ?? "en") === "vi" ? "vi-VN" : "en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",
-    timeZone: timezone,
+    timeZone: workspace.profile.timezone,
   }).format(new Date());
 
   const todayGrant = plan
-    ? wallet.grants.find(
+    ? wallet?.grants.find(
         (grant) => grant.dailyPlanId === plan.id && grant.source === "daily_plan_base",
       )
     : undefined;
 
-  const planStat = formatPlanProgressStat(plan, locale);
-  const openTasksStat = formatOpenTasksStat(counts, locale);
+  const planStat = formatPlanProgressStat(plan, (v2Settings?.language ?? "en") === "vi" ? "vi" : "en");
+  const openTasksStat = formatOpenTasksStat(
+    counts ?? { open: 0, mustDoOpen: 0, shouldDoOpen: 0, bonusOpen: 0 },
+    (v2Settings?.language ?? "en") === "vi" ? "vi" : "en",
+  );
   const mustDoTotalCount = (plan?.tasks ?? []).filter((t) => t.kind === "must_do").length;
   const mustDoDoneCount = (plan?.tasks ?? []).filter((t) => t.kind === "must_do" && Boolean(t.completedAt)).length;
   const gateReadinessPct =
@@ -177,15 +293,38 @@ export default async function DashboardPage() {
         ? Math.round((mustDoDoneCount / mustDoTotalCount) * 100)
         : 0;
 
+  const locale = v2Settings?.language ?? "en";
+  const isVi = locale === "vi";
+  const activeSession = activeSessionState.status === "loaded" ? activeSessionState.session : null;
+
   return (
     <div className="mx-auto w-full max-w-[1280px] overflow-x-hidden px-4 py-6 sm:px-8 sm:py-8 lg:px-10">
+      {unavailable.length > 0 ? (
+        <div className="mb-4 rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-[12.5px] text-ink-soft">
+          {isVi
+            ? "Một số phần dữ liệu hiện không khả dụng. Vui lòng thử lại."
+            : "Some data sections are currently unavailable. Please try again."}
+          <span className="ml-2">
+            <RetryButton label={isVi ? "Thử lại" : "Retry"} />
+          </span>
+        </div>
+      ) : null}
+
+      {activeSessionState.status === "error" ? (
+        <div className="mb-4 rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-[12.5px] text-ink-soft">
+          {isVi
+            ? "Không thể xác minh phiên tập trung đang hoạt động. Một số thao tác bị tắt."
+            : "Could not verify the active focus session. Some actions are disabled."}
+        </div>
+      ) : null}
+
       {/* 1. Greeting Header + Compact Metric Strip */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div className="space-y-2.5">
           <LiveGreetingHeader
             firstName={firstName}
             initialDateLabel={dateLabel}
-            initialGreeting={greeting(timezone, locale)}
+            initialGreeting={greeting(workspace.profile.timezone, locale)}
             description={
               isVi
                 ? "Hoàn thành việc quan trọng ngay tại đây, tập trung sâu và mở khóa thời gian tự do."
@@ -199,14 +338,14 @@ export default async function DashboardPage() {
               estimatedMinutes={nextMove?.task.estimatedMinutes}
             />
             <EveningClutchLauncher
-              todayIso={today}
+              todayIso={todayIso(workspace.profile.timezone)}
               remainingTasks={clutchTasks}
               source="dashboard"
             />
             <EveningWrapupTrigger
               focusMinutes={focus.minutes}
               completedCount={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length}
-              earnedMinutes={wallet.availableMinutes}
+              earnedMinutes={wallet?.availableMinutes ?? 0}
               remainingTasks={(plan?.tasks ?? []).filter((t) => !t.completedAt)}
             />
             <DashboardBentoCustomizer />
@@ -328,7 +467,7 @@ export default async function DashboardPage() {
 
       {/* 2. Game Loop Hub (Daily Chest, Zero-Friction 5m Quick Play, Combo & Rested XP) */}
       <GameLoopHub
-        todayIso={today}
+        todayIso={todayIso(workspace.profile.timezone)}
         nextTaskId={nextMove?.task.id ?? null}
         nextTaskTitle={nextMove?.task.title ?? null}
       />
@@ -337,7 +476,7 @@ export default async function DashboardPage() {
       <div className="mt-4" data-bento-id="mood-recovery">
         <EveningClutchLauncher
           variant="card"
-          todayIso={today}
+          todayIso={todayIso(workspace.profile.timezone)}
           remainingTasks={clutchTasks}
           source="dashboard_card"
         />
@@ -352,7 +491,7 @@ export default async function DashboardPage() {
         />
       ) : null}
       <GettingStartedStrip
-        hasTasks={counts.total > 0}
+        hasTasks={counts ? counts.total > 0 : false}
         hasPlan={Boolean(plan)}
         hasSessions={sessions.length > 0 || focus.seconds > 0}
       />
@@ -371,19 +510,25 @@ export default async function DashboardPage() {
           settings={workspace.settings}
           todayGrant={todayGrant}
           latestSession={sessions[0]}
-          timezone={timezone}
+          timezone={workspace.profile.timezone}
           locale={locale}
           themeId={v2Settings?.gateTheme ?? "stone"}
         />
 
         <div className="flex flex-col gap-5">
-          <RewardWalletCard wallet={wallet} timezone={timezone} locale={locale} />
+          {wallet ? (
+            <RewardWalletCard wallet={wallet} timezone={workspace.profile.timezone} locale={locale} />
+          ) : (
+            <div className="rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-[12.5px] text-ink-soft">
+              {isVi ? "Ví thưởng hiện không khả dụng." : "Reward wallet is currently unavailable."}
+            </div>
+          )}
           <NextMoveCard
             suggestion={nextMove}
             hasPlan={Boolean(plan)}
-            totalTasksCount={counts.total}
-            completedTasksCount={counts.completed}
-            timezone={timezone}
+            totalTasksCount={counts?.total ?? 0}
+            completedTasksCount={counts?.completed ?? 0}
+            timezone={workspace.profile.timezone}
             locale={locale}
           />
         </div>
@@ -391,9 +536,9 @@ export default async function DashboardPage() {
 
       {/* Living GateBuddy Evolution & Customizable Sanctuary Room */}
       <GateBuddySanctuaryRoom
-        todayIso={today}
+        todayIso={todayIso(workspace.profile.timezone)}
         completedToday={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length}
-        isFocusing={Boolean(activeSession)}
+        isFocusing={activeSessionState.status === "loaded"}
       />
 
       {/* 3. Unified Tabbed Day Pulse Bento (Timeline · Focus Footprint · 7-Day Peek · Wins & Energy) */}
@@ -450,7 +595,7 @@ export default async function DashboardPage() {
         <DashboardActivityTabs
           dueSoonTasks={dueSoonTasks}
           recentSessions={sessions}
-          timezone={timezone}
+          timezone={workspace.profile.timezone}
           minValidFocusMinutes={workspace.settings.minValidFocusMinutes}
           locale={locale}
         />

@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { RetryButton } from "@/components/ui/retry-button";
+import { createDiagnosticReference, getSafeErrorMessage } from "@/lib/domain/load-error";
 import {
   ArrowRight,
   CalendarClock,
@@ -68,9 +70,11 @@ function isAuthError(error: unknown): boolean {
 function FocusLoadError({
   isVi,
   message,
+  reference,
 }: {
   isVi: boolean;
   message: string;
+  reference?: string | null;
 }) {
   return (
     <div className="mx-auto w-full max-w-[1280px] px-5 py-8 sm:px-8 sm:py-10">
@@ -83,14 +87,12 @@ function FocusLoadError({
             ? "Đã xảy ra lỗi khi tải phiên tập trung hôm nay. Vui lòng thử lại."
             : "An error occurred while loading today's focus sessions. Please try again."}
         </p>
-        <p className="mt-1 text-[11.5px] text-muted break-all">{message}</p>
+        <p className="mt-1 text-[11.5px] text-ink-soft">{message}</p>
+        {reference ? (
+          <p className="mt-1 text-[11.5px] text-muted">Reference: {reference}</p>
+        ) : null}
         <div className="mt-4">
-          <Link
-            href="/focus"
-            className={buttonVariants({ variant: "primary", size: "sm" })}
-          >
-            {isVi ? "Thử lại" : "Retry"}
-          </Link>
+          <RetryButton label={isVi ? "Thử lại" : "Retry"} />
         </div>
       </div>
     </div>
@@ -112,7 +114,7 @@ export default async function FocusPage({
     summary: Awaited<ReturnType<typeof getTodayFocusSummary>>;
     plan: Awaited<ReturnType<typeof getTodayPlan>>;
   } | null = null;
-  let coreError: string | null = null;
+  let coreErrorRaw: unknown = null;
 
   try {
     const [workspace, active, candidates, sessions, summary, plan] = await Promise.all([
@@ -126,17 +128,52 @@ export default async function FocusPage({
     core = { workspace, active, candidates, sessions, summary, plan };
   } catch (error) {
     if (isAuthError(error)) throw error;
-    coreError = error instanceof Error ? error.message : String(error);
+    coreErrorRaw = error;
+    try {
+      console.error(
+        JSON.stringify({
+          tag: "focusgate.focus.error",
+          route: "/focus",
+          step: "core",
+          category: "unexpected",
+          message: getSafeErrorMessage(error, "en"),
+          reference: createDiagnosticReference(error),
+        }),
+      );
+    } catch {
+      // ignore
+    }
   }
 
-  const v2Settings = await getV2Settings().catch(() => null);
-  const rankChallenges = await getRankChallengeOverview().catch(() => null);
-  const focusNotes = await listRecentFocusNotes(5).catch(() => []);
+  const v2Settings = await getV2Settings().catch((error) => {
+    try {
+      console.error(JSON.stringify({ tag: "focusgate.focus.error", route: "/focus", step: "getV2Settings", message: getSafeErrorMessage(error, "en") }));
+    } catch {}
+    return null;
+  });
+  const rankChallenges = await getRankChallengeOverview().catch((error) => {
+    try {
+      console.error(JSON.stringify({ tag: "focusgate.focus.error", route: "/focus", step: "getRankChallengeOverview", message: getSafeErrorMessage(error, "en") }));
+    } catch {}
+    return null;
+  });
+  const focusNotes = await listRecentFocusNotes(5).catch((error) => {
+    try {
+      console.error(JSON.stringify({ tag: "focusgate.focus.error", route: "/focus", step: "listRecentFocusNotes", message: getSafeErrorMessage(error, "en") }));
+    } catch {}
+    return [];
+  });
 
   const isVi = (v2Settings?.language ?? "en") === "vi";
 
-  if (coreError) {
-    return <FocusLoadError isVi={isVi} message={coreError} />;
+  if (coreErrorRaw) {
+    return (
+      <FocusLoadError
+        isVi={isVi}
+        message={getSafeErrorMessage(coreErrorRaw, isVi ? "vi" : "en")}
+        reference={createDiagnosticReference(coreErrorRaw)}
+      />
+    );
   }
 
   const { workspace, active, candidates, sessions, summary, plan } = core!;
