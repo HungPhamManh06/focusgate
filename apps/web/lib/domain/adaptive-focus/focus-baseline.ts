@@ -1,7 +1,28 @@
 import type { FocusHistorySession, FocusBaseline } from "./types";
 
+/**
+ * Minimum number of *valid completed* sessions before the baseline is
+ * considered sufficient for personalization. Kept at 5 per Phase 3.1.
+ */
 const MIN_HISTORY_SAMPLES = 5;
 
+/**
+ * Compute a deterministic focus baseline from authenticated history.
+ *
+ * Eligibility for the completed-duration baseline:
+ *   - status === "completed"
+ *   - isValid === true
+ * Running, paused, cancelled and invalid sessions are excluded from the
+ * duration baseline. They remain available to callers that need them but are
+ * not counted here.
+ *
+ * Duration preference:
+ *   - Prefer server-validated `activeSeconds` (active focus only, paused time
+ *     excluded). Converted to minutes.
+ *   - Legacy fallback: when `activeSeconds` is 0/missing, fall back to
+ *     `actualMinutes`. This only happens for legacy rows; it is documented and
+ *     covered by tests. Paused time is never treated as active time.
+ */
 export function computeFocusBaseline(
   sessions: readonly FocusHistorySession[],
 ): FocusBaseline {
@@ -14,9 +35,11 @@ export function computeFocusBaseline(
       sampleSize: 0,
       sufficient: false,
       medianActiveMinutes: null,
-      completionRate: null,
+      validSessionRate: completed.length > 0 ? 0 : null,
+      completionRate: completed.length > 0 ? 0 : null,
       pauseRate: null,
       interruptionRate: null,
+      avgInterruptionsPerSession: null,
     };
   }
 
@@ -29,24 +52,37 @@ export function computeFocusBaseline(
     .sort((a, b) => a - b);
   const medianActiveMinutes = median(activeMinutes);
 
-  const completionRate =
+  // validSessionRate: valid completed / completed (a valid-session ratio).
+  const validSessionRate =
     completed.length > 0 ? valid.length / completed.length : null;
-  const pausedSessions = valid.filter((session) => (session.pausedSeconds ?? 0) > 0).length;
+
+  const pausedSessions = valid.filter(
+    (session) => (session.pausedSeconds ?? 0) > 0,
+  ).length;
   const pauseRate = sampleSize > 0 ? pausedSessions / sampleSize : null;
+
+  const sessionsWithInterruptions = valid.filter(
+    (session) => Math.max(0, session.interruptionCount) > 0,
+  ).length;
+  const interruptionRate =
+    sampleSize > 0 ? sessionsWithInterruptions / sampleSize : null;
+
   const totalInterruptions = valid.reduce(
     (sum, session) => sum + Math.max(0, session.interruptionCount),
     0,
   );
-  const interruptionRate =
+  const avgInterruptionsPerSession =
     sampleSize > 0 ? totalInterruptions / sampleSize : null;
 
   return {
     sampleSize,
     sufficient: sampleSize >= MIN_HISTORY_SAMPLES,
     medianActiveMinutes,
-    completionRate,
+    validSessionRate,
+    completionRate: validSessionRate,
     pauseRate,
     interruptionRate,
+    avgInterruptionsPerSession,
   };
 }
 

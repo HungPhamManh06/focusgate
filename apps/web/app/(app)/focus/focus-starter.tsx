@@ -3,10 +3,12 @@
 import { AlertTriangle, Loader2, Play } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { startFocusAction } from "@/lib/actions/focus";
+import { getTodayEnergyAction } from "@/lib/actions/energy";
 import type { FocusCandidate } from "@/lib/data/focus";
 import type { FocusSession } from "@/lib/data/types";
 import { formatMinutes } from "@/lib/data/format";
 import { recommendFocusPlan } from "@/lib/domain/adaptive-focus/recommendation-engine";
+import { translateReasonCode } from "@/lib/domain/adaptive-focus/reason-codes";
 import type { FocusHistorySession } from "@/lib/domain/adaptive-focus/types";
 import type { FocusMode } from "@/lib/data/types";
 import { evaluateFocusStarterOptions } from "@/lib/domain/focus-timer-state";
@@ -25,12 +27,14 @@ export function FocusStarter({
   initialTaskId = null,
   fromMoodRecovery = false,
   todaySessions = [],
+  adaptiveHistory = [],
 }: {
   candidates: FocusCandidate[];
   minValidMinutes: number;
   initialTaskId?: string | null;
   fromMoodRecovery?: boolean;
   todaySessions?: FocusSession[];
+  adaptiveHistory?: FocusHistorySession[];
 }) {
   const isVi = useLocale() === "vi";
   const starterConfig = useMemo(
@@ -58,32 +62,27 @@ export function FocusStarter({
   const [pending, startTransition] = useTransition();
   const toast = useToast();
   const [energy, setEnergy] = useState<"high" | "medium" | "low" | "unknown">("unknown");
+  const [dismissed, setDismissed] = useState(false);
 
   useEffect(() => {
-    const now = new Date();
-    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    try {
-      const saved = window.localStorage.getItem(`focusgate:energy:${todayKey}`);
-      if (saved === "high" || saved === "medium" || saved === "low") setEnergy(saved);
-    } catch {
-      // ignore
-    }
+    void getTodayEnergyAction().then((res) => {
+      if (res.energyLevel) setEnergy(res.energyLevel);
+    }).catch(() => {
+      // fall back to local cache
+      const now = new Date();
+      const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      try {
+        const saved = window.localStorage.getItem(`focusgate:energy:${todayKey}`);
+        if (saved === "high" || saved === "medium" || saved === "low") setEnergy(saved);
+      } catch {
+        // ignore
+      }
+    });
   }, []);
 
   const historyForRecommendation = useMemo(
-    () =>
-      todaySessions.map((session) => ({
-        status: session.status as "completed" | "running" | "paused" | "cancelled",
-        sessionType: session.sessionType,
-        startedAt: session.startedAt,
-        plannedMinutes: session.plannedMinutes,
-        actualMinutes: session.actualMinutes,
-        activeSeconds: session.activeSeconds,
-        pausedSeconds: session.pausedSeconds ?? 0,
-        interruptionCount: session.interruptionCount ?? 0,
-        isValid: session.isValid,
-      })),
-    [todaySessions],
+    () => adaptiveHistory,
+    [adaptiveHistory],
   );
 
   const recommendation = useMemo(
@@ -200,19 +199,45 @@ export function FocusStarter({
 
   return (
     <>
-      {recommendation.durationMinutes > 0 ? (
+      {!dismissed && recommendation.durationMinutes > 0 ? (
         <div className="surface-card mb-4">
           <div className="border-b border-line px-5 py-4 sm:px-7">
             <p className="label-xs text-muted">{isVi ? "Gợi ý thích ứng" : "Adaptive suggestion"}</p>
+            <p className="mt-1 text-[13px] font-semibold text-ink">
+              {recommendation.taskId
+                ? candidates.find((c) => c.id === recommendation.taskId)?.title ??
+                  (isVi ? "Tập trung tự do" : "Free focus")
+                : isVi
+                  ? "Tập trung tự do"
+                  : "Free focus"}
+            </p>
             <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
               {isVi
                 ? `Năng lượng: ${energy}. Gợi ý ${recommendation.durationMinutes} phút.`
                 : `Energy: ${energy}. Suggested ${recommendation.durationMinutes} minutes.`}
             </p>
+            <p className="mt-1 text-[11px] text-muted">
+              {recommendation.reasonCodes
+                .map((code) => translateReasonCode(code, isVi ? "vi" : "en"))
+                .join(" · ")}
+            </p>
+            <p className="mt-1 text-[11px] text-muted">
+              {isVi ? "Độ tin cậy:" : "Confidence:"} {recommendation.confidence} ·{" "}
+              {recommendation.usesPersonalHistory
+                ? isVi
+                  ? "Cá nhân hoá từ lịch sử"
+                  : "Personalized from history"
+                : isVi
+                  ? "Dùng quy tắc mặc định"
+                  : "Using default rules"}
+            </p>
           </div>
-          <div className="px-5 py-4 sm:px-7">
+          <div className="flex flex-wrap items-center gap-2 px-5 py-4 sm:px-7">
             <Button onClick={applyRecommendation} variant="outline" size="sm">
               {isVi ? "Áp dụng gợi ý" : "Apply suggestion"}
+            </Button>
+            <Button onClick={() => setDismissed(true)} variant="ghost" size="sm">
+              {isVi ? "Bỏ qua" : "Dismiss"}
             </Button>
           </div>
         </div>

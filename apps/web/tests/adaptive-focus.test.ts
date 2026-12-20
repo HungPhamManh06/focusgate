@@ -11,6 +11,9 @@ function candidate(overrides: Partial<FocusCandidate> = {}): FocusCandidate {
     kind: "must_do",
     requiredFocusMinutes: 25,
     inTodayPlan: true,
+    priority: "medium",
+    dueDate: null,
+    status: "todo",
     ...overrides,
   };
 }

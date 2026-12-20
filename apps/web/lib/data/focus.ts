@@ -21,12 +21,17 @@ import { validateAnyShortFocusPlannedMinutes } from "@/lib/domain/momentum-syste
 import { toIso } from "./format";
 import type { FocusMode, FocusSession } from "./types";
 
+export type TaskPriority = "low" | "medium" | "high" | "urgent";
+
 export interface FocusCandidate {
   id: string;
   title: string;
   kind: "must_do" | "should_do" | "bonus";
   requiredFocusMinutes: number;
   inTodayPlan: boolean;
+  priority: TaskPriority;
+  dueDate: string | null;
+  status: "todo" | "in_progress" | "done" | "cancelled";
 }
 
 export interface FocusSummary extends FocusDailySummary {}
@@ -125,6 +130,101 @@ export async function getActiveSession(request?: Request): Promise<FocusSession 
       [LOCAL_USER_ID],
     );
     return result.rows[0] ? mapSession(result.rows[0]) : null;
+  });
+}
+
+export interface AdaptiveFocusHistoryEntry {
+  sessionId: string;
+  status: FocusSession["status"];
+  sessionType: string;
+  startedAt: string;
+  endedAt: string | null;
+  plannedMinutes: number;
+  actualMinutes: number;
+  activeSeconds: number;
+  pausedSeconds: number;
+  interruptionCount: number;
+  isValid: boolean;
+}
+
+export async function getAdaptiveFocusHistory(input?: {
+  days?: number;
+}): Promise<AdaptiveFocusHistoryEntry[]> {
+  const days = Math.max(1, Math.min(90, input?.days ?? 30));
+  const cutoffIso = new Date(Date.now() - days * 24 * 3600_000).toISOString();
+  const ctx = await getSupabaseContext();
+  if (ctx) {
+    const rows = unwrapSupabase(
+      await ctx.supabase
+        .from("focus_sessions")
+        .select(
+          "id, status, session_type, planned_minutes, actual_minutes, active_seconds, paused_seconds, interruption_count, is_valid, started_at, ended_at",
+        )
+        .eq("user_id", ctx.userId)
+        .gte("started_at", cutoffIso)
+        .order("started_at", { ascending: false }),
+    ) as Array<{
+      id: string;
+      status: FocusSession["status"];
+      session_type: string | null;
+      planned_minutes: number;
+      actual_minutes: number;
+      active_seconds: number | null;
+      paused_seconds: number | null;
+      interruption_count: number | null;
+      is_valid: boolean;
+      started_at: string;
+      ended_at: string | null;
+    }>;
+    return rows.map((row) => ({
+      sessionId: row.id,
+      status: row.status,
+      sessionType: sanitizeFocusSessionType(row.session_type),
+      startedAt: toIso(row.started_at) ?? new Date().toISOString(),
+      endedAt: toIso(row.ended_at),
+      plannedMinutes: row.planned_minutes,
+      actualMinutes: row.actual_minutes,
+      activeSeconds: Math.max(0, row.active_seconds ?? 0),
+      pausedSeconds: Math.max(0, row.paused_seconds ?? 0),
+      interruptionCount: Math.max(0, row.interruption_count ?? 0),
+      isValid: row.is_valid,
+    }));
+  }
+
+  return withUser(async (db) => {
+    const result = await db.query<{
+      id: string;
+      status: FocusSession["status"];
+      session_type: string | null;
+      planned_minutes: number;
+      actual_minutes: number;
+      active_seconds: number | null;
+      paused_seconds: number | null;
+      interruption_count: number | null;
+      is_valid: boolean;
+      started_at: string | Date;
+      ended_at: string | Date | null;
+    }>(
+      `select id, status, session_type, planned_minutes, actual_minutes, active_seconds,
+              paused_seconds, interruption_count, is_valid, started_at, ended_at
+       from public.focus_sessions
+       where user_id = $1 and started_at >= now() - ($2 || ' days')::interval
+       order by started_at desc`,
+      [LOCAL_USER_ID, String(days)],
+    );
+    return result.rows.map((row) => ({
+      sessionId: row.id,
+      status: row.status,
+      sessionType: sanitizeFocusSessionType(row.session_type),
+      startedAt: toIso(row.started_at) ?? new Date().toISOString(),
+      endedAt: toIso(row.ended_at),
+      plannedMinutes: row.planned_minutes,
+      actualMinutes: row.actual_minutes,
+      activeSeconds: Math.max(0, row.active_seconds ?? 0),
+      pausedSeconds: Math.max(0, row.paused_seconds ?? 0),
+      interruptionCount: Math.max(0, row.interruption_count ?? 0),
+      isValid: row.is_valid,
+    }));
   });
 }
 
@@ -278,7 +378,7 @@ export async function getFocusCandidates(): Promise<FocusCandidate[]> {
     const [taskRes, todayPlanRes] = await Promise.all([
       ctx.supabase
         .from("tasks")
-        .select("id, title, kind, priority, required_focus_minutes, created_at")
+        .select("id, title, kind, priority, required_focus_minutes, due_date, status, created_at")
         .eq("user_id", ctx.userId)
         .in("status", ["todo", "in_progress"]),
       ctx.supabase
@@ -293,6 +393,8 @@ export async function getFocusCandidates(): Promise<FocusCandidate[]> {
       kind: FocusCandidate["kind"];
       priority: string;
       required_focus_minutes: number;
+      due_date: string | null;
+      status: string;
       created_at: string;
     }>;
     const todayPlanRows = unwrapSupabase(todayPlanRes) as Array<{ task_id: string }>;
@@ -305,6 +407,9 @@ export async function getFocusCandidates(): Promise<FocusCandidate[]> {
         kind: row.kind,
         requiredFocusMinutes: row.required_focus_minutes,
         inTodayPlan: todayTaskIds.has(row.id),
+        priority: (PRIORITY_ORDER[row.priority] !== undefined ? row.priority : "medium") as FocusCandidate["priority"],
+        dueDate: row.due_date,
+        status: (row.status === "in_progress" ? "in_progress" : "todo") as FocusCandidate["status"],
         _priority: PRIORITY_ORDER[row.priority] ?? 3,
         _createdAt: row.created_at,
       }))
@@ -314,24 +419,29 @@ export async function getFocusCandidates(): Promise<FocusCandidate[]> {
         return b._createdAt.localeCompare(a._createdAt);
       })
       .slice(0, 30)
-      .map(({ id, title, kind, requiredFocusMinutes, inTodayPlan }) => ({
+      .map(({ id, title, kind, requiredFocusMinutes, inTodayPlan, priority, dueDate, status }) => ({
         id,
         title,
         kind,
         requiredFocusMinutes,
         inTodayPlan,
+        priority,
+        dueDate,
+        status,
       }));
   }
 
   return withUser(async (db) => {
-    const result = await db.query<{
+        const result = await db.query<{
       id: string;
       title: string;
       kind: FocusCandidate["kind"];
+      priority: string;
       required_focus_minutes: number;
+      due_date: string | null;
+      status: string;
       in_today_plan: boolean;
-    }>(
-      `select t.id, t.title, t.kind, t.required_focus_minutes,
+    }>(`select t.id, t.title, t.kind, t.priority, t.required_focus_minutes, t.due_date, t.status,
               exists (
                 select 1
                 from public.daily_plan_tasks pt
@@ -355,6 +465,9 @@ export async function getFocusCandidates(): Promise<FocusCandidate[]> {
       kind: row.kind,
       requiredFocusMinutes: row.required_focus_minutes,
       inTodayPlan: row.in_today_plan,
+      priority: row.priority as FocusCandidate["priority"],
+      dueDate: row.due_date ? new Date(row.due_date).toISOString() : null,
+      status: row.status as FocusCandidate["status"],
     }));
   });
 }

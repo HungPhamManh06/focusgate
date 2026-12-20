@@ -9,6 +9,7 @@ import { claimActivityCoinsOnServer } from "@/lib/domain/coin-wallet-client";
 import { loadGameLoopState, saveGameLoopState } from "@/lib/domain/game-loop-engine";
 import { playTaskTickSfx } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
+import { getTodayEnergyAction, setTodayEnergyAction } from "@/lib/actions/energy";
 
 type EnergyLevel = "high" | "medium" | "low";
 
@@ -22,11 +23,10 @@ export function EnergyCheckinPill() {
   const todayKey = `focusgate:energy:${todayIso}`;
   const [energy, setEnergy] = useState<EnergyLevel | null>(null);
   const [history, setHistory] = useState<Array<{ date: string; score: number }>>([]);
+  const [hasCheckedIn, setHasCheckedIn] = useState(false);
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem(todayKey) as EnergyLevel | null;
-      if (saved === "high" || saved === "medium" || saved === "low") setEnergy(saved);
       const raw = JSON.parse(window.localStorage.getItem(HISTORY_KEY) || "[]") as Array<{
         date: string;
         score: number;
@@ -35,11 +35,27 @@ export function EnergyCheckinPill() {
     } catch {
       // ignore
     }
+    // Server is authoritative for today's check-in.
+    void getTodayEnergyAction().then((res) => {
+      if (res.energyLevel) {
+        setEnergy(res.energyLevel);
+        setHasCheckedIn(true);
+        try {
+          window.localStorage.setItem(todayKey, res.energyLevel);
+        } catch {
+          // ignore
+        }
+      } else {
+        setEnergy(null);
+        setHasCheckedIn(false);
+      }
+    });
   }, [todayKey]);
 
   function pick(next: EnergyLevel) {
-    const isFirstCheckinToday = energy === null;
+    const isFirstCheckinToday = !hasCheckedIn && energy === null;
     setEnergy(next);
+    setHasCheckedIn(true);
     const score = next === "high" ? 3 : next === "medium" ? 2 : 1;
     setHistory((prev) => {
       const updated = [...prev.filter((p) => p.date !== todayIso), { date: todayIso, score }].slice(-7);
@@ -51,6 +67,8 @@ export function EnergyCheckinPill() {
       }
       return updated;
     });
+    void setTodayEnergyAction({ energyLevel: next });
+
     if (isFirstCheckinToday) {
       playTaskTickSfx();
       const gl = loadGameLoopState(todayIso);

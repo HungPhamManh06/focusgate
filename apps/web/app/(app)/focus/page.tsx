@@ -27,6 +27,7 @@ import { formatMinutes, formatTime } from "@/lib/data/format";
 import { formatFocusDuration } from "@/lib/domain/focus-tracking";
 import {
   getActiveSession,
+  getAdaptiveFocusHistory,
   getFocusCandidates,
   getTodayFocusSummary,
   getTodaySessions,
@@ -110,21 +111,23 @@ export default async function FocusPage({
     active: Awaited<ReturnType<typeof getActiveSession>>;
     candidates: Awaited<ReturnType<typeof getFocusCandidates>>;
     sessions: Awaited<ReturnType<typeof getTodaySessions>>;
+    adaptiveHistory: Awaited<ReturnType<typeof getAdaptiveFocusHistory>>;
     summary: Awaited<ReturnType<typeof getTodayFocusSummary>>;
     plan: Awaited<ReturnType<typeof getTodayPlan>>;
   } | null = null;
   let coreErrorRaw: unknown = null;
 
   try {
-    const [workspace, active, candidates, sessions, summary, plan] = await Promise.all([
+    const [workspace, active, candidates, sessions, adaptiveHistory, summary, plan] = await Promise.all([
       getWorkspace(),
       getActiveSession(),
       getFocusCandidates(),
       getTodaySessions(10),
+      getAdaptiveFocusHistory({ days: 30 }),
       getTodayFocusSummary(),
       getTodayPlan(),
     ]);
-    core = { workspace, active, candidates, sessions, summary, plan };
+    core = { workspace, active, candidates, sessions, adaptiveHistory, summary, plan };
   } catch (error) {
     if (isAuthError(error)) throw error;
     coreErrorRaw = error;
@@ -169,7 +172,7 @@ export default async function FocusPage({
     );
   }
 
-  const { workspace, active, candidates, sessions, summary, plan } = core!;
+  const { workspace, active, candidates, sessions, adaptiveHistory, summary, plan } = core!;
   const { timezone } = workspace.profile;
   const initialTaskId = resolveInitialFocusTaskId(candidates, params.taskId ?? null);
   const readyToComplete = active ? [] : findReadyToCompletePlanTasks(plan);
@@ -417,6 +420,18 @@ export default async function FocusPage({
                 initialTaskId={initialTaskId}
                 fromMoodRecovery={params.from === "mood-recovery"}
                 todaySessions={sessions}
+                adaptiveHistory={adaptiveHistory.map((entry) => ({
+                  sessionId: entry.sessionId,
+                  status: entry.status as "completed" | "running" | "paused" | "cancelled",
+                  sessionType: entry.sessionType,
+                  startedAt: entry.startedAt,
+                  plannedMinutes: entry.plannedMinutes,
+                  actualMinutes: entry.actualMinutes,
+                  activeSeconds: entry.activeSeconds,
+                  pausedSeconds: entry.pausedSeconds,
+                  interruptionCount: entry.interruptionCount,
+                  isValid: entry.isValid,
+                }))}
               />
             </>
           )}

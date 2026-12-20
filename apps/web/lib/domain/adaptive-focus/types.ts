@@ -5,6 +5,7 @@ export type ConfidenceLevel = "low" | "medium" | "high";
 export type ActiveSessionState = "none" | "running" | "paused" | "unknown";
 
 export interface FocusHistorySession {
+  sessionId?: string;
   status: "completed" | "running" | "paused" | "cancelled";
   sessionType: string;
   startedAt: string;
@@ -20,9 +21,13 @@ export interface FocusBaseline {
   sampleSize: number;
   sufficient: boolean;
   medianActiveMinutes: number | null;
+  /** valid completed sessions / completed sessions (a valid-session ratio). */
+  validSessionRate: number | null;
+  /** @deprecated alias of validSessionRate, kept for backwards compatibility. */
   completionRate: number | null;
   pauseRate: number | null;
   interruptionRate: number | null;
+  avgInterruptionsPerSession: number | null;
 }
 
 export interface AdaptiveFocusRecommendation {
