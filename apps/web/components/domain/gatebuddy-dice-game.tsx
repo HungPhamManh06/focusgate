@@ -338,6 +338,7 @@ export function GateBuddyDiceGame({
   const pendingEscrowRef = useRef<number | null>(null);
   const [coinDelta, setCoinDelta] = useState<{ amount: number; key: number } | null>(null);
   const [autoAdvanceSec, setAutoAdvanceSec] = useState(0);
+  const postBetDeadlineRef = useRef<number | null>(null);
   const [topupText, setTopupText] = useState("1000");
   const [toppingUp, setToppingUp] = useState(false);
 
@@ -498,12 +499,16 @@ export function GateBuddyDiceGame({
     return () => window.clearTimeout(id);
   }, [phase, countdown]);
 
-  // Fallback: if pointer events are lost while revealing, open the bowl automatically.
+  // Fallback: open the bowl automatically before the post-bet window ends.
   useEffect(() => {
     if (phase !== "revealing") return;
+    const deadline = postBetDeadlineRef.current;
+    const delay = deadline
+      ? Math.max(0, deadline - Date.now() - 2_000)
+      : 10_000;
     const id = window.setTimeout(() => {
       finalizeReveal(bowlOffsetRef.current);
-    }, 10_000);
+    }, delay);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
@@ -527,6 +532,7 @@ export function GateBuddyDiceGame({
       if (selectedSide && canBet) {
         void handleGuess(selectedSide);
       } else {
+        postBetDeadlineRef.current = Date.now() + 15_000;
         setResult(null);
         setPhase("result");
       }
@@ -537,19 +543,27 @@ export function GateBuddyDiceGame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, countdown, selectedSide, canBet]);
 
-  // Auto-advance to the next round 15 seconds after a result is shown.
+  // Auto-advance to the next round when the 15-second post-bet window ends.
   useEffect(() => {
     if (phase !== "result") {
       setAutoAdvanceSec(0);
       return;
     }
-    setAutoAdvanceSec(15);
-    const tickId = window.setInterval(() => {
-      setAutoAdvanceSec((sec) => (sec > 0 ? sec - 1 : 0));
-    }, 1000);
+    if (postBetDeadlineRef.current === null) {
+      postBetDeadlineRef.current = Date.now() + 15_000;
+    }
+    const deadline = postBetDeadlineRef.current;
+    const updateRemaining = () => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setAutoAdvanceSec(remaining);
+      return remaining;
+    };
+    updateRemaining();
+    const tickId = window.setInterval(updateRemaining, 1000);
+    const delay = Math.max(0, deadline - Date.now());
     const id = window.setTimeout(() => {
       startRound();
-    }, 15000);
+    }, delay);
     return () => {
       window.clearInterval(tickId);
       window.clearTimeout(id);
@@ -569,6 +583,7 @@ export function GateBuddyDiceGame({
     pendingServerBalanceRef.current = null;
     pendingEscrowRef.current = null;
     hasRevealedRef.current = false;
+    postBetDeadlineRef.current = null;
     dragOriginRef.current = null;
     setIsDraggingBowl(false);
     setIsFlingingBowl(false);
@@ -679,6 +694,7 @@ export function GateBuddyDiceGame({
     updateBowl({ x: 0, y: 0 });
     setSelectedSide(side);
     setResult(null);
+    postBetDeadlineRef.current = Date.now() + 15_000;
     setPhase("revealing");
     if (soundEnabled) playTabSwitchSfx();
   }
