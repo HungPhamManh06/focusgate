@@ -23,11 +23,13 @@ export function DayTimelineRibbon({
   busyEvents,
   activeSession,
   locale = "en",
+  activeSessionStatus = "empty",
 }: {
   schedules: PlanScheduleItem[];
   busyEvents: CalendarBusyEvent[];
   activeSession: FocusSession | null;
   locale?: "en" | "vi";
+  activeSessionStatus?: "loaded" | "empty" | "error";
 }) {
   const isVi = locale === "vi";
   const [nowPct, setNowPct] = useState<number>(0);
@@ -50,6 +52,11 @@ export function DayTimelineRibbon({
 
   return (
     <div className="space-y-3">
+      {activeSessionStatus === "error" ? (
+        <div className="rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-[12.5px] text-ink-soft">
+          {isVi ? "Không thể xác minh phiên tập trung đang hoạt động." : "Could not verify the active focus session."}
+        </div>
+      ) : null}
       {/* Live Active Focus Banner (synced across Web & Android) */}
       {activeSession && (
         <Link

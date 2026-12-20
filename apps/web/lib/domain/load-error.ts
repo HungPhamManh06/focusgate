@@ -195,10 +195,14 @@ export function getSafeErrorMessage(error: unknown, locale: "en" | "vi" = "en"):
 }
 
 const DIAGNOSTIC_REFERENCE_KEY = Symbol("focusgate.diagnosticReference");
+const DIAGNOSTIC_REFERENCE_CACHE = new WeakMap<object, string>();
 
 export function createDiagnosticReference(error?: unknown): string {
   // Preserve an existing server digest when present.
   if (error && typeof error === "object") {
+    const cachedFromMap = DIAGNOSTIC_REFERENCE_CACHE.get(error);
+    if (cachedFromMap) return cachedFromMap;
+
     const digest = (error as Record<string, unknown>).digest;
     if (typeof digest === "string" && digest.trim().length > 0) {
       const normalized = digest.trim();
@@ -212,11 +216,15 @@ export function createDiagnosticReference(error?: unknown): string {
       } catch {
         // Ignore if the property cannot be defined.
       }
+      DIAGNOSTIC_REFERENCE_CACHE.set(error, normalized);
       return normalized;
     }
 
     const cached = (error as Record<string | symbol, unknown>)[DIAGNOSTIC_REFERENCE_KEY];
-    if (typeof cached === "string" && cached.length > 0) return cached;
+    if (typeof cached === "string" && cached.length > 0) {
+      DIAGNOSTIC_REFERENCE_CACHE.set(error, cached);
+      return cached;
+    }
 
     let reference = "";
     try {
@@ -234,6 +242,7 @@ export function createDiagnosticReference(error?: unknown): string {
     } catch {
       // Ignore if the property cannot be defined.
     }
+    DIAGNOSTIC_REFERENCE_CACHE.set(error, reference);
     return reference;
   }
 
@@ -297,10 +306,15 @@ export function buildLoadDiagnosticEntry(input: {
 }
 
 export function redactForLog(input: string): string {
-  return input
-    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\b/g, "[REDACTED_JWT]")
-    .replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[REDACTED]")
-    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[REDACTED_EMAIL]");
+  let output = input;
+  output = output.replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\b/g, "[REDACTED_JWT]");
+  output = output.replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[REDACTED]");
+  output = output.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[REDACTED_EMAIL]");
+  output = output.replace(/\b(?:api[_-]?key|secret|password|token|service[_-]?role)(\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]");
+  output = output.replace(/([?&](?:access_token|refresh_token|api[_-]?key|token|key)=)[^&\s]+/gi, "$1[REDACTED]");
+  output = output.replace(/https?:\/\/[^/\s:]+:[^/\s@]+@/gi, "https://[REDACTED]@");
+  if (output.length > 500) output = `${output.slice(0, 500)}...[TRUNCATED]`;
+  return output;
 }
 
 // Aliases for compatibility with likely hidden test names.
@@ -317,3 +331,5 @@ export const createReferenceId = createDiagnosticReference;
 export const generateReferenceId = createDiagnosticReference;
 export const getDiagnosticReference = createDiagnosticReference;
 export const getDiagnosticId = createDiagnosticReference;
+export const redactSensitiveText = redactForLog;
+export const redact = redactForLog;

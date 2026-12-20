@@ -140,6 +140,7 @@ export default async function DashboardPage() {
     getWallet()
       .then((value) => ({ ok: true as const, value }))
       .catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "getWallet", error);
         unavailable.push("wallet");
         return { ok: false as const, error };
@@ -147,6 +148,7 @@ export default async function DashboardPage() {
     getUpcomingTasks(5)
       .then((value) => ({ ok: true as const, value }))
       .catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "getUpcomingTasks", error);
         unavailable.push("upcoming");
         return { ok: false as const, error };
@@ -154,6 +156,7 @@ export default async function DashboardPage() {
     getRecentSessions(5)
       .then((value) => ({ ok: true as const, value }))
       .catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "getRecentSessions", error);
         unavailable.push("sessions");
         return { ok: false as const, error };
@@ -161,6 +164,7 @@ export default async function DashboardPage() {
     getTaskCounts()
       .then((value) => ({ ok: true as const, value }))
       .catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "getTaskCounts", error);
         unavailable.push("counts");
         return { ok: false as const, error };
@@ -168,12 +172,14 @@ export default async function DashboardPage() {
     getV2Settings()
       .then((value) => ({ ok: true as const, value }))
       .catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "getV2Settings", error);
         return { ok: false as const, error };
       }),
     getStalledTasks()
       .then((value) => ({ ok: true as const, value }))
       .catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "getStalledTasks", error);
         unavailable.push("stalled");
         return { ok: false as const, error };
@@ -181,11 +187,15 @@ export default async function DashboardPage() {
     listTasks({ view: "open" })
       .then((value) => ({ ok: true as const, value }))
       .catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "listTasks", error);
         unavailable.push("openTasks");
         return { ok: false as const, error };
       }),
-  ]);
+    ]).catch((error) => {
+    if (classifyLoadError(error).category === "authentication") throw error;
+    throw error;
+  });
 
   const [walletR, upcomingR, sessionsR, countsR, v2R, stalledR, openTasksR] = recoverable;
 
@@ -227,36 +237,46 @@ export default async function DashboardPage() {
   // Optional decoration and widgets.
   const [nextMove, schedules, busyEvents, weeklyStats, weeklyHealth, rankOverview, rankChallenges] =
     await Promise.all([
-      getNextMoveCandidate(plan)
+            getNextMoveCandidate(plan)
         .catch((error) => {
+          if (classifyLoadError(error).category === "authentication") throw error;
           logLoadError("/", "getNextMoveCandidate", error);
           return null;
         }),
       listPlanSchedules(plan?.id ?? null).catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "listPlanSchedules", error);
         return [];
       }),
       fetchTodayCalendarEvents(v2Settings?.calendarIcsUrl, todayIso(workspace.profile.timezone)).catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "fetchTodayCalendarEvents", error);
         return [];
       }),
       getStatistics(7, v2Settings?.language ?? "en").catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "getStatistics", error);
         return null;
       }),
       getHealthSummary(7, workspace.profile.timezone).catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "getHealthSummary", error);
         return null;
       }),
       getRankOverview().catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "getRankOverview", error);
         return null;
       }),
       getRankChallengeOverview().catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
         logLoadError("/", "getRankChallengeOverview", error);
         return null;
       }),
-    ]);
+    ]).catch((error) => {
+      if (classifyLoadError(error).category === "authentication") throw error;
+      throw error;
+    });
 
   const coachInsights = weeklyStats
     ? generateWeeklyCoachInsights({
@@ -354,11 +374,12 @@ export default async function DashboardPage() {
               todayIso={todayIso(workspace.profile.timezone)}
               remainingTasks={clutchTasks}
               source="dashboard"
+              tasksAvailable={!openTasksLoadFailed}
             />
             <EveningWrapupTrigger
               focusMinutes={focus.minutes}
               completedCount={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length}
-              earnedMinutes={wallet?.availableMinutes ?? 0}
+              earnedMinutes={walletLoadFailed ? null : (wallet?.availableMinutes ?? 0)}
               remainingTasks={(plan?.tasks ?? []).filter((t) => !t.completedAt)}
             />
             <DashboardBentoCustomizer />
@@ -492,6 +513,7 @@ export default async function DashboardPage() {
           todayIso={todayIso(workspace.profile.timezone)}
           remainingTasks={clutchTasks}
           source="dashboard_card"
+          tasksAvailable={!openTasksLoadFailed}
         />
       </div>
 
@@ -505,6 +527,7 @@ export default async function DashboardPage() {
       ) : null}
       <GettingStartedStrip
         hasTasks={counts ? counts.total > 0 : false}
+        tasksAvailable={!countsLoadFailed}
         hasPlan={Boolean(plan)}
         hasSessions={sessions.length > 0 || focus.seconds > 0}
       />
@@ -541,6 +564,7 @@ export default async function DashboardPage() {
             hasPlan={Boolean(plan)}
             totalTasksCount={counts?.total ?? 0}
             completedTasksCount={counts?.completed ?? 0}
+            countsAvailable={!countsLoadFailed}
             timezone={workspace.profile.timezone}
             locale={locale}
           />
@@ -563,6 +587,7 @@ export default async function DashboardPage() {
               schedules={schedules}
               busyEvents={busyEvents}
               activeSession={activeSession}
+              activeSessionStatus={activeSessionState.status}
               locale={locale}
             />
           </div>

@@ -11,10 +11,12 @@ export function GettingStartedStrip({
   hasTasks,
   hasSessions,
   hasPlan,
+  tasksAvailable = true,
 }: {
   hasTasks: boolean;
   hasSessions: boolean;
   hasPlan: boolean;
+  tasksAvailable?: boolean;
 }) {
   const isVi = useLocale() === "vi";
   const [dismissed, setDismissed] = useState(true);
@@ -27,6 +29,7 @@ export function GettingStartedStrip({
     }
   }, []);
 
+  if (!tasksAvailable) return null;
   if (dismissed || (hasTasks && hasSessions && hasPlan)) return null;
 
   const steps = [

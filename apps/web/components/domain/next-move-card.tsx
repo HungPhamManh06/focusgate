@@ -48,6 +48,7 @@ export function NextMoveCard({
   completedTasksCount,
   timezone,
   locale = "en",
+  countsAvailable = true,
 }: {
   suggestion: NextMoveSuggestion | null;
   hasPlan: boolean;
@@ -55,9 +56,27 @@ export function NextMoveCard({
   completedTasksCount: number;
   timezone: string;
   locale?: "en" | "vi";
+  countsAvailable?: boolean;
 }) {
   const isVi = locale === "vi";
   if (!suggestion) {
+    if (!countsAvailable) {
+      return (
+        <Card className="spotlight-card relative overflow-hidden border-l-[3px] border-l-accent shadow-card">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Compass className="size-4 text-accent" strokeWidth={1.8} />
+              <CardTitle>{isVi ? "Bước tiếp theo" : "Your next move"}</CardTitle>
+            </div>
+          </CardHeader>
+          <CardContent className="pt-4">
+            <p className="text-[13px] text-ink-soft">
+              {isVi ? "Dữ liệu nhiệm vụ hiện không khả dụng." : "Task data is currently unavailable."}
+            </p>
+          </CardContent>
+        </Card>
+      );
+    }
     const noTasksCreatedYet = totalTasksCount === 0 && completedTasksCount === 0 && !hasPlan;
 
     return (

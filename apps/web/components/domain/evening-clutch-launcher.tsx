@@ -30,12 +30,14 @@ export function EveningClutchLauncher({
   variant = "pill",
   contextTaskId = null,
   source,
+  tasksAvailable = true,
 }: {
   todayIso: string;
   remainingTasks: ClutchTaskCandidate[];
   variant?: "pill" | "card";
   contextTaskId?: string | null;
   source?: MoodRecoverySource;
+  tasksAvailable?: boolean;
 }) {
   const isVi = useLocale() === "vi";
   const [buffActive, setBuffActive] = useState(false);
@@ -113,20 +115,24 @@ export function EveningClutchLauncher({
           <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                open(true, source ?? "dashboard_card")
-              }
-              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-cyan-500 px-4 py-2.5 text-[12.5px] font-extrabold text-white shadow-[0_8px_22px_-10px_rgba(139,92,246,.9)] transition-transform hover:scale-[1.02] active:scale-95"
+              disabled={!tasksAvailable}
+              onClick={() => {
+                if (!tasksAvailable) return;
+                open(true, source ?? "dashboard_card");
+              }}
+              className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-cyan-500 px-4 py-2.5 text-[12.5px] font-extrabold text-white shadow-[0_8px_22px_-10px_rgba(139,92,246,.9)] transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50"
             >
               <Play className="size-3.5 fill-current" />
               {isVi ? "Restart" : "Restart"}
             </button>
             <button
               type="button"
-              onClick={() =>
-                open(false, source ?? "dashboard_card")
-              }
-              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11.5px] font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white"
+              disabled={!tasksAvailable}
+              onClick={() => {
+                if (!tasksAvailable) return;
+                open(false, source ?? "dashboard_card");
+              }}
+              className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-[11.5px] font-semibold text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-50"
             >
               {isVi ? "Tự chọn" : "Pick a tool"}
             </button>
@@ -139,9 +145,13 @@ export function EveningClutchLauncher({
   const resolvedSource = source ?? "dashboard";
 
   return (
-    <button
+          <button
       type="button"
-      onClick={() => open(false, resolvedSource)}
+      disabled={!tasksAvailable}
+      onClick={() => {
+        if (!tasksAvailable) return;
+        open(false, resolvedSource);
+      }}
       className={cn(
         "inline-flex min-h-10 items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-[11.5px] font-semibold transition-all active:scale-95",
         buffActive

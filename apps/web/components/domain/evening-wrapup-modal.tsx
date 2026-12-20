@@ -22,7 +22,7 @@ export function EveningWrapupTrigger({
 }: {
   focusMinutes: number;
   completedCount: number;
-  earnedMinutes: number;
+  earnedMinutes: number | null;
   remainingTasks: PlanTask[];
 }) {
   const isVi = useLocale() === "vi";
@@ -181,7 +181,7 @@ export function EveningWrapupTrigger({
                 <div className="rounded-2xl border border-line bg-surface p-3">
                   <p className="text-[10.5px] text-muted">{isVi ? "Ví thưởng" : "Wallet"}</p>
                   <p className="mt-0.5 font-display text-[22px] tabular-nums text-accent">
-                    {formatMinutes(earnedMinutes)}
+                    {earnedMinutes === null ? "—" : formatMinutes(earnedMinutes)}
                   </p>
                 </div>
               </div>

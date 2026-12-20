@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { RetryButton } from "@/components/ui/retry-button";
-import { buildLoadDiagnosticEntry, createDiagnosticReference, getSafeErrorMessage } from "@/lib/domain/load-error";
+import { buildLoadDiagnosticEntry, createDiagnosticReference, getSafeErrorMessage, isAuthenticationError } from "@/lib/domain/load-error";
 import {
   ArrowRight,
   CalendarClock,
@@ -63,8 +63,7 @@ import { FocusStakesCard } from "@/components/domain/rank/focus-stakes-card";
 export const dynamic = "force-dynamic";
 
 function isAuthError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /unauthorized|please sign in/i.test(message);
+  return isAuthenticationError(error);
 }
 
 function FocusLoadError({
@@ -137,18 +136,21 @@ export default async function FocusPage({
   }
 
   const v2Settings = await getV2Settings().catch((error) => {
+    if (isAuthenticationError(error)) throw error;
     try {
       console.error(JSON.stringify(buildLoadDiagnosticEntry({ route: "/focus", step: "getV2Settings", error })));
     } catch {}
     return null;
   });
   const rankChallenges = await getRankChallengeOverview().catch((error) => {
+    if (isAuthenticationError(error)) throw error;
     try {
       console.error(JSON.stringify(buildLoadDiagnosticEntry({ route: "/focus", step: "getRankChallengeOverview", error })));
     } catch {}
     return null;
   });
   const focusNotes = await listRecentFocusNotes(5).catch((error) => {
+    if (isAuthenticationError(error)) throw error;
     try {
       console.error(JSON.stringify(buildLoadDiagnosticEntry({ route: "/focus", step: "listRecentFocusNotes", error })));
     } catch {}
