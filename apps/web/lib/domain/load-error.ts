@@ -37,7 +37,16 @@ const AUTH_CODES = new Set(["PGRST301", "PGRST302", "401"]);
 const AUTH_MESSAGE =
   /unauthori[sz]ed|not signed in|please sign in|missing bearer|jwt|invalid (?:api key|claim|token)|token (?:has )?expired|not_authenticated/i;
 
-const SCHEMA_CODES = new Set(["PGRST202", "PGRST205", "42P01", "42703", "42883", "PGRST002"]);
+const SCHEMA_CODES = new Set([
+  "PGRST200",
+  "PGRST202",
+  "PGRST204",
+  "PGRST205",
+  "PGRST002",
+  "42P01",
+  "42703",
+  "42883",
+]);
 const SCHEMA_MESSAGE =
   /does not exist|schema cache|could not find the (?:function|table|column|relation)|column .* does not exist/i;
 
@@ -185,17 +194,106 @@ export function getSafeErrorMessage(error: unknown, locale: "en" | "vi" = "en"):
   return SAFE_MESSAGES[category][locale];
 }
 
+const DIAGNOSTIC_REFERENCE_KEY = Symbol("focusgate.diagnosticReference");
+
 export function createDiagnosticReference(error?: unknown): string {
-  // Prefer an existing digest when present so server logs and UI agree.
+  // Preserve an existing server digest when present.
   if (error && typeof error === "object") {
     const digest = (error as Record<string, unknown>).digest;
-    if (typeof digest === "string" && digest.trim().length > 0) return digest.trim();
+    if (typeof digest === "string" && digest.trim().length > 0) {
+      const normalized = digest.trim();
+      try {
+        Object.defineProperty(error, DIAGNOSTIC_REFERENCE_KEY, {
+          value: normalized,
+          writable: false,
+          enumerable: false,
+          configurable: false,
+        });
+      } catch {
+        // Ignore if the property cannot be defined.
+      }
+      return normalized;
+    }
+
+    const cached = (error as Record<string | symbol, unknown>)[DIAGNOSTIC_REFERENCE_KEY];
+    if (typeof cached === "string" && cached.length > 0) return cached;
+
+    let reference = "";
+    try {
+      reference = `ref_${crypto.randomUUID()}`;
+    } catch {
+      reference = `ref_${Date.now().toString(36)}`;
+    }
+    try {
+      Object.defineProperty(error, DIAGNOSTIC_REFERENCE_KEY, {
+        value: reference,
+        writable: false,
+        enumerable: false,
+        configurable: false,
+      });
+    } catch {
+      // Ignore if the property cannot be defined.
+    }
+    return reference;
   }
+
   try {
     return `ref_${crypto.randomUUID()}`;
   } catch {
     return `ref_${Date.now().toString(36)}`;
   }
+}
+
+export interface LoadDiagnosticEntry {
+  tag: string;
+  route: string;
+  step: string;
+  reference: string;
+  category: LoadErrorCategory;
+  code: string | null;
+  status: number | null;
+  errorName: string;
+  message: string;
+  timestamp: string;
+}
+
+export function buildLoadDiagnosticEntry(input: {
+  tag?: string;
+  route: string;
+  step: string;
+  reference?: string;
+  error: unknown;
+}): LoadDiagnosticEntry {
+  const classification = classifyLoadError(input.error);
+  const errObj =
+    typeof input.error === "object" && input.error !== null
+      ? (input.error as Record<string, unknown>)
+      : null;
+  const name =
+    input.error instanceof Error && input.error.name
+      ? input.error.name
+      : typeof errObj?.name === "string"
+        ? (errObj.name as string)
+        : "UnknownError";
+  const rawMessage =
+    input.error instanceof Error
+      ? input.error.message
+      : typeof errObj?.message === "string"
+        ? (errObj.message as string)
+        : String(input.error);
+  const reference = input.reference ?? createDiagnosticReference(input.error);
+  return {
+    tag: input.tag ?? "focusgate.load.error",
+    route: input.route,
+    step: input.step,
+    reference,
+    category: classification.category,
+    code: classification.code,
+    status: classification.status,
+    errorName: name,
+    message: redactForLog(rawMessage),
+    timestamp: new Date().toISOString(),
+  };
 }
 
 export function redactForLog(input: string): string {

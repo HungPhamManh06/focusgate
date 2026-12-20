@@ -48,6 +48,7 @@ import {
 } from "@/lib/domain/dashboard-state";
 import { generateWeeklyCoachInsights } from "@/lib/domain/focus-coach";
 import {
+  buildLoadDiagnosticEntry,
   classifyLoadError,
   createDiagnosticReference,
   getSafeErrorMessage,
@@ -64,18 +65,7 @@ type ActiveSessionState =
 
 function logLoadError(route: string, step: string, error: unknown) {
   try {
-    console.error(
-      JSON.stringify({
-        tag: "focusgate.dashboard.error",
-        route,
-        step,
-        category: classifyLoadError(error).category,
-        code: classifyLoadError(error).code,
-        status: classifyLoadError(error).status,
-        message: getSafeErrorMessage(error, "en"),
-        reference: createDiagnosticReference(error),
-      }),
-    );
+    console.error(JSON.stringify(buildLoadDiagnosticEntry({ tag: "focusgate.dashboard.error", route, step, error })));
   } catch {
     // Never let diagnostics break rendering.
   }
@@ -95,6 +85,13 @@ export default async function DashboardPage() {
   let stalledTasks: Awaited<ReturnType<typeof getStalledTasks>> = [];
   let openTasksRaw: Awaited<ReturnType<typeof listTasks>> = [];
   const unavailable: string[] = [];
+  let walletLoadFailed = false;
+  let upcomingLoadFailed = false;
+  let sessionsLoadFailed = false;
+  let countsLoadFailed = false;
+  let stalledLoadFailed = false;
+  let openTasksLoadFailed = false;
+  let activeSessionLoadFailed = false;
 
   let dashboardErrorRaw: unknown = null;
   let dashboardReference: string | null = null;
@@ -193,14 +190,27 @@ export default async function DashboardPage() {
   const [walletR, upcomingR, sessionsR, countsR, v2R, stalledR, openTasksR] = recoverable;
 
   if (walletR.ok) wallet = walletR.value;
-  else if (classifyLoadError(walletR.error).category === "authentication") throw walletR.error;
+  else {
+    walletLoadFailed = true;
+    if (classifyLoadError(walletR.error).category === "authentication") throw walletR.error;
+  }
 
   if (upcomingR.ok) upcomingRaw = upcomingR.value;
+  else upcomingLoadFailed = true;
+
   if (sessionsR.ok) sessions = sessionsR.value;
+  else sessionsLoadFailed = true;
+
   if (countsR.ok) counts = countsR.value;
+  else countsLoadFailed = true;
+
   if (v2R.ok) v2Settings = v2R.value;
+
   if (stalledR.ok) stalledTasks = stalledR.value;
+  else stalledLoadFailed = true;
+
   if (openTasksR.ok) openTasksRaw = openTasksR.value;
+  else openTasksLoadFailed = true;
 
   // Active session: explicit state, never null-on-error.
   try {
@@ -210,6 +220,7 @@ export default async function DashboardPage() {
     if (classifyLoadError(error).category === "authentication") throw error;
     logLoadError("/", "getActiveSession", error);
     unavailable.push("activeSession");
+    activeSessionLoadFailed = true;
     activeSessionState = { status: "error", error };
   }
 
@@ -280,10 +291,12 @@ export default async function DashboardPage() {
     : undefined;
 
   const planStat = formatPlanProgressStat(plan, (v2Settings?.language ?? "en") === "vi" ? "vi" : "en");
-  const openTasksStat = formatOpenTasksStat(
-    counts ?? { open: 0, mustDoOpen: 0, shouldDoOpen: 0, bonusOpen: 0 },
-    (v2Settings?.language ?? "en") === "vi" ? "vi" : "en",
-  );
+  const openTasksStat = counts
+    ? formatOpenTasksStat(counts, (v2Settings?.language ?? "en") === "vi" ? "vi" : "en")
+    : {
+        value: "—",
+        hint: (v2Settings?.language ?? "en") === "vi" ? "Số lượng việc mở không khả dụng" : "Open task count unavailable",
+      };
   const mustDoTotalCount = (plan?.tasks ?? []).filter((t) => t.kind === "must_do").length;
   const mustDoDoneCount = (plan?.tasks ?? []).filter((t) => t.kind === "must_do" && Boolean(t.completedAt)).length;
   const gateReadinessPct =
@@ -592,6 +605,13 @@ export default async function DashboardPage() {
         className="mt-5 grid gap-5 lg:grid-cols-2 lg:items-start"
         aria-label={isVi ? "Hoạt động và trợ lý tập trung" : "Activity and focus coach"}
       >
+        {sessionsLoadFailed || upcomingLoadFailed || stalledLoadFailed ? (
+          <div className="lg:col-span-2 rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-[12.5px] text-ink-soft">
+            {sessionsLoadFailed ? (isVi ? "Lịch sử phiên không khả dụng. " : "Session history unavailable. ") : ""}
+            {upcomingLoadFailed ? (isVi ? "Việc sắp tới không khả dụng. " : "Upcoming tasks unavailable. ") : ""}
+            {stalledLoadFailed ? (isVi ? "Gợi ý AI không khả dụng. " : "AI coach data unavailable. ") : ""}
+          </div>
+        ) : null}
         <DashboardActivityTabs
           dueSoonTasks={dueSoonTasks}
           recentSessions={sessions}

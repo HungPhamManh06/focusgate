@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  buildLoadDiagnosticEntry,
   classifyError,
   classifyLoadError,
   getSafeErrorMessage,
@@ -66,6 +67,49 @@ test("safe messages never include raw text", () => {
 test("diagnostic reference reuses digest", () => {
   const error = Object.assign(new Error("boom"), { digest: "abc123" });
   assert.equal(createDiagnosticReference(error), "abc123");
+});
+
+test("PGRST200 classified as schema mismatch", () => {
+  const error = Object.assign(new Error("Could not find a relationship in the schema cache"), { code: "PGRST200" });
+  assert.equal(classifyLoadError(error).category, "schema_mismatch");
+});
+
+test("PGRST204 classified as schema mismatch", () => {
+  const error = Object.assign(new Error("Could not find the column in the schema cache"), { code: "PGRST204" });
+  assert.equal(classifyLoadError(error).category, "schema_mismatch");
+});
+
+test("stable diagnostic reference for one error occurrence", () => {
+  const error = new Error("boom");
+  const first = createDiagnosticReference(error);
+  const second = createDiagnosticReference(error);
+  assert.equal(first, second);
+});
+
+test("logging and displayed reference match", () => {
+  const error = new Error("boom");
+  const reference = createDiagnosticReference(error);
+  const entry = buildLoadDiagnosticEntry({ route: "/", step: "core", error });
+  assert.equal(entry.reference, reference);
+});
+
+test("new error occurrence can receive different reference", () => {
+  const firstError = new Error("first");
+  const secondError = new Error("second");
+  const firstRef = createDiagnosticReference(firstError);
+  const secondRef = createDiagnosticReference(secondError);
+  assert.notEqual(firstRef, secondRef);
+});
+
+test("existing digest preserved", () => {
+  const error = Object.assign(new Error("boom"), { digest: "digest-1" });
+  assert.equal(createDiagnosticReference(error), "digest-1");
+});
+
+test("sensitive values are redacted", () => {
+  const error = new Error("failed for user@example.com with Bearer secret-token");
+  const entry = buildLoadDiagnosticEntry({ route: "/", step: "core", error });
+  assert.doesNotMatch(JSON.stringify(entry), /user@example\.com|secret-token/);
 });
 
 test("classifyError alias works", () => {

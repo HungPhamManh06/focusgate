@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { RetryButton } from "@/components/ui/retry-button";
-import { createDiagnosticReference, getSafeErrorMessage } from "@/lib/domain/load-error";
+import { buildLoadDiagnosticEntry, createDiagnosticReference, getSafeErrorMessage } from "@/lib/domain/load-error";
 import {
   ArrowRight,
   CalendarClock,
@@ -130,16 +130,7 @@ export default async function FocusPage({
     if (isAuthError(error)) throw error;
     coreErrorRaw = error;
     try {
-      console.error(
-        JSON.stringify({
-          tag: "focusgate.focus.error",
-          route: "/focus",
-          step: "core",
-          category: "unexpected",
-          message: getSafeErrorMessage(error, "en"),
-          reference: createDiagnosticReference(error),
-        }),
-      );
+      console.error(JSON.stringify(buildLoadDiagnosticEntry({ route: "/focus", step: "core", error })));
     } catch {
       // ignore
     }
@@ -147,19 +138,19 @@ export default async function FocusPage({
 
   const v2Settings = await getV2Settings().catch((error) => {
     try {
-      console.error(JSON.stringify({ tag: "focusgate.focus.error", route: "/focus", step: "getV2Settings", message: getSafeErrorMessage(error, "en") }));
+      console.error(JSON.stringify(buildLoadDiagnosticEntry({ route: "/focus", step: "getV2Settings", error })));
     } catch {}
     return null;
   });
   const rankChallenges = await getRankChallengeOverview().catch((error) => {
     try {
-      console.error(JSON.stringify({ tag: "focusgate.focus.error", route: "/focus", step: "getRankChallengeOverview", message: getSafeErrorMessage(error, "en") }));
+      console.error(JSON.stringify(buildLoadDiagnosticEntry({ route: "/focus", step: "getRankChallengeOverview", error })));
     } catch {}
     return null;
   });
   const focusNotes = await listRecentFocusNotes(5).catch((error) => {
     try {
-      console.error(JSON.stringify({ tag: "focusgate.focus.error", route: "/focus", step: "listRecentFocusNotes", message: getSafeErrorMessage(error, "en") }));
+      console.error(JSON.stringify(buildLoadDiagnosticEntry({ route: "/focus", step: "listRecentFocusNotes", error })));
     } catch {}
     return [];
   });
