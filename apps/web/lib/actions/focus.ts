@@ -12,17 +12,26 @@ import { claimFocusCoinReward } from "@/lib/data/coin-wallet";
 import { getWorkspace } from "@/lib/data/workspace";
 import {
   focusStartSchema,
+  shortFocusStartSchema,
   validatePlannedDurationAgainstMinValid,
 } from "@/lib/validation";
+import type { FocusSessionType } from "@/lib/domain/focus-tracking";
 import { revalidateWorkspace } from "./shared";
 import { firstIssue, type ActionState } from "./types";
 import type { FocusMode } from "@/lib/data/types";
+
+export interface FocusStartActionResult extends ActionState {
+  sessionId?: string;
+  startedAt?: string;
+  sessionType?: FocusSessionType;
+}
 
 export async function startFocusAction(input: {
   taskId: string | null;
   mode: FocusMode;
   minutes: number;
-}): Promise<ActionState> {
+  sessionType?: FocusSessionType;
+}): Promise<FocusStartActionResult> {
   const parsed = focusStartSchema.safeParse(input);
   if (!parsed.success) return { error: firstIssue(parsed.error) };
 
@@ -36,13 +45,47 @@ export async function startFocusAction(input: {
       return { error: minValidCheck.error };
     }
 
-    await startFocusSession({
+    const started = await startFocusSession({
       taskId: parsed.data.taskId ?? null,
       mode: parsed.data.mode,
       plannedMinutes: parsed.data.minutes,
+      sessionType: parsed.data.sessionType,
     });
     revalidateWorkspace();
-    return { success: "Focus session started." };
+    return {
+      success: "Focus session started.",
+      sessionId: started.id,
+      startedAt: started.startedAt,
+      sessionType: started.sessionType,
+    };
+  } catch (error) {
+    return { error: friendlyDbError(error) };
+  }
+}
+
+/** Starts an explicit short-focus session (currently the existing 2m timer). */
+export async function startShortFocusAction(input: {
+  taskId: string | null;
+  minutes: number;
+  sessionType: "quick_focus_2m" | "micro_focus_1m" | "momentum_focus_5m";
+}): Promise<FocusStartActionResult> {
+  const parsed = shortFocusStartSchema.safeParse(input);
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+
+  try {
+    const started = await startFocusSession({
+      taskId: parsed.data.taskId ?? null,
+      mode: "custom",
+      plannedMinutes: parsed.data.minutes,
+      sessionType: parsed.data.sessionType,
+    });
+    revalidateWorkspace();
+    return {
+      success: "Short focus session started.",
+      sessionId: started.id,
+      startedAt: started.startedAt,
+      sessionType: started.sessionType,
+    };
   } catch (error) {
     return { error: friendlyDbError(error) };
   }
@@ -95,7 +138,9 @@ export async function resumeFocusAction(sessionId: string): Promise<FocusPauseRe
 export interface FocusCompletionActionResult extends ActionState {
   verification?: {
     sessionId: string;
+    sessionType?: FocusSessionType;
     actualMinutes: number;
+    activeSeconds: number;
     creditedMinutes: number;
     plannedMinutes: number;
     minValidMinutes: number;
@@ -111,14 +156,17 @@ export async function completeFocusAction(
 ): Promise<FocusCompletionActionResult> {
   try {
     const result = await completeFocusSession(sessionId);
+    const isStandardFocus = result.sessionType === "standard_focus";
     let coinsEarned: number | undefined;
     let coinBalance: number | undefined;
-    try {
-      const coinRes = await claimFocusCoinReward(sessionId);
-      coinsEarned = coinRes.coinsEarned;
-      coinBalance = coinRes.balance;
-    } catch {
-      // Non-fatal if migration 0035 is not yet applied on remote DB.
+    if (isStandardFocus) {
+      try {
+        const coinRes = await claimFocusCoinReward(sessionId);
+        coinsEarned = coinRes.coinsEarned;
+        coinBalance = coinRes.balance;
+      } catch {
+        // Non-fatal if migration 0035 is not yet applied on remote DB.
+      }
     }
     revalidateWorkspace();
 
@@ -128,6 +176,13 @@ export async function completeFocusAction(
       ...(coinBalance !== undefined ? { coinBalance } : {}),
     };
     const coinTag = coinsEarned && coinsEarned > 0 ? ` (+${coinsEarned} 🪙)` : "";
+
+    if (!isStandardFocus) {
+      return {
+        success: `Short focus recorded — ${result.activeSeconds}s added to today's focus time.`,
+        verification,
+      };
+    }
 
     if (!result.isValid) {
       return {

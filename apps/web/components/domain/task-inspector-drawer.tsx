@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { Calendar, Check, Clock, Copy, Plus, Repeat, Save, Timer, Trash2, X } from "lucide-react";
+import { Calendar, Check, Clock, Copy, Plus, Repeat, Save, Sparkles, Timer, Trash2, X } from "lucide-react";
 import { useActionState, useEffect, useState, useTransition } from "react";
 import type { RankDomain } from "@focusgate/shared-contracts";
 import { createTaskAction, updateTaskAction } from "@/lib/actions/tasks";
 import { RANK_DOMAIN_OPTIONS, effectiveRankDomain } from "@/lib/domain/rank-task-domain";
+import { openMoodRecovery } from "@/lib/domain/mood-recovery-events";
 import { rankDomainLabel } from "@/components/domain/rank/rank-labels";
 import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/actions/types";
 import type { Task } from "@/lib/data/types";
@@ -135,6 +136,30 @@ export function TaskInspectorDrawer({
 
         <form action={formAction} className="flex flex-1 flex-col overflow-y-auto px-5 py-4">
           <input type="hidden" name="id" value={task.id} />
+
+          <button
+            type="button"
+            onClick={() => {
+              openMoodRecovery({
+                tasks: [
+                  {
+                    id: task.id,
+                    title: task.title,
+                    kind: task.kind,
+                    status: task.status,
+                    inTodayPlan: true,
+                  },
+                ],
+                contextTaskId: task.id,
+                source: "task_detail",
+              });
+              onClose();
+            }}
+            className="mb-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-violet-400/40 bg-violet-500/10 px-3.5 py-2.5 text-[12px] font-bold text-violet-300 transition-colors hover:bg-violet-500/20"
+          >
+            <Sparkles className="size-3.5" />
+            {isVi ? "Đang chán? Random Restart" : "Bored? Random Restart"}
+          </button>
 
           <div className="space-y-4">
             <div>

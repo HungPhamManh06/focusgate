@@ -15,6 +15,7 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   Wind,
   X,
 } from "lucide-react";
@@ -29,7 +30,22 @@ import {
 import { formatMinutes } from "@/lib/data/format";
 import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
 import type { FocusSession } from "@/lib/data/types";
+import { trackFocusSessionEvent } from "@/lib/domain/focus-session-analytics";
 import { rankFocusXp } from "@/lib/domain/rank-focus-xp";
+import { trackMoodRecoveryEvent } from "@/lib/domain/mood-recovery-analytics";
+import {
+  browserLocalDateKey,
+  openMoodRecovery,
+} from "@/lib/domain/mood-recovery-events";
+import {
+  dismissMoodRecoveryNudge,
+  loadMoodRecoveryNudgeState,
+  MOOD_RECOVERY_NUDGE_CONFIG,
+  recordMoodRecoveryNudgeShown,
+  saveMoodRecoveryNudgeState,
+  setMoodRecoveryNudgesDisabled,
+  shouldShowMoodRecoveryNudge,
+} from "@/lib/domain/mood-recovery-nudge";
 import { RANK_DAILY_XP_CAP } from "@/lib/domain/rank-config";
 import {
   computeFocusTimerState,
@@ -104,6 +120,7 @@ export function FocusTimer({
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [zenMode, setZenMode] = useState(false);
   const [breatheMode, setBreatheMode] = useState(false);
+  const [nudgeVisible, setNudgeVisible] = useState(false);
   const [extraGoalMinutes, setExtraGoalMinutes] = useState(0);
   const [splitView, setSplitView] = useState(false);
   const [splitTab, setSplitTab] = useState<"notes" | "queue">("notes");
@@ -208,6 +225,8 @@ export function FocusTimer({
   }));
   const inFlightRef = useRef(false);
   const pauseInFlightRef = useRef(false);
+  const completionTrackedRef = useRef(false);
+  const nudgeEvaluatedSessionRef = useRef<string | null>(null);
   const toast = useToast();
 
   useEffect(() => {
@@ -217,6 +236,77 @@ export function FocusTimer({
       pausedSeconds: session.pausedSeconds ?? 0,
     });
   }, [session.status, session.pausedAt, session.pausedSeconds]);
+
+  // Proactive nudge policy: only while paused, once per session, with cooldown.
+  useEffect(() => {
+    if (optimisticSession.status !== "paused") {
+      setNudgeVisible(false);
+      return;
+    }
+    if (nudgeEvaluatedSessionRef.current === session.id) return;
+    nudgeEvaluatedSessionRef.current = session.id;
+    const state = loadMoodRecoveryNudgeState();
+    const now = Date.now();
+    if (
+      !shouldShowMoodRecoveryNudge(state, {
+        sessionId: session.id,
+        paused: true,
+        nowMs: now,
+        config: MOOD_RECOVERY_NUDGE_CONFIG,
+      })
+    ) {
+      setNudgeVisible(false);
+      return;
+    }
+    saveMoodRecoveryNudgeState(
+      recordMoodRecoveryNudgeShown(state, session.id, now),
+    );
+    setNudgeVisible(true);
+    trackMoodRecoveryEvent("mood_recovery_impression", {
+      source: "focus_pause_nudge",
+    });
+  }, [optimisticSession.status, session.id]);
+
+  function openMoodRecoveryFromFocus(
+    source: "focus_mode" | "focus_pause_nudge",
+  ) {
+    const tasks = session.taskId
+      ? [
+          {
+            id: session.taskId,
+            title:
+              session.taskTitle ??
+              (isVi ? "Việc đang làm" : "Current task"),
+            status: "in_progress" as const,
+            inTodayPlan: true,
+          },
+        ]
+      : [];
+    openMoodRecovery({
+      todayIso: browserLocalDateKey(),
+      tasks,
+      contextTaskId: session.taskId,
+      source,
+    });
+  }
+
+  function dismissFocusNudge() {
+    const state = loadMoodRecoveryNudgeState();
+    saveMoodRecoveryNudgeState(dismissMoodRecoveryNudge(state, session.id));
+    setNudgeVisible(false);
+  }
+
+  function disableFocusNudges() {
+    const state = loadMoodRecoveryNudgeState();
+    saveMoodRecoveryNudgeState(setMoodRecoveryNudgesDisabled(state, true));
+    setNudgeVisible(false);
+    toast.push(
+      "success",
+      isVi
+        ? "Đã tắt gợi ý Random Restart trong Focus."
+        : "Random Restart suggestions in Focus are now off.",
+    );
+  }
 
   // Always use the session's snapshotted minValidMinutes (falling back to workspace setting
   // only if an older unmigrated object lacked the field). This guarantees a settings change
@@ -320,6 +410,15 @@ export function FocusTimer({
         completeAction: completeFocusAction,
         onToast: (tone, msg, verification) => {
           toast.push(tone, msg);
+          if (verification && !completionTrackedRef.current) {
+            completionTrackedRef.current = true;
+            trackFocusSessionEvent("focus_session_completed", {
+              source: "focus_mode",
+              sessionType: session.sessionType,
+              sessionId: session.id,
+              activeSeconds: verification.activeSeconds ?? timerState.elapsedSeconds,
+            });
+          }
           if ((tone === "success" || tone === "info") && typeof verification?.coinBalance === "number") {
             const todayKey = new Date().toISOString().slice(0, 10);
             applyAuthoritativeServerBalance(todayKey, verification.coinBalance);
@@ -396,7 +495,7 @@ export function FocusTimer({
   function performCancel() {
     if (inFlightRef.current) return;
     startTransition(async () => {
-      await executeFocusCancelFlow({
+      const outcome = await executeFocusCancelFlow({
         sessionId: session.id,
         inFlightRef,
         setSubmission,
@@ -404,6 +503,14 @@ export function FocusTimer({
         cancelAction: cancelFocusAction,
         onToast: (tone, msg) => toast.push(tone, msg),
       });
+      if (outcome.cancelled) {
+        trackFocusSessionEvent("focus_session_abandoned", {
+          source: "focus_mode",
+          sessionType: session.sessionType,
+          sessionId: session.id,
+          activeSeconds: timerState.elapsedSeconds,
+        });
+      }
     });
   }
 
@@ -449,6 +556,15 @@ export function FocusTimer({
           pausedAt: result.pausedAt ?? null,
           pausedSeconds: result.pausedSeconds ?? prev.pausedSeconds,
         });
+        trackFocusSessionEvent(
+          result.status === "paused" ? "focus_session_paused" : "focus_session_resumed",
+          {
+            source: "focus_mode",
+            sessionType: session.sessionType,
+            sessionId: session.id,
+            activeSeconds: timerState.elapsedSeconds,
+          },
+        );
       }
     } catch {
       setOptimisticSession(prev);
@@ -697,6 +813,19 @@ export function FocusTimer({
               · {isVi ? "[Space] Tạm dừng" : "[Space] Pause"}
             </span>
           </p>
+          <button
+            type="button"
+            onClick={() => openMoodRecoveryFromFocus("focus_mode")}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+              zenMode
+                ? "border-violet-300/30 bg-violet-500/15 text-violet-100 hover:bg-violet-500/25"
+                : "border-violet-400/35 bg-violet-500/10 text-violet-300 hover:bg-violet-500/20",
+            )}
+          >
+            <Sparkles className="size-3.5" />
+            {isVi ? "Cần reset?" : "Need a reset?"}
+          </button>
           <button
             type="button"
             onClick={() => setBreatheMode((prev) => !prev)}
@@ -1001,6 +1130,56 @@ export function FocusTimer({
                     {t.label}
                   </button>
                 ))}
+              </div>
+            </div>
+          ) : null}
+
+          {nudgeVisible && timerState.isPaused ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-3 rounded-xl border border-violet-400/35 bg-violet-500/10 px-3.5 py-3 text-left text-[11.5px]"
+            >
+              <div className="flex items-start gap-2.5">
+                <Sparkles className="mt-0.5 size-4 shrink-0 text-violet-300" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-ink">
+                    {isVi
+                      ? "Cần một reset ngắn? Thử Random Restart."
+                      : "Need a reset? Try Random Restart."}
+                  </p>
+                  <p className="mt-0.5 leading-relaxed text-ink-soft">
+                    {isVi
+                      ? "Một thử thách ngẫu nhiên tối đa 5 phút, rồi quay lại đúng task này. Không tự chạy focus."
+                      : "One random challenge of up to 5 minutes, then back to this task. No focus session starts automatically."}
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNudgeVisible(false);
+                        openMoodRecoveryFromFocus("focus_pause_nudge");
+                      }}
+                      className="min-h-9 rounded-lg bg-violet-500 px-3 py-1.5 text-[11.5px] font-bold text-white transition-colors hover:bg-violet-400"
+                    >
+                      {isVi ? "Mở Random Restart" : "Open Random Restart"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={dismissFocusNudge}
+                      className="min-h-9 rounded-lg border border-line bg-surface px-3 py-1.5 text-[11.5px] font-medium text-ink-soft hover:text-ink"
+                    >
+                      {isVi ? "Để sau" : "Not now"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={disableFocusNudges}
+                      className="min-h-9 rounded-lg px-2.5 py-1.5 text-[10.5px] text-muted underline-offset-2 hover:text-ink hover:underline"
+                    >
+                      {isVi ? "Tắt gợi ý" : "Turn off suggestions"}
+                    </button>
+                  </div>
+                </div>
               </div>
             </div>
           ) : null}

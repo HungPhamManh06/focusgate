@@ -466,7 +466,9 @@ export function computeFocusTimerState(input: {
 
 export interface FocusVerificationSummary {
   sessionId: string;
+  sessionType?: "standard_focus" | "quick_focus_2m" | "micro_focus_1m" | "momentum_focus_5m";
   actualMinutes: number;
+  activeSeconds?: number;
   creditedMinutes: number;
   plannedMinutes: number;
   minValidMinutes?: number;

@@ -872,6 +872,23 @@ html {
   background-color: color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
+/* Mood Recovery 2.0: Random Restart wheel spin */
+@keyframes fgRestartWheelSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.fg-restart-wheel-spin {
+  animation: fgRestartWheelSpin 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fg-restart-wheel-spin {
+    animation: none !important;
+  }
+}
+
 /* Xúc Xắc May Rủi (Tài Xỉu): top-down 3D dice pour, plate shadow & bowl wobble */
 .fg-tx-dish-stage {
   perspective: 760px;

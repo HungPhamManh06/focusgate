@@ -34,7 +34,7 @@ import { getRankOverview } from "@/lib/data/rank";
 import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
 import { getWallet } from "@/lib/data/rewards";
 import { getStatistics } from "@/lib/data/stats";
-import { getTaskCounts } from "@/lib/data/tasks";
+import { getTaskCounts, listTasks } from "@/lib/data/tasks";
 import { getV2Settings } from "@/lib/data/v2-settings";
 import { listPlanSchedules } from "@/lib/data/v3-features";
 import { getStalledTasks } from "@/lib/data/v4-ecosystem";
@@ -61,6 +61,7 @@ export default async function DashboardPage() {
     counts,
     v2Settings,
     stalledTasks,
+    openTasksRaw,
   ] = await Promise.all([
     getWorkspace(),
     getTodayPlan(),
@@ -72,6 +73,7 @@ export default async function DashboardPage() {
     getTaskCounts(),
     getV2Settings().catch(() => null),
     getStalledTasks().catch(() => []),
+    listTasks({ view: "open" }).catch(() => []),
   ]);
 
   const locale = v2Settings?.language ?? "en";
@@ -101,6 +103,13 @@ export default async function DashboardPage() {
     : [];
 
   const dueSoonTasks = filterDueSoonTasks(upcomingRaw, nextMove?.task.id, 5);
+  const clutchTasks = openTasksRaw.slice(0, 16).map((task) => ({
+    id: task.id,
+    title: task.title,
+    kind: task.kind,
+    status: task.status,
+    inTodayPlan: (plan?.tasks ?? []).some((planTask) => planTask.taskId === task.id),
+  }));
   const firstName = displayName.split(/\s+/)[0] ?? displayName;
   const dateLabel = new Intl.DateTimeFormat(isVi ? "vi-VN" : "en-GB", {
     weekday: "long",
@@ -149,9 +158,8 @@ export default async function DashboardPage() {
             />
             <EveningClutchLauncher
               todayIso={today}
-              remainingTasks={(plan?.tasks ?? [])
-                .filter((t) => !t.completedAt)
-                .map((t) => ({ id: t.id, title: t.title, kind: t.kind }))}
+              remainingTasks={clutchTasks}
+              source="dashboard"
             />
             <EveningWrapupTrigger
               focusMinutes={focus.minutes}
@@ -180,7 +188,7 @@ export default async function DashboardPage() {
                 {isVi ? "Tập trung" : "Focus"}
               </p>
               <p className="mt-1 text-[17px] font-bold tracking-tight text-ink tabular-nums">
-                <AnimatedMinutes minutes={focus.minutes} />
+                <AnimatedMinutes seconds={focus.seconds} />
               </p>
             </div>
             {weeklyStats && weeklyStats.days.length >= 2 ? (
@@ -283,6 +291,16 @@ export default async function DashboardPage() {
         nextTaskTitle={nextMove?.task.title ?? null}
       />
 
+      {/* 2b. Mood Recovery 2.0 — Random Restart entry card */}
+      <div className="mt-4" data-bento-id="mood-recovery">
+        <EveningClutchLauncher
+          variant="card"
+          todayIso={today}
+          remainingTasks={clutchTasks}
+          source="dashboard_card"
+        />
+      </div>
+
       {/* 3. Above-the-Fold Hero Bento Stage — Living Gate Mission (~66%) + Wallet & Next Move (~34%) */}
       {rankOverview ? (
         <DashboardRankPulseCard
@@ -294,7 +312,7 @@ export default async function DashboardPage() {
       <GettingStartedStrip
         hasTasks={counts.total > 0}
         hasPlan={Boolean(plan)}
-        hasSessions={sessions.length > 0 || focus.minutes > 0}
+        hasSessions={sessions.length > 0 || focus.seconds > 0}
       />
       {!plan ? (
         <div data-bento-id="ritual">

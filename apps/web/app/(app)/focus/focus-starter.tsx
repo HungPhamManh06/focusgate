@@ -7,6 +7,8 @@ import type { FocusCandidate } from "@/lib/data/focus";
 import { formatMinutes } from "@/lib/data/format";
 import type { FocusMode } from "@/lib/data/types";
 import { evaluateFocusStarterOptions } from "@/lib/domain/focus-timer-state";
+import { trackFocusSessionEvent } from "@/lib/domain/focus-session-analytics";
+import { trackMoodRecoveryEvent } from "@/lib/domain/mood-recovery-analytics";
 import { validatePlannedDurationAgainstMinValid } from "@/lib/validation";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Button } from "@/components/ui/button";
@@ -18,10 +20,12 @@ export function FocusStarter({
   candidates,
   minValidMinutes,
   initialTaskId = null,
+  fromMoodRecovery = false,
 }: {
   candidates: FocusCandidate[];
   minValidMinutes: number;
   initialTaskId?: string | null;
+  fromMoodRecovery?: boolean;
 }) {
   const isVi = useLocale() === "vi";
   const starterConfig = useMemo(
@@ -123,6 +127,17 @@ export function FocusStarter({
         toast.push("error", result.error);
       } else if (result.success) {
         toast.push("success", result.success);
+        trackFocusSessionEvent("focus_session_started", {
+          source: "focus_mode",
+          sessionType: result.sessionType ?? "standard_focus",
+          sessionId: result.sessionId,
+          activeSeconds: 0,
+        });
+        if (fromMoodRecovery) {
+          trackMoodRecoveryEvent("mood_recovery_focus_started", {
+            source: "return_to_task",
+          });
+        }
       }
     });
   }

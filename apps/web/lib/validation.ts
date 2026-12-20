@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { FOCUS_SESSION_TYPES } from "./domain/focus-tracking.ts";
 
 export const taskKinds = ["must_do", "should_do", "bonus"] as const;
 export const taskPriorities = ["low", "medium", "high", "urgent"] as const;
@@ -16,6 +17,11 @@ export const taskRankDomainValues = [
   "personal",
 ] as const;
 export const focusModes = ["pomodoro_25_5", "pomodoro_50_10", "custom", "open_ended"] as const;
+export const shortFocusSessionTypes = [
+  "quick_focus_2m",
+  "micro_focus_1m",
+  "momentum_focus_5m",
+] as const;
 export const devicePlatforms = ["windows", "android", "web"] as const;
 
 export const deviceRegisterSchema = z.object({
@@ -95,6 +101,13 @@ export const focusStartSchema = z.object({
   taskId: z.string().uuid().nullable().optional(),
   mode: z.enum(focusModes),
   minutes: z.coerce.number().int().min(5, "A session needs at least 5 minutes.").max(600),
+  sessionType: z.enum(FOCUS_SESSION_TYPES).optional().default("standard_focus"),
+});
+
+export const shortFocusStartSchema = z.object({
+  taskId: z.string().uuid().nullable().optional(),
+  minutes: z.coerce.number().int().min(1, "A short focus session needs at least 1 minute.").max(5),
+  sessionType: z.enum(shortFocusSessionTypes),
 });
 
 export function getMinAllowedPlannedMinutes(minValidFocusMinutes: number): number {

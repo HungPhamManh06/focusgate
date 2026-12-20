@@ -1,4 +1,5 @@
 import type { RankDomain } from "@focusgate/shared-contracts";
+import type { FocusSessionType } from "@/lib/domain/focus-tracking";
 
 export type TaskKind = "must_do" | "should_do" | "bonus";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
@@ -99,9 +100,11 @@ export interface FocusSession {
   taskTitle: string | null;
   planId: string | null;
   mode: FocusMode;
+  sessionType: FocusSessionType;
   plannedMinutes: number;
   minValidMinutes: number;
   actualMinutes: number;
+  activeSeconds: number;
   creditedMinutes: number;
   status: "running" | "paused" | "completed" | "cancelled";
   startedAt: string;

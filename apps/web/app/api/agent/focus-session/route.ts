@@ -17,14 +17,17 @@ export const dynamic = "force-dynamic";
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 
 const actionSchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("start"),
-    plannedMinutes: z.number().int().min(5).max(180).default(25),
-    taskId: z.string().uuid().nullable().optional(),
-    mode: z
-      .enum(["pomodoro_25_5", "pomodoro_50_10", "custom", "open_ended"])
-      .default("pomodoro_25_5"),
-  }),
+      z.object({
+      action: z.literal("start"),
+      plannedMinutes: z.number().int().min(5).max(180).default(25),
+      taskId: z.string().uuid().nullable().optional(),
+      mode: z
+        .enum(["pomodoro_25_5", "pomodoro_50_10", "custom", "open_ended"])
+        .default("pomodoro_25_5"),
+      sessionType: z
+        .enum(["standard_focus", "quick_focus_2m", "micro_focus_1m", "momentum_focus_5m"])
+        .default("standard_focus"),
+    }),
   z.object({
     action: z.literal("pause"),
     sessionId: z.string().uuid(),
@@ -124,19 +127,22 @@ export async function POST(request: Request) {
         taskId: cmd.taskId ?? null,
         mode: cmd.mode,
         plannedMinutes: cmd.plannedMinutes,
+        sessionType: cmd.sessionType,
       }, request);
     } else if (cmd.action === "pause") {
       await pauseFocusSession(cmd.sessionId, request);
     } else if (cmd.action === "resume") {
       await resumeFocusSession(cmd.sessionId, request);
     } else if (cmd.action === "complete") {
-      await completeFocusSession(cmd.sessionId, request);
-      try {
-        const coinRes = await claimFocusCoinReward(cmd.sessionId, request);
-        coinsEarned = coinRes.coinsEarned;
-        coinBalance = coinRes.balance;
-      } catch {
-        // Non-fatal if migration 0035 is pending
+      const completed = await completeFocusSession(cmd.sessionId, request);
+      if (completed.sessionType === "standard_focus") {
+        try {
+          const coinRes = await claimFocusCoinReward(cmd.sessionId, request);
+          coinsEarned = coinRes.coinsEarned;
+          coinBalance = coinRes.balance;
+        } catch {
+          // Non-fatal if migration 0035 is pending
+        }
       }
     } else if (cmd.action === "cancel") {
       await cancelFocusSession(cmd.sessionId, request);

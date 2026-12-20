@@ -13,6 +13,7 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ToastProvider } from "@/components/ui/toast";
 import { LanguageProvider } from "@/components/i18n/language-provider";
 import { AvatarWithRankFrame } from "@/components/domain/rank/avatar-with-rank-frame";
+import { MoodRecoveryHub } from "@/components/domain/mood-recovery-hub";
 import { MobileCommandTrigger } from "@/components/shell/mobile-command-trigger";
 import { MobileNav } from "@/components/shell/mobile-nav";
 import { Sidebar } from "@/components/shell/sidebar";
@@ -165,6 +166,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <FloatingFocusPill />
           <LiveSyncHeartbeat />
           <KeyboardShortcuts />
+          <MoodRecoveryHub />
 
           <MobileNav language={language} />
         </div>

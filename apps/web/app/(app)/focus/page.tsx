@@ -22,6 +22,7 @@ import {
   confirmAndActivatePlanAction,
 } from "@/lib/actions/planner";
 import { formatMinutes, formatTime } from "@/lib/data/format";
+import { formatFocusDuration } from "@/lib/domain/focus-tracking";
 import {
   getActiveSession,
   getFocusCandidates,
@@ -62,7 +63,7 @@ export const dynamic = "force-dynamic";
 export default async function FocusPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ taskId?: string }>;
+  searchParams?: Promise<{ taskId?: string; from?: string }>;
 }) {
   const params = searchParams ? await searchParams : {};
   const [workspace, active, candidates, sessions, summary, plan, focusNotes, v2Settings, rankChallenges] =
@@ -122,7 +123,7 @@ export default async function FocusPage({
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-xl border border-line bg-surface px-4 py-2.5 text-[12px] text-muted">
           <span>
             {isVi ? "Tập trung hôm nay:" : "Focus today:"}{" "}
-            <strong className="font-medium text-ink">{formatMinutes(summary.minutes)}</strong>
+            <strong className="font-medium text-ink">{formatFocusDuration(summary.seconds)}</strong>
           </span>
           <span aria-hidden>·</span>
           <span>
@@ -141,7 +142,7 @@ export default async function FocusPage({
           <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl border border-line bg-surface p-2 sm:hidden">
             <div className="rounded-xl px-2.5 py-2">
               <p className="text-[10px] font-medium text-muted">{isVi ? "Hôm nay" : "Today"}</p>
-              <p className="mt-0.5 text-[15px] font-bold text-ink tabular-nums">{formatMinutes(summary.minutes)}</p>
+              <p className="mt-0.5 text-[15px] font-bold text-ink tabular-nums">{formatFocusDuration(summary.seconds)}</p>
             </div>
             <div className="rounded-xl border-x border-line/70 px-2.5 py-2">
               <p className="text-[10px] font-medium text-muted">{isVi ? "Hợp lệ" : "Valid"}</p>
@@ -162,7 +163,7 @@ export default async function FocusPage({
           <section className="mt-6 hidden gap-3 sm:grid sm:grid-cols-3">
             <StatCard
               label={isVi ? "Tập trung hôm nay" : "Focus today"}
-              value={formatMinutes(summary.minutes)}
+              value={formatFocusDuration(summary.seconds)}
               hint={
                 summary.sessions > 0
                   ? isVi
@@ -325,6 +326,7 @@ export default async function FocusPage({
                 candidates={candidates}
                 minValidMinutes={workspace.settings.minValidFocusMinutes}
                 initialTaskId={initialTaskId}
+                fromMoodRecovery={params.from === "mood-recovery"}
               />
             </>
           )}

@@ -8,6 +8,15 @@ import {
   localDateInTimezone,
   unwrapSupabase,
 } from "@/lib/supabase/data-client";
+import {
+  aggregateFocusSessionsForLocalDay,
+  localDateKeyInTimezone,
+  sanitizeFocusSessionType,
+  type FocusDailySummary,
+  type FocusSessionType,
+  type FocusTrackingRecord,
+  type TrackingFocusStatus,
+} from "@/lib/domain/focus-tracking";
 import { toIso } from "./format";
 import type { FocusMode, FocusSession } from "./types";
 
@@ -19,11 +28,7 @@ export interface FocusCandidate {
   inTodayPlan: boolean;
 }
 
-export interface FocusSummary {
-  minutes: number;
-  sessions: number;
-  validSessions: number;
-}
+export interface FocusSummary extends FocusDailySummary {}
 
 interface SessionRow {
   id: string;
@@ -31,9 +36,11 @@ interface SessionRow {
   task_title: string | null;
   daily_plan_id: string | null;
   mode: FocusMode;
+  session_type: string | null;
   planned_minutes: number;
   min_valid_minutes: number;
   actual_minutes: number;
+  active_seconds: number | null;
   credited_minutes: number;
   status: FocusSession["status"];
   started_at: string | Date;
@@ -51,9 +58,14 @@ function mapSession(row: SessionRow): FocusSession {
     taskTitle: row.task_title,
     planId: row.daily_plan_id,
     mode: row.mode,
+    sessionType: sanitizeFocusSessionType(row.session_type),
     plannedMinutes: row.planned_minutes,
     minValidMinutes: Math.max(1, row.min_valid_minutes ?? 1),
     actualMinutes: row.actual_minutes,
+    activeSeconds: Math.max(
+      0,
+      row.active_seconds ?? (row.status === "completed" ? row.actual_minutes * 60 : 0),
+    ),
     creditedMinutes: row.credited_minutes ?? (row.is_valid ? Math.min(row.actual_minutes, row.planned_minutes * 2) : 0),
     status: row.status,
     startedAt: toIso(row.started_at) ?? new Date().toISOString(),
@@ -67,7 +79,8 @@ function mapSession(row: SessionRow): FocusSession {
 
 const SESSION_SELECT = `
   select fs.id, fs.task_id, t.title as task_title, fs.daily_plan_id, fs.mode,
-         fs.planned_minutes, fs.min_valid_minutes, fs.actual_minutes, fs.credited_minutes,
+         fs.session_type, fs.planned_minutes, fs.min_valid_minutes, fs.actual_minutes,
+         fs.active_seconds, fs.credited_minutes,
          fs.status, fs.started_at, fs.ended_at, fs.paused_at, fs.paused_seconds,
          fs.interruption_count, fs.is_valid
   from public.focus_sessions fs
@@ -75,7 +88,7 @@ const SESSION_SELECT = `
 `;
 
 const SUPABASE_SESSION_SELECT =
-  "id, task_id, daily_plan_id, mode, planned_minutes, min_valid_minutes, actual_minutes, credited_minutes, status, started_at, ended_at, paused_at, paused_seconds, interruption_count, is_valid, tasks(title)";
+  "id, task_id, daily_plan_id, mode, session_type, planned_minutes, min_valid_minutes, actual_minutes, active_seconds, credited_minutes, status, started_at, ended_at, paused_at, paused_seconds, interruption_count, is_valid, tasks(title)";
 
 type SupabaseSessionRow = Omit<SessionRow, "task_title"> & {
   tasks?: { title: string } | Array<{ title: string }> | null;
@@ -175,48 +188,77 @@ export async function getRecentSessions(limit = 6): Promise<FocusSession[]> {
   });
 }
 
+interface FocusSummaryRow {
+  status: TrackingFocusStatus;
+  session_type: string | null;
+  started_at: string;
+  ended_at: string | null;
+  paused_at: string | null;
+  paused_seconds: number | null;
+  active_seconds: number | null;
+  actual_minutes: number | null;
+  is_valid: boolean;
+}
+
+function mapFocusSummaryRow(row: FocusSummaryRow): FocusTrackingRecord {
+  return {
+    sessionType: sanitizeFocusSessionType(row.session_type),
+    status: row.status,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    pausedAt: row.paused_at,
+    pausedSeconds: Math.max(0, row.paused_seconds ?? 0),
+    activeSeconds: Math.max(0, row.active_seconds ?? 0),
+    actualMinutes: Math.max(0, row.actual_minutes ?? 0),
+    isValid: Boolean(row.is_valid),
+  };
+}
+
 export async function getTodayFocusSummary(): Promise<FocusSummary> {
+  const nowMs = Date.now();
   const ctx = await getSupabaseContext();
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
-    const today = localDateInTimezone(timezone);
-    const cutoffIso = new Date(Date.now() - 48 * 3600_000).toISOString();
+    const today = localDateKeyInTimezone(timezone, nowMs);
+    const cutoffIso = new Date(nowMs - 48 * 3600_000).toISOString();
     const rows = unwrapSupabase(
       await ctx.supabase
         .from("focus_sessions")
-        .select("started_at, credited_minutes, is_valid")
+        .select(
+          "status, session_type, started_at, ended_at, paused_at, paused_seconds, active_seconds, actual_minutes, is_valid",
+        )
         .eq("user_id", ctx.userId)
-        .eq("status", "completed")
+        .in("status", ["completed", "running", "paused"])
         .gte("started_at", cutoffIso),
-    ) as Array<{ started_at: string; credited_minutes: number; is_valid: boolean }>;
-
-    let minutes = 0;
-    let sessions = 0;
-    let validSessions = 0;
-    for (const row of rows) {
-      if (localDateInTimezone(timezone, new Date(row.started_at)) !== today) continue;
-      sessions += 1;
-      if (row.is_valid) {
-        validSessions += 1;
-        minutes += row.credited_minutes;
-      }
-    }
-    return { minutes, sessions, validSessions };
+    ) as FocusSummaryRow[];
+    return aggregateFocusSessionsForLocalDay(rows.map(mapFocusSummaryRow), {
+      dayKey: today,
+      timezone,
+      nowMs,
+    });
   }
 
   return withUser(async (db) => {
-    const result = await db.query<{ minutes: number; sessions: number; valid: number }>(
-      `select coalesce(sum(credited_minutes) filter (where is_valid), 0)::int as minutes,
-              count(*)::int as sessions,
-              count(*) filter (where is_valid)::int as valid
-       from public.focus_sessions
-       where user_id = $1 and status = 'completed'
-         and (started_at at time zone (select timezone from public.profiles where id = $1))::date
-             = (now() at time zone (select timezone from public.profiles where id = $1))::date`,
+    const timezoneResult = await db.query<{ timezone: string }>(
+      "select timezone from public.profiles where id = $1",
       [LOCAL_USER_ID],
     );
-    const row = result.rows[0];
-    return { minutes: row?.minutes ?? 0, sessions: row?.sessions ?? 0, validSessions: row?.valid ?? 0 };
+    const timezone = timezoneResult.rows[0]?.timezone ?? "UTC";
+    const today = localDateKeyInTimezone(timezone, nowMs);
+    const result = await db.query<FocusSummaryRow>(
+      `select status, session_type, started_at, ended_at, paused_at, paused_seconds,
+              active_seconds, actual_minutes, is_valid
+       from public.focus_sessions
+       where user_id = $1
+         and status in ('completed', 'running', 'paused')
+         and started_at >= now() - interval '48 hours'`,
+      [LOCAL_USER_ID],
+    );
+    return aggregateFocusSessionsForLocalDay(result.rows.map(mapFocusSummaryRow), {
+      dayKey: today,
+      timezone,
+      nowMs,
+    });
   });
 }
 
@@ -316,11 +358,20 @@ export async function getFocusCandidates(): Promise<FocusCandidate[]> {
   });
 }
 
+export interface StartedFocusSession {
+  id: string;
+  startedAt: string;
+  minValidMinutes: number;
+  sessionType: FocusSessionType;
+}
+
 export async function startFocusSession(input: {
   taskId: string | null;
   mode: FocusMode;
   plannedMinutes: number;
-}, request?: Request): Promise<{ id: string }> {
+  sessionType?: FocusSessionType;
+}, request?: Request): Promise<StartedFocusSession> {
+  const sessionType = input.sessionType ?? "standard_focus";
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     const devices = unwrapSupabase(
@@ -362,11 +413,22 @@ export async function startFocusSession(input: {
         p_mode: input.mode,
         p_task_id: input.taskId,
         p_daily_plan_id: planId,
+        p_session_type: sessionType,
       }),
       "Could not start the focus session.",
-    ) as { sessionId: string };
+    ) as {
+      sessionId: string;
+      startedAt?: string;
+      minValidMinutes?: number;
+      sessionType?: string;
+    };
 
-    return { id: payload.sessionId };
+    return {
+      id: payload.sessionId,
+      startedAt: payload.startedAt ?? new Date().toISOString(),
+      minValidMinutes: Math.max(1, payload.minValidMinutes ?? 1),
+      sessionType: sanitizeFocusSessionType(payload.sessionType ?? sessionType),
+    };
   }
 
   return withUser(async (db) => {
@@ -395,10 +457,17 @@ export async function startFocusSession(input: {
       planId = planTask.rows[0]?.plan_id ?? null;
     }
 
-    // The server sets started_at and derives actual_minutes at completion.
-    const result = await db.query<{ result: { sessionId: string } }>(
+    // The server sets started_at and derives active_seconds/actual_minutes at completion.
+    const result = await db.query<{
+      result: {
+        sessionId: string;
+        startedAt?: string;
+        minValidMinutes?: number;
+        sessionType?: string;
+      };
+    }>(
       `select public.rpc_start_focus_session(
-         $1, $2, $3, $4::public.focus_mode, $5, $6
+         $1, $2, $3, $4::public.focus_mode, $5, $6, $7
        ) as result`,
       [
         device.rows[0].id,
@@ -407,11 +476,17 @@ export async function startFocusSession(input: {
         input.mode,
         input.taskId,
         planId,
+        sessionType,
       ],
     );
     const payload = result.rows[0]?.result;
     if (!payload) throw new Error("Could not start the focus session.");
-    return { id: payload.sessionId };
+    return {
+      id: payload.sessionId,
+      startedAt: payload.startedAt ?? new Date().toISOString(),
+      minValidMinutes: Math.max(1, payload.minValidMinutes ?? 1),
+      sessionType: sanitizeFocusSessionType(payload.sessionType ?? sessionType),
+    };
   });
 }
 
@@ -482,18 +557,22 @@ export async function resumeFocusSession(sessionId: string, request?: Request): 
   });
 }
 
-export async function completeFocusSession(
-  sessionId: string,
-  request?: Request,
-): Promise<{
+export interface CompletedFocusSession {
   sessionId: string;
+  sessionType: FocusSessionType;
   actualMinutes: number;
+  activeSeconds: number;
   creditedMinutes: number;
   plannedMinutes: number;
   minValidMinutes: number;
   isValid: boolean;
   idempotent: boolean;
-}> {
+}
+
+export async function completeFocusSession(
+  sessionId: string,
+  request?: Request,
+): Promise<CompletedFocusSession> {
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     const payload = unwrapSupabase(
@@ -501,7 +580,9 @@ export async function completeFocusSession(
       "This session is no longer active.",
     ) as {
       sessionId: string;
+      sessionType?: string;
       actualMinutes: number;
+      activeSeconds?: number;
       creditedMinutes?: number;
       plannedMinutes?: number;
       minValidMinutes?: number;
@@ -515,7 +596,12 @@ export async function completeFocusSession(
       (payload.isValid ? Math.min(payload.actualMinutes, plannedMinutes * 2) : 0);
     return {
       sessionId: payload.sessionId,
+      sessionType: sanitizeFocusSessionType(payload.sessionType),
       actualMinutes: payload.actualMinutes,
+      activeSeconds: Math.max(
+        0,
+        payload.activeSeconds ?? payload.actualMinutes * 60,
+      ),
       creditedMinutes,
       plannedMinutes,
       minValidMinutes,
@@ -528,7 +614,9 @@ export async function completeFocusSession(
     const result = await db.query<{
       result: {
         sessionId: string;
+        sessionType?: string;
         actualMinutes: number;
+        activeSeconds?: number;
         creditedMinutes?: number;
         plannedMinutes?: number;
         minValidMinutes?: number;
@@ -545,7 +633,12 @@ export async function completeFocusSession(
       (payload.isValid ? Math.min(payload.actualMinutes, plannedMinutes * 2) : 0);
     return {
       sessionId: payload.sessionId,
+      sessionType: sanitizeFocusSessionType(payload.sessionType),
       actualMinutes: payload.actualMinutes,
+      activeSeconds: Math.max(
+        0,
+        payload.activeSeconds ?? payload.actualMinutes * 60,
+      ),
       creditedMinutes,
       plannedMinutes,
       minValidMinutes,

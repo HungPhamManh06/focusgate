@@ -7,14 +7,49 @@ import {
   localDateInTimezone,
   unwrapSupabase,
 } from "@/lib/supabase/data-client";
+import {
+  computeActiveFocusSeconds,
+  isValidCompletedFocusRecord,
+  sanitizeFocusSessionType,
+  type FocusTrackingRecord,
+  type TrackingFocusStatus,
+} from "@/lib/domain/focus-tracking";
 import type { DayPoint, HourlyPoint, Statistics } from "./types";
 import { getV2Settings } from "./v2-settings";
 
 interface DayRow {
   day: string;
-  focus: number;
+  focus_seconds: number;
   tasks: number;
   entertainment_seconds: number;
+}
+
+interface FocusStatsRow {
+  started_at: string;
+  status: TrackingFocusStatus;
+  session_type: string | null;
+  ended_at: string | null;
+  paused_at: string | null;
+  paused_seconds: number | null;
+  active_seconds: number | null;
+  actual_minutes: number | null;
+  credited_minutes: number;
+  is_valid: boolean;
+  task_id: string | null;
+}
+
+function mapStatsFocusRow(row: FocusStatsRow): FocusTrackingRecord {
+  return {
+    sessionType: sanitizeFocusSessionType(row.session_type),
+    status: row.status,
+    startedAt: row.started_at,
+    endedAt: row.ended_at,
+    pausedAt: row.paused_at,
+    pausedSeconds: Math.max(0, row.paused_seconds ?? 0),
+    activeSeconds: Math.max(0, row.active_seconds ?? 0),
+    actualMinutes: Math.max(0, row.actual_minutes ?? 0),
+    isValid: Boolean(row.is_valid),
+  };
 }
 
 function localHourInTimezone(timezone: string, date: Date): number {
@@ -88,9 +123,11 @@ export async function getStatistics(
     const [focusRes, taskRes, usageRes, rulesRes, v2] = await Promise.all([
       ctx.supabase
         .from("focus_sessions")
-        .select("started_at, credited_minutes, is_valid, task_id")
+        .select(
+          "started_at, status, session_type, ended_at, paused_at, paused_seconds, active_seconds, actual_minutes, credited_minutes, is_valid, task_id",
+        )
         .eq("user_id", ctx.userId)
-        .eq("status", "completed")
+        .in("status", ["completed", "running", "paused"])
         .gte("started_at", cutoffIso),
       ctx.supabase
         .from("tasks")
@@ -114,12 +151,7 @@ export async function getStatistics(
     if (taskRes.error) console.error("[stats] tasks query failed:", taskRes.error.message);
     if (usageRes.error) console.error("[stats] usage_events query failed:", usageRes.error.message);
 
-    const focusRows = (focusRes.data ?? []) as Array<{
-      started_at: string;
-      credited_minutes: number;
-      is_valid: boolean;
-      task_id: string | null;
-    }>;
+    const focusRows = (focusRes.data ?? []) as FocusStatsRow[];
     const taskRows = (taskRes.data ?? []) as Array<{
       id: string;
       status: string;
@@ -158,22 +190,33 @@ export async function getStatistics(
       focusMinutes: 0,
       blockedAttempts: 0,
     }));
+    const statsNowMs = Date.now();
     for (const row of focusRows) {
       const started = new Date(row.started_at);
       if (Number.isNaN(started.getTime())) continue;
       const day = localDateInTimezone(timezone, started);
       if (day < startDayKey) continue;
-      sessionCount += 1;
-      if (row.is_valid) {
+      const record = mapStatsFocusRow(row);
+      const isActive = row.status === "running" || row.status === "paused";
+      if (!isActive) sessionCount += 1;
+
+      let rowSeconds = 0;
+      if (isActive) {
+        rowSeconds = computeActiveFocusSeconds(record, statsNowMs);
+      } else if (isValidCompletedFocusRecord(record)) {
         validCount += 1;
-        focusMinutes += row.credited_minutes;
-        const bucket = dayMap.get(day);
-        if (bucket) bucket.focus += row.credited_minutes;
-        const h = localHourInTimezone(timezone, started);
-        hourlyBuckets[h]!.focusMinutes += row.credited_minutes;
-        const category = (row.task_id ? taskCategoryById.get(row.task_id) : undefined) ?? "free_focus";
-        categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + row.credited_minutes);
+        rowSeconds = computeActiveFocusSeconds(record, statsNowMs);
       }
+      if (rowSeconds <= 0) continue;
+
+      const rowMinutes = rowSeconds / 60;
+      focusMinutes += rowMinutes;
+      const bucket = dayMap.get(day);
+      if (bucket) bucket.focus += rowMinutes;
+      const h = localHourInTimezone(timezone, started);
+      hourlyBuckets[h]!.focusMinutes += rowMinutes;
+      const category = (row.task_id ? taskCategoryById.get(row.task_id) : undefined) ?? "free_focus";
+      categoryTotals.set(category, (categoryTotals.get(category) ?? 0) + rowMinutes);
     }
 
     let completedTasks = 0;
@@ -223,7 +266,7 @@ export async function getStatistics(
           month: "short",
           timeZone: "UTC",
         }).format(new Date(`${key}T12:00:00Z`)),
-        focusMinutes: bucket.focus,
+        focusMinutes: Math.round(bucket.focus),
         tasksCompleted: bucket.tasks,
         entertainmentMinutes: Math.round(bucket.usageSeconds / 60),
       };
@@ -236,9 +279,13 @@ export async function getStatistics(
     }, null);
     const { currentStreak, bestStreak } = computeStreaks(days, v2.frozenDates);
     const categoryBreakdown = Array.from(categoryTotals.entries())
-      .map(([category, minutes]) => ({ category, minutes }))
+      .map(([category, minutes]) => ({ category, minutes: Math.round(minutes) }))
       .sort((a, b) => b.minutes - a.minutes);
-    const peakHourBucket = hourlyBuckets.reduce<HourlyPoint | null>(
+    const hourlyBreakdown = hourlyBuckets.map((bucket) => ({
+      ...bucket,
+      focusMinutes: Math.round(bucket.focusMinutes),
+    }));
+    const peakHourBucket = hourlyBreakdown.reduce<HourlyPoint | null>(
       (best, cur) => (!best || cur.focusMinutes > best.focusMinutes ? cur : best),
       null,
     );
@@ -246,7 +293,7 @@ export async function getStatistics(
     return {
       days,
       periodDays: period,
-      focusMinutes,
+      focusMinutes: Math.round(focusMinutes),
       sessionCount,
       tasksCompleted: completedTasks,
       openTasks,
@@ -256,7 +303,7 @@ export async function getStatistics(
       currentStreak,
       bestStreak,
       categoryBreakdown,
-      hourlyBreakdown: hourlyBuckets,
+      hourlyBreakdown,
       peakFocusHour:
         peakHourBucket && peakHourBucket.focusMinutes > 0 ? peakHourBucket.hour : null,
       frozenDates: v2.frozenDates,
@@ -282,10 +329,24 @@ export async function getStatistics(
          )::date as day
        ),
        focus as (
-         select (started_at at time zone $2)::date as day,
-                coalesce(sum(credited_minutes), 0)::int as minutes
-         from public.focus_sessions
-         where user_id = $1 and status = 'completed' and is_valid
+         select (fs.started_at at time zone $2)::date as day,
+                coalesce(sum(
+                  case
+                    when fs.status = 'completed' and fs.session_type <> 'standard_focus'
+                      then greatest(coalesce(nullif(fs.active_seconds, 0), fs.actual_minutes * 60, 0), 0)
+                    when fs.status = 'completed' and fs.is_valid
+                      then greatest(coalesce(nullif(fs.active_seconds, 0), fs.actual_minutes * 60, 0), 0)
+                    when fs.status in ('running', 'paused')
+                      then least(36000, greatest(0,
+                        floor(extract(epoch from (
+                          case when fs.status = 'running' then now() else coalesce(fs.paused_at, now()) end
+                        ) - fs.started_at))::int - greatest(coalesce(fs.paused_seconds, 0), 0)
+                      ))
+                    else 0
+                  end
+                ), 0)::int as seconds
+         from public.focus_sessions fs
+         where fs.user_id = $1 and fs.status in ('completed', 'running', 'paused')
          group by 1
        ),
        completed as (
@@ -312,7 +373,7 @@ export async function getStatistics(
          group by 1
        )
        select to_char(d.day, 'YYYY-MM-DD') as day,
-              coalesce(f.minutes, 0)::int as focus,
+              coalesce(f.seconds, 0)::int as focus_seconds,
               coalesce(c.tasks, 0)::int as tasks,
               coalesce(u.seconds, 0)::int as entertainment_seconds
        from days d
@@ -324,7 +385,7 @@ export async function getStatistics(
     );
 
     const summaryResult = await db.query<{
-      focus_minutes: number;
+      focus_seconds: number;
       session_count: number;
       valid_count: number;
       completed_tasks: number;
@@ -333,10 +394,24 @@ export async function getStatistics(
     }>(
       `select
          coalesce((
-           select sum(credited_minutes) from public.focus_sessions
-           where user_id = $1 and status = 'completed' and is_valid
-             and (started_at at time zone $2)::date >= (now() at time zone $2)::date - ($3::int - 1)
-         ), 0)::int as focus_minutes,
+           select sum(
+             case
+               when fs.status = 'completed' and fs.session_type <> 'standard_focus'
+                 then greatest(coalesce(nullif(fs.active_seconds, 0), fs.actual_minutes * 60, 0), 0)
+               when fs.status = 'completed' and fs.is_valid
+                 then greatest(coalesce(nullif(fs.active_seconds, 0), fs.actual_minutes * 60, 0), 0)
+               when fs.status in ('running', 'paused')
+                 then least(36000, greatest(0,
+                   floor(extract(epoch from (
+                     case when fs.status = 'running' then now() else coalesce(fs.paused_at, now()) end
+                   ) - fs.started_at))::int - greatest(coalesce(fs.paused_seconds, 0), 0)
+                 ))
+               else 0
+             end
+           ) from public.focus_sessions fs
+           where fs.user_id = $1 and fs.status in ('completed', 'running', 'paused')
+             and (fs.started_at at time zone $2)::date >= (now() at time zone $2)::date - ($3::int - 1)
+         ), 0)::int as focus_seconds,
          coalesce((
            select count(*) from public.focus_sessions
            where user_id = $1 and status = 'completed'
@@ -344,7 +419,8 @@ export async function getStatistics(
          ), 0)::int as session_count,
          coalesce((
            select count(*) from public.focus_sessions
-           where user_id = $1 and status = 'completed' and is_valid
+           where user_id = $1 and status = 'completed'
+             and (is_valid or (session_type <> 'standard_focus' and coalesce(active_seconds, 0) > 0))
              and (started_at at time zone $2)::date >= (now() at time zone $2)::date - ($3::int - 1)
          ), 0)::int as valid_count,
          coalesce((
@@ -380,7 +456,7 @@ export async function getStatistics(
         month: "short",
         timeZone: "UTC",
       }).format(new Date(`${row.day}T12:00:00Z`)),
-      focusMinutes: row.focus,
+      focusMinutes: Math.round(row.focus_seconds / 60),
       tasksCompleted: row.tasks,
       entertainmentMinutes: Math.round(row.entertainment_seconds / 60),
     }));
@@ -394,7 +470,7 @@ export async function getStatistics(
     return {
       days,
       periodDays: period,
-      focusMinutes: summary?.focus_minutes ?? 0,
+      focusMinutes: Math.round((summary?.focus_seconds ?? 0) / 60),
       sessionCount: summary?.session_count ?? 0,
       tasksCompleted: summary?.completed_tasks ?? 0,
       openTasks: summary?.open_tasks ?? 0,
