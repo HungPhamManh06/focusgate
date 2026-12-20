@@ -7,6 +7,7 @@ import {
 } from "@/lib/data/agent-plan";
 import { createAgentTask } from "@/lib/data/agent-tasks";
 import { enqueueDeviceCommand } from "@/lib/data/device-commands";
+import { recordAgentTrace } from "@/lib/data/logmoth-trace";
 import {
   completeFocusSession,
   getActiveSession,
@@ -91,7 +92,25 @@ async function callOptionalLlm(
   prompt: string,
   contextSummary: string,
   en: boolean,
+  requestId: string,
 ): Promise<{ reply: string; provider: "gemini" | "openai" } | null> {
+  const startedAt = Date.now();
+  const steps: string[] = [];
+  let lastModel = "none";
+  const emitTrace = (status: string) => {
+    try {
+      recordAgentTrace({
+        requestId,
+        operation: "ai.call_optional_llm",
+        model: lastModel,
+        status,
+        durationMs: Date.now() - startedAt,
+        steps,
+      });
+    } catch {
+      // Tracing is best effort and must never change the AI response path.
+    }
+  };
   const systemPrompt = en
     ? `You are FocusGate AI — an omni-controller discipline assistant across Web, Windows PC, and Android. Answer concisely in 2-3 sentences based on live FocusGate state:\n${contextSummary}`
     : `Bạn là FocusGate AI — trợ lý kỷ luật điều khiển toàn diện Web, Windows PC và Android. Trả lời bằng tiếng Việt trong 2-3 câu ngắn gọn dựa trên trạng thái hôm nay:\n${contextSummary}`;
@@ -100,6 +119,8 @@ async function callOptionalLlm(
   if (geminiKey) {
     try {
       const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+      lastModel = model;
+      steps.push("gemini:request");
       const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
         {
@@ -118,17 +139,27 @@ async function callOptionalLlm(
           candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
         };
         const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
-        if (text) return { reply: text, provider: "gemini" };
+        if (text) {
+          steps.push("gemini:ok");
+          emitTrace("ok");
+          return { reply: text, provider: "gemini" };
+        }
       }
+      steps.push("gemini:empty");
     } catch {
+      steps.push("gemini:error");
       // Fall through
     }
+  } else {
+    steps.push("gemini:not_configured");
   }
 
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   if (openaiKey) {
     try {
       const model = process.env.OPENAI_MODEL?.trim() || "gpt-4o-mini";
+      lastModel = model;
+      steps.push("openai:request");
       const res = await fetch("https://api.openai.com/v1/chat/completions", {
         method: "POST",
         headers: {
@@ -151,13 +182,22 @@ async function callOptionalLlm(
           choices?: Array<{ message?: { content?: string } }>;
         };
         const text = data.choices?.[0]?.message?.content?.trim();
-        if (text) return { reply: text, provider: "openai" };
+        if (text) {
+          steps.push("openai:ok");
+          emitTrace("ok");
+          return { reply: text, provider: "openai" };
+        }
       }
+      steps.push("openai:empty");
     } catch {
+      steps.push("openai:error");
       // Fall through
     }
+  } else {
+    steps.push("openai:not_configured");
   }
 
+  emitTrace("unavailable");
   return null;
 }
 
@@ -640,7 +680,7 @@ export async function runFocusGateAi(
     snapshot,
     activeSession ? `${activeSession.taskTitle ?? `${activeSession.plannedMinutes}m`} (${activeSession.status})` : null,
   );
-  const llm = await callOptionalLlm(intent.prompt, contextSummary, en);
+  const llm = await callOptionalLlm(intent.prompt, contextSummary, en, crypto.randomUUID());
   if (llm) {
     return {
       reply: llm.reply,
