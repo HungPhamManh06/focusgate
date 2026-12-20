@@ -320,8 +320,9 @@ writes XP by itself (it only materialises the caller's own assignments).
 
 ### Catalog and scope
 
-`rank_achievement_definitions` is a fixed, system-owned catalog of sixteen
-milestones. A definition carries a closed `category` (productivity, focus,
+`rank_achievement_definitions` is a fixed, system-owned catalog of nineteen
+milestones (sixteen Phase 6 milestones plus three Momentum milestones added by
+migration 0039). A definition carries a closed `category` (productivity, focus,
 knowledge, english, career, health, personal, quest, boss, rank), a closed
 `condition_type`, a `target`, an XP reward and an optional domain or tier. No
 definition stores an SQL expression, a formula or anything the client could

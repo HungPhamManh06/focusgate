@@ -335,7 +335,7 @@ test("catalog: the seeded definitions are closed, curated and internally consist
       order by sort_order, key`,
   );
 
-  assert.equal(defs.rows.length, 16);
+  assert.equal(defs.rows.length, 19);
   assert.ok(
     new Set(defs.rows.map((row) => row.key)).size === defs.rows.length,
     "keys are unique",
@@ -364,7 +364,7 @@ test("catalog: the seeded definitions are closed, curated and internally consist
        join public.rank_achievement_definitions a on a.id = m.achievement_definition_id
       group by a.key`,
   );
-  assert.equal(mapping.rows.length, 16);
+  assert.equal(mapping.rows.length, 19);
   assert.ok(mapping.rows.every((row) => row.unlocks === 1));
 
   // Drift guard: `rank_reached` snapshots must equal the single source of
@@ -381,7 +381,7 @@ test("catalog: the seeded definitions are closed, curated and internally consist
   const unlockCount = await db.query<{ n: number }>(
     "select count(*)::int as n from public.rank_unlock_definitions where is_active",
   );
-  assert.equal(unlockCount.rows[0]!.n, 16);
+  assert.equal(unlockCount.rows[0]!.n, 19);
 
   const badType = await db.query<{ n: number }>(
     "select count(*)::int as n from public.rank_unlock_definitions where type not in ('badge','title')",
@@ -427,8 +427,8 @@ test("evaluation: the first verified task unlocks First Step, a badge and its XP
 
   const overview = await readAchievements(USER_FIRST);
   assert.equal(overview.unlockedCount, 1);
-  assert.equal(overview.totalCount, 16);
-  assert.equal(overview.achievements.length, 16);
+  assert.equal(overview.totalCount, 19);
+  assert.equal(overview.achievements.length, 19);
   const entry = overview.achievements.find((item) => item.definition.key === "first-step")!;
   assert.equal(entry.progress.status, "unlocked");
   assert.equal(entry.progress.xpGranted, 20);
@@ -440,7 +440,7 @@ test("evaluation: a new account is all locked, with no invented progress", async
   const overview = await readAchievements(USER_EMPTY);
 
   assert.equal(overview.unlockedCount, 0);
-  assert.equal(overview.totalCount, 16);
+  assert.equal(overview.totalCount, 19);
   assert.equal(overview.completionPercent, 0);
   assert.deepEqual(overview.unlocks, []);
   assert.deepEqual(overview.recent, []);

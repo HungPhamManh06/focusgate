@@ -47,7 +47,12 @@ import { trackMoodRecoveryEvent } from "@/lib/domain/mood-recovery-analytics";
 import type { MoodRecoverySource } from "@/lib/domain/mood-recovery-events";
 import { cn } from "@/lib/utils";
 
-export type MoodRecoveryManualTab = "ignite" | "roulette" | "slicer" | "reward";
+export type MoodRecoveryManualTab =
+  | "micro"
+  | "ignite"
+  | "roulette"
+  | "slicer"
+  | "reward";
 
 export interface MoodRecoveryFeatureAdapter {
   breathActive: boolean;
@@ -64,6 +69,8 @@ export interface MoodRecoveryFeatureAdapter {
   activateClutchBuff: () => void;
   activateVibe: (preset: EveningVibePreset) => void;
   goToTab: (tab: MoodRecoveryManualTab) => void;
+  /** Opens the 1-Minute / Momentum setup with the task kept; nothing starts yet. */
+  launchMicroFocus: (minutes: 1 | 5, taskId: string | null) => void;
 }
 
 interface RandomRestartFlowProps {
@@ -394,6 +401,18 @@ export function RandomRestartFlow({
   function handleMiniWinOpen() {
     // Keep the challenge session so the user can resume after the sprint.
     onAfterReturn();
+  }
+
+  function handleLaunchMicro(minutes: 1 | 5) {
+    // Keep the completed challenge stored so returning to this tab restores it.
+    const taskId = selectedTask?.id ?? preferredTask?.id ?? null;
+    adapter.launchMicroFocus(minutes, taskId);
+  }
+
+  function handleFinishRecovery() {
+    // Close the recovery loop but keep today's history and completed count.
+    commitSession(returnRandomRestartToIdle(session, todayIso));
+    onExit();
   }
 
   if (!mounted) {
@@ -1062,35 +1081,73 @@ export function RandomRestartFlow({
           </p>
         ) : null}
 
-        <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-          <Link
-            href={workHref}
-            onClick={handleReturnToWork}
-            className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-5 py-3 text-[13px] font-extrabold text-emerald-950 shadow-[0_8px_24px_-10px_rgba(16,185,129,.8)] transition-transform hover:scale-[1.01] active:scale-[0.98]"
-          >
-            <Play className="size-4 fill-current" />
-            BACK TO WORK
-          </Link>
-          {selectedTask ? (
+        <div className="mt-4 rounded-2xl border border-cyan-400/25 bg-gradient-to-br from-cyan-500/10 via-[#12101f] to-violet-500/10 p-3.5">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-cyan-200">
+            {isVi ? "Sẵn sàng quay lại làm việc?" : "Ready to return to work?"}
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-white/55">
+            {isVi
+              ? "Chọn một cách bắt đầu nhỏ. Không có phiên nào tự chạy cho đến khi bạn xác nhận."
+              : "Pick a small start. No session starts until you confirm."}
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => handleLaunchMicro(1)}
+              className="inline-flex min-h-12 items-start justify-start gap-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-500 px-3.5 py-3 text-left text-white shadow-[0_8px_24px_-12px_rgba(34,211,238,.9)] transition-transform hover:scale-[1.01] active:scale-[0.98]"
+            >
+              <Zap className="mt-0.5 size-4 shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-[12.5px] font-extrabold leading-tight">
+                  {isVi ? "Bắt đầu 1 phút" : "Start 1-Minute Launch"}
+                </span>
+                <span className="mt-0.5 block text-[10.5px] font-medium text-white/80">
+                  {isVi ? "Chỉ 1 phút thôi!" : "Just 1 minute!"}
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLaunchMicro(5)}
+              className="inline-flex min-h-12 items-start justify-start gap-2.5 rounded-xl border border-cyan-400/35 bg-cyan-500/10 px-3.5 py-3 text-left text-cyan-100 transition-colors hover:bg-cyan-500/20"
+            >
+              <Clock className="mt-0.5 size-4 shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-[12.5px] font-extrabold leading-tight">
+                  {isVi ? "Bắt đầu 5 phút" : "Start 5-Minute Momentum"}
+                </span>
+                <span className="mt-0.5 block text-[10.5px] font-medium text-white/65">
+                  {isVi ? "Tiếp đà nhẹ nhàng" : "One optional next step"}
+                </span>
+              </span>
+            </button>
             <Link
               href={workHref}
               onClick={handleReturnToWork}
-              className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-[12px] font-semibold text-white/85 hover:bg-white/10"
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-3 text-[12px] font-bold text-emerald-200 transition-colors hover:bg-emerald-500/25"
             >
-              <Clock className="size-3.5" />
-              {isVi ? "Thiết lập Focus 25p" : "Set up 25m focus"}
+              <ArrowLeft className="size-4" />
+              {isVi ? "Về Focus Mode bình thường" : "Return to normal Focus Mode"}
             </Link>
-          ) : null}
+            <button
+              type="button"
+              onClick={handleFinishRecovery}
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3.5 py-3 text-[12px] font-semibold text-white/80 transition-colors hover:bg-white/10"
+            >
+              <X className="size-4" />
+              {isVi ? "Kết thúc phục hồi" : "Finish Recovery"}
+            </button>
+          </div>
+          <p className="mt-2.5 text-[10.5px] leading-relaxed text-white/45">
+            {selectedTask
+              ? isVi
+                ? `Việc được giữ: ${selectedTask.title}.`
+                : `Task kept: ${selectedTask.title}.`
+              : isVi
+                ? "Chưa chọn việc — bạn vẫn có thể bắt đầu 1 phút tự do."
+                : "No task selected — you can still start a free 1-minute focus."}
+          </p>
         </div>
-        <p className="mt-2 text-center text-[10.5px] text-white/45">
-          {selectedTask
-            ? isVi
-              ? "Bạn sẽ được đưa tới màn hình bắt đầu Focus với task đã chọn; chưa có phiên nào tự chạy."
-              : "You will land on the focus starter with the selected task; no session starts automatically."
-            : isVi
-              ? "Bạn sẽ về Dashboard."
-              : "You will return to the Dashboard."}
-        </p>
       </div>
     </div>
   );

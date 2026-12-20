@@ -281,7 +281,10 @@ export type RankAchievementConditionType =
   | "domain_xp"
   | "quests_completed"
   | "bosses_defeated"
-  | "rank_reached";
+  | "rank_reached"
+  | "micro_focus_sessions"
+  | "momentum_focus_sessions"
+  | "short_focus_sessions";
 
 export type RankAchievementStatus = "locked" | "unlocked";
 

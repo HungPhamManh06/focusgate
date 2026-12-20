@@ -151,6 +151,9 @@ export const RANK_ACHIEVEMENT_CONDITION_TYPES: readonly RankAchievementCondition
   "quests_completed",
   "bosses_defeated",
   "rank_reached",
+  "micro_focus_sessions",
+  "momentum_focus_sessions",
+  "short_focus_sessions",
 ];
 
 export const RANK_UNLOCK_TYPES: readonly RankUnlockType[] = ["badge", "title"];

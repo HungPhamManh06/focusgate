@@ -14,6 +14,7 @@ import {
   Plus,
   Scissors,
   Sparkles,
+  Timer,
   Wind,
   X,
   Zap,
@@ -40,6 +41,7 @@ import {
   saveGameLoopState,
 } from "@/lib/domain/game-loop-engine";
 import {
+  cancelFocusAction,
   completeFocusAction,
   pauseFocusAction,
   resumeFocusAction,
@@ -47,7 +49,15 @@ import {
 } from "@/lib/actions/focus";
 import { claimActivityCoinsOnServer } from "@/lib/domain/coin-wallet-client";
 import { trackFocusSessionEvent } from "@/lib/domain/focus-session-analytics";
-import { computeActiveFocusSeconds } from "@/lib/domain/focus-tracking";
+import {
+  computeActiveFocusSeconds,
+  formatFocusDuration,
+} from "@/lib/domain/focus-tracking";
+import {
+  restoreShortFocusFromActiveSession,
+  sessionTypeForShortMinutes,
+  type ShortFocusSessionType,
+} from "@/lib/domain/momentum-system";
 import {
   playChestOpenSfx,
   playFocusStartSfx,
@@ -63,6 +73,10 @@ import { useRoomMusic } from "@/components/shell/room-music-provider";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import {
+  MicroFocusPanel,
+  type MicroFocusCompletedState,
+} from "./micro-focus-panel";
+import {
   RandomRestartFlow,
   type MoodRecoveryFeatureAdapter,
   type MoodRecoveryManualTab,
@@ -77,6 +91,53 @@ export interface MoodRecoveryModalProps {
   onClose: () => void;
 }
 
+const SHORT_FOCUS_META_STORAGE_KEY = "focusgate:momentum-short-session-meta:v1";
+
+interface ShortFocusMeta {
+  taskId?: string | null;
+  taskTitle?: string | null;
+  smallAction?: string;
+}
+
+function readShortFocusMeta(): ShortFocusMeta {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.sessionStorage.getItem(SHORT_FOCUS_META_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return {};
+    const value = parsed as Record<string, unknown>;
+    return {
+      taskId: typeof value.taskId === "string" ? value.taskId : null,
+      taskTitle: typeof value.taskTitle === "string" ? value.taskTitle : null,
+      smallAction:
+        typeof value.smallAction === "string"
+          ? value.smallAction.slice(0, 120)
+          : "",
+    };
+  } catch {
+    return {};
+  }
+}
+
+function writeShortFocusMeta(meta: ShortFocusMeta): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(SHORT_FOCUS_META_STORAGE_KEY, JSON.stringify(meta));
+  } catch {
+    // Session storage is optional; the timer still works without it.
+  }
+}
+
+function clearShortFocusMeta(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(SHORT_FOCUS_META_STORAGE_KEY);
+  } catch {
+    // Ignore unavailable storage.
+  }
+}
+
 const MANUAL_TABS: Array<{
   id: MoodRecoveryManualTab;
   icon: typeof Zap;
@@ -85,6 +146,14 @@ const MANUAL_TABS: Array<{
   shortVi: string;
   shortEn: string;
 }> = [
+  {
+    id: "micro",
+    icon: Timer,
+    vi: "✨ 1 Phút",
+    en: "✨ 1-Min",
+    shortVi: "1 Phút",
+    shortEn: "1-Min Launch",
+  },
   {
     id: "ignite",
     icon: Zap,
@@ -144,14 +213,21 @@ export function MoodRecoveryModal({
   const [breathActive, setBreathActive] = useState(false);
   const [breathSecLeft, setBreathSecLeft] = useState(15);
 
-  // Existing 2-minute timer, now backed by the unified focus session tracker.
+  // Shared short-focus timer engine (1m launch, 2m timer, Momentum 5/10/15/25m),
+  // backed by the existing unified focus session tracker.
   type ShortFocusState = {
     sessionId: string;
+    sessionType: ShortFocusSessionType;
+    plannedMinutes: number;
     startedAt: string;
     status: "running" | "paused";
     pausedAt: string | null;
     pausedSeconds: number;
+    taskId: string | null;
+    taskTitle: string | null;
+    smallAction: string;
   };
+  type CompletedShortFocusState = MicroFocusCompletedState;
   const [shortFocus, setShortFocus] = useState<ShortFocusState | null>(null);
   const shortFocusRef = useRef<ShortFocusState | null>(null);
   const [shortFocusNowMs, setShortFocusNowMs] = useState(() => Date.now());
@@ -160,6 +236,18 @@ export function MoodRecoveryModal({
   const startingShortFocusRef = useRef(false);
   const completingShortFocusRef = useRef(false);
   const autoCompleteAttemptedRef = useRef(false);
+  const [microStageMinutes, setMicroStageMinutes] = useState<number>(1);
+  const [microSelectedTaskId, setMicroSelectedTaskId] = useState<string>(
+    () => contextTaskId ?? "",
+  );
+  const [microSmallAction, setMicroSmallAction] = useState("");
+  const [lastCompletedShortFocus, setLastCompletedShortFocus] =
+    useState<CompletedShortFocusState | null>(null);
+  const lastCompletedShortFocusRef = useRef<CompletedShortFocusState | null>(null);
+  const [chainReachedMinutes, setChainReachedMinutes] = useState(0);
+  const [shortFocusHydrating, setShortFocusHydrating] = useState(true);
+  const [blockedByStandardSession, setBlockedByStandardSession] = useState(false);
+  const [microError, setMicroError] = useState<string | null>(null);
 
   // Existing roulette states.
   const [spinning, setSpinning] = useState(false);
@@ -221,7 +309,12 @@ export function MoodRecoveryModal({
     setShortFocus(next);
   }
 
-  // Restore an already-running 2-minute session (e.g. after navigation/reload).
+  function setCompletedShortFocusState(next: CompletedShortFocusState | null) {
+    lastCompletedShortFocusRef.current = next;
+    setLastCompletedShortFocus(next);
+  }
+
+  // Restore any active short session (1m / 2m / Momentum) after navigation or reload.
   useEffect(() => {
     let cancelled = false;
     async function hydrate() {
@@ -233,39 +326,83 @@ export function MoodRecoveryModal({
           session?: {
             id: string;
             sessionType?: string;
+            plannedMinutes?: number;
             status?: string;
             startedAt?: string;
             pausedAt?: string | null;
             pausedSeconds?: number;
+            taskId?: string | null;
+            taskTitle?: string | null;
           } | null;
         };
         const session = data.session;
-        if (
-          !data.active ||
-          !session ||
-          session.sessionType !== "quick_focus_2m" ||
-          (session.status !== "running" && session.status !== "paused") ||
-          shortFocusRef.current
-        ) {
+        if (!data.active || !session) {
+          if (!cancelled) setBlockedByStandardSession(false);
           return;
         }
+        const restored = restoreShortFocusFromActiveSession({
+          id: session.id,
+          sessionType: session.sessionType,
+          plannedMinutes: session.plannedMinutes,
+          status: session.status,
+          startedAt: session.startedAt,
+          pausedAt: session.pausedAt,
+          pausedSeconds: session.pausedSeconds,
+          taskId: session.taskId,
+          taskTitle: session.taskTitle,
+        });
+        if (!restored) {
+          if (
+            !cancelled &&
+            (session.sessionType === "standard_focus" || !session.sessionType)
+          ) {
+            setBlockedByStandardSession(true);
+          }
+          return;
+        }
+        if (cancelled || shortFocusRef.current) return;
+        const meta = readShortFocusMeta();
+        const taskId = restored.taskId ?? meta.taskId ?? null;
+        const metaTitle = meta.taskId === taskId ? (meta.taskTitle ?? null) : null;
+        const taskTitle =
+          restored.taskTitle ??
+          metaTitle ??
+          (taskId ? (remainingTasks.find((task) => task.id === taskId)?.title ?? null) : null);
+        const smallAction =
+          typeof meta.smallAction === "string" ? meta.smallAction.slice(0, 120) : "";
         autoCompleteAttemptedRef.current = false;
         setShortFocusState({
-          sessionId: session.id,
-          startedAt: session.startedAt ?? new Date().toISOString(),
-          status: session.status,
-          pausedAt: session.pausedAt ?? null,
-          pausedSeconds: Math.max(0, session.pausedSeconds ?? 0),
+          sessionId: restored.sessionId,
+          sessionType: restored.sessionType,
+          plannedMinutes: restored.plannedMinutes,
+          startedAt: restored.startedAt,
+          status: restored.status,
+          pausedAt: restored.pausedAt,
+          pausedSeconds: restored.pausedSeconds,
+          taskId,
+          taskTitle,
+          smallAction,
         });
         setShortFocusNowMs(Date.now());
+        if (restored.sessionType !== "quick_focus_2m") {
+          setTab("micro");
+          setMicroStageMinutes(restored.plannedMinutes);
+          setMicroSelectedTaskId(taskId ?? "");
+          setMicroSmallAction(smallAction);
+          setChainReachedMinutes(restored.plannedMinutes);
+        }
       } catch {
         // Hydration is best-effort; starting a new session still works.
+      } finally {
+        if (!cancelled) setShortFocusHydrating(false);
       }
     }
     void hydrate();
     return () => {
       cancelled = true;
     };
+    // Hydrate once per modal open; refs and task list are read at mount time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Ticker only while the tracked timer is running; paused time does not accumulate.
@@ -277,23 +414,26 @@ export function MoodRecoveryModal({
     return () => window.clearInterval(id);
   }, [shortFocus]);
 
-  const momentumSecLeft = shortFocus
-    ? Math.max(
-        0,
-        120 -
-          computeActiveFocusSeconds(
-            {
-              status: shortFocus.status,
-              startedAt: shortFocus.startedAt,
-              pausedAt: shortFocus.pausedAt,
-              pausedSeconds: shortFocus.pausedSeconds,
-            },
-            shortFocusNowMs,
-          ),
+  const shortFocusActiveSeconds = shortFocus
+    ? computeActiveFocusSeconds(
+        {
+          status: shortFocus.status,
+          startedAt: shortFocus.startedAt,
+          pausedAt: shortFocus.pausedAt,
+          pausedSeconds: shortFocus.pausedSeconds,
+        },
+        shortFocusNowMs,
       )
     : 0;
+  const shortFocusPlannedSeconds = shortFocus ? shortFocus.plannedMinutes * 60 : 0;
+  const shortFocusRemainingSeconds = shortFocus
+    ? Math.max(0, shortFocusPlannedSeconds - shortFocusActiveSeconds)
+    : 0;
+  const activeQuickFocus =
+    shortFocus?.sessionType === "quick_focus_2m" ? shortFocus : null;
+  const momentumSecLeft = activeQuickFocus ? shortFocusRemainingSeconds : 0;
 
-  // Complete the tracked 2-minute session when the active timer reaches zero.
+  // Complete any short session automatically when its planned active time hits zero.
   useEffect(() => {
     if (!shortFocus || shortFocus.status !== "running") return;
     const elapsed = computeActiveFocusSeconds(
@@ -306,7 +446,7 @@ export function MoodRecoveryModal({
       shortFocusNowMs,
     );
     if (
-      elapsed < 120 ||
+      elapsed < shortFocus.plannedMinutes * 60 ||
       completingShortFocusRef.current ||
       autoCompleteAttemptedRef.current
     ) {
@@ -322,31 +462,64 @@ export function MoodRecoveryModal({
   useEffect(() => {
     return () => {
       const current = shortFocusRef.current;
-      if (!current || completingShortFocusRef.current) return;
-      const activeSeconds = computeActiveFocusSeconds(
-        {
-          status: current.status,
-          startedAt: current.startedAt,
-          pausedAt: current.pausedAt,
-          pausedSeconds: current.pausedSeconds,
-        },
-        Date.now(),
-      );
-      trackFocusSessionEvent("focus_session_abandoned", {
-        source: "mood_recovery_quick_focus",
-        sessionType: "quick_focus_2m",
-        sessionId: current.sessionId,
-        activeSeconds,
-      });
-      try {
-        void fetch("/api/agent/focus-session", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "complete", sessionId: current.sessionId }),
-          keepalive: true,
-        }).catch(() => {});
-      } catch {
-        // Best-effort finalization when the modal unmounts.
+      if (current && !completingShortFocusRef.current) {
+        const activeSeconds = computeActiveFocusSeconds(
+          {
+            status: current.status,
+            startedAt: current.startedAt,
+            pausedAt: current.pausedAt,
+            pausedSeconds: current.pausedSeconds,
+          },
+          Date.now(),
+        );
+        if (current.sessionType === "micro_focus_1m") {
+          trackFocusSessionEvent("micro_focus_abandoned", {
+            source: "micro_focus",
+            sessionType: current.sessionType,
+            sessionId: current.sessionId,
+            plannedMinutes: current.plannedMinutes,
+            activeSeconds,
+            outcome: "abandoned",
+          });
+        } else if (current.sessionType === "momentum_focus_5m") {
+          trackFocusSessionEvent("momentum_chain_stopped", {
+            source: "momentum_focus",
+            sessionType: current.sessionType,
+            sessionId: current.sessionId,
+            plannedMinutes: current.plannedMinutes,
+            activeSeconds,
+            outcome: "chain_stopped",
+          });
+        } else {
+          trackFocusSessionEvent("focus_session_abandoned", {
+            source: "mood_recovery_quick_focus",
+            sessionType: "quick_focus_2m",
+            sessionId: current.sessionId,
+            plannedMinutes: current.plannedMinutes,
+            activeSeconds,
+          });
+        }
+        try {
+          void fetch("/api/agent/focus-session", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "complete", sessionId: current.sessionId }),
+            keepalive: true,
+          }).catch(() => {});
+        } catch {
+          // Best-effort finalization when the modal unmounts.
+        }
+      }
+      const completed = lastCompletedShortFocusRef.current;
+      if (!current && completed) {
+        trackFocusSessionEvent("momentum_chain_finished", {
+          source: "momentum_ladder",
+          sessionType: completed.sessionType,
+          sessionId: completed.sessionId,
+          plannedMinutes: completed.plannedMinutes,
+          activeSeconds: completed.activeSeconds,
+          outcome: "chain_finished",
+        });
       }
     };
   }, []);
@@ -449,8 +622,8 @@ export function MoodRecoveryModal({
       toast.push(
         "success",
         isVi
-          ? "🔥 Đã bật Buff Nước Rút (×1.5 Xu & +15% CRIT) — phiên 2 phút vẫn đang chạy!"
-          : "🔥 Evening Clutch Buff active (×1.5 Coins & +15% CRIT) — your 2-minute session is still running!",
+          ? "🔥 Đã bật Buff Nước Rút (×1.5 Xu & +15% CRIT) — phiên tập trung hiện tại vẫn đang chạy!"
+          : "🔥 Evening Clutch Buff active (×1.5 Coins & +15% CRIT) — your current focus session is still running!",
       );
       return;
     }
@@ -466,60 +639,165 @@ export function MoodRecoveryModal({
     setBreathActive(false);
   }
 
-  async function startTwoMinuteTimer() {
+  function shortFocusAnalyticsSource(sessionType: ShortFocusSessionType) {
+    if (sessionType === "micro_focus_1m") return "micro_focus" as const;
+    if (sessionType === "momentum_focus_5m") return "momentum_focus" as const;
+    return "mood_recovery_quick_focus" as const;
+  }
+
+  function reportShortFocusError(message: string, fallbackVi: string, fallbackEn: string) {
+    const text = message || (isVi ? fallbackVi : fallbackEn);
+    setMicroError(text);
+    toast.push("error", text);
+  }
+
+  async function startTrackedShortFocus(options: {
+    sessionType: ShortFocusSessionType;
+    plannedMinutes: number;
+    taskId?: string | null;
+    smallAction?: string;
+    continueChain?: boolean;
+    previousMinutes?: number | null;
+    chainStart?: boolean;
+  }) {
     if (shortFocusRef.current || startingShortFocusRef.current) return;
     startingShortFocusRef.current = true;
     shortFocusBusyRef.current = true;
     setShortFocusBusy(true);
+    setMicroError(null);
     try {
-      const taskId = remainingTasks.some((task) => task.id === selectedTaskId)
-        ? selectedTaskId
-        : contextTaskId && remainingTasks.some((task) => task.id === contextTaskId)
-          ? contextTaskId
-          : (remainingTasks[0]?.id ?? null);
+      let taskId: string | null;
+      if (options.taskId !== undefined) {
+        taskId =
+          options.taskId && remainingTasks.some((task) => task.id === options.taskId)
+            ? options.taskId
+            : null;
+      } else {
+        taskId = remainingTasks.some((task) => task.id === selectedTaskId)
+          ? selectedTaskId
+          : contextTaskId && remainingTasks.some((task) => task.id === contextTaskId)
+            ? contextTaskId
+            : (remainingTasks[0]?.id ?? null);
+      }
+      const task = taskId
+        ? (remainingTasks.find((entry) => entry.id === taskId) ?? null)
+        : null;
+      const taskTitle = task?.title ?? null;
+      const smallAction = (options.smallAction ?? "").trim().slice(0, 120);
+
       const result = await startShortFocusAction({
         taskId,
-        minutes: 2,
-        sessionType: "quick_focus_2m",
+        minutes: options.plannedMinutes,
+        sessionType: options.sessionType,
       });
       if (result.error || !result.sessionId) {
-        toast.push(
-          "error",
-          result.error ??
-            (isVi
-              ? "Không thể bắt đầu phiên tập trung 2 phút."
-              : "Could not start the 2-minute focus session."),
+        reportShortFocusError(
+          result.error ?? "",
+          "Không thể bắt đầu phiên ngắn. Vui lòng thử lại.",
+          "Could not start the short session. Please try again.",
         );
         return;
       }
       autoCompleteAttemptedRef.current = false;
+      const startedAt = result.startedAt ?? new Date().toISOString();
       setShortFocusState({
         sessionId: result.sessionId,
-        startedAt: result.startedAt ?? new Date().toISOString(),
+        sessionType: options.sessionType,
+        plannedMinutes: options.plannedMinutes,
+        startedAt,
         status: "running",
         pausedAt: null,
         pausedSeconds: 0,
+        taskId,
+        taskTitle,
+        smallAction,
       });
       setShortFocusNowMs(Date.now());
+      writeShortFocusMeta({ taskId, taskTitle, smallAction });
       playFocusStartSfx();
-      trackFocusSessionEvent("focus_session_started", {
-        source: "mood_recovery_quick_focus",
-        sessionType: "quick_focus_2m",
+
+      const baseProps = {
+        sessionType: options.sessionType,
         sessionId: result.sessionId,
+        plannedMinutes: options.plannedMinutes,
         activeSeconds: 0,
-      });
-      toast.push(
-        "success",
-        isVi
-          ? "⏱ Đã bắt đầu phiên tập trung 2 phút — thời gian thực làm việc sẽ được tính vào hôm nay!"
-          : "⏱ 2-minute focus session started — active work time counts toward today!",
-      );
+      };
+      if (options.sessionType === "micro_focus_1m") {
+        trackFocusSessionEvent("micro_focus_started", {
+          source: "micro_focus",
+          ...baseProps,
+          outcome: "started",
+        });
+      } else if (options.sessionType === "momentum_focus_5m") {
+        trackFocusSessionEvent("momentum_session_started", {
+          source: "momentum_focus",
+          ...baseProps,
+          outcome: options.continueChain ? "level_up" : "started",
+        });
+        if (
+          options.continueChain &&
+          typeof options.previousMinutes === "number" &&
+          options.plannedMinutes > options.previousMinutes
+        ) {
+          trackFocusSessionEvent("momentum_level_up", {
+            source: "momentum_ladder",
+            ...baseProps,
+            nextPlannedMinutes: options.plannedMinutes,
+            outcome: "level_up",
+          });
+        }
+      } else {
+        trackFocusSessionEvent("focus_session_started", {
+          source: "mood_recovery_quick_focus",
+          ...baseProps,
+        });
+      }
+      if (
+        options.chainStart &&
+        (options.sessionType === "micro_focus_1m" ||
+          options.sessionType === "momentum_focus_5m")
+      ) {
+        trackFocusSessionEvent("mood_recovery_to_micro_focus", {
+          source: "mood_recovery",
+          ...baseProps,
+          outcome: "started",
+        });
+      }
+
+      if (options.chainStart) {
+        setCompletedShortFocusState(null);
+        setChainReachedMinutes(options.plannedMinutes);
+      } else if (options.continueChain) {
+        setCompletedShortFocusState(null);
+      }
+
+      if (options.sessionType === "micro_focus_1m") {
+        toast.push(
+          "success",
+          isVi
+            ? "✨ Đã bắt đầu 1 phút — chỉ cần bắt đầu thôi!"
+            : "✨ 1 minute started — you only need to begin!",
+        );
+      } else if (options.sessionType === "momentum_focus_5m") {
+        toast.push(
+          "success",
+          isVi
+            ? `🔥 Đã bắt đầu phiên tiếp đà ${options.plannedMinutes} phút!`
+            : `🔥 ${options.plannedMinutes}-minute momentum session started!`,
+        );
+      } else {
+        toast.push(
+          "success",
+          isVi
+            ? "⏱ Đã bắt đầu phiên tập trung 2 phút — thời gian thực làm việc sẽ được tính vào hôm nay!"
+            : "⏱ 2-minute focus session started — active work time counts toward today!",
+        );
+      }
     } catch {
-      toast.push(
-        "error",
-        isVi
-          ? "Không thể bắt đầu phiên tập trung 2 phút. Vui lòng thử lại."
-          : "Could not start the 2-minute focus session. Please try again.",
+      reportShortFocusError(
+        "",
+        "Không thể bắt đầu phiên ngắn. Vui lòng thử lại.",
+        "Could not start the short session. Please try again.",
       );
     } finally {
       startingShortFocusRef.current = false;
@@ -528,15 +806,75 @@ export function MoodRecoveryModal({
     }
   }
 
+  async function startTwoMinuteTimer() {
+    await startTrackedShortFocus({
+      sessionType: "quick_focus_2m",
+      plannedMinutes: 2,
+      smallAction: "",
+    });
+  }
+
+  function handleMicroStart(minutes: number) {
+    if (shortFocusRef.current || startingShortFocusRef.current) return;
+    const sessionType = sessionTypeForShortMinutes(minutes);
+    if (!sessionType) return;
+    void startTrackedShortFocus({
+      sessionType,
+      plannedMinutes: minutes,
+      taskId: microSelectedTaskId || null,
+      smallAction: microSmallAction,
+      chainStart: true,
+    });
+  }
+
+  function handleContinueChain(minutes: number) {
+    const previous = lastCompletedShortFocusRef.current;
+    if (!previous || shortFocusRef.current || startingShortFocusRef.current) return;
+    const sessionType = sessionTypeForShortMinutes(minutes);
+    if (!sessionType) return;
+    void startTrackedShortFocus({
+      sessionType,
+      plannedMinutes: minutes,
+      taskId: microSelectedTaskId || null,
+      smallAction: microSmallAction || previous.smallAction,
+      continueChain: true,
+      previousMinutes: previous.plannedMinutes,
+      chainStart: false,
+    });
+  }
+
+  function handleFinishChain() {
+    const finished = lastCompletedShortFocusRef.current;
+    if (finished) {
+      trackFocusSessionEvent("momentum_chain_finished", {
+        source: "momentum_ladder",
+        sessionType: finished.sessionType,
+        sessionId: finished.sessionId,
+        plannedMinutes: finished.plannedMinutes,
+        activeSeconds: finished.activeSeconds,
+        outcome: "chain_finished",
+      });
+    }
+    setCompletedShortFocusState(null);
+    setChainReachedMinutes(0);
+    setMicroStageMinutes(1);
+    setMicroError(null);
+  }
+
   async function pauseShortFocus() {
     const current = shortFocusRef.current;
     if (!current || current.status !== "running" || shortFocusBusyRef.current) return;
     shortFocusBusyRef.current = true;
     setShortFocusBusy(true);
+    setMicroError(null);
     try {
       const result = await pauseFocusAction(current.sessionId);
       if (result.error) {
-        toast.push("error", result.error);
+        reportShortFocusError(
+          result.error,
+          "Không thể tạm dừng phiên. Vui lòng thử lại.",
+          "Could not pause the session. Please try again.",
+        );
         return;
       }
       const pausedAt = result.pausedAt ?? new Date().toISOString();
@@ -549,9 +887,10 @@ export function MoodRecoveryModal({
       });
       setShortFocusNowMs(Date.now());
       trackFocusSessionEvent("focus_session_paused", {
-        source: "mood_recovery_quick_focus",
-        sessionType: "quick_focus_2m",
+        source: shortFocusAnalyticsSource(current.sessionType),
+        sessionType: current.sessionType,
         sessionId: current.sessionId,
+        plannedMinutes: current.plannedMinutes,
         activeSeconds: computeActiveFocusSeconds(
           {
             status: "paused",
@@ -563,9 +902,10 @@ export function MoodRecoveryModal({
         ),
       });
     } catch {
-      toast.push(
-        "error",
-        isVi ? "Không thể tạm dừng phiên. Vui lòng thử lại." : "Could not pause the session. Please try again.",
+      reportShortFocusError(
+        "",
+        "Không thể tạm dừng phiên. Vui lòng thử lại.",
+        "Could not pause the session. Please try again.",
       );
     } finally {
       shortFocusBusyRef.current = false;
@@ -578,10 +918,15 @@ export function MoodRecoveryModal({
     if (!current || current.status !== "paused" || shortFocusBusyRef.current) return;
     shortFocusBusyRef.current = true;
     setShortFocusBusy(true);
+    setMicroError(null);
     try {
       const result = await resumeFocusAction(current.sessionId);
       if (result.error) {
-        toast.push("error", result.error);
+        reportShortFocusError(
+          result.error,
+          "Không thể tiếp tục phiên. Vui lòng thử lại.",
+          "Could not resume the session. Please try again.",
+        );
         return;
       }
       const pausedSeconds = result.pausedSeconds ?? current.pausedSeconds;
@@ -593,9 +938,10 @@ export function MoodRecoveryModal({
       });
       setShortFocusNowMs(Date.now());
       trackFocusSessionEvent("focus_session_resumed", {
-        source: "mood_recovery_quick_focus",
-        sessionType: "quick_focus_2m",
+        source: shortFocusAnalyticsSource(current.sessionType),
+        sessionType: current.sessionType,
         sessionId: current.sessionId,
+        plannedMinutes: current.plannedMinutes,
         activeSeconds: computeActiveFocusSeconds(
           {
             status: "running",
@@ -607,9 +953,10 @@ export function MoodRecoveryModal({
         ),
       });
     } catch {
-      toast.push(
-        "error",
-        isVi ? "Không thể tiếp tục phiên. Vui lòng thử lại." : "Could not resume the session. Please try again.",
+      reportShortFocusError(
+        "",
+        "Không thể tiếp tục phiên. Vui lòng thử lại.",
+        "Could not resume the session. Please try again.",
       );
     } finally {
       shortFocusBusyRef.current = false;
@@ -626,7 +973,11 @@ export function MoodRecoveryModal({
     try {
       const result = await completeFocusAction(current.sessionId);
       if (result.error) {
-        toast.push("error", result.error);
+        reportShortFocusError(
+          result.error,
+          "Không thể lưu phiên tập trung ngắn. Vui lòng thử lại.",
+          "Could not save the short focus session. Please try again.",
+        );
         return;
       }
       const activeSeconds =
@@ -641,33 +992,160 @@ export function MoodRecoveryModal({
           Date.now(),
         );
       setShortFocusState(null);
+      clearShortFocusMeta();
       setShortFocusNowMs(Date.now());
+      setMicroError(null);
       if (auto) playChestOpenSfx();
-      trackFocusSessionEvent("focus_session_completed", {
-        source: "mood_recovery_quick_focus",
-        sessionType: "quick_focus_2m",
+
+      if (current.sessionType === "quick_focus_2m") {
+        trackFocusSessionEvent("focus_session_completed", {
+          source: "mood_recovery_quick_focus",
+          sessionType: "quick_focus_2m",
+          sessionId: current.sessionId,
+          plannedMinutes: current.plannedMinutes,
+          activeSeconds,
+          outcome: "completed",
+        });
+        toast.push(
+          "success",
+          auto
+            ? isVi
+              ? `🔥 Đã vượt qua 2 phút khởi động! Đã ghi ${activeSeconds}s vào thời gian tập trung hôm nay.`
+              : `🔥 Passed the 2-minute barrier! Recorded ${activeSeconds}s toward today's focus time.`
+            : isVi
+              ? `⏱ Đã dừng phiên — ghi ${activeSeconds}s thực tế vào thời gian tập trung hôm nay.`
+              : `⏱ Session stopped — recorded ${activeSeconds}s of active time toward today.`,
+        );
+        return;
+      }
+
+      if (current.sessionType === "micro_focus_1m") {
+        trackFocusSessionEvent("micro_focus_completed", {
+          source: "micro_focus",
+          sessionType: "micro_focus_1m",
+          sessionId: current.sessionId,
+          plannedMinutes: current.plannedMinutes,
+          activeSeconds,
+          outcome: "completed",
+        });
+        setTab("micro");
+        setMicroStageMinutes(1);
+      } else {
+        trackFocusSessionEvent("momentum_session_completed", {
+          source: "momentum_focus",
+          sessionType: "momentum_focus_5m",
+          sessionId: current.sessionId,
+          plannedMinutes: current.plannedMinutes,
+          activeSeconds,
+          outcome: "completed",
+        });
+        setTab("micro");
+        setMicroStageMinutes(current.plannedMinutes);
+      }
+
+      setChainReachedMinutes((prev) => Math.max(prev, current.plannedMinutes));
+      if (current.taskId) setMicroSelectedTaskId(current.taskId);
+      setMicroSmallAction(current.smallAction);
+      setCompletedShortFocusState({
         sessionId: current.sessionId,
+        sessionType: current.sessionType,
+        plannedMinutes: current.plannedMinutes,
         activeSeconds,
+        taskId: current.taskId,
+        taskTitle: current.taskTitle,
+        smallAction: current.smallAction,
       });
       toast.push(
         "success",
-        auto
-          ? isVi
-            ? `🔥 Đã vượt qua 2 phút khởi động! Đã ghi ${activeSeconds}s vào thời gian tập trung hôm nay.`
-            : `🔥 Passed the 2-minute barrier! Recorded ${activeSeconds}s toward today's focus time.`
-          : isVi
-            ? `⏱ Đã dừng phiên — ghi ${activeSeconds}s thực tế vào thời gian tập trung hôm nay.`
-            : `⏱ Session stopped — recorded ${activeSeconds}s of active time toward today.`,
+        isVi
+          ? `✨ Đã ghi ${formatFocusDuration(activeSeconds)} (${activeSeconds}s) vào thời gian tập trung hôm nay.`
+          : `✨ Recorded ${formatFocusDuration(activeSeconds)} (${activeSeconds}s) toward today's focus time.`,
       );
     } catch {
-      toast.push(
-        "error",
-        isVi
-          ? "Không thể lưu phiên tập trung ngắn. Vui lòng thử lại."
-          : "Could not save the short focus session. Please try again.",
+      reportShortFocusError(
+        "",
+        "Không thể lưu phiên tập trung ngắn. Vui lòng thử lại.",
+        "Could not save the short focus session. Please try again.",
       );
     } finally {
       completingShortFocusRef.current = false;
+      shortFocusBusyRef.current = false;
+      setShortFocusBusy(false);
+    }
+  }
+
+  async function cancelShortFocus() {
+    const current = shortFocusRef.current;
+    if (!current || shortFocusBusyRef.current) return;
+    shortFocusBusyRef.current = true;
+    setShortFocusBusy(true);
+    setMicroError(null);
+    try {
+      const activeBefore = computeActiveFocusSeconds(
+        {
+          status: current.status,
+          startedAt: current.startedAt,
+          pausedAt: current.pausedAt,
+          pausedSeconds: current.pausedSeconds,
+        },
+        Date.now(),
+      );
+      const result = await cancelFocusAction(current.sessionId);
+      if (result.error) {
+        reportShortFocusError(
+          result.error,
+          "Không thể hủy phiên. Vui lòng thử lại.",
+          "Could not cancel the session. Please try again.",
+        );
+        return;
+      }
+      if (current.sessionType === "micro_focus_1m") {
+        trackFocusSessionEvent("micro_focus_abandoned", {
+          source: "micro_focus",
+          sessionType: current.sessionType,
+          sessionId: current.sessionId,
+          plannedMinutes: current.plannedMinutes,
+          activeSeconds: activeBefore,
+          outcome: "abandoned",
+        });
+      } else if (current.sessionType === "momentum_focus_5m") {
+        trackFocusSessionEvent("momentum_chain_stopped", {
+          source: "momentum_focus",
+          sessionType: current.sessionType,
+          sessionId: current.sessionId,
+          plannedMinutes: current.plannedMinutes,
+          activeSeconds: activeBefore,
+          outcome: "chain_stopped",
+        });
+      } else {
+        trackFocusSessionEvent("focus_session_abandoned", {
+          source: "mood_recovery_quick_focus",
+          sessionType: "quick_focus_2m",
+          sessionId: current.sessionId,
+          plannedMinutes: current.plannedMinutes,
+          activeSeconds: activeBefore,
+          outcome: "abandoned",
+        });
+      }
+      setShortFocusState(null);
+      clearShortFocusMeta();
+      setShortFocusNowMs(Date.now());
+      setCompletedShortFocusState(null);
+      setChainReachedMinutes(0);
+      setMicroStageMinutes(1);
+      toast.push(
+        "success",
+        isVi
+          ? "Đã hủy phiên — không có thời gian nào được tính."
+          : "Session cancelled — no time was counted.",
+      );
+    } catch {
+      reportShortFocusError(
+        "",
+        "Không thể hủy phiên. Vui lòng thử lại.",
+        "Could not cancel the session. Please try again.",
+      );
+    } finally {
       shortFocusBusyRef.current = false;
       setShortFocusBusy(false);
     }
@@ -793,7 +1271,7 @@ export function MoodRecoveryModal({
     startTwoMinuteTimer: () => {
       void startTwoMinuteTimer();
     },
-    shortFocusStatus: shortFocus?.status ?? null,
+    shortFocusStatus: activeQuickFocus?.status ?? null,
     pauseTwoMinuteTimer: () => {
       void pauseShortFocus();
     },
@@ -807,7 +1285,46 @@ export function MoodRecoveryModal({
     activateClutchBuff: igniteClutchAnd2Min,
     activateVibe,
     goToTab: (nextTab) => setTab(nextTab),
+    launchMicroFocus: (minutes, taskId) => {
+      const current = shortFocusRef.current;
+      if (current && current.sessionType === "quick_focus_2m") {
+        setTab("ignite");
+        toast.push(
+          "info",
+          isVi
+            ? "Phiên 2 phút đang chạy — hãy kết thúc hoặc hủy trước khi bắt đầu phiên ngắn mới."
+            : "A 2-minute session is running — finish or cancel it before starting a new short session.",
+        );
+        return;
+      }
+      setMicroError(null);
+      setMicroStageMinutes(minutes);
+      setCompletedShortFocusState(null);
+      setChainReachedMinutes(0);
+      setMicroSmallAction("");
+      setMicroSelectedTaskId(taskId ?? "");
+      playTabSwitchSfx();
+      setTab("micro");
+    },
   };
+
+  function openMicroTab() {
+    const current = shortFocusRef.current;
+    if (current && current.sessionType === "quick_focus_2m") {
+      playTabSwitchSfx();
+      setTab("ignite");
+      toast.push(
+        "info",
+        isVi
+          ? "Phiên 2 phút đang chạy — hãy kết thúc hoặc hủy trước khi bắt đầu phiên ngắn mới."
+          : "A 2-minute session is running — finish or cancel it before starting a new short session.",
+      );
+      return;
+    }
+    playTabSwitchSfx();
+    setMicroError(null);
+    setTab("micro");
+  }
 
   const activeRouletteBuff =
     ROULETTE_BUFFS.find((buff) => buff.id === state.rouletteBuff) ?? null;
@@ -909,11 +1426,32 @@ export function MoodRecoveryModal({
               onAfterReturn={onClose}
             />
 
-            <div className="mt-4 rounded-2xl border border-line bg-surface-2/50 p-3">
+            <button
+              type="button"
+              onClick={openMicroTab}
+              className="mt-4 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-cyan-400/35 bg-gradient-to-r from-cyan-500/15 via-violet-500/10 to-surface-2 p-3 text-left transition-all hover:border-cyan-300/60 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-xl border border-cyan-300/40 bg-cyan-500/20 font-mono text-[11px] font-extrabold leading-tight text-cyan-100">
+                1:00
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] font-extrabold text-ink">
+                  {isVi ? "Chỉ 1 phút thôi!" : "Just 1 minute!"}
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-relaxed text-ink-soft">
+                  {isVi
+                    ? "Bạn không cần hoàn thành công việc. Chỉ cần bắt đầu."
+                    : "You do not need to finish the work. Just start."}
+                </span>
+              </span>
+              <Play className="size-4 shrink-0 fill-current text-cyan-300" />
+            </button>
+
+            <div className="mt-3 rounded-2xl border border-line bg-surface-2/50 p-3">
               <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
                 {isVi ? "Hoặc tự chọn công cụ Bơm Mood:" : "Or pick a Mood Boost tool:"}
               </p>
-              <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
                 {MANUAL_TABS.map((item) => {
                   const Icon = item.icon;
                   return (
@@ -921,6 +1459,10 @@ export function MoodRecoveryModal({
                       key={item.id}
                       type="button"
                       onClick={() => {
+                        if (item.id === "micro") {
+                          openMicroTab();
+                          return;
+                        }
                         playTabSwitchSfx();
                         setTab(item.id);
                       }}
@@ -936,6 +1478,47 @@ export function MoodRecoveryModal({
               </div>
             </div>
           </>
+        ) : null}
+
+        {/* PHASE 2: 1-MINUTE LAUNCH & MOMENTUM LADDER */}
+        {tab === "micro" ? (
+          <MicroFocusPanel
+            isVi={isVi}
+            hydrating={shortFocusHydrating}
+            blockedByOtherSession={
+              blockedByStandardSession ||
+              (shortFocus !== null && shortFocus.sessionType === "quick_focus_2m")
+            }
+            error={microError}
+            busy={shortFocusBusy}
+            tasks={remainingTasks.map((task) => ({ id: task.id, title: task.title }))}
+            contextTaskId={contextTaskId}
+            stageMinutes={microStageMinutes}
+            onStageChange={(minutes) => {
+              setMicroError(null);
+              setMicroStageMinutes(minutes);
+            }}
+            selectedTaskId={microSelectedTaskId}
+            onSelectTaskId={setMicroSelectedTaskId}
+            smallAction={microSmallAction}
+            onSmallActionChange={setMicroSmallAction}
+            active={
+              shortFocus && shortFocus.sessionType !== "quick_focus_2m"
+                ? shortFocus
+                : null
+            }
+            activeSeconds={shortFocusActiveSeconds}
+            remainingSeconds={shortFocusRemainingSeconds}
+            completed={lastCompletedShortFocus}
+            chainReachedMinutes={chainReachedMinutes}
+            onStart={handleMicroStart}
+            onPause={() => void pauseShortFocus()}
+            onResume={() => void resumeShortFocus()}
+            onFinishEarly={() => void finishShortFocus(false)}
+            onCancel={() => void cancelShortFocus()}
+            onContinueChain={handleContinueChain}
+            onFinishChain={handleFinishChain}
+          />
         ) : null}
 
         {/* EXISTING TAB 1: 60s Mood Igniter */}
@@ -1026,8 +1609,8 @@ export function MoodRecoveryModal({
                       : "Step 3 · Clutch Buff (×1.5 Coins · +15% CRIT) + 2m Starter"}
                   </p>
                   <p className="mt-0.5 text-[11px] text-ink-soft">
-                    {shortFocus
-                      ? shortFocus.status === "paused"
+                    {activeQuickFocus
+                      ? activeQuickFocus.status === "paused"
                         ? isVi
                           ? "⏸ Phiên 2 phút đang tạm dừng — thời gian tạm dừng không được tính."
                           : "⏸ Your 2-minute session is paused — paused time is not counted."
@@ -1040,18 +1623,18 @@ export function MoodRecoveryModal({
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {shortFocus ? (
+                  {activeQuickFocus ? (
                     <>
                       <button
                         type="button"
                         onClick={() => {
-                          if (shortFocus.status === "running") void pauseShortFocus();
+                          if (activeQuickFocus.status === "running") void pauseShortFocus();
                           else void resumeShortFocus();
                         }}
                         disabled={shortFocusBusy}
                         className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2 text-[12px] font-bold text-amber-100 hover:bg-amber-500/25 disabled:opacity-50"
                       >
-                        {shortFocus.status === "running"
+                        {activeQuickFocus.status === "running"
                           ? isVi ? "Tạm dừng" : "Pause"
                           : isVi ? "Tiếp tục" : "Resume"}
                       </button>
@@ -1061,7 +1644,7 @@ export function MoodRecoveryModal({
                         disabled={shortFocusBusy}
                         className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-amber-500 px-3.5 py-2 text-[12px] font-extrabold text-slate-950 shadow-md transition-all hover:bg-amber-400 active:scale-95 disabled:opacity-50"
                       >
-                        {shortFocus.status === "running" && momentumSecLeft > 0
+                        {activeQuickFocus.status === "running" && momentumSecLeft > 0
                           ? `${String(Math.floor(momentumSecLeft / 60)).padStart(2, "0")}:${String(momentumSecLeft % 60).padStart(2, "0")} · `
                           : ""}
                         {isVi ? "Kết thúc" : "Finish"}

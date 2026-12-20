@@ -532,6 +532,10 @@ export default async function FocusPage({
               {sessions.map((session) => {
                 const isRunning = session.status === "running" || session.status === "paused";
                 const isCancelled = session.status === "cancelled";
+                const isShortSession =
+                  session.sessionType === "micro_focus_1m" ||
+                  session.sessionType === "quick_focus_2m" ||
+                  session.sessionType === "momentum_focus_5m";
                 const isCapped =
                   session.status === "completed" &&
                   session.isValid &&
@@ -548,7 +552,9 @@ export default async function FocusPage({
                           ? "bg-accent-soft text-accent"
                           : session.isValid
                             ? "bg-success-soft text-success"
-                            : "bg-warning-soft text-warning"
+                            : isShortSession && !isCancelled
+                              ? "bg-accent-soft text-accent"
+                              : "bg-warning-soft text-warning"
                       }`}
                     >
                       <Timer className="size-3.5" strokeWidth={1.9} />
@@ -580,10 +586,20 @@ export default async function FocusPage({
                             {isVi ? "Áp dụng trần 2×" : "2× cap applied"}
                           </Badge>
                         ) : null}
-                        <Badge tone={session.isValid ? "success" : "warning"}>
+                        <Badge
+                          tone={
+                            session.isValid
+                              ? "success"
+                              : isShortSession
+                                ? "accent"
+                                : "warning"
+                          }
+                        >
                           {session.isValid
                             ? isVi ? "Hợp lệ" : "Verified"
-                            : isVi ? "Dưới tối thiểu" : "Below minimum"}
+                            : isShortSession
+                              ? isVi ? "Tập trung ngắn" : "Short focus"
+                              : isVi ? "Dưới tối thiểu" : "Below minimum"}
                         </Badge>
                       </div>
                     )}

@@ -17,6 +17,7 @@ import {
   type FocusTrackingRecord,
   type TrackingFocusStatus,
 } from "@/lib/domain/focus-tracking";
+import { validateAnyShortFocusPlannedMinutes } from "@/lib/domain/momentum-system";
 import { toIso } from "./format";
 import type { FocusMode, FocusSession } from "./types";
 
@@ -372,6 +373,13 @@ export async function startFocusSession(input: {
   sessionType?: FocusSessionType;
 }, request?: Request): Promise<StartedFocusSession> {
   const sessionType = input.sessionType ?? "standard_focus";
+  const shortDurationError = validateAnyShortFocusPlannedMinutes(
+    sessionType,
+    input.plannedMinutes,
+  );
+  if (shortDurationError) {
+    throw new Error(shortDurationError);
+  }
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     const devices = unwrapSupabase(

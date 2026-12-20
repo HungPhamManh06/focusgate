@@ -1,5 +1,9 @@
 import { z } from "zod";
 import { FOCUS_SESSION_TYPES } from "./domain/focus-tracking.ts";
+import {
+  validateAnyShortFocusPlannedMinutes,
+  type ShortFocusSessionType,
+} from "./domain/momentum-system.ts";
 
 export const taskKinds = ["must_do", "should_do", "bonus"] as const;
 export const taskPriorities = ["low", "medium", "high", "urgent"] as const;
@@ -21,7 +25,7 @@ export const shortFocusSessionTypes = [
   "quick_focus_2m",
   "micro_focus_1m",
   "momentum_focus_5m",
-] as const;
+] as const satisfies readonly ShortFocusSessionType[];
 export const devicePlatforms = ["windows", "android", "web"] as const;
 
 export const deviceRegisterSchema = z.object({
@@ -97,18 +101,48 @@ export const taskFormSchema = z
 
 export type TaskFormValues = z.infer<typeof taskFormSchema>;
 
-export const focusStartSchema = z.object({
-  taskId: z.string().uuid().nullable().optional(),
-  mode: z.enum(focusModes),
-  minutes: z.coerce.number().int().min(5, "A session needs at least 5 minutes.").max(600),
-  sessionType: z.enum(FOCUS_SESSION_TYPES).optional().default("standard_focus"),
-});
+export const focusStartSchema = z
+  .object({
+    taskId: z.string().uuid().nullable().optional(),
+    mode: z.enum(focusModes),
+    minutes: z.coerce.number().int().min(1, "A session needs at least 1 minute.").max(600),
+    sessionType: z.enum(FOCUS_SESSION_TYPES).optional().default("standard_focus"),
+  })
+  .superRefine((data, ctx) => {
+    if (data.sessionType === "standard_focus") {
+      if (data.minutes < 5) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["minutes"],
+          message: "A session needs at least 5 minutes.",
+        });
+      }
+      return;
+    }
+    const error = validateAnyShortFocusPlannedMinutes(data.sessionType, data.minutes);
+    if (error) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["minutes"], message: error });
+    }
+  });
 
-export const shortFocusStartSchema = z.object({
-  taskId: z.string().uuid().nullable().optional(),
-  minutes: z.coerce.number().int().min(1, "A short focus session needs at least 1 minute.").max(5),
-  sessionType: z.enum(shortFocusSessionTypes),
-});
+export const shortFocusStartSchema = z
+  .object({
+    taskId: z.string().uuid().nullable().optional(),
+    minutes: z.coerce
+      .number()
+      .int()
+      .min(1, "A short focus session needs at least 1 minute.")
+      .max(25, "Momentum sessions top out at 25 minutes."),
+    sessionType: z.enum(shortFocusSessionTypes),
+  })
+  .superRefine((data, ctx) => {
+    const error = validateAnyShortFocusPlannedMinutes(data.sessionType, data.minutes);
+    if (error) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["minutes"], message: error });
+    }
+  });
+
+export type { ShortFocusSessionType };
 
 export function getMinAllowedPlannedMinutes(minValidFocusMinutes: number): number {
   const safeMinValid = Math.max(1, Math.round(minValidFocusMinutes));

@@ -377,8 +377,8 @@ then returns the catalog plus the caller's state.
   "seasonId": "uuid",
   "timezone": "Asia/Ho_Chi_Minh",
   "unlockedCount": 1,
-  "totalCount": 16,
-  "completionPercent": 6,
+  "totalCount": 19,
+  "completionPercent": 5,
   "achievements": [
     {
       "definition": {
@@ -432,7 +432,7 @@ then returns the catalog plus the caller's state.
 ```
 
 - No parameters: `auth.uid()` only.
-- `achievements` always contains **every active definition** (sixteen), so the
+- `achievements` always contains **every active definition** (nineteen), so the
   UI can render the locked state without a second call. A locked entry has
   `status: "locked"`, `progress: null` and `unlock: null`; the server never
   fabricates progress for something that has not been earned.

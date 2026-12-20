@@ -36,13 +36,15 @@ export async function startFocusAction(input: {
   if (!parsed.success) return { error: firstIssue(parsed.error) };
 
   try {
-    const workspace = await getWorkspace();
-    const minValidCheck = validatePlannedDurationAgainstMinValid({
-      plannedMinutes: parsed.data.minutes,
-      minValidFocusMinutes: workspace.settings.minValidFocusMinutes,
-    });
-    if (!minValidCheck.valid) {
-      return { error: minValidCheck.error };
+    if ((parsed.data.sessionType ?? "standard_focus") === "standard_focus") {
+      const workspace = await getWorkspace();
+      const minValidCheck = validatePlannedDurationAgainstMinValid({
+        plannedMinutes: parsed.data.minutes,
+        minValidFocusMinutes: workspace.settings.minValidFocusMinutes,
+      });
+      if (!minValidCheck.valid) {
+        return { error: minValidCheck.error };
+      }
     }
 
     const started = await startFocusSession({
@@ -63,7 +65,7 @@ export async function startFocusAction(input: {
   }
 }
 
-/** Starts an explicit short-focus session (currently the existing 2m timer). */
+/** Starts an explicit short-focus session (1m launch, 2m timer, Momentum blocks). */
 export async function startShortFocusAction(input: {
   taskId: string | null;
   minutes: number;
@@ -81,7 +83,12 @@ export async function startShortFocusAction(input: {
     });
     revalidateWorkspace();
     return {
-      success: "Short focus session started.",
+      success:
+        parsed.data.sessionType === "micro_focus_1m"
+          ? "1-minute focus session started."
+          : parsed.data.sessionType === "momentum_focus_5m"
+            ? "Momentum session started."
+            : "Short focus session started.",
       sessionId: started.id,
       startedAt: started.startedAt,
       sessionType: started.sessionType,

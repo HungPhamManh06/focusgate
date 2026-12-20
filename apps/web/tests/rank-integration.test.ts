@@ -489,7 +489,7 @@ test("journey: /rank and /rank/achievements read consistent server state and equ
   assert.equal(challenges.dailyXp, 35);
 
   assert.equal(achievements.unlockedCount, 1);
-  assert.equal(achievements.totalCount, 16);
+  assert.equal(achievements.totalCount, 19);
   assert.equal(achievements.unlocks.length, 1);
   assert.equal(achievements.recent[0]!.definition.key, "first-step");
   assert.equal(achievements.equipped.badgeId, null);
@@ -900,7 +900,7 @@ test("security: two accounts cannot read or use each other's rank state", async 
     },
     { achievements: 0, unlocks: 0, quests: 0, bosses: 0, ledger: 0 },
   );
-  assert.equal(foreign.catalog, 16, "the catalog is public read-only reference data");
+  assert.equal(foreign.catalog, 19, "the catalog is public read-only reference data");
 
   await assert.rejects(
     () =>
@@ -1089,7 +1089,7 @@ test("regression: full /rank page data sequence succeeds in local PGlite with As
   assert.equal(overview.season?.timezone, "Asia/Ho_Chi_Minh");
   assert.equal(challenges.timezone, "Asia/Ho_Chi_Minh");
   assert.equal(achievements.timezone, "Asia/Ho_Chi_Minh");
-  assert.equal(achievements.totalCount, 16);
+  assert.equal(achievements.totalCount, 19);
   assert.equal(identity.badge, null);
   assert.equal(identity.title, null);
   assert.match(

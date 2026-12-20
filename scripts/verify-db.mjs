@@ -3158,8 +3158,8 @@ async function rankAchievements(userId) {
 const achievementOverview = await rankAchievements(USER_RANK_ACHIEVE);
 check(
   "rank achievements: sixteen definitions, an empty identity and no invented progress",
-  achievementOverview.achievements.length === 16 &&
-    achievementOverview.totalCount === 16 &&
+  achievementOverview.achievements.length === 19 &&
+    achievementOverview.totalCount === 19 &&
     achievementOverview.unlockedCount === 0 &&
     achievementOverview.recent.length === 0 &&
     achievementOverview.unlocks.length === 0 &&

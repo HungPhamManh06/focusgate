@@ -11,6 +11,7 @@ import {
 } from "@/lib/data/focus";
 import { isAuthorizedApiRequest } from "@/lib/supabase/api-auth";
 import { claimFocusCoinReward } from "@/lib/data/coin-wallet";
+import { normalizeAgentFocusStart } from "@/lib/domain/momentum-system";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 const actionSchema = z.discriminatedUnion("action", [
       z.object({
       action: z.literal("start"),
-      plannedMinutes: z.number().int().min(5).max(180).default(25),
+      plannedMinutes: z.number().int().min(1).max(600).optional(),
       taskId: z.string().uuid().nullable().optional(),
       mode: z
         .enum(["pomodoro_25_5", "pomodoro_50_10", "custom", "open_ended"])
@@ -123,11 +124,21 @@ export async function POST(request: Request) {
     let coinsEarned: number | undefined;
     let coinBalance: number | undefined;
     if (cmd.action === "start") {
+      const normalized = normalizeAgentFocusStart({
+        sessionType: cmd.sessionType,
+        plannedMinutes: cmd.plannedMinutes,
+      });
+      if (!normalized.ok) {
+        return NextResponse.json(
+          { error: normalized.error },
+          { status: 400, headers: NO_STORE_HEADERS },
+        );
+      }
       await startFocusSession({
         taskId: cmd.taskId ?? null,
         mode: cmd.mode,
-        plannedMinutes: cmd.plannedMinutes,
-        sessionType: cmd.sessionType,
+        plannedMinutes: normalized.value.plannedMinutes,
+        sessionType: normalized.value.sessionType,
       }, request);
     } else if (cmd.action === "pause") {
       await pauseFocusSession(cmd.sessionId, request);

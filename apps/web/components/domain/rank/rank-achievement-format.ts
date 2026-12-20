@@ -39,6 +39,9 @@ const CONDITION_UNITS: Record<RankAchievementConditionType, { en: string; vi: st
   quests_completed: { en: "quests", vi: "nhiệm vụ mùa" },
   bosses_defeated: { en: "bosses", vi: "trùm" },
   rank_reached: { en: "season XP", vi: "XP mùa" },
+  micro_focus_sessions: { en: "1-minute sessions", vi: "phiên 1 phút" },
+  momentum_focus_sessions: { en: "momentum sessions", vi: "phiên tiếp đà" },
+  short_focus_sessions: { en: "short sessions", vi: "phiên ngắn" },
 };
 
 export function achievementConditionUnit(

@@ -1,4 +1,4 @@
-import { isFocusSessionType, type FocusSessionType } from "./focus-tracking";
+import { isFocusSessionType, type FocusSessionType } from "./focus-tracking.ts";
 
 export const FOCUS_SESSION_ANALYTICS_EVENT = "focusgate:focus-session-analytics";
 export const FOCUS_SESSION_ANALYTICS_STORAGE_KEY =
@@ -10,6 +10,15 @@ export const FOCUS_SESSION_ANALYTICS_EVENTS = [
   "focus_session_resumed",
   "focus_session_completed",
   "focus_session_abandoned",
+  "micro_focus_started",
+  "micro_focus_completed",
+  "micro_focus_abandoned",
+  "momentum_session_started",
+  "momentum_session_completed",
+  "momentum_level_up",
+  "momentum_chain_finished",
+  "momentum_chain_stopped",
+  "mood_recovery_to_micro_focus",
 ] as const;
 
 export type FocusSessionAnalyticsEventName =
@@ -20,13 +29,39 @@ export type FocusSessionAnalyticsSource =
   | "mood_recovery_quick_focus"
   | "focus_2m"
   | "micro_focus"
-  | "momentum_focus";
+  | "momentum_focus"
+  | "momentum_ladder"
+  | "mood_recovery"
+  | "random_restart_complete";
+
+export const FOCUS_SESSION_ANALYTICS_OUTCOMES = [
+  "started",
+  "paused",
+  "resumed",
+  "completed",
+  "abandoned",
+  "level_up",
+  "chain_finished",
+  "chain_stopped",
+  "handoff",
+  "returned_to_task",
+] as const;
+
+export type FocusSessionAnalyticsOutcome =
+  (typeof FOCUS_SESSION_ANALYTICS_OUTCOMES)[number];
 
 export interface FocusSessionAnalyticsProps {
   source: FocusSessionAnalyticsSource;
   sessionType: FocusSessionType;
   sessionId?: string;
+  /** Planned duration of the session, in minutes. */
+  plannedMinutes?: number;
+  /** Actual active duration recorded by the server, in seconds. */
   activeSeconds?: number;
+  /** Next ladder stage in minutes, when the user moves to it. */
+  nextPlannedMinutes?: number | null;
+  /** Outcome or transition label. Never task content. */
+  outcome?: FocusSessionAnalyticsOutcome;
 }
 
 export interface TrackedFocusSessionEvent {
@@ -49,6 +84,27 @@ function sanitizeProps(props: FocusSessionAnalyticsProps): FocusSessionAnalytics
   }
   if (typeof props.activeSeconds === "number" && Number.isFinite(props.activeSeconds)) {
     clean.activeSeconds = Math.max(0, Math.floor(props.activeSeconds));
+  }
+  if (typeof props.plannedMinutes === "number" && Number.isFinite(props.plannedMinutes)) {
+    const planned = Math.min(600, Math.max(1, Math.round(props.plannedMinutes)));
+    clean.plannedMinutes = planned;
+  }
+  if (props.nextPlannedMinutes === null) {
+    clean.nextPlannedMinutes = null;
+  } else if (
+    typeof props.nextPlannedMinutes === "number" &&
+    Number.isFinite(props.nextPlannedMinutes)
+  ) {
+    clean.nextPlannedMinutes = Math.min(
+      600,
+      Math.max(1, Math.round(props.nextPlannedMinutes)),
+    );
+  }
+  if (
+    typeof props.outcome === "string" &&
+    (FOCUS_SESSION_ANALYTICS_OUTCOMES as readonly string[]).includes(props.outcome)
+  ) {
+    clean.outcome = props.outcome;
   }
   return clean;
 }
