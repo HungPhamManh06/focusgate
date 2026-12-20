@@ -7,6 +7,7 @@ import { KindBadge } from "@/components/domain/labels";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { formatDate, formatMinutes, formatTime, relativeDue } from "@/lib/data/format";
+import { selectInitialActivityTab } from "@/lib/domain/dashboard-state";
 import type { FocusSession, Task } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
 
@@ -29,11 +30,7 @@ export function DashboardActivityTabs({
 }) {
   const isVi = locale === "vi";
   const [tab, setTab] = useState<"due" | "sessions">(
-    !dueSoonAvailable && sessionsAvailable
-      ? "sessions"
-      : dueSoonTasks.length > 0
-        ? "due"
-        : "sessions",
+    selectInitialActivityTab(dueSoonAvailable, dueSoonTasks.length, sessionsAvailable),
   );
 
   return (

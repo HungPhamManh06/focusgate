@@ -24,6 +24,7 @@ import {
   syncServerWalletToLocal,
 } from "@/lib/domain/coin-wallet-client";
 import { useLocale } from "@/components/i18n/language-provider";
+import type { FocusSession } from "@/lib/data/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
@@ -55,15 +56,13 @@ function slotLabel(slot: RoomDecorItem["slot"], isVi: boolean): string {
 export function GateBuddySanctuaryRoom({
   todayIso,
   completedToday,
-  isFocusing = false,
   focusStatus,
   focusSessionStatus = null,
 }: {
   todayIso: string;
   completedToday: number;
-  isFocusing?: boolean;
   focusStatus?: "loaded" | "empty" | "error";
-  focusSessionStatus?: string | null;
+  focusSessionStatus?: FocusSession["status"] | null;
 }) {
   const isVi = useLocale() === "vi";
   const toast = useToast();
@@ -111,8 +110,6 @@ export function GateBuddySanctuaryRoom({
       )
     : 100;
 
-  const resolvedFocusing =
-    focusStatus === "loaded" && focusSessionStatus === "running";
   const buddyMood: RobotMood = pettedMood
     ? "petted"
     : focusStatus === "error"

@@ -4,7 +4,10 @@ import { AlertTriangle, Loader2, Play } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { startFocusAction } from "@/lib/actions/focus";
 import type { FocusCandidate } from "@/lib/data/focus";
+import type { FocusSession } from "@/lib/data/types";
 import { formatMinutes } from "@/lib/data/format";
+import { recommendFocusPlan } from "@/lib/domain/adaptive-focus/recommendation-engine";
+import type { FocusHistorySession } from "@/lib/domain/adaptive-focus/types";
 import type { FocusMode } from "@/lib/data/types";
 import { evaluateFocusStarterOptions } from "@/lib/domain/focus-timer-state";
 import { trackFocusSessionEvent } from "@/lib/domain/focus-session-analytics";
@@ -21,11 +24,13 @@ export function FocusStarter({
   minValidMinutes,
   initialTaskId = null,
   fromMoodRecovery = false,
+  todaySessions = [],
 }: {
   candidates: FocusCandidate[];
   minValidMinutes: number;
   initialTaskId?: string | null;
   fromMoodRecovery?: boolean;
+  todaySessions?: FocusSession[];
 }) {
   const isVi = useLocale() === "vi";
   const starterConfig = useMemo(
@@ -52,6 +57,57 @@ export function FocusStarter({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const toast = useToast();
+  const [energy, setEnergy] = useState<"high" | "medium" | "low" | "unknown">("unknown");
+
+  useEffect(() => {
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    try {
+      const saved = window.localStorage.getItem(`focusgate:energy:${todayKey}`);
+      if (saved === "high" || saved === "medium" || saved === "low") setEnergy(saved);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const historyForRecommendation = useMemo(
+    () =>
+      todaySessions.map((session) => ({
+        status: session.status as "completed" | "running" | "paused" | "cancelled",
+        sessionType: session.sessionType,
+        startedAt: session.startedAt,
+        plannedMinutes: session.plannedMinutes,
+        actualMinutes: session.actualMinutes,
+        activeSeconds: session.activeSeconds,
+        pausedSeconds: session.pausedSeconds ?? 0,
+        interruptionCount: session.interruptionCount ?? 0,
+        isValid: session.isValid,
+      })),
+    [todaySessions],
+  );
+
+  const recommendation = useMemo(
+    () =>
+      recommendFocusPlan({
+        energy,
+        history: historyForRecommendation,
+        tasks: candidates,
+        activeSession: "none",
+        minValidMinutes,
+      }),
+    [energy, historyForRecommendation, candidates, minValidMinutes],
+  );
+
+  function applyRecommendation() {
+    if (recommendation.taskId) setTaskId(recommendation.taskId);
+    const minutes = recommendation.durationMinutes;
+    if (minutes === 25) setMode("pomodoro_25_5");
+    else if (minutes === 50) setMode("pomodoro_50_10");
+    else {
+      setMode("custom");
+      setCustomMinutes(minutes);
+    }
+  }
 
   // If `minValidMinutes` changes and the currently selected preset becomes disabled,
   // switch the selection to the next available valid preset or `custom` explicitly
@@ -143,7 +199,25 @@ export function FocusStarter({
   }
 
   return (
-    <div className="surface-card">
+    <>
+      {recommendation.durationMinutes > 0 ? (
+        <div className="surface-card mb-4">
+          <div className="border-b border-line px-5 py-4 sm:px-7">
+            <p className="label-xs text-muted">{isVi ? "Gợi ý thích ứng" : "Adaptive suggestion"}</p>
+            <p className="mt-1 text-[12px] leading-relaxed text-ink-soft">
+              {isVi
+                ? `Năng lượng: ${energy}. Gợi ý ${recommendation.durationMinutes} phút.`
+                : `Energy: ${energy}. Suggested ${recommendation.durationMinutes} minutes.`}
+            </p>
+          </div>
+          <div className="px-5 py-4 sm:px-7">
+            <Button onClick={applyRecommendation} variant="outline" size="sm">
+              {isVi ? "Áp dụng gợi ý" : "Apply suggestion"}
+            </Button>
+          </div>
+        </div>
+      ) : null}
+      <div className="surface-card">
       <div className="border-b border-line px-5 py-5 sm:px-7">
         <p className="label-xs text-muted">{isVi ? "Phiên mới" : "New session"}</p>
         <h2 className="mt-2 font-display text-[28px] leading-none tracking-[-0.01em]">
@@ -400,5 +474,6 @@ export function FocusStarter({
         </div>
       </div>
     </div>
+    </>
   );
 }

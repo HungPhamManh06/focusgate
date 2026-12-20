@@ -43,7 +43,13 @@
 
 ## 7. CI results
 
-- GitHub Actions: success on commit `c45473d` baseline; final commit pending push.
+- GitHub Actions: run #301 succeeded on commit `9b6e301`.
+- Android Unit Tests succeeded.
+- Windows Agent unit tests succeeded.
+- Windows EXE publishing was skipped because no relevant source files changed.
+- Vercel checks succeeded.
+- Authenticated production runtime has not been fully verified.
+- Remote Supabase schema has not been fully audited.
 
 ## 8. Web build result
 

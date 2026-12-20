@@ -17,7 +17,8 @@ const HISTORY_KEY = "focusgate:energy-history";
 export function EnergyCheckinPill() {
   const isVi = useLocale() === "vi";
   const toast = useToast();
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const todayKey = `focusgate:energy:${todayIso}`;
   const [energy, setEnergy] = useState<EnergyLevel | null>(null);
   const [history, setHistory] = useState<Array<{ date: string; score: number }>>([]);

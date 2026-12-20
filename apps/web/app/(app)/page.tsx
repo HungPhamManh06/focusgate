@@ -570,7 +570,6 @@ export default async function DashboardPage() {
       <GateBuddySanctuaryRoom
         todayIso={todayIso(workspace.profile.timezone)}
         completedToday={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length}
-        isFocusing={activeSessionState.status === "loaded"}
         focusStatus={activeSessionState.status}
         focusSessionStatus={activeSessionState.status === "loaded" ? activeSessionState.session.status : null}
       />

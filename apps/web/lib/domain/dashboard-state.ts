@@ -746,3 +746,13 @@ export function summarizeWalletForDashboard(
 export function isSidebarWalletActive(availableMinutes: number | null | undefined): boolean {
   return typeof availableMinutes === "number" && availableMinutes > 0;
 }
+
+export function selectInitialActivityTab(
+  dueSoonAvailable: boolean,
+  dueSoonCount: number,
+  sessionsAvailable: boolean,
+): "due" | "sessions" {
+  if (dueSoonAvailable && dueSoonCount > 0) return "due";
+  if (sessionsAvailable) return "sessions";
+  return "due";
+}

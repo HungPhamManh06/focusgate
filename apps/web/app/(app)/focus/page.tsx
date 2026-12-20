@@ -416,6 +416,7 @@ export default async function FocusPage({
                 minValidMinutes={workspace.settings.minValidFocusMinutes}
                 initialTaskId={initialTaskId}
                 fromMoodRecovery={params.from === "mood-recovery"}
+                todaySessions={sessions}
               />
             </>
           )}
