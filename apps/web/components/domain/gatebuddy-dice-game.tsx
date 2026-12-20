@@ -513,7 +513,8 @@ export function GateBuddyDiceGame({
   const canBet =
     phase === "betting" && coins >= TAI_XIU_MIN_BET && !betTooLow && !betTooHigh && !serverBusy;
   const canAdjustStake =
-    (phase === "suspense" || phase === "betting") && coins >= TAI_XIU_MIN_BET;
+    (phase === "idle" || phase === "result" || phase === "suspense" || phase === "betting") &&
+    coins >= TAI_XIU_MIN_BET;
 
   // Betting window: 15 seconds to place a bet. When it ends, auto-confirm a
   // pending guess or reveal the dice without a bet, then move on.
