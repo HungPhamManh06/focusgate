@@ -354,32 +354,14 @@ export function GateBuddyDiceGame({
     setHistory(loadTaiXiuHistory());
   }, []);
 
-  // Shared server wallet: when signed in, import the local balance once and use
-  // the server balance from then on. Retry a few times so a slow first request
-  // does not silently leave the game on the local wallet.
+  // Demo coins: grant a large local balance for testing, no server wallet sync.
   useEffect(() => {
-    let cancelled = false;
-    async function attempt() {
-      for (let i = 0; i < 4 && !cancelled; i += 1) {
-        const wallet = await migrateLocalCoins(latestStateRef.current.coins);
-        if (cancelled) return;
-        if (wallet) {
-          setServerWallet(true);
-          const current = latestStateRef.current;
-          if (wallet.balance !== current.coins) {
-            const next = { ...current, coins: wallet.balance };
-            saveGameLoopState(next);
-            onStateChange(next);
-          }
-          return;
-        }
-        await new Promise<void>((resolve) => window.setTimeout(resolve, 1000));
-      }
+    const current = latestStateRef.current;
+    if (current.coins < 100000) {
+      const next = { ...current, coins: 100000 };
+      saveGameLoopState(next);
+      onStateChange(next);
     }
-    void attempt();
-    return () => {
-      cancelled = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -399,16 +381,12 @@ export function GateBuddyDiceGame({
           }
         });
       } else {
-        void migrateLocalCoins(latestStateRef.current.coins).then((wallet) => {
-          if (!wallet) return;
-          setServerWallet(true);
-          const current = latestStateRef.current;
-          if (wallet.balance !== current.coins) {
-            const next = { ...current, coins: wallet.balance };
-            saveGameLoopState(next);
-            onStateChange(next);
-          }
-        });
+        const current = latestStateRef.current;
+        if (current.coins < 100000) {
+          const next = { ...current, coins: 100000 };
+          saveGameLoopState(next);
+          onStateChange(next);
+        }
       }
     };
     window.addEventListener("focus", onFocus);
@@ -486,6 +464,7 @@ export function GateBuddyDiceGame({
   useEffect(() => {
     if (phase !== "suspense") return;
     if (countdown <= 0) {
+      setCountdown(SUSPENSE_SECONDS);
       setPhase("betting");
       return;
     }
@@ -512,6 +491,34 @@ export function GateBuddyDiceGame({
     phase === "betting" && coins >= TAI_XIU_MIN_BET && !betTooLow && !betTooHigh && !serverBusy;
   const canAdjustStake =
     (phase === "suspense" || phase === "betting") && coins >= TAI_XIU_MIN_BET;
+
+  // Betting window: 15 seconds to place a bet. When it ends, auto-confirm a
+  // pending guess or reveal the dice without a bet, then move on.
+  useEffect(() => {
+    if (phase !== "betting") return;
+    if (countdown <= 0) {
+      if (selectedSide && canBet) {
+        void handleGuess(selectedSide);
+      } else {
+        setResult(null);
+        setPhase("result");
+      }
+      return;
+    }
+    const id = window.setTimeout(() => setCountdown((sec) => sec - 1), 1000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, countdown, selectedSide, canBet]);
+
+  // Auto-advance to the next round 15 seconds after a result is shown.
+  useEffect(() => {
+    if (phase !== "result") return;
+    const id = window.setTimeout(() => {
+      startRound();
+    }, 15000);
+    return () => window.clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, roundKey]);
 
   function updateBowl(next: { x: number; y: number }) {
     bowlOffsetRef.current = next;
@@ -901,7 +908,11 @@ export function GateBuddyDiceGame({
           ? "KÉO BÁT MỌI HƯỚNG ĐỂ NẶN"
           : "DRAG BOWL IN ANY DIRECTION";
     }
-    if (phase === "result" && result) {
+    if (phase === "result") {
+      if (!result) {
+        const sum = roundDice.reduce((a, b) => a + b, 0);
+        return isVi ? `KHÔNG CƯỢC · ${sum}` : `NO BET · ${sum}`;
+      }
       // A win credits the payout (2x the stake) on top of the escrow balance; a loss keeps
       // the stake that already left the wallet when the bet was placed.
       const sign = result.won ? `+${result.payout}` : `-${result.stake}`;
@@ -1046,8 +1057,10 @@ export function GateBuddyDiceGame({
                     ? countdown
                     : phase === "betting"
                       ? "CƯỢC"
-                      : phase === "result" && result
-                        ? result.sum
+                      : phase === "result"
+                        ? result
+                          ? result.sum
+                          : roundDice.reduce((a, b) => a + b, 0)
                         : "●"}
                 </span>
               </div>
