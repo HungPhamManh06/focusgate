@@ -92,6 +92,7 @@ export default async function DashboardPage() {
   let stalledLoadFailed = false;
   let openTasksLoadFailed = false;
   let activeSessionLoadFailed = false;
+  let nextMoveLoadFailed = false;
 
   let dashboardErrorRaw: unknown = null;
   let dashboardReference: string | null = null;
@@ -192,10 +193,7 @@ export default async function DashboardPage() {
         unavailable.push("openTasks");
         return { ok: false as const, error };
       }),
-    ]).catch((error) => {
-    if (classifyLoadError(error).category === "authentication") throw error;
-    throw error;
-  });
+    ]);
 
   const [walletR, upcomingR, sessionsR, countsR, v2R, stalledR, openTasksR] = recoverable;
 
@@ -240,6 +238,7 @@ export default async function DashboardPage() {
             getNextMoveCandidate(plan)
         .catch((error) => {
           if (classifyLoadError(error).category === "authentication") throw error;
+          nextMoveLoadFailed = true;
           logLoadError("/", "getNextMoveCandidate", error);
           return null;
         }),
@@ -273,10 +272,7 @@ export default async function DashboardPage() {
         logLoadError("/", "getRankChallengeOverview", error);
         return null;
       }),
-    ]).catch((error) => {
-      if (classifyLoadError(error).category === "authentication") throw error;
-      throw error;
-    });
+    ]);
 
   const coachInsights = weeklyStats
     ? generateWeeklyCoachInsights({
@@ -565,6 +561,7 @@ export default async function DashboardPage() {
             totalTasksCount={counts?.total ?? 0}
             completedTasksCount={counts?.completed ?? 0}
             countsAvailable={!countsLoadFailed}
+            nextMoveAvailable={!nextMoveLoadFailed}
             timezone={workspace.profile.timezone}
             locale={locale}
           />
@@ -576,6 +573,7 @@ export default async function DashboardPage() {
         todayIso={todayIso(workspace.profile.timezone)}
         completedToday={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length}
         isFocusing={activeSessionState.status === "loaded"}
+        focusStatus={activeSessionState.status}
       />
 
       {/* 3. Unified Tabbed Day Pulse Bento (Timeline · Focus Footprint · 7-Day Peek · Wins & Energy) */}
@@ -643,6 +641,8 @@ export default async function DashboardPage() {
           timezone={workspace.profile.timezone}
           minValidFocusMinutes={workspace.settings.minValidFocusMinutes}
           locale={locale}
+          dueSoonAvailable={!upcomingLoadFailed}
+          sessionsAvailable={!sessionsLoadFailed}
         />
         <AiCoachCard stalledTasks={stalledTasks} insights={coachInsights} />
       </section>

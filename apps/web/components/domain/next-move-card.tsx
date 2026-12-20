@@ -49,6 +49,7 @@ export function NextMoveCard({
   timezone,
   locale = "en",
   countsAvailable = true,
+  nextMoveAvailable = true,
 }: {
   suggestion: NextMoveSuggestion | null;
   hasPlan: boolean;
@@ -57,9 +58,27 @@ export function NextMoveCard({
   timezone: string;
   locale?: "en" | "vi";
   countsAvailable?: boolean;
+  nextMoveAvailable?: boolean;
 }) {
   const isVi = locale === "vi";
   if (!suggestion) {
+    if (!nextMoveAvailable) {
+      return (
+        <Card className="spotlight-card relative overflow-hidden border-l-[3px] border-l-accent shadow-card">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Compass className="size-4 text-accent" strokeWidth={1.8} />
+              <CardTitle>{isVi ? "Bước tiếp theo" : "Your next move"}</CardTitle>
+            </div>
+          </CardHeader>
+          <CardContent className="pt-4">
+            <p className="text-[13px] text-ink-soft">
+              {isVi ? "Gợi ý bước tiếp theo hiện không khả dụng." : "Next-move suggestion is currently unavailable."}
+            </p>
+          </CardContent>
+        </Card>
+      );
+    }
     if (!countsAvailable) {
       return (
         <Card className="spotlight-card relative overflow-hidden border-l-[3px] border-l-accent shadow-card">

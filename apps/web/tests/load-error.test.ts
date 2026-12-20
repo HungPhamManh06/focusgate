@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   buildLoadDiagnosticEntry,
   classifyError,
+  redactForLog,
   classifyLoadError,
   getSafeErrorMessage,
   createDiagnosticReference,
@@ -110,6 +111,27 @@ test("sensitive values are redacted", () => {
   const error = new Error("failed for user@example.com with Bearer secret-token");
   const entry = buildLoadDiagnosticEntry({ route: "/", step: "core", error });
   assert.doesNotMatch(JSON.stringify(entry), /user@example\.com|secret-token/);
+});
+
+test("redacts supabase keys and url credentials", () => {
+  const message =
+    "SUPABASE_SERVICE_ROLE_KEY=super-secret sb_secret_abcdef1234567890 https://user:pass@example.com/path?access_token=abc123";
+  const redacted = redactForLog(message);
+  assert.doesNotMatch(redacted, /super-secret|sb_secret_abcdef1234567890|pass|abc123/);
+  assert.match(redacted, /\[REDACTED\]/);
+});
+
+test("frozen error keeps one diagnostic reference", () => {
+  const error = Object.freeze(new Error("boom"));
+  const first = createDiagnosticReference(error);
+  const second = createDiagnosticReference(error);
+  assert.equal(first, second);
+});
+
+test("long diagnostic message is truncated", () => {
+  const error = new Error("x".repeat(1000));
+  const entry = buildLoadDiagnosticEntry({ route: "/", step: "core", error });
+  assert.ok(entry.message.length <= 520);
 });
 
 test("classifyError alias works", () => {

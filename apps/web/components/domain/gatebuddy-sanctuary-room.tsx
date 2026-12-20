@@ -56,10 +56,12 @@ export function GateBuddySanctuaryRoom({
   todayIso,
   completedToday,
   isFocusing = false,
+  focusStatus,
 }: {
   todayIso: string;
   completedToday: number;
   isFocusing?: boolean;
+  focusStatus?: "loaded" | "empty" | "error";
 }) {
   const isVi = useLocale() === "vi";
   const toast = useToast();
@@ -107,13 +109,16 @@ export function GateBuddySanctuaryRoom({
       )
     : 100;
 
+  const resolvedFocusing = focusStatus ? focusStatus === "loaded" : isFocusing;
   const buddyMood: RobotMood = pettedMood
     ? "petted"
-    : isFocusing
+    : resolvedFocusing
       ? "focus"
       : completedToday >= 2 || state.comboCount >= 2
         ? "success"
-        : "idle";
+        : focusStatus === "error"
+          ? "thinking"
+          : "idle";
 
   function handleBuddyTap() {
     playTabSwitchSfx();
@@ -170,6 +175,11 @@ export function GateBuddySanctuaryRoom({
               ? "Căn phòng 3D của bạn với bàn học 2 màn hình, giường ngủ, góc tập tạ & GateBuddy tự do di chuyển. Chạm vào sàn để gọi Buddy lại gần!"
               : "Your 3D Chill Corner room with dual-monitor desk, bed, home gym & roaming GateBuddy. Click the floor to summon Buddy!"}
           </p>
+          {focusStatus === "error" ? (
+            <p className="mt-0.5 text-[11px] text-warning">
+              {isVi ? "Không thể xác minh trạng thái tập trung." : "Focus status could not be verified."}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

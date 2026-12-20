@@ -16,12 +16,16 @@ export function DashboardActivityTabs({
   timezone,
   minValidFocusMinutes,
   locale = "en",
+  dueSoonAvailable = true,
+  sessionsAvailable = true,
 }: {
   dueSoonTasks: Task[];
   recentSessions: FocusSession[];
   timezone: string;
   minValidFocusMinutes: number;
   locale?: "en" | "vi";
+  dueSoonAvailable?: boolean;
+  sessionsAvailable?: boolean;
 }) {
   const isVi = locale === "vi";
   const [tab, setTab] = useState<"due" | "sessions">(
@@ -66,7 +70,11 @@ export function DashboardActivityTabs({
 
       <CardContent className="flex-1 pt-0">
         {tab === "due" ? (
-          dueSoonTasks.length === 0 ? (
+          !dueSoonAvailable ? (
+            <p className="rounded-xl border border-dashed border-warning/40 bg-warning-soft p-4 text-[12.5px] text-ink-soft">
+              {isVi ? "Dữ liệu việc sắp đến hạn hiện không khả dụng." : "Upcoming task data is currently unavailable."}
+            </p>
+          ) : dueSoonTasks.length === 0 ? (
             <p className="rounded-xl border border-dashed border-line p-4 text-[12.5px] text-muted">
               {isVi
                 ? "Không có nhiệm vụ nào sắp đến hạn. Mọi thứ đang trong tầm kiểm soát!"
@@ -101,6 +109,10 @@ export function DashboardActivityTabs({
               })}
             </ul>
           )
+        ) : !sessionsAvailable ? (
+          <p className="rounded-xl border border-dashed border-warning/40 bg-warning-soft p-4 text-[12.5px] text-ink-soft">
+            {isVi ? "Lịch sử phiên hiện không khả dụng." : "Session history is currently unavailable."}
+          </p>
         ) : recentSessions.length === 0 ? (
           <p className="rounded-xl border border-dashed border-line p-4 text-[12.5px] text-muted">
             {isVi
