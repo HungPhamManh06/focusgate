@@ -66,6 +66,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000038_unified_focus_tracking.sql",
   "supabase/migrations/20260101000039_momentum_achievements.sql",
   "supabase/migrations/20260101000040_momentum_achievement_eligibility.sql",
+  "supabase/migrations/20260101000041_coin_admin_topup.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";

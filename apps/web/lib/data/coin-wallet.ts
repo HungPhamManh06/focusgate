@@ -166,6 +166,33 @@ export async function startTaiXiuRound(request: Request): Promise<TaiXiuStartRes
   }
 }
 
+export async function setCoinBalance(
+  request: Request,
+  input: { balance: number; idempotencyKey: string },
+): Promise<CoinWalletSnapshot> {
+  try {
+    const ctx = await getSupabaseContext(request);
+    if (ctx) {
+      const data = unwrapSupabase(
+        await ctx.supabase.rpc("rpc_coin_set_balance", {
+          p_balance: input.balance,
+          p_idempotency_key: input.idempotencyKey,
+        }),
+      );
+      return mapSnapshot(data);
+    }
+    return await withUser(async (db) => {
+      const result = await db.query<{ result: unknown }>(
+        "select public.rpc_coin_set_balance($1, $2) as result",
+        [input.balance, input.idempotencyKey],
+      );
+      return mapSnapshot(result.rows[0]?.result);
+    });
+  } catch (error) {
+    throw mapError(error);
+  }
+}
+
 export async function betTaiXiuRound(
   request: Request,
   input: { roundId: string; side: TaiXiuSide; stake: number; idempotencyKey: string },

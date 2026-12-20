@@ -18,9 +18,9 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent a
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   betTaiXiuRound,
-  claimActivityCoinsOnServer,
   fetchCoinWallet,
   migrateLocalCoins,
+  setCoinBalance,
   startTaiXiuRound,
   type ServerTaiXiuRound,
 } from "@/lib/domain/coin-wallet-client";
@@ -877,31 +877,17 @@ export function GateBuddyDiceGame({
 
   async function handleTopupTestCoins() {
     const target = Math.floor(Number(topupText));
-    if (!Number.isFinite(target) || target <= 0) return;
-    const current = latestStateRef.current.coins;
-    const needed = Math.max(0, target - current);
-    if (needed === 0) return;
+    if (!Number.isFinite(target) || target < 0) return;
     setToppingUp(true);
     try {
-      let remaining = needed;
-      const today = new Date().toISOString().slice(0, 10);
-      while (remaining > 0) {
-        const chunk = Math.min(180, remaining);
-        const res = await claimActivityCoinsOnServer({
-          reason: "crate_open",
-          refId: `dice-topup-${Date.now()}`,
-          idempotencyKey: `dice-topup-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          amount: chunk,
-          todayIso: today,
-        });
-        if (!res || !res.applied) break;
-        remaining -= res.coinsEarned || chunk;
-      }
-      const wallet = await fetchCoinWallet();
-      if (wallet) {
+      const res = await setCoinBalance({
+        balance: target,
+        idempotencyKey: `dice-set-balance-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      });
+      if (res) {
         const cur = latestStateRef.current;
-        if (wallet.balance !== cur.coins) {
-          const next = { ...cur, coins: wallet.balance };
+        if (res.balance !== cur.coins) {
+          const next = { ...cur, coins: res.balance };
           saveGameLoopState(next);
           onStateChange(next);
         }
@@ -1072,7 +1058,7 @@ export function GateBuddyDiceGame({
             disabled={toppingUp}
             className="rounded-full border border-[#a1783c]/55 bg-[#2a190d] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-[#f3d492] uppercase transition-all hover:border-amber-300 active:scale-95 disabled:opacity-50"
           >
-            {toppingUp ? (isVi ? "Đang nạp..." : "Adding...") : isVi ? "Nạp xu test" : "Add test coins"}
+            {toppingUp ? (isVi ? "Đang đặt..." : "Setting...") : isVi ? "Đặt số dư" : "Set balance"}
           </button>
         </div>
 

@@ -141,6 +141,16 @@ export async function migrateLocalCoins(localBalance: number): Promise<ServerWal
   });
 }
 
+export async function setCoinBalance(input: {
+  balance: number;
+  idempotencyKey: string;
+}): Promise<ServerWalletSnapshot | null> {
+  return postJson<ServerWalletSnapshot>("/api/agent/coins/set-balance", {
+    balance: input.balance,
+    idempotencyKey: input.idempotencyKey,
+  });
+}
+
 export async function startTaiXiuRound(): Promise<ServerTaiXiuRound | null> {
   return postJson<ServerTaiXiuRound>("/api/agent/tai-xiu/start", {});
 }
