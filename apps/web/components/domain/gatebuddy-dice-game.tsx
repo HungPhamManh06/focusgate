@@ -18,6 +18,7 @@ import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent a
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   betTaiXiuRound,
+  claimActivityCoinsOnServer,
   fetchCoinWallet,
   migrateLocalCoins,
   startTaiXiuRound,
@@ -337,6 +338,8 @@ export function GateBuddyDiceGame({
   const pendingEscrowRef = useRef<number | null>(null);
   const [coinDelta, setCoinDelta] = useState<{ amount: number; key: number } | null>(null);
   const [autoAdvanceSec, setAutoAdvanceSec] = useState(0);
+  const [topupText, setTopupText] = useState("1000");
+  const [toppingUp, setToppingUp] = useState(false);
 
   const dropTimerRef = useRef<number | null>(null);
   const coverTimerRef = useRef<number | null>(null);
@@ -872,6 +875,42 @@ export function GateBuddyDiceGame({
     }
   }
 
+  async function handleTopupTestCoins() {
+    const target = Math.floor(Number(topupText));
+    if (!Number.isFinite(target) || target <= 0) return;
+    const current = latestStateRef.current.coins;
+    const needed = Math.max(0, target - current);
+    if (needed === 0) return;
+    setToppingUp(true);
+    try {
+      let remaining = needed;
+      const today = new Date().toISOString().slice(0, 10);
+      while (remaining > 0) {
+        const chunk = Math.min(180, remaining);
+        const res = await claimActivityCoinsOnServer({
+          reason: "crate_open",
+          refId: `dice-topup-${Date.now()}`,
+          idempotencyKey: `dice-topup-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          amount: chunk,
+          todayIso: today,
+        });
+        if (!res || !res.applied) break;
+        remaining -= res.coinsEarned || chunk;
+      }
+      const wallet = await fetchCoinWallet();
+      if (wallet) {
+        const cur = latestStateRef.current;
+        if (wallet.balance !== cur.coins) {
+          const next = { ...cur, coins: wallet.balance };
+          saveGameLoopState(next);
+          onStateChange(next);
+        }
+      }
+    } finally {
+      setToppingUp(false);
+    }
+  }
+
   const covered =
     phase === "covering" ||
     phase === "suspense" ||
@@ -1015,6 +1054,27 @@ export function GateBuddyDiceGame({
           </span>
         </div>
 
+
+        {/* Test coin top-up */}
+        <div className="mt-1 flex items-center justify-center gap-1.5">
+          <input
+            type="number"
+            min={1}
+            value={topupText}
+            onChange={(e) => setTopupText(e.target.value)}
+            className="w-20 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#f3d492] tabular-nums outline-none focus:border-amber-300"
+            aria-label={isVi ? "Số xu test nạp" : "Test coins to add"}
+            disabled={toppingUp}
+          />
+          <button
+            type="button"
+            onClick={() => void handleTopupTestCoins()}
+            disabled={toppingUp}
+            className="rounded-full border border-[#a1783c]/55 bg-[#2a190d] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-[#f3d492] uppercase transition-all hover:border-amber-300 active:scale-95 disabled:opacity-50"
+          >
+            {toppingUp ? (isVi ? "Đang nạp..." : "Adding...") : isVi ? "Nạp xu test" : "Add test coins"}
+          </button>
+        </div>
 
         {/* Round badge plaque (#934042) */}
         <div className="-mb-2.5 mt-0.5 rounded-t-xl border border-b-0 border-[#c99b56]/70 bg-gradient-to-b from-[#1f120c] to-[#0e0704] px-4 py-0.5 font-mono text-[11px] font-bold tracking-wider text-[#f3d492] shadow-md">
