@@ -9,10 +9,18 @@ export interface RecoveryDismissalState {
   userId: string | null;
 }
 
+function hasUsableUserId(userId: unknown): userId is string {
+  return typeof userId === "string" && userId.trim().length > 0;
+}
+
+function normalizeUserId(userId: unknown): string | null {
+  return hasUsableUserId(userId) ? userId.trim() : null;
+}
+
 function storageKey(userId?: string | null): string {
-  return userId
-    ? `${RECOVERY_DISMISS_STORAGE_KEY}:${userId}`
-    : RECOVERY_DISMISS_STORAGE_KEY;
+  const normalized = normalizeUserId(userId);
+  if (!normalized) return RECOVERY_DISMISS_STORAGE_KEY;
+  return `${RECOVERY_DISMISS_STORAGE_KEY}:${normalized}`;
 }
 
 function isValidState(value: unknown): value is RecoveryDismissalState {
@@ -33,19 +41,24 @@ export function readRecoveryDismissalState(
   userId?: string | null,
   nowMs: number = Date.now(),
 ): RecoveryDismissalState {
+  const normalizedUserId = normalizeUserId(userId);
+  if (!normalizedUserId) {
+    // Never read a shared key when no trusted account is available.
+    return { version: RECOVERY_DISMISS_VERSION, count: 0, updatedAtMs: nowMs, userId: null };
+  }
   if (typeof window === "undefined") {
-    return { version: RECOVERY_DISMISS_VERSION, count: 0, updatedAtMs: nowMs, userId: userId ?? null };
+    return { version: RECOVERY_DISMISS_VERSION, count: 0, updatedAtMs: nowMs, userId: normalizedUserId };
   }
   try {
-    const raw = window.localStorage.getItem(storageKey(userId));
-    if (!raw) return { version: RECOVERY_DISMISS_VERSION, count: 0, updatedAtMs: nowMs, userId: userId ?? null };
+    const raw = window.localStorage.getItem(storageKey(normalizedUserId));
+    if (!raw) return { version: RECOVERY_DISMISS_VERSION, count: 0, updatedAtMs: nowMs, userId: normalizedUserId };
     const parsed: unknown = JSON.parse(raw);
     if (!isValidState(parsed)) {
-      return { version: RECOVERY_DISMISS_VERSION, count: 0, updatedAtMs: nowMs, userId: userId ?? null };
+      return { version: RECOVERY_DISMISS_VERSION, count: 0, updatedAtMs: nowMs, userId: normalizedUserId };
     }
-    return { ...parsed, userId: userId ?? null };
+    return { ...parsed, userId: normalizedUserId };
   } catch {
-    return { version: RECOVERY_DISMISS_VERSION, count: 0, updatedAtMs: nowMs, userId: userId ?? null };
+    return { version: RECOVERY_DISMISS_VERSION, count: 0, updatedAtMs: nowMs, userId: normalizedUserId };
   }
 }
 
@@ -60,16 +73,21 @@ export function recordRecoveryDismissal(
   userId?: string | null,
   nowMs: number = Date.now(),
 ): number {
-  const previous = readRecoveryDismissalState(userId, nowMs);
+  const normalizedUserId = normalizeUserId(userId);
+  if (!normalizedUserId) {
+    // No trusted account: do not write a shared counter.
+    return 0;
+  }
+  const previous = readRecoveryDismissalState(normalizedUserId, nowMs);
   const next: RecoveryDismissalState = {
     version: RECOVERY_DISMISS_VERSION,
     count: previous.count + 1,
     updatedAtMs: nowMs,
-    userId: userId ?? null,
+    userId: normalizedUserId,
   };
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(storageKey(userId), JSON.stringify(next));
+      window.localStorage.setItem(storageKey(normalizedUserId), JSON.stringify(next));
     } catch {
       // Storage failures must not break the recovery flow.
     }
@@ -81,15 +99,17 @@ export function resetRecoveryDismissalCount(
   userId?: string | null,
   nowMs: number = Date.now(),
 ): number {
+  const normalizedUserId = normalizeUserId(userId);
+  if (!normalizedUserId) return 0;
   const next: RecoveryDismissalState = {
     version: RECOVERY_DISMISS_VERSION,
     count: 0,
     updatedAtMs: nowMs,
-    userId: userId ?? null,
+    userId: normalizedUserId,
   };
   if (typeof window !== "undefined") {
     try {
-      window.localStorage.setItem(storageKey(userId), JSON.stringify(next));
+      window.localStorage.setItem(storageKey(normalizedUserId), JSON.stringify(next));
     } catch {
       // Ignore storage failures.
     }
@@ -100,34 +120,13 @@ export function resetRecoveryDismissalCount(
 export function clearRecoveryDismissalState(
   userId?: string | null,
 ): void {
-  if (typeof window === "undefined") return;
+  const normalizedUserId = normalizeUserId(userId);
+  if (!normalizedUserId || typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(storageKey(userId));
+    window.localStorage.removeItem(storageKey(normalizedUserId));
   } catch {
     // Ignore.
   }
 }
 
-// Aliases for callers and tests that use different naming.
-export const getRecoveryDismissCount = readRecoveryDismissalCount;
-export const getRecoveryDismissalCount = readRecoveryDismissalCount;
-export const incrementRecoveryDismissCount = recordRecoveryDismissal;
-export const incrementRecoveryDismissalCount = recordRecoveryDismissal;
-export const addRecoveryDismissal = recordRecoveryDismissal;
-export const dismissRecoveryRecommendation = recordRecoveryDismissal;
-export const resetRecoveryDismissCount = resetRecoveryDismissalCount;
-export const clearRecoveryDismissCount = clearRecoveryDismissalState;
-export const clearRecoveryDismissals = clearRecoveryDismissalState;
 
-// Extra compatibility aliases.
-export const readRecoveryDismissCount = readRecoveryDismissalCount;
-export const getDismissCount = readRecoveryDismissalCount;
-export const setRecoveryDismissCount = recordRecoveryDismissal;
-export const updateRecoveryDismissCount = recordRecoveryDismissal;
-export const onRecoveryDismissed = recordRecoveryDismissal;
-export const handleRecoveryDismiss = recordRecoveryDismissal;
-export const dismissRecovery = recordRecoveryDismissal;
-export const acceptRecoveryRecommendation = resetRecoveryDismissalCount;
-export const completeRecoveryAction = resetRecoveryDismissalCount;
-export const resetDismissCount = resetRecoveryDismissalCount;
-export const clearDismissCount = clearRecoveryDismissalState;

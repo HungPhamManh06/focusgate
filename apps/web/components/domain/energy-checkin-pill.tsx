@@ -88,21 +88,32 @@ export function EnergyCheckinPill() {
         return updated;
       });
 
-      if (typeof res.balance === "number") {
+      if (typeof res.balance === "number" && Number.isFinite(res.balance)) {
         applyAuthoritativeServerBalance(serverDate, res.balance);
       } else {
         void syncServerWalletToLocal(serverDate);
       }
 
+      const coinsEarned =
+        typeof res.coinsEarned === "number" && Number.isFinite(res.coinsEarned)
+          ? res.coinsEarned
+          : null;
+
       if (res.rewardApplied) {
         playTaskTickSfx();
-        const coinsEarned = typeof res.coinsEarned === "number" ? res.coinsEarned : 8;
-        toast.push(
-          "success",
-          isVi
-            ? `⚡ Điểm danh năng lượng đầu ngày thành công! +${coinsEarned} 🪙`
-            : `⚡ Daily energy check-in complete! +${coinsEarned} 🪙`,
-        );
+        if (coinsEarned !== null) {
+          toast.push(
+            "success",
+            isVi
+              ? `⚡ Điểm danh năng lượng đầu ngày thành công! +${coinsEarned} 🪙`
+              : `⚡ Daily energy check-in complete! +${coinsEarned} 🪙`,
+          );
+        } else {
+          toast.push(
+            "success",
+            isVi ? "⚡ Điểm danh năng lượng đầu ngày thành công!" : "⚡ Daily energy check-in complete!",
+          );
+        }
       } else if (isFirstCheckinToday) {
         toast.push(
           "success",

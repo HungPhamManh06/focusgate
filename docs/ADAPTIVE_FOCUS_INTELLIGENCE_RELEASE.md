@@ -74,6 +74,16 @@ Local verification passed (typecheck 0, build pass, 411 web tests pass, 317 db c
 - Recovery card actions wired to existing short-focus start flow.
 - Typecheck, web tests, db:verify, and web build pass.
 
+## Phase 3.6.4.1 status
+
+- Recovery dismissal storage is now account-scoped and never uses a shared key when no trusted user id is available.
+- FocusStarter receives the authenticated profile id and passes it to recovery dismissal helpers.
+- Invalid dismissal storage is ignored safely.
+- Added regression tests for account-scoped dismissal, focus tracking goal success, and short-focus insights.
+- Energy check-in toasts only show a server-confirmed coin amount; no hardcoded 8-coin fallback remains.
+- Authoritative balance synchronization remains active for every valid balance.
+- `npm run verify:all` passed; web tests 431 pass; db:verify 336 pass; web build passed.
+
 ## Phase 3.6.4 status
 
 - Recovery dismissal count is persisted in versioned browser storage and resets after a successful recovery action or Random Restart handoff.

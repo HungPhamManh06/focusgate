@@ -33,6 +33,7 @@ export function FocusStarter({
   todaySessions = [],
   adaptiveHistory = [],
   timezone = "UTC",
+  userId = null,
 }: {
   candidates: FocusCandidate[];
   minValidMinutes: number;
@@ -41,6 +42,7 @@ export function FocusStarter({
   todaySessions?: FocusSession[];
   adaptiveHistory?: FocusHistorySession[];
   timezone?: string;
+  userId?: string | null;
 }) {
   const isVi = useLocale() === "vi";
   const starterConfig = useMemo(
@@ -74,8 +76,8 @@ export function FocusStarter({
   const [activeSessionState, setActiveSessionState] = useState<ActiveSessionState>("unknown");
 
   useEffect(() => {
-    setRecoveryDismissCount(readRecoveryDismissalCount());
-  }, []);
+    setRecoveryDismissCount(readRecoveryDismissalCount(userId));
+  }, [userId]);
 
   useEffect(() => {
     void getActiveFocusSessionStatusAction()
@@ -159,7 +161,7 @@ export function FocusStarter({
           source: "focus_mode",
           autoSpin: true,
         });
-        resetRecoveryDismissalCount();
+        resetRecoveryDismissalCount(userId);
         setRecoveryDismissCount(0);
         toast.push(
           "success",
@@ -183,7 +185,7 @@ export function FocusStarter({
       } else if (result.success) {
         toast.push("success", result.success);
         setActiveSessionState("running");
-        resetRecoveryDismissalCount();
+        resetRecoveryDismissalCount(userId);
         setRecoveryDismissCount(0);
       }
     } finally {
@@ -337,8 +339,8 @@ export function FocusStarter({
             </Button>
             <Button
               onClick={() => {
-                recordRecoveryDismissal();
-                setRecoveryDismissCount((count) => count + 1);
+                const nextCount = recordRecoveryDismissal(userId);
+                setRecoveryDismissCount(nextCount);
                 setRecoveryDismissed(true);
                 trackMoodRecoveryEvent("mood_recovery_dismissed", { source: "focus_mode" });
               }}

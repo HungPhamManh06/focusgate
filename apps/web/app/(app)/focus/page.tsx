@@ -433,6 +433,7 @@ export default async function FocusPage({
                 fromMoodRecovery={params.from === "mood-recovery"}
                 todaySessions={sessions}
                 timezone={workspace.profile.timezone}
+                userId={workspace.profile.id}
                 adaptiveHistory={adaptiveHistory.map((entry) => ({
                   sessionId: entry.sessionId,
                   status: entry.status as "completed" | "running" | "paused" | "cancelled",
