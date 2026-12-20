@@ -18,7 +18,8 @@ export function EnergyCheckinPill() {
   const isVi = useLocale() === "vi";
   const toast = useToast();
   const now = new Date();
-  const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const browserTodayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const [todayIso, setTodayIso] = useState(browserTodayIso);
   const todayKey = `focusgate:energy:${todayIso}`;
   const [energy, setEnergy] = useState<EnergyLevel | null>(null);
   const [history, setHistory] = useState<Array<{ date: string; score: number }>>([]);
@@ -28,11 +29,12 @@ export function EnergyCheckinPill() {
   useEffect(() => {
     // Server is authoritative for today's check-in and history.
     void getTodayEnergyAction().then((res) => {
+      if (res.localDate) setTodayIso(res.localDate);
       if (res.energyLevel) {
         setEnergy(res.energyLevel);
         setHasCheckedIn(true);
         try {
-          window.localStorage.setItem(todayKey, res.energyLevel);
+          window.localStorage.setItem(`focusgate:energy:${res.localDate ?? todayIso}`, res.energyLevel);
         } catch {
           // ignore
         }
@@ -73,11 +75,12 @@ export function EnergyCheckinPill() {
         toast.push("error", isVi ? "Không lưu được năng lượng. Thử lại." : "Could not save energy. Try again.");
         return;
       }
+      const serverDate = res.localDate ?? todayIso;
       const score = next === "high" ? 3 : next === "medium" ? 2 : 1;
       setHistory((prev) => {
-        const updated = [...prev.filter((p) => p.date !== todayIso), { date: todayIso, score }].slice(-7);
+        const updated = [...prev.filter((p) => p.date !== serverDate), { date: serverDate, score }].slice(-7);
         try {
-          window.localStorage.setItem(todayKey, next);
+          window.localStorage.setItem(`focusgate:energy:${serverDate}`, next);
           window.localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
         } catch {
           // ignore
@@ -88,7 +91,7 @@ export function EnergyCheckinPill() {
       if (res.rewardApplied) {
         playTaskTickSfx();
         if (typeof res.balance === "number") {
-          applyAuthoritativeServerBalance(res.localDate ?? todayIso, res.balance);
+          applyAuthoritativeServerBalance(serverDate, res.balance);
         }
         toast.push(
           "success",

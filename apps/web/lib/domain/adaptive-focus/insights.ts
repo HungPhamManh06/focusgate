@@ -1,4 +1,8 @@
 import type { FocusHistorySession } from "./types";
+import {
+  isCountedFocusRecord,
+  isFocusCreditEligible,
+} from "../focus-tracking.ts";
 
 export interface FocusRhythm {
   minutesByHour: number[]; // length 24
@@ -68,7 +72,7 @@ export function computeFocusRhythm(
   const minutesByDay = Array.from({ length: 7 }, () => 0);
 
   for (const s of sessions) {
-    if (s.status !== "completed" || !s.isValid) continue;
+    if (!isCountedFocusRecord(s as never)) continue;
     const mins = s.activeSeconds > 0 ? s.activeSeconds / 60 : s.actualMinutes;
     const d = new Date(s.startedAt);
     try {
@@ -102,7 +106,7 @@ export function computeFocusRhythm(
     }
   }
 
-  const completedCount = sessions.filter((s) => s.status === "completed" && s.isValid).length;
+  const completedCount = sessions.filter((s) => isCountedFocusRecord(s as never)).length;
   const confidence: "low" | "medium" | "high" =
     completedCount >= 15 ? "high" : completedCount >= 5 ? "medium" : "low";
 
@@ -113,7 +117,7 @@ export function computeSessionEffectiveness(
   sessions: readonly FocusHistorySession[],
 ): SessionEffectiveness {
   const completed = sessions.filter((s) => s.status === "completed");
-  const valid = completed.filter((s) => s.isValid);
+  const valid = completed.filter((s) => isFocusCreditEligible(s as never));
   const cancelled = sessions.filter((s) => s.status === "cancelled").length;
 
   const activeMins = valid.map((s) =>
@@ -142,6 +146,15 @@ export function computeSessionEffectiveness(
 
 const MIN_ENERGY_SAMPLES_PER_GROUP = 5;
 
+function isValidTimeZone(timezone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-CA", { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function medianOrNull(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -158,19 +171,35 @@ export function computeEnergyRelationship(
   timezone: string = "UTC",
   locale: "vi" | "en" = "en",
 ): EnergyRelationship {
+  if (!isValidTimeZone(timezone)) {
+    const summary =
+      locale === "vi"
+        ? "Múi giờ không hợp lệ, không thể so sánh năng lượng và thời gian tập trung."
+        : "Timezone is invalid; energy and focus time cannot be compared.";
+    return {
+      samples: 0,
+      highSamples: 0,
+      mediumSamples: 0,
+      lowSamples: 0,
+      sampleCounts: { high: 0, medium: 0, low: 0 },
+      supported: false,
+      comparisonSupported: false,
+      isSupported: false,
+      confidence: "none",
+      adequacy: "none",
+      summary,
+    };
+  }
+
   const byEnergy: Record<"high" | "medium" | "low", number[]> = {
     high: [],
     medium: [],
     low: [],
   };
   for (const s of sessions) {
-    if (s.status !== "completed" || !s.isValid) continue;
+    if (!isCountedFocusRecord(s as never)) continue;
     let date = s.startedAt.slice(0, 10);
-    try {
-      date = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date(s.startedAt));
-    } catch {
-      // keep UTC slice
-    }
+    date = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date(s.startedAt));
     const energy = energyByDate[date];
     if (!energy) continue;
     const mins = s.activeSeconds > 0 ? s.activeSeconds / 60 : s.actualMinutes;
@@ -183,8 +212,9 @@ export function computeEnergyRelationship(
   const sampleCounts = { high: highSamples, medium: mediumSamples, low: lowSamples };
 
   const supported = highSamples >= MIN_ENERGY_SAMPLES_PER_GROUP && lowSamples >= MIN_ENERGY_SAMPLES_PER_GROUP;
+  const comparedSamples = highSamples + lowSamples;
   const confidence: EnergyRelationship["confidence"] = supported
-    ? samples >= 20
+    ? comparedSamples >= 20
       ? "high"
       : "medium"
     : samples > 0
@@ -253,7 +283,7 @@ export function computeMomentumInsights(
   let micro = 0;
   let quick = 0;
   let standard = 0;
-  const valid = sessions.filter((s) => s.status === "completed" && s.isValid);
+  const valid = sessions.filter((s) => isCountedFocusRecord(s as never));
   for (const s of valid) {
     if (s.sessionType === "micro_focus_1m") micro += 1;
     else if (s.sessionType === "quick_focus_2m") quick += 1;
@@ -288,8 +318,8 @@ export function computeMomentumInsights(
   } else if (progressionState === "chronological_progression") {
     progressionNote =
       locale === "vi"
-        ? "Bạn đã bắt đầu bằng các phiên ngắn rồi tăng dần thời lượng."
-        : "You started with short sessions and gradually increased duration.";
+        ? "Bạn bắt đầu bằng phiên ngắn, sau đó hoàn thành phiên dài hơn."
+        : "You started with a short session and later completed a longer session.";
   } else {
     progressionNote =
       locale === "vi" ? "Bạn đã sử dụng cả phiên ngắn và phiên dài." : "You used both short and longer sessions.";
@@ -307,19 +337,37 @@ export function computeMomentumInsights(
 export function computeWeeklyReflection(
   thisWeekMinutes: number,
   lastWeekMinutes: number,
+  locale: "vi" | "en" = "en",
 ): WeeklyReflection {
   let changePercent: number | null = null;
   if (lastWeekMinutes > 0) {
     changePercent = Math.round(((thisWeekMinutes - lastWeekMinutes) / lastWeekMinutes) * 100);
   }
-  let summary = "Focus time was similar to last week.";
+  let summary =
+    locale === "vi"
+      ? "Thời gian tập trung tuần này tương tự tuần trước."
+      : "Focus time was similar to last week.";
   if (changePercent !== null) {
-    if (changePercent >= 10) summary = "You focused more this week than last week.";
-    else if (changePercent <= -10) summary = "You focused less this week than last week.";
+    if (changePercent >= 10)
+      summary =
+        locale === "vi"
+          ? "Tuần này bạn tập trung nhiều hơn tuần trước."
+          : "You focused more this week than last week.";
+    else if (changePercent <= -10)
+      summary =
+        locale === "vi"
+          ? "Tuần này bạn tập trung ít hơn tuần trước."
+          : "You focused less this week than last week.";
   } else if (thisWeekMinutes > 0 && lastWeekMinutes === 0) {
-    summary = "No valid focus sessions were recorded last week.";
+    summary =
+      locale === "vi"
+        ? "Tuần trước chưa có phiên tập trung hợp lệ."
+        : "No valid focus sessions were recorded last week.";
   } else if (thisWeekMinutes === 0 && lastWeekMinutes === 0) {
-    summary = "No valid focus sessions were recorded in either week.";
+    summary =
+      locale === "vi"
+        ? "Chưa có phiên tập trung hợp lệ trong cả hai tuần."
+        : "No valid focus sessions were recorded in either week.";
   }
   return { thisWeekMinutes, lastWeekMinutes, changePercent, summary };
 }

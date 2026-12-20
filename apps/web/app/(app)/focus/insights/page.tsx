@@ -124,14 +124,16 @@ export default async function FocusInsightsPage() {
   let thisWeekMinutes = 0;
   let lastWeekMinutes = 0;
   for (const h of history) {
-    if (h.status !== "completed" || !h.isValid) continue;
+    if (h.status !== "completed") continue;
+    const tracked = h.sessionType === "standard_focus" ? h.isValid : h.activeSeconds > 0;
+    if (!tracked) continue;
     const sessionDay = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date(h.startedAt));
     const sessionMonday = mondayOfDateStr(sessionDay);
     const mins = h.activeSeconds > 0 ? h.activeSeconds / 60 : h.actualMinutes;
     if (sessionMonday === currentMonday) thisWeekMinutes += mins;
     else if (sessionMonday === previousMonday) lastWeekMinutes += mins;
   }
-  const weekly = computeWeeklyReflection(thisWeekMinutes, lastWeekMinutes);
+  const weekly = computeWeeklyReflection(thisWeekMinutes, lastWeekMinutes, isVi ? "vi" : "en");
 
   if (energyHistoryStatus === "error") {
     energyRel.summary = isVi
@@ -223,7 +225,11 @@ export default async function FocusInsightsPage() {
             <CardContent className="pt-4">
               <p className="text-[12px] text-ink-soft">{energyRel.summary}</p>
               <p className="mt-1 text-[11px] text-muted">
-                {isVi ? "Mẫu:" : "Samples:"} {energyRel.samples}
+                {energyHistoryStatus === "error"
+                  ? isVi
+                    ? "Dữ liệu năng lượng tạm thời không khả dụng."
+                    : "Energy data is temporarily unavailable."
+                  : `${isVi ? "Mẫu:" : "Samples:"} ${energyRel.samples}`}
               </p>
             </CardContent>
           </Card>

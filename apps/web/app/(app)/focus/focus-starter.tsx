@@ -8,6 +8,8 @@ import type { FocusCandidate } from "@/lib/data/focus";
 import type { FocusSession } from "@/lib/data/types";
 import { formatMinutes } from "@/lib/data/format";
 import { recommendFocusPlan } from "@/lib/domain/adaptive-focus/recommendation-engine";
+import { openMoodRecovery, browserLocalDateKey } from "@/lib/domain/mood-recovery-events";
+import { isCountedFocusRecord, isFocusCreditEligible, filterFocusHistoryByDays } from "@/lib/domain/focus-tracking";
 import { translateReasonCode } from "@/lib/domain/adaptive-focus/reason-codes";
 import { recommendRecoveryStrategy, translateRecoveryReason } from "@/lib/domain/adaptive-focus/recovery";
 import type { ActiveSessionState, FocusHistorySession } from "@/lib/domain/adaptive-focus/types";
@@ -110,16 +112,16 @@ export function FocusStarter({
   );
 
   const recovery = useMemo(() => {
-    const recent = adaptiveHistory.slice(0, 30);
-    const earlyStops = recent.filter((s) => s.status === "cancelled" || (s.status === "completed" && !s.isValid)).length;
+    const recent = filterFocusHistoryByDays(adaptiveHistory, 7, Date.now());
+    const earlyStops = recent.filter((s) => s.status === "cancelled" || (s.status === "completed" && !isCountedFocusRecord(s as never))).length;
     const pausedSessions = recent.filter((s) => (s.pausedSeconds ?? 0) > 0).length;
-    const validCompleted = recent.filter((s) => s.status === "completed" && s.isValid);
+    const validCompleted = recent.filter((s) => s.status === "completed" && isFocusCreditEligible(s as never));
     const lastValid = validCompleted.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
     const hoursSince = lastValid
       ? (Date.now() - new Date(lastValid.startedAt).getTime()) / (60 * 60 * 1000)
       : null;
     const hasSmallTask = candidates.some((c) => c.requiredFocusMinutes === 0 || c.requiredFocusMinutes <= 20);
-    const recentMicroSuccess = recent.some((s) => s.sessionType === "micro_focus_1m" && s.status === "completed" && s.isValid);
+    const recentMicroSuccess = recent.some((s) => s.sessionType === "micro_focus_1m" && isCountedFocusRecord(s as never));
     return recommendRecoveryStrategy({
       energy,
       activeSession: activeSessionState,
@@ -138,6 +140,26 @@ export function FocusStarter({
     if (recoveryActionPending || activeSessionState !== "none") return;
     setRecoveryActionPending(true);
     try {
+      if (recovery.mechanism === "random_restart") {
+        openMoodRecovery({
+          todayIso: browserLocalDateKey(),
+          tasks: candidates.map((candidate) => ({
+            id: candidate.id,
+            title: candidate.title,
+            status: candidate.status === "done" ? "completed" : candidate.status,
+            inTodayPlan: candidate.inTodayPlan,
+          })),
+          contextTaskId: taskId || null,
+          source: "focus_mode",
+          autoSpin: true,
+        });
+        toast.push(
+          "success",
+          isVi ? "Đang mở Random Restart." : "Opening Random Restart.",
+        );
+        return;
+      }
+
       let result;
       if (recovery.mechanism === "micro_focus") {
         result = await startShortFocusAction({ taskId: null, minutes: 1, sessionType: "micro_focus_1m" });
@@ -299,8 +321,8 @@ export function FocusStarter({
                   ? isVi ? "Bắt đầu Micro Focus" : "Start Micro Focus"
                   : recovery.mechanism === "quick_focus"
                     ? isVi ? "Bắt đầu Quick Focus" : "Start Quick Focus"
-                    : recovery.mechanism === "momentum"
-                      ? isVi ? "Mở Momentum" : "Open Momentum"
+                                          : recovery.mechanism === "momentum"
+                      ? isVi ? "Bắt đầu Momentum 5 phút" : "Start 5-minute Momentum"
                       : isVi ? "Thử Random Restart" : "Try Random Restart"}
             </Button>
             <Button onClick={() => setRecoveryDismissed(true)} variant="ghost" size="sm">

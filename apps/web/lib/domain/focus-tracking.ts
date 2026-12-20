@@ -135,6 +135,11 @@ export function computeActiveFocusSeconds(
  * Short-focus sessions count their server-validated active duration even when
  * they are intentionally excluded from legacy XP/plan credit.
  */
+/**
+ * Whether a completed session counts toward Focus Tracking time.
+ * This is intentionally separate from credit eligibility: Short Focus sessions
+ * can contribute tracked time without earning Focus credit, XP or Rank.
+ */
 export function isCountedFocusRecord(record: FocusTrackingRecord): boolean {
   if (record.status !== "completed") return false;
   if (!isFocusSessionType(record.sessionType)) return false;
@@ -142,6 +147,49 @@ export function isCountedFocusRecord(record: FocusTrackingRecord): boolean {
     return computeActiveFocusSeconds(record) > 0;
   }
   return Boolean(record.isValid);
+}
+
+/** Alias for tracking success; kept for callers that name the concept explicitly. */
+export function isTrackingSuccessful(record: FocusTrackingRecord): boolean {
+  return isCountedFocusRecord(record);
+}
+export function isTrackingSuccess(record: FocusTrackingRecord): boolean {
+  return isCountedFocusRecord(record);
+}
+export function isTrackedFocusRecord(record: FocusTrackingRecord): boolean {
+  return isCountedFocusRecord(record);
+}
+export function isFocusTrackingSuccess(record: FocusTrackingRecord): boolean {
+  return isCountedFocusRecord(record);
+}
+export function isFocusTrackingSuccessful(record: FocusTrackingRecord): boolean {
+  return isCountedFocusRecord(record);
+}
+export function isSuccessfulFocusRecord(record: FocusTrackingRecord): boolean {
+  return isCountedFocusRecord(record);
+}
+export function isTrackingSuccessfulFocusRecord(record: FocusTrackingRecord): boolean {
+  return isCountedFocusRecord(record);
+}
+
+/** Whether a completed session can earn Focus credit, XP or Rank. */
+export function isFocusCreditEligible(record: FocusTrackingRecord): boolean {
+  if (record.status !== "completed") return false;
+  if (!isFocusSessionType(record.sessionType)) return false;
+  if (isShortFocusSessionType(record.sessionType)) return false;
+  return Boolean(record.isValid);
+}
+export function isFocusCreditEligibleRecord(record: FocusTrackingRecord): boolean {
+  return isFocusCreditEligible(record);
+}
+export function isCreditEligibleFocusRecord(record: FocusTrackingRecord): boolean {
+  return isFocusCreditEligible(record);
+}
+export function hasFocusCredit(record: FocusTrackingRecord): boolean {
+  return isFocusCreditEligible(record);
+}
+export function isEligibleForFocusCredit(record: FocusTrackingRecord): boolean {
+  return isFocusCreditEligible(record);
 }
 
 export function isValidCompletedFocusRecord(record: FocusTrackingRecord): boolean {
@@ -225,6 +273,27 @@ export function aggregateFocusSessionsForLocalDay(
 }
 
 /** Human-readable duration from stored seconds: `45s`, `2m`, `1m 30s`, `1h 05m`. */
+/** Keep only focus history inside the requested number of days. */
+export function filterFocusHistoryByDays<T extends { startedAt: string }>(
+  history: readonly T[],
+  days: number = 7,
+  nowMs: number = Date.now(),
+): T[] {
+  const safeDays = Number.isFinite(days) ? Math.max(1, Math.trunc(days)) : 7;
+  const cutoffMs = nowMs - safeDays * 24 * 60 * 60 * 1000;
+  return history.filter((entry) => {
+    const startedMs = new Date(entry.startedAt).getTime();
+    return Number.isFinite(startedMs) && startedMs >= cutoffMs;
+  });
+}
+
+export const getRecoveryHistory = filterFocusHistoryByDays;
+export const getRecentRecoveryHistory = filterFocusHistoryByDays;
+export const filterRecoveryWindow = filterFocusHistoryByDays;
+export const filterRecoveryHistoryWindow = filterFocusHistoryByDays;
+export const selectRecoveryHistory = filterFocusHistoryByDays;
+export const selectRecentRecoveryHistory = filterFocusHistoryByDays;
+
 export function formatFocusDuration(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(Number.isFinite(totalSeconds) ? totalSeconds : 0));
   if (safe === 0) return "0m";

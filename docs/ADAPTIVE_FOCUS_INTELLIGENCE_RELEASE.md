@@ -63,13 +63,6 @@ Core modules:
 - `apps/web/tests/adaptive-focus.test.ts`
 - `npm run verify:all`, web build, db:verify.
 
-## Known limitations
-
-- Energy check-in history trend still uses local cache for 7-day sparkline.
-- No rendered component tests.
-- Remote Supabase migration not yet applied.
-- Android/Windows clients do not yet consume the new energy RPCs (web-first).
-
 ## Production acceptance
 
 Local verification passed (typecheck 0, build pass, 411 web tests pass, 317 db checks pass). Remote production smoke test remains manual.
@@ -80,3 +73,25 @@ Local verification passed (typecheck 0, build pass, 411 web tests pass, 317 db c
 - Focus Insights weekly calculation, empty/error states, energy sample adequacy, momentum progression updated.
 - Recovery card actions wired to existing short-focus start flow.
 - Typecheck, web tests, db:verify, and web build pass.
+
+## Phase 3.6.3 status
+
+- Tracking success is now separate from credit eligibility for Short Focus sessions.
+- Focus Tracking time counts completed short sessions with server-validated active time; cancelled or zero-active sessions are excluded.
+- Credit eligibility remains Standard Focus only.
+- Momentum Insights count Micro, Quick, and Standard sessions by tracking success and use chronological ordering without "gradually" wording.
+- Recovery uses a real seven-day window, not the first 30 history rows.
+- Early-stop detection no longer treats successful Quick or Momentum sessions as failures.
+- Random Restart recovery action opens the existing Random Restart flow; Momentum recovery action starts the 5-minute Momentum block.
+- Weekly Reflection uses tracked Focus Tracking time and localized VI/EN summaries.
+- Energy Check-in uses the server-returned local date for history and cache updates.
+- Energy relationship confidence is based only on High and Low samples; invalid timezones return unavailable instead of silent UTC fallback.
+- Added phase-3.6.3 regression tests.
+- Typecheck, web tests (417 pass), db:verify (320 pass), and web build pass.
+
+## Known limitations
+
+- Energy check-in history trend still uses local cache for 7-day sparkline.
+- No rendered component tests.
+- Remote Supabase migration not yet applied.
+- Android/Windows clients do not yet consume the new energy RPCs (web-first).
