@@ -50,40 +50,82 @@ import { generateWeeklyCoachInsights } from "@/lib/domain/focus-coach";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [
-    workspace,
-    plan,
-    focus,
-    wallet,
-    upcomingRaw,
-    sessions,
-    activeSession,
-    counts,
-    v2Settings,
-    stalledTasks,
-    openTasksRaw,
-  ] = await Promise.all([
-    getWorkspace(),
-    getTodayPlan(),
-    getTodayFocusSummary(),
-    getWallet(),
-    getUpcomingTasks(5),
-    getRecentSessions(5),
-    getActiveSession().catch(() => null),
-    getTaskCounts(),
-    getV2Settings().catch(() => null),
-    getStalledTasks().catch(() => []),
-    listTasks({ view: "open" }).catch(() => []),
-  ]);
+  let workspace!: Awaited<ReturnType<typeof getWorkspace>>;
+  let plan!: Awaited<ReturnType<typeof getTodayPlan>>;
+  let focus!: Awaited<ReturnType<typeof getTodayFocusSummary>>;
+  let wallet!: Awaited<ReturnType<typeof getWallet>>;
+  let upcomingRaw!: Awaited<ReturnType<typeof getUpcomingTasks>>;
+  let sessions!: Awaited<ReturnType<typeof getRecentSessions>>;
+  let counts!: Awaited<ReturnType<typeof getTaskCounts>>;
+  let activeSession: Awaited<ReturnType<typeof getActiveSession>> | null = null;
+  let v2Settings: Awaited<ReturnType<typeof getV2Settings>> | null = null;
+  let stalledTasks: Awaited<ReturnType<typeof getStalledTasks>> = [];
+  let openTasksRaw: Awaited<ReturnType<typeof listTasks>> = [];
+  let dashboardError: string | null = null;
+
+  try {
+    [
+      workspace,
+      plan,
+      focus,
+      wallet,
+      upcomingRaw,
+      sessions,
+      activeSession,
+      counts,
+      v2Settings,
+      stalledTasks,
+      openTasksRaw,
+    ] = await Promise.all([
+      getWorkspace(),
+      getTodayPlan(),
+      getTodayFocusSummary(),
+      getWallet(),
+      getUpcomingTasks(5),
+      getRecentSessions(5),
+      getActiveSession().catch(() => null),
+      getTaskCounts(),
+      getV2Settings().catch(() => null),
+      getStalledTasks().catch(() => []),
+      listTasks({ view: "open" }).catch(() => []),
+    ]);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/unauthorized|please sign in/i.test(message)) throw error;
+    dashboardError = message;
+  }
 
   const locale = v2Settings?.language ?? "en";
   const isVi = locale === "vi";
+
+  if (dashboardError) {
+    return (
+      <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-8 sm:py-8">
+        <div className="rounded-2xl border border-danger/30 bg-danger-soft px-5 py-6">
+          <h1 className="text-[16px] font-semibold text-danger">
+            {isVi ? "Không thể tải bảng điều khiển" : "Could not load dashboard"}
+          </h1>
+          <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
+            {isVi
+              ? "Đã xảy ra lỗi khi tải dữ liệu bảng điều khiển. Vui lòng thử lại."
+              : "An error occurred while loading dashboard data. Please try again."}
+          </p>
+          <p className="mt-1 text-[11.5px] text-muted break-all">{dashboardError}</p>
+          <div className="mt-4">
+            <Link href="/" className="inline-flex items-center justify-center rounded-xl bg-accent px-4 py-2 text-[12.5px] font-medium text-white">
+              {isVi ? "Thử lại" : "Retry"}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
   const { timezone, displayName } = workspace.profile;
   const today = todayIso(timezone);
 
   const [nextMove, schedules, busyEvents, weeklyStats, weeklyHealth, rankOverview, rankChallenges] =
     await Promise.all([
-      getNextMoveCandidate(plan),
+      getNextMoveCandidate(plan).catch(() => null),
       listPlanSchedules(plan?.id ?? null).catch(() => []),
       fetchTodayCalendarEvents(v2Settings?.calendarIcsUrl, today).catch(() => []),
       getStatistics(7, locale).catch(() => null),

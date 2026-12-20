@@ -1,10 +1,7 @@
 "use client";
 
-import { AlertTriangle, RotateCcw } from "lucide-react";
 import Link from "next/link";
-import { useLocale } from "@/components/i18n/language-provider";
-import { Button } from "@/components/ui/button";
-import { getAppErrorCopy } from "@/lib/domain/app-error-copy";
+import { useEffect } from "react";
 
 export default function AppError({
   error,
@@ -13,35 +10,39 @@ export default function AppError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const locale = useLocale() === "vi" ? "vi" : "en";
-  const copy = getAppErrorCopy(locale, error?.digest);
+  useEffect(() => {
+    // Keep diagnostics on the server side only; do not log secrets.
+    console.error(error);
+  }, [error]);
 
   return (
-    <div className="mx-auto flex min-h-[70vh] w-full max-w-[560px] flex-col items-center justify-center px-6 py-16 text-center">
-      <span className="flex size-12 items-center justify-center rounded-2xl bg-danger-soft text-danger">
-        <AlertTriangle className="size-5" strokeWidth={1.8} />
-      </span>
-      <p className="label-xs mt-6 text-muted">{copy.eyebrow}</p>
-      <h1 className="mt-3 font-display text-[34px] leading-tight tracking-[-0.01em]">
-        {copy.title}
-      </h1>
-      <p className="mt-3 text-[13px] leading-relaxed text-muted">{copy.description}</p>
-      <div className="mt-7 flex items-center gap-2">
-        <Button onClick={reset}>
-          <RotateCcw className="size-4" /> {copy.retryLabel}
-        </Button>
-        <Link
-          href="/"
-          className="inline-flex h-10 items-center rounded-full border border-line bg-surface px-4 text-sm font-medium text-ink hover:bg-surface-2"
-        >
-          {copy.dashboardLabel}
-        </Link>
-      </div>
-      {copy.digest ? (
-        <p className="mt-6 text-[10.5px] text-muted">
-          {copy.referenceLabel} {copy.digest}
+    <div className="mx-auto w-full max-w-[1280px] px-4 py-6 sm:px-8 sm:py-8">
+      <div className="rounded-2xl border border-danger/30 bg-danger-soft px-5 py-6">
+        <h1 className="text-[16px] font-semibold text-danger">
+          Something went wrong
+        </h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
+          An unexpected error occurred. Please try again.
         </p>
-      ) : null}
+        {error?.digest ? (
+          <p className="mt-1 text-[11.5px] text-muted">Reference: {error.digest}</p>
+        ) : null}
+        <div className="mt-4 flex gap-3">
+          <button
+            type="button"
+            onClick={() => reset()}
+            className="inline-flex items-center justify-center rounded-xl bg-accent px-4 py-2 text-[12.5px] font-medium text-white"
+          >
+            Retry
+          </button>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center rounded-xl border border-line px-4 py-2 text-[12.5px] font-medium text-ink"
+          >
+            Home
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }

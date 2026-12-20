@@ -60,26 +60,86 @@ import { FocusStakesCard } from "@/components/domain/rank/focus-stakes-card";
 
 export const dynamic = "force-dynamic";
 
+function isAuthError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /unauthorized|please sign in/i.test(message);
+}
+
+function FocusLoadError({
+  isVi,
+  message,
+}: {
+  isVi: boolean;
+  message: string;
+}) {
+  return (
+    <div className="mx-auto w-full max-w-[1280px] px-5 py-8 sm:px-8 sm:py-10">
+      <div className="rounded-2xl border border-danger/30 bg-danger-soft px-5 py-6">
+        <h1 className="text-[16px] font-semibold text-danger">
+          {isVi ? "Không thể tải dữ liệu tập trung" : "Could not load focus data"}
+        </h1>
+        <p className="mt-2 text-[13px] leading-relaxed text-ink-soft">
+          {isVi
+            ? "Đã xảy ra lỗi khi tải phiên tập trung hôm nay. Vui lòng thử lại."
+            : "An error occurred while loading today's focus sessions. Please try again."}
+        </p>
+        <p className="mt-1 text-[11.5px] text-muted break-all">{message}</p>
+        <div className="mt-4">
+          <Link
+            href="/focus"
+            className={buttonVariants({ variant: "primary", size: "sm" })}
+          >
+            {isVi ? "Thử lại" : "Retry"}
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default async function FocusPage({
   searchParams,
 }: {
   searchParams?: Promise<{ taskId?: string; from?: string }>;
 }) {
   const params = searchParams ? await searchParams : {};
-  const [workspace, active, candidates, sessions, summary, plan, focusNotes, v2Settings, rankChallenges] =
-    await Promise.all([
+
+  let core: {
+    workspace: Awaited<ReturnType<typeof getWorkspace>>;
+    active: Awaited<ReturnType<typeof getActiveSession>>;
+    candidates: Awaited<ReturnType<typeof getFocusCandidates>>;
+    sessions: Awaited<ReturnType<typeof getTodaySessions>>;
+    summary: Awaited<ReturnType<typeof getTodayFocusSummary>>;
+    plan: Awaited<ReturnType<typeof getTodayPlan>>;
+  } | null = null;
+  let coreError: string | null = null;
+
+  try {
+    const [workspace, active, candidates, sessions, summary, plan] = await Promise.all([
       getWorkspace(),
       getActiveSession(),
       getFocusCandidates(),
       getTodaySessions(10),
       getTodayFocusSummary(),
       getTodayPlan(),
-      listRecentFocusNotes(5),
-      getV2Settings().catch(() => null),
-      getRankChallengeOverview().catch(() => null),
     ]);
+    core = { workspace, active, candidates, sessions, summary, plan };
+  } catch (error) {
+    if (isAuthError(error)) throw error;
+    coreError = error instanceof Error ? error.message : String(error);
+  }
+
+  const v2Settings = await getV2Settings().catch(() => null);
+  const rankChallenges = await getRankChallengeOverview().catch(() => null);
+  const focusNotes = await listRecentFocusNotes(5).catch(() => []);
 
   const isVi = (v2Settings?.language ?? "en") === "vi";
+
+  if (coreError) {
+    return <FocusLoadError isVi={isVi} message={coreError} />;
+  }
+
+  const { workspace, active, candidates, sessions, summary, plan } = core!;
   const { timezone } = workspace.profile;
   const initialTaskId = resolveInitialFocusTaskId(candidates, params.taskId ?? null);
   const readyToComplete = active ? [] : findReadyToCompletePlanTasks(plan);
@@ -138,7 +198,6 @@ export default async function FocusPage({
         </div>
       ) : (
         <>
-          {/* Compact 3-column mobile KPI strip so Focus Starter stays above the fold */}
           <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl border border-line bg-surface p-2 sm:hidden">
             <div className="rounded-xl px-2.5 py-2">
               <p className="text-[10px] font-medium text-muted">{isVi ? "Hôm nay" : "Today"}</p>
