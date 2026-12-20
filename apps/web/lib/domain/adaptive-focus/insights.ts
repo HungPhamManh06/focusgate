@@ -66,10 +66,10 @@ export function computeFocusRhythm(
       }).formatToParts(d);
       const hourStr = parts.find((p) => p.type === "hour")?.value ?? "0";
       const hour = Math.max(0, Math.min(23, parseInt(hourStr, 10) || 0));
-      minutesByHour[hour] += mins;
+      minutesByHour[hour] = (minutesByHour[hour] ?? 0) + mins;
       const weekday = d.toLocaleDateString("en-US", { timeZone: timezone, weekday: "short" });
       const dayIndex = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(weekday);
-      if (dayIndex >= 0) minutesByDay[dayIndex] += mins;
+      if (dayIndex >= 0) minutesByDay[dayIndex] = (minutesByDay[dayIndex] ?? 0) + mins;
     } catch {
       // ignore
     }
@@ -80,8 +80,9 @@ export function computeFocusRhythm(
   if (total > 0) {
     let max = -1;
     for (let h = 0; h < 24; h++) {
-      if (minutesByHour[h] > max) {
-        max = minutesByHour[h];
+      const val = minutesByHour[h] ?? 0;
+      if (val > max) {
+        max = val;
         bestHour = h;
       }
     }
@@ -130,20 +131,21 @@ export function computeEnergyRelationship(
   energyByDate: Record<string, "high" | "medium" | "low">,
 ): EnergyRelationship {
   const byEnergy: Record<string, number[]> = { high: [], medium: [], low: [] };
+  const getArr = (k: string) => byEnergy[k] ?? [];
   for (const s of sessions) {
     if (s.status !== "completed" || !s.isValid) continue;
     const date = s.startedAt.slice(0, 10);
     const energy = energyByDate[date];
     if (!energy) continue;
     const mins = s.activeSeconds > 0 ? s.activeSeconds / 60 : s.actualMinutes;
-    byEnergy[energy].push(mins);
+    (byEnergy[energy] ?? (byEnergy[energy] = [])).push(mins);
   }
-  const samples = byEnergy.high.length + byEnergy.medium.length + byEnergy.low.length;
+  const samples = (byEnergy.high?.length ?? 0) + (byEnergy.medium?.length ?? 0) + (byEnergy.low?.length ?? 0);
   if (samples < 5) {
     return { samples, summary: "Not enough data to compare energy and focus." };
   }
-  const avg = (arr: number[]) =>
-    arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+  const avg = (arr: number[] | undefined) =>
+    arr && arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
   const highAvg = avg(byEnergy.high);
   const lowAvg = avg(byEnergy.low);
   let summary = "Focus duration was similar across energy levels.";
