@@ -1,0 +1,75 @@
+# Adaptive Focus Intelligence Release
+
+## Architecture
+
+Adaptive Focus Intelligence is built on deterministic, explainable rules. It does not use machine learning or external AI services.
+
+Core modules:
+
+- `apps/web/lib/domain/adaptive-focus/types.ts`
+- `apps/web/lib/domain/adaptive-focus/focus-baseline.ts`
+- `apps/web/lib/domain/adaptive-focus/recommendation-engine.ts`
+- `apps/web/lib/domain/adaptive-focus/reason-codes.ts`
+- `apps/web/lib/domain/adaptive-focus/recovery.ts`
+- `apps/web/lib/domain/adaptive-focus/insights.ts`
+
+## Data sources
+
+- Authenticated focus session history via `getAdaptiveFocusHistory({ days })`.
+- Server-backed daily energy check-ins (`energy_checkins` table, profile timezone).
+- Focus candidates from `getFocusCandidates()` (priority, due date, status, kind, required minutes, today-plan membership).
+- Active session state (`none`, `running`, `paused`, `unknown`).
+
+## Recommendation flow
+
+1. Read energy state.
+2. Read today's task candidates.
+3. Read active-session state.
+4. Read 30-day focus history.
+5. Compute baseline (median active minutes, valid-session rate, pause/interruption rates).
+6. Produce duration recommendation blended with energy default and personal median.
+7. Score tasks using urgency, priority, plan membership, duration fit, energy compatibility.
+8. Explain with reason codes (translated VI/EN).
+9. User accepts, modifies, or dismisses. Applying does not start a session.
+
+## Adaptation logic
+
+- Insufficient history (<5 valid completed sessions) uses conservative defaults.
+- Median is robust to single outliers.
+- One early stop (invalid session) is excluded from baseline.
+- Completion rate and interruption rate can shorten the recommended block.
+- Minimum valid duration and 180-minute cap are enforced.
+
+## Recovery flow
+
+`recommendRecoveryStrategy` selects among Micro Focus, Quick Focus, Momentum Ladder, and Random Restart only when at least two weak signals are present. Never auto-starts a session.
+
+## Personal insights
+
+`insights.ts` provides focus rhythm, session effectiveness, energy relationship, momentum, and weekly reflection. Confidence scales with sample size. Correlation language only.
+
+## Database changes
+
+- `20260101000042_energy_checkins.sql`: `energy_checkins` table with unique (user_id, local_date), RLS, RPCs.
+
+## Privacy considerations
+
+- No task descriptions or notes are used for scoring.
+- No data is sent to external AI/analytics services.
+- Personal history stays in authenticated application data.
+
+## Testing
+
+- `apps/web/tests/adaptive-focus.test.ts`
+- `npm run verify:all`, web build, db:verify.
+
+## Known limitations
+
+- Energy check-in history trend still uses local cache for 7-day sparkline.
+- No rendered component tests.
+- Remote Supabase migration not yet applied.
+- Android/Windows clients do not yet consume the new energy RPCs (web-first).
+
+## Production acceptance
+
+Local verification passed (typecheck 0, build pass, 411 web tests pass, 317 db checks pass). Remote production smoke test remains manual.
