@@ -12,7 +12,7 @@
  *
  * Usage: node scripts/verify-db.mjs
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -63,6 +63,9 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000035_coin_wallet_rewards_sync.sql",
   "supabase/migrations/20260101000036_tai_xiu_dice_integrity.sql",
   "supabase/migrations/20260101000037_reward_shop.sql",
+  "supabase/migrations/20260101000038_unified_focus_tracking.sql",
+  "supabase/migrations/20260101000039_momentum_achievements.sql",
+  "supabase/migrations/20260101000040_momentum_achievement_eligibility.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -86,6 +89,33 @@ async function expectError(name, fn, needle) {
     const message = String(error?.message ?? error);
     check(name, needle ? message.toLowerCase().includes(needle.toLowerCase()) : true, message);
   }
+}
+
+// Guard: every versioned migration in supabase/migrations must be applied by
+// this verification script, in the same order as the registry.
+const registryFiles = MIGRATIONS.map((file) => path.basename(file));
+const diskFiles = readdirSync(path.join(ROOT, "supabase", "migrations"))
+  .filter((name) => /^\d+_.*\.sql$/.test(name))
+  .sort();
+const missingFromRegistry = diskFiles.filter((name) => !registryFiles.includes(name));
+const extraInRegistry = registryFiles.filter((name) => !diskFiles.includes(name));
+check(
+  "migration registry matches supabase/migrations",
+  missingFromRegistry.length === 0 && extraInRegistry.length === 0,
+  [
+    missingFromRegistry.length ? `missing: ${missingFromRegistry.join(", ")}` : "",
+    extraInRegistry.length ? `extra: ${extraInRegistry.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("; "),
+);
+check(
+  "migration registry order matches version order",
+  registryFiles.every((name, index) => index === 0 || name > registryFiles[index - 1]),
+);
+if (missingFromRegistry.length > 0 || extraInRegistry.length > 0) {
+  console.error("\nMigration registry is out of date; aborting.");
+  process.exit(1);
 }
 
 const db = new PGlite();
@@ -3157,7 +3187,7 @@ async function rankAchievements(userId) {
 
 const achievementOverview = await rankAchievements(USER_RANK_ACHIEVE);
 check(
-  "rank achievements: sixteen definitions, an empty identity and no invented progress",
+  "rank achievements: nineteen definitions, an empty identity and no invented progress",
   achievementOverview.achievements.length === 19 &&
     achievementOverview.totalCount === 19 &&
     achievementOverview.unlockedCount === 0 &&

@@ -308,7 +308,7 @@ test("momentum SQL: all durations, pause, cancel, idempotency, task, daily total
   try {
     await db.exec(await readFile(BOOTSTRAP_SQL, "utf8"));
     const applied = await applyLocalMigrations(db, MIGRATIONS_DIR);
-    assert.equal(applied.applied.length, 39);
+    assert.equal(applied.applied.length, 40);
 
     await db.query(
       `insert into auth.users (id, email, raw_user_meta_data)
@@ -336,11 +336,29 @@ test("momentum SQL: all durations, pause, cancel, idempotency, task, daily total
       return res.rows[0]!.id;
     });
 
+    // Early finish before the planned active time: time is recorded, but the
+    // session does not count toward Momentum achievements.
+    const earlyMicro = await startSession(db, "micro_focus_1m", 1, "momentum-micro-early", task);
+    await backdateStart(db, earlyMicro.sessionId, 10);
+    const earlyMicroDone = await completeSession(db, earlyMicro.sessionId);
+    near(earlyMicroDone.activeSeconds, 10, 6);
+    assert.equal(earlyMicroDone.isValid, false);
+    assert.equal(earlyMicroDone.creditedMinutes, 0);
+    let achievementRows = await db.query<{ n: number }>(
+      "select count(*)::int as n from public.rank_user_achievements where user_id = $1",
+      [USER_ID],
+    );
+    assert.equal(
+      achievementRows.rows[0]!.n,
+      0,
+      "an early stop before planned active time grants no achievement",
+    );
+
     // 1-minute launch: starting does not award achievements or XP.
     const micro = await startSession(db, "micro_focus_1m", 1, "momentum-micro-1m", task);
     assert.equal(micro.sessionType, "micro_focus_1m");
     assert.equal(micro.plannedMinutes, 1);
-    let achievementRows = await db.query<{ n: number }>(
+    achievementRows = await db.query<{ n: number }>(
       "select count(*)::int as n from public.rank_user_achievements where user_id = $1",
       [USER_ID],
     );
@@ -399,6 +417,12 @@ test("momentum SQL: all durations, pause, cancel, idempotency, task, daily total
     near(momentum5Done.activeSeconds, 300);
     assert.equal(momentum5Done.isValid, false);
     assert.equal(momentum5Done.creditedMinutes, 0);
+    const momentum5Row = await db.query<{ task_id: string; planned_minutes: number }>(
+      "select task_id, planned_minutes from public.focus_sessions where id = $1",
+      [momentum5.sessionId],
+    );
+    assert.equal(momentum5Row.rows[0]!.task_id, task, "task stays linked across the chain");
+    assert.equal(momentum5Row.rows[0]!.planned_minutes, 5);
 
     // 10 / 15 / 25-minute blocks share momentum_focus_5m and the same rules.
     const momentumDurations: Array<{ minutes: number; active: number }> = [];
@@ -462,7 +486,7 @@ test("momentum SQL: all durations, pause, cancel, idempotency, task, daily total
       "repeated 1-minute sessions add no XP",
     );
 
-    // Pause time is excluded from active seconds.
+    // Pause and resume: paused time is excluded from active seconds.
     const paused = await startSession(db, "quick_focus_2m", 2, "momentum-paused-2m", task);
     await backdateStart(db, paused.sessionId, 180);
     await pauseSession(db, paused.sessionId);
@@ -470,6 +494,15 @@ test("momentum SQL: all durations, pause, cancel, idempotency, task, daily total
       "update public.focus_sessions set paused_at = now() - interval '60 seconds' where id = $1",
       [paused.sessionId],
     );
+    const resumed = await asUser(db, async () => {
+      const res = await db.query<{ result: { status: string; pausedSeconds: number } }>(
+        "select public.rpc_resume_focus_session($1) as result",
+        [paused.sessionId],
+      );
+      return res.rows[0]!.result;
+    });
+    assert.equal(resumed.status, "running");
+    near(resumed.pausedSeconds, 60, 5);
     const pausedDone = await completeSession(db, paused.sessionId);
     near(pausedDone.activeSeconds, 120, 6);
     assert.equal(pausedDone.isValid, false);

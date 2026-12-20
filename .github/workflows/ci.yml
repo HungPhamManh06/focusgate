@@ -18,7 +18,9 @@ jobs:
           cache: "npm"
       - run: npm ci
       - run: npm run verify:all
-      - run: npm run web:build
+      - name: Build web app (runs even if verification fails)
+        if: always()
+        run: npm run web:build
       - name: Check browser extension scripts
         run: |
           node --check apps/browser-extension/background.js
