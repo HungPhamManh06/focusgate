@@ -188,6 +188,19 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
         if (fit >= 10) taskReasons.push("TASK_DURATION_FIT");
       }
 
+      // Energy compatibility: high energy favors deeper/longer tasks,
+      // low energy favors manageable shorter tasks. Never exclude a task solely
+      // because of energy; only adjust scores.
+      if (input.energy === "high" && required >= 30) {
+        score += 8;
+      }
+      if (input.energy === "low" && required > 0 && required <= 20) {
+        score += 8;
+      }
+      if (input.energy === "low" && required >= 45) {
+        score -= 8;
+      }
+
       return { task, score, taskReasons };
     });
 
