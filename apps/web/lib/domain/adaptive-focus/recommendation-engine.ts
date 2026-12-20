@@ -9,7 +9,6 @@ export interface RecommendationInput {
   tasks: readonly FocusCandidate[];
   activeSession: ActiveSessionState;
   minValidMinutes: number;
-  /** Optional override for "now" used for due-date urgency. Defaults to current time. */
   now?: Date;
 }
 
@@ -31,6 +30,22 @@ const DEFAULT_DURATION: Record<EnergyLevel, number> = {
 const MAX_CUSTOM_MINUTES = 180;
 const DUE_SOON_DAYS = 3;
 
+// Supported preset durations the engine may snap to when personalizing.
+const PRESET_DURATIONS = [15, 25, 50];
+
+function snapToPreset(value: number): number {
+  let best = PRESET_DURATIONS[0] ?? 15;
+  let bestDist = Math.abs(value - best);
+  for (const preset of PRESET_DURATIONS) {
+    const dist = Math.abs(value - preset);
+    if (dist < bestDist) {
+      best = preset;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
 function daysBetween(a: Date, b: Date): number {
   const ms = b.getTime() - a.getTime();
   return ms / (24 * 60 * 60 * 1000);
@@ -40,7 +55,6 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
   const reasonCodes: string[] = [];
   const now = input.now ?? new Date();
 
-  // Never recommend starting another session when one is active or status unknown.
   if (input.activeSession === "running" || input.activeSession === "paused" || input.activeSession === "unknown") {
     return {
       taskId: null,
@@ -54,8 +68,6 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
   const baseline = computeFocusBaseline(input.history);
   const usesPersonalHistory = baseline.sufficient;
 
-  // Duration validity: if the minimum valid threshold exceeds the custom maximum,
-  // no duration can be applied. Return an explicit no-valid state.
   const minPlannedThreshold = Math.max(5, input.minValidMinutes);
   if (minPlannedThreshold > MAX_CUSTOM_MINUTES) {
     return {
@@ -74,26 +86,50 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
   if (input.energy === "unknown") reasonCodes.push("ENERGY_UNKNOWN");
 
   if (baseline.sufficient && baseline.medianActiveMinutes !== null) {
+    // Personal median is robust to a single outlier.
     const median = Math.round(baseline.medianActiveMinutes / 5) * 5;
     const clamped = Math.min(60, Math.max(10, median));
+
+    // Blend personal median with energy default, but never exceed energy ceiling for low energy.
     if (input.energy === "low") {
       duration = Math.min(duration, clamped);
     } else {
       duration = Math.round((duration + clamped) / 2 / 5) * 5;
     }
     reasonCodes.push("HISTORICALLY_RELIABLE_DURATION");
+
+    // Adapt for completion rate: if the user often stops early, prefer a shorter, achievable block.
+    // Requires at least 5 samples (already sufficient) so one early stop cannot dominate.
+    const completionRate = baseline.validSessionRate;
+    if (completionRate !== null && completionRate < 0.5 && baseline.sampleSize >= 5) {
+      duration = Math.max(minPlannedThreshold, duration - 5);
+      reasonCodes.push("ADAPTED_FOR_COMPLETION_RATE");
+    }
+
+    // Adapt for interruption pattern: frequent interruptions suggest a shorter starting block.
+    const avgInterruptions = baseline.avgInterruptionsPerSession;
+    if (avgInterruptions !== null && avgInterruptions >= 2 && baseline.sampleSize >= 5) {
+      duration = Math.max(minPlannedThreshold, duration - 5);
+      reasonCodes.push("ADAPTED_FOR_INTERRUPTIONS");
+    }
+
+    // Snap to a supported preset when close, to keep recommendations actionable.
+    if (PRESET_DURATIONS.includes(duration)) {
+      // already a preset
+    } else {
+      const snapped = snapToPreset(duration);
+      if (Math.abs(snapped - duration) <= 5) {
+        duration = snapped;
+      }
+    }
   } else {
     reasonCodes.push("INSUFFICIENT_HISTORY");
   }
 
-  // Ensure duration is at least minimum valid planned threshold.
   if (duration < minPlannedThreshold) duration = minPlannedThreshold;
   if (duration > MAX_CUSTOM_MINUTES) duration = MAX_CUSTOM_MINUTES;
 
-  // Make sure the final duration is a valid multiple-ish value accepted by validation:
-  // validation only requires planned >= minValid and <= 180, so any integer is fine.
-
-  // Task selection with explainable scoring.
+  // Task selection.
   let taskId: string | null = null;
   const selectedReasons: string[] = [];
   if (input.tasks.length === 0) {
@@ -103,12 +139,10 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
       let score = 0;
       const taskReasons: string[] = [];
 
-      // Actionable only.
       if (task.status !== "todo" && task.status !== "in_progress") {
         return { task, score: -1000, taskReasons };
       }
 
-      // Overdue / due soon.
       if (task.dueDate) {
         const due = new Date(task.dueDate);
         if (!isNaN(due.getTime())) {
@@ -125,7 +159,6 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
         }
       }
 
-      // Priority.
       const priorityScore: Record<string, number> = {
         urgent: 40,
         high: 25,
@@ -140,17 +173,14 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
         }
       }
 
-      // Task kind.
       if (task.kind === "must_do") score += 25;
       if (task.kind === "should_do") score += 10;
 
-      // In today's plan.
       if (task.inTodayPlan) {
         score += 30;
         taskReasons.push("TASK_IN_TODAY_PLAN");
       }
 
-      // Duration fit.
       const required = Math.max(0, task.requiredFocusMinutes);
       if (required > 0) {
         const fit = Math.max(0, 20 - Math.abs(required - duration));
@@ -169,13 +199,8 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
     const top = scored[0];
     if (top && top.score > -1000) {
       taskId = top.task.id;
-      // Merge selected task's reasons into global reasonCodes (dedup later).
       for (const r of top.taskReasons) {
         if (!selectedReasons.includes(r)) selectedReasons.push(r);
-      }
-      // Always add TASK_DURATION_FIT if a fit reason wasn't added but task selected? Only if fit.
-      if (selectedReasons.length === 0) {
-        // fallback
       }
     }
 
@@ -183,7 +208,6 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
       for (const r of selectedReasons) {
         if (!reasonCodes.includes(r)) reasonCodes.push(r);
       }
-      // Ensure at least one task reason code; if none matched, add TASK_DURATION_FIT when fit exists
       const hasTaskReason = reasonCodes.some((c) =>
         ["TASK_OVERDUE", "TASK_DUE_SOON", "TASK_HIGH_PRIORITY", "TASK_IN_TODAY_PLAN", "TASK_DURATION_FIT"].includes(c),
       );
@@ -193,26 +217,18 @@ export function recommendFocusPlan(input: RecommendationInput): RecommendationOu
     }
   }
 
-  // Confidence policy.
   let confidence: "low" | "medium" | "high" = "low";
   if (baseline.sufficient) {
     confidence = "medium";
-    // High requires sufficient history, known energy, and a selected task.
-    if (
-      baseline.sampleSize >= 15 &&
-      input.energy !== "unknown" &&
-      taskId !== null
-    ) {
+    if (baseline.sampleSize >= 15 && input.energy !== "unknown" && taskId !== null) {
       confidence = "high";
     }
   }
   if (!baseline.sufficient) {
     confidence = "low";
   }
-
-  // If no personal history, confidence stays low even for known energy.
-  if (!usesPersonalHistory) {
-    if (confidence === "high") confidence = "medium";
+  if (!usesPersonalHistory && confidence === "high") {
+    confidence = "medium";
   }
 
   return {

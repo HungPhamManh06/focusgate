@@ -57,6 +57,14 @@ export const REASON_CODE_TRANSLATIONS: Record<string, { vi: string; en: string }
     vi: "Ngưỡng thời gian tối thiểu vượt quá giới hạn tối đa. Không có gợi ý hợp lệ.",
     en: "Minimum valid duration exceeds the maximum. No valid recommendation.",
   },
+  ADAPTED_FOR_COMPLETION_RATE: {
+    vi: "Điều chỉnh theo tỉ lệ hoàn thành phiên gần đây.",
+    en: "Adjusted for recent session completion rate.",
+  },
+  ADAPTED_FOR_INTERRUPTIONS: {
+    vi: "Điều chỉnh vì có nhiều gián đoạn gần đây.",
+    en: "Adjusted for recent interruptions.",
+  },
 };
 
 export function translateReasonCode(code: string, locale: Locale): string {
