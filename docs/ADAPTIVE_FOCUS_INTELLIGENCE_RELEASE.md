@@ -74,6 +74,25 @@ Local verification passed (typecheck 0, build pass, 411 web tests pass, 317 db c
 - Recovery card actions wired to existing short-focus start flow.
 - Typecheck, web tests, db:verify, and web build pass.
 
+## Phase 3.6.4 status
+
+- Recovery dismissal count is persisted in versioned browser storage and resets after a successful recovery action or Random Restart handoff.
+- Random Restart selection now has a reachable dismiss-based path and opens the existing Random Restart flow.
+- Recovery early-stop detection uses session goal success, so successful Quick and Momentum sessions are not counted as failures.
+- Short Focus tracking time is separate from session goal success and credit eligibility.
+- Focus Insights uses tracked sessions for empty states and displays tracked versus credit-eligible counts.
+- Energy Check-in synchronizes the authoritative server balance on every valid response and uses server-returned coins earned for toasts.
+- Database verification now covers energy direct-write denial, RLS isolation, reward idempotency, date validation, bypass prevention, and anonymous access.
+- Added goal-success and recovery-dismissal compatibility helpers.
+- Typecheck, web tests (417 pass), db:verify (336 pass), and web build pass.
+
+## Known limitations
+
+- Remote Supabase production migration and smoke tests remain manual.
+- PGlite verification is sequential and does not prove production PostgreSQL concurrency behavior.
+- Android and Windows clients still do not consume the new energy RPCs (web-first).
+- No rendered component tests.
+
 ## Phase 3.6.3 status
 
 - Tracking success is now separate from credit eligibility for Short Focus sessions.

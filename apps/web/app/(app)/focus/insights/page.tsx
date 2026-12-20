@@ -141,7 +141,8 @@ export default async function FocusInsightsPage() {
       : "Energy data is temporarily unavailable.";
   }
 
-  const completedCount = effectiveness.completedCount;
+  const trackedCount = effectiveness.trackedCount ?? effectiveness.completedCount;
+  const creditEligibleCount = effectiveness.creditEligibleCount ?? 0;
 
   return (
     <div className="mx-auto w-full max-w-[1280px] px-5 py-8 sm:px-8 sm:py-10">
@@ -166,7 +167,7 @@ export default async function FocusInsightsPage() {
             {isVi ? "Hiểu biết tập trung tạm thời không khả dụng." : "Focus insights are temporarily unavailable."}
           </p>
         </div>
-      ) : completedCount === 0 || focusHistoryStatus === "empty" ? (
+      ) : trackedCount === 0 || focusHistoryStatus === "empty" ? (
         <div className="mt-6">
           <EmptyState
             icon={Timer}
@@ -201,8 +202,14 @@ export default async function FocusInsightsPage() {
             </CardHeader>
             <CardContent className="pt-4">
               <p className="text-[12px] text-ink-soft">
-                {isVi ? "Phiên hợp lệ:" : "Valid sessions:"} {effectiveness.completedCount}
+                {isVi ? "Phiên được theo dõi:" : "Tracked sessions:"} {trackedCount}
               </p>
+              {creditEligibleCount !== trackedCount ? (
+                <p className="text-[12px] text-ink-soft">
+                  {isVi ? "Phiên đủ điều kiện Focus credit:" : "Credit-eligible sessions:"}{" "}
+                  {creditEligibleCount}
+                </p>
+              ) : null}
               <p className="text-[12px] text-ink-soft">
                 {isVi ? "Trung vị thời gian:" : "Median active:"}{" "}
                 {effectiveness.medianActiveMinutes !== null

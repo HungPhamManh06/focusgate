@@ -9,7 +9,8 @@ import type { FocusSession } from "@/lib/data/types";
 import { formatMinutes } from "@/lib/data/format";
 import { recommendFocusPlan } from "@/lib/domain/adaptive-focus/recommendation-engine";
 import { openMoodRecovery, browserLocalDateKey } from "@/lib/domain/mood-recovery-events";
-import { isCountedFocusRecord, isFocusCreditEligible, filterFocusHistoryByDays } from "@/lib/domain/focus-tracking";
+import { isCountedFocusRecord, isFocusCreditEligible, isFocusSessionGoalSuccessful, filterFocusHistoryByDays } from "@/lib/domain/focus-tracking";
+import { readRecoveryDismissalCount, recordRecoveryDismissal, resetRecoveryDismissalCount } from "@/lib/domain/recovery-dismissal";
 import { translateReasonCode } from "@/lib/domain/adaptive-focus/reason-codes";
 import { recommendRecoveryStrategy, translateRecoveryReason } from "@/lib/domain/adaptive-focus/recovery";
 import type { ActiveSessionState, FocusHistorySession } from "@/lib/domain/adaptive-focus/types";
@@ -69,7 +70,12 @@ export function FocusStarter({
   const [energy, setEnergy] = useState<"high" | "medium" | "low" | "unknown">("unknown");
   const [dismissed, setDismissed] = useState(false);
   const [recoveryDismissed, setRecoveryDismissed] = useState(false);
+  const [recoveryDismissCount, setRecoveryDismissCount] = useState(0);
   const [activeSessionState, setActiveSessionState] = useState<ActiveSessionState>("unknown");
+
+  useEffect(() => {
+    setRecoveryDismissCount(readRecoveryDismissalCount());
+  }, []);
 
   useEffect(() => {
     void getActiveFocusSessionStatusAction()
@@ -113,7 +119,7 @@ export function FocusStarter({
 
   const recovery = useMemo(() => {
     const recent = filterFocusHistoryByDays(adaptiveHistory, 7, Date.now());
-    const earlyStops = recent.filter((s) => s.status === "cancelled" || (s.status === "completed" && !isCountedFocusRecord(s as never))).length;
+    const earlyStops = recent.filter((s) => s.status === "cancelled" || (s.status === "completed" && !isFocusSessionGoalSuccessful(s as never))).length;
     const pausedSessions = recent.filter((s) => (s.pausedSeconds ?? 0) > 0).length;
     const validCompleted = recent.filter((s) => s.status === "completed" && isFocusCreditEligible(s as never));
     const lastValid = validCompleted.sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0];
@@ -121,7 +127,7 @@ export function FocusStarter({
       ? (Date.now() - new Date(lastValid.startedAt).getTime()) / (60 * 60 * 1000)
       : null;
     const hasSmallTask = candidates.some((c) => c.requiredFocusMinutes === 0 || c.requiredFocusMinutes <= 20);
-    const recentMicroSuccess = recent.some((s) => s.sessionType === "micro_focus_1m" && isCountedFocusRecord(s as never));
+    const recentMicroSuccess = recent.some((s) => s.sessionType === "micro_focus_1m" && isFocusSessionGoalSuccessful(s as never));
     return recommendRecoveryStrategy({
       energy,
       activeSession: activeSessionState,
@@ -130,9 +136,9 @@ export function FocusStarter({
       hoursSinceLastValidSession: hoursSince,
       hasSmallTask,
       recentMicroFocusSuccess: recentMicroSuccess,
-      dismissedRecommendations: 0,
+      dismissedRecommendations: recoveryDismissCount,
     });
-  }, [activeSessionState, adaptiveHistory, candidates, energy]);
+  }, [activeSessionState, adaptiveHistory, candidates, energy, recoveryDismissCount]);
 
   const [recoveryActionPending, setRecoveryActionPending] = useState(false);
 
@@ -153,6 +159,8 @@ export function FocusStarter({
           source: "focus_mode",
           autoSpin: true,
         });
+        resetRecoveryDismissalCount();
+        setRecoveryDismissCount(0);
         toast.push(
           "success",
           isVi ? "Đang mở Random Restart." : "Opening Random Restart.",
@@ -175,6 +183,8 @@ export function FocusStarter({
       } else if (result.success) {
         toast.push("success", result.success);
         setActiveSessionState("running");
+        resetRecoveryDismissalCount();
+        setRecoveryDismissCount(0);
       }
     } finally {
       setRecoveryActionPending(false);
@@ -325,7 +335,16 @@ export function FocusStarter({
                       ? isVi ? "Bắt đầu Momentum 5 phút" : "Start 5-minute Momentum"
                       : isVi ? "Thử Random Restart" : "Try Random Restart"}
             </Button>
-            <Button onClick={() => setRecoveryDismissed(true)} variant="ghost" size="sm">
+            <Button
+              onClick={() => {
+                recordRecoveryDismissal();
+                setRecoveryDismissCount((count) => count + 1);
+                setRecoveryDismissed(true);
+                trackMoodRecoveryEvent("mood_recovery_dismissed", { source: "focus_mode" });
+              }}
+              variant="ghost"
+              size="sm"
+            >
               {isVi ? "Bỏ qua" : "Dismiss"}
             </Button>
           </div>

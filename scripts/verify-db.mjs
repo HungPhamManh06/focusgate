@@ -4565,6 +4565,151 @@ await asUser(USER_B, async () => {
   );
 });
 
+// ---------------------------------------------------------------------------
+// Energy check-in security and reward regression.
+// ---------------------------------------------------------------------------
+const ENERGY_USER = USER_B;
+const energyToday = await asSuperuser(async () => {
+  const rows = await db.query("select (now() at time zone 'UTC')::date::text as d");
+  return rows.rows[0].d;
+});
+
+await expectError(
+  "energy: direct insert is revoked",
+  () => asUser(ENERGY_USER, () => db.query(
+    "insert into public.energy_checkins (user_id, local_date, energy_level) values ($1, $2, 'high')",
+    [ENERGY_USER, energyToday],
+  )),
+  "permission denied",
+);
+await expectError(
+  "energy: direct update is revoked",
+  () => asUser(ENERGY_USER, () => db.query(
+    "update public.energy_checkins set energy_level = 'low' where user_id = $1",
+    [ENERGY_USER],
+  )),
+  "permission denied",
+);
+
+await asUser(ENERGY_USER, async () => {
+  const walletBeforeRows = await db.query("select balance from public.coin_wallets where user_id = $1", [ENERGY_USER]);
+  const walletBefore = walletBeforeRows.rows[0]?.balance ?? 0;
+  const first = await db.query(
+    "select public.rpc_energy_checkin_set_and_reward($1::date, 'high') as r",
+    [energyToday],
+  );
+  const firstResult = first.rows[0].r;
+  check(
+    "energy: first check-in applies 8 coins exactly once",
+    firstResult.rewardApplied === true &&
+      firstResult.coinsEarned === 8 &&
+      firstResult.balance === walletBefore + 8,
+    JSON.stringify(firstResult),
+  );
+  check(
+    "energy: first check-in stores the server date",
+    firstResult.localDate === energyToday,
+    JSON.stringify(firstResult),
+  );
+
+  const levelRows = await db.query(
+    "select energy_level from public.energy_checkins where user_id = $1 and local_date = $2",
+    [ENERGY_USER, energyToday],
+  );
+  check("energy: first check-in stores the selected level", levelRows.rows[0]?.energy_level === "high", JSON.stringify(levelRows.rows[0] ?? {}));
+
+  const ledgerRows = await db.query(
+    "select count(*)::int as n from public.coin_ledger where user_id = $1 and reason = 'checkin_bonus'",
+    [ENERGY_USER],
+  );
+  check("energy: first check-in creates exactly one ledger entry", ledgerRows.rows[0].n === 1, `rows=${ledgerRows.rows[0].n}`);
+
+  const updated = await db.query(
+    "select public.rpc_energy_checkin_set_and_reward($1::date, 'low') as r",
+    [energyToday],
+  );
+  const updateResult = updated.rows[0].r;
+  check(
+    "energy: same-day update changes level without another reward",
+    updateResult.rewardApplied === false &&
+      updateResult.coinsEarned === 0 &&
+      updateResult.balance === firstResult.balance,
+    JSON.stringify(updateResult),
+  );
+
+  const updatedLevel = await db.query(
+    "select energy_level from public.energy_checkins where user_id = $1 and local_date = $2",
+    [ENERGY_USER, energyToday],
+  );
+  check("energy: same-day update persists the new level", updatedLevel.rows[0]?.energy_level === "low", JSON.stringify(updatedLevel.rows[0] ?? {}));
+
+  const ledgerAfterUpdate = await db.query(
+    "select count(*)::int as n from public.coin_ledger where user_id = $1 and reason = 'checkin_bonus'",
+    [ENERGY_USER],
+  );
+  check("energy: retrying the same day does not create a second ledger entry", ledgerAfterUpdate.rows[0].n === 1, `rows=${ledgerAfterUpdate.rows[0].n}`);
+
+  const history = await db.query("select public.rpc_energy_checkin_history(7) as r");
+  const historyRows = history.rows[0].r ?? [];
+  check(
+    "energy: history returns only the owner's current-day record",
+    Array.isArray(historyRows) && historyRows.length === 1 && historyRows[0].localDate === energyToday,
+    JSON.stringify(historyRows),
+  );
+});
+
+await expectError(
+  "energy: past date is rejected",
+  () => asUser(ENERGY_USER, () => db.query(
+    "select public.rpc_energy_checkin_set_and_reward(($1::date - 1), 'medium')",
+    [energyToday],
+  )),
+  "invalid_local_date",
+);
+await expectError(
+  "energy: future date is rejected",
+  () => asUser(ENERGY_USER, () => db.query(
+    "select public.rpc_energy_checkin_set_and_reward(($1::date + 1), 'medium')",
+    [energyToday],
+  )),
+  "invalid_local_date",
+);
+
+await expectError(
+  "energy: generic activity claim rejects checkin_bonus",
+  () => asUser(ENERGY_USER, () => db.query(
+    "select public.rpc_coin_claim_activity('checkin_bonus', 'energy_checkin:test', 'energy-bypass-key', 8)",
+  )),
+  "checkin_bonus_requires_energy_checkin",
+);
+
+await asUser(ENERGY_USER, async () => {
+  const walletBeforeRows = await db.query("select balance from public.coin_wallets where user_id = $1", [ENERGY_USER]);
+  const walletBefore = walletBeforeRows.rows[0]?.balance ?? 0;
+  const otherReward = await db.query(
+    "select public.rpc_coin_claim_activity('health_goal', 'health:test', 'health-key-001', null) as r",
+  );
+  const otherResult = otherReward.rows[0].r;
+  check(
+    "energy: unrelated activity rewards still work",
+    otherResult.applied === true && otherResult.balance === walletBefore + 20,
+    JSON.stringify(otherResult),
+  );
+});
+
+await asUser(USER_A, async () => {
+  const rows = await db.query("select count(*)::int as n from public.energy_checkins where user_id = $1", [ENERGY_USER]);
+  check("energy RLS: another user cannot read the owner's energy check-ins", rows.rows[0].n === 0, `visible=${rows.rows[0].n}`);
+});
+
+await db.exec("reset role; set role anon;");
+await expectError(
+  "energy: anonymous users cannot check in",
+  () => db.query("select public.rpc_energy_checkin_set_and_reward($1::date, 'low')", [energyToday]),
+  "permission denied",
+);
+await db.exec("reset role;");
+
 await db.close();
 
 console.log(`\n${passes} passed, ${failures} failed.`);

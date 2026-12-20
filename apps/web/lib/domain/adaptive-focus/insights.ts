@@ -13,6 +13,9 @@ export interface FocusRhythm {
 
 export interface SessionEffectiveness {
   completedCount: number;
+  trackedCount: number;
+  creditEligibleCount: number;
+  attemptedCount: number;
   cancelledCount: number;
   completionRate: number | null;
   medianActiveMinutes: number | null;
@@ -117,29 +120,33 @@ export function computeSessionEffectiveness(
   sessions: readonly FocusHistorySession[],
 ): SessionEffectiveness {
   const completed = sessions.filter((s) => s.status === "completed");
-  const valid = completed.filter((s) => isFocusCreditEligible(s as never));
+  const tracked = completed.filter((s) => isCountedFocusRecord(s as never));
+  const creditEligible = completed.filter((s) => isFocusCreditEligible(s as never));
   const cancelled = sessions.filter((s) => s.status === "cancelled").length;
 
-  const activeMins = valid.map((s) =>
+  const activeMins = tracked.map((s) =>
     s.activeSeconds > 0 ? s.activeSeconds / 60 : s.actualMinutes,
   );
-  const planned = valid.map((s) => s.plannedMinutes);
+  const planned = tracked.map((s) => s.plannedMinutes);
 
   const typeDistribution: Record<string, number> = {};
-  for (const s of valid) {
+  for (const s of tracked) {
     typeDistribution[s.sessionType] = (typeDistribution[s.sessionType] ?? 0) + 1;
   }
 
-  const pausedSessions = valid.filter((s) => (s.pausedSeconds ?? 0) > 0).length;
+  const pausedSessions = tracked.filter((s) => (s.pausedSeconds ?? 0) > 0).length;
 
   return {
-    completedCount: valid.length,
+    completedCount: tracked.length,
+    trackedCount: tracked.length,
+    creditEligibleCount: creditEligible.length,
+    attemptedCount: sessions.length,
     cancelledCount: cancelled,
-    completionRate: completed.length > 0 ? valid.length / completed.length : null,
+    completionRate: completed.length > 0 ? tracked.length / completed.length : null,
     medianActiveMinutes: median(activeMins),
     avgPlannedMinutes:
       planned.length > 0 ? planned.reduce((a, b) => a + b, 0) / planned.length : null,
-    pauseRate: valid.length > 0 ? pausedSessions / valid.length : null,
+    pauseRate: tracked.length > 0 ? pausedSessions / tracked.length : null,
     typeDistribution,
   };
 }

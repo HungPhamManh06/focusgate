@@ -5,7 +5,7 @@ import { Flame, Moon, Sun, Wind } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
-import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
+import { applyAuthoritativeServerBalance, syncServerWalletToLocal } from "@/lib/domain/coin-wallet-client";
 import { playTaskTickSfx } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
 import { getTodayEnergyAction, setTodayEnergyAction, getEnergyHistoryAction } from "@/lib/actions/energy";
@@ -88,16 +88,20 @@ export function EnergyCheckinPill() {
         return updated;
       });
 
+      if (typeof res.balance === "number") {
+        applyAuthoritativeServerBalance(serverDate, res.balance);
+      } else {
+        void syncServerWalletToLocal(serverDate);
+      }
+
       if (res.rewardApplied) {
         playTaskTickSfx();
-        if (typeof res.balance === "number") {
-          applyAuthoritativeServerBalance(serverDate, res.balance);
-        }
+        const coinsEarned = typeof res.coinsEarned === "number" ? res.coinsEarned : 8;
         toast.push(
           "success",
           isVi
-            ? "⚡ Điểm danh năng lượng đầu ngày thành công! +8 🪙"
-            : "⚡ Daily energy check-in complete! +8 🪙",
+            ? `⚡ Điểm danh năng lượng đầu ngày thành công! +${coinsEarned} 🪙`
+            : `⚡ Daily energy check-in complete! +${coinsEarned} 🪙`,
         );
       } else if (isFirstCheckinToday) {
         toast.push(

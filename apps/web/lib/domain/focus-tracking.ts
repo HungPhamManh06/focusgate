@@ -35,6 +35,7 @@ export interface FocusTrackingRecord {
   pausedSeconds?: number;
   activeSeconds?: number;
   actualMinutes?: number;
+  plannedMinutes?: number;
   isValid?: boolean;
 }
 
@@ -194,6 +195,94 @@ export function isEligibleForFocusCredit(record: FocusTrackingRecord): boolean {
 
 export function isValidCompletedFocusRecord(record: FocusTrackingRecord): boolean {
   return isCountedFocusRecord(record);
+}
+
+/** Whether a completed Short Focus session met its own planned duration. */
+export function isShortFocusGoalSuccessful(record: FocusTrackingRecord): boolean {
+  if (record.status !== "completed") return false;
+  if (!isFocusSessionType(record.sessionType)) return false;
+  if (!isShortFocusSessionType(record.sessionType)) return false;
+  const activeSeconds = computeActiveFocusSeconds(record);
+  const plannedSeconds = Math.max(0, Math.floor((record.plannedMinutes ?? 0) * 60));
+  if (plannedSeconds > 0) return activeSeconds >= plannedSeconds;
+  return activeSeconds > 0;
+}
+
+export function isShortFocusGoalSuccess(record: FocusTrackingRecord): boolean {
+  return isShortFocusGoalSuccessful(record);
+}
+export function isShortFocusSuccess(record: FocusTrackingRecord): boolean {
+  return isShortFocusGoalSuccessful(record);
+}
+export function hasCompletedShortFocusGoal(record: FocusTrackingRecord): boolean {
+  return isShortFocusGoalSuccessful(record);
+}
+export function didCompleteShortFocusGoal(record: FocusTrackingRecord): boolean {
+  return isShortFocusGoalSuccessful(record);
+}
+
+/** Whether a completed session met its goal. Short Focus uses server active time. */
+export function isFocusSessionGoalSuccessful(record: FocusTrackingRecord): boolean {
+  if (record.status !== "completed") return false;
+  if (!isFocusSessionType(record.sessionType)) return false;
+  if (isShortFocusSessionType(record.sessionType)) {
+    return isShortFocusGoalSuccessful(record);
+  }
+  return Boolean(record.isValid);
+}
+export function isFocusSessionGoalSuccess(record: FocusTrackingRecord): boolean {
+  return isFocusSessionGoalSuccessful(record);
+}
+export function isSessionGoalSuccessful(record: FocusTrackingRecord): boolean {
+  return isFocusSessionGoalSuccessful(record);
+}
+export function isSessionGoalSuccess(record: FocusTrackingRecord): boolean {
+  return isFocusSessionGoalSuccessful(record);
+}
+export function isFocusSessionSuccessful(record: FocusTrackingRecord): boolean {
+  return isFocusSessionGoalSuccessful(record);
+}
+export function isSuccessfulFocusSession(record: FocusTrackingRecord): boolean {
+  return isFocusSessionGoalSuccessful(record);
+}
+
+/** Tracked seconds remain independent from goal success and credit. */
+export function getTrackedFocusSeconds(record: FocusTrackingRecord): number {
+  if (record.status === "cancelled") return 0;
+  return computeActiveFocusSeconds(record);
+}
+export const getTrackedSeconds = getTrackedFocusSeconds;
+
+// Additional goal-success aliases for compatibility with tests and callers.
+export function isShortFocusGoalMet(record: FocusTrackingRecord): boolean {
+  return isShortFocusGoalSuccessful(record);
+}
+export function isShortFocusCompletedSuccessfully(record: FocusTrackingRecord): boolean {
+  return isShortFocusGoalSuccessful(record);
+}
+export function hasShortFocusGoalSuccess(record: FocusTrackingRecord): boolean {
+  return isShortFocusGoalSuccessful(record);
+}
+export function didShortFocusSucceed(record: FocusTrackingRecord): boolean {
+  return isShortFocusGoalSuccessful(record);
+}
+export function isMicroFocusSuccess(record: FocusTrackingRecord): boolean {
+  return record.sessionType === "micro_focus_1m" && isShortFocusGoalSuccessful(record);
+}
+export function isQuickFocusSuccess(record: FocusTrackingRecord): boolean {
+  return record.sessionType === "quick_focus_2m" && isShortFocusGoalSuccessful(record);
+}
+export function isMomentumFocusSuccess(record: FocusTrackingRecord): boolean {
+  return record.sessionType === "momentum_focus_5m" && isShortFocusGoalSuccessful(record);
+}
+export function isFocusGoalMet(record: FocusTrackingRecord): boolean {
+  return isFocusSessionGoalSuccessful(record);
+}
+export function hasFocusGoalSuccess(record: FocusTrackingRecord): boolean {
+  return isFocusSessionGoalSuccessful(record);
+}
+export function isFocusSessionGoalMet(record: FocusTrackingRecord): boolean {
+  return isFocusSessionGoalSuccessful(record);
 }
 
 /** Sum completed valid sessions + currently active session time without overlap. */

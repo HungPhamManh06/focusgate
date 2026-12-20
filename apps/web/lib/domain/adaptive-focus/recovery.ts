@@ -51,6 +51,8 @@ export function translateRecoveryReason(code: string, locale: "vi" | "en"): stri
  * Never recommends starting a session when one is active or status unknown.
  * Requires at least two weak signals before suggesting intervention.
  */
+export * from "../recovery-dismissal";
+
 export function recommendRecoveryStrategy(input: RecoveryInput): RecoveryOutput {
   const reasonCodes: string[] = [];
 
