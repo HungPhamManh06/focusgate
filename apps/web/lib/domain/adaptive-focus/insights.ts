@@ -19,6 +19,15 @@ export interface SessionEffectiveness {
 
 export interface EnergyRelationship {
   samples: number;
+  highSamples: number;
+  mediumSamples: number;
+  lowSamples: number;
+  sampleCounts: { high: number; medium: number; low: number };
+  supported: boolean;
+  comparisonSupported: boolean;
+  isSupported: boolean;
+  confidence: "none" | "low" | "medium" | "high";
+  adequacy: "none" | "low" | "medium" | "high";
   summary: string;
 }
 
@@ -26,6 +35,11 @@ export interface MomentumInsights {
   microFocusCount: number;
   quickFocusCount: number;
   standardCount: number;
+  progressionState:
+    | "short_sessions_only"
+    | "mixed_session_types"
+    | "chronological_progression"
+    | "insufficient_history";
   progressionNote: string;
 }
 
@@ -126,13 +140,29 @@ export function computeSessionEffectiveness(
   };
 }
 
+const MIN_ENERGY_SAMPLES_PER_GROUP = 5;
+
+function medianOrNull(values: number[]): number | null {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 0) {
+    return ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+  }
+  return sorted[mid] ?? 0;
+}
+
 export function computeEnergyRelationship(
   sessions: readonly FocusHistorySession[],
   energyByDate: Record<string, "high" | "medium" | "low">,
   timezone: string = "UTC",
+  locale: "vi" | "en" = "en",
 ): EnergyRelationship {
-  const byEnergy: Record<string, number[]> = { high: [], medium: [], low: [] };
-  const getArr = (k: string) => byEnergy[k] ?? [];
+  const byEnergy: Record<"high" | "medium" | "low", number[]> = {
+    high: [],
+    medium: [],
+    low: [],
+  };
   for (const s of sessions) {
     if (s.status !== "completed" || !s.isValid) continue;
     let date = s.startedAt.slice(0, 10);
@@ -144,44 +174,134 @@ export function computeEnergyRelationship(
     const energy = energyByDate[date];
     if (!energy) continue;
     const mins = s.activeSeconds > 0 ? s.activeSeconds / 60 : s.actualMinutes;
-    (byEnergy[energy] ?? (byEnergy[energy] = [])).push(mins);
+    byEnergy[energy].push(mins);
   }
-  const samples = (byEnergy.high?.length ?? 0) + (byEnergy.medium?.length ?? 0) + (byEnergy.low?.length ?? 0);
-  if (samples < 5) {
-    return { samples, summary: "Not enough data to compare energy and focus." };
+  const highSamples = byEnergy.high.length;
+  const mediumSamples = byEnergy.medium.length;
+  const lowSamples = byEnergy.low.length;
+  const samples = highSamples + mediumSamples + lowSamples;
+  const sampleCounts = { high: highSamples, medium: mediumSamples, low: lowSamples };
+
+  const supported = highSamples >= MIN_ENERGY_SAMPLES_PER_GROUP && lowSamples >= MIN_ENERGY_SAMPLES_PER_GROUP;
+  const confidence: EnergyRelationship["confidence"] = supported
+    ? samples >= 20
+      ? "high"
+      : "medium"
+    : samples > 0
+      ? "low"
+      : "none";
+
+  if (!supported) {
+    const summary =
+      locale === "vi"
+        ? "Chưa đủ dữ liệu để so sánh mức năng lượng và thời gian tập trung."
+        : "Not enough data to compare energy levels and focus time.";
+    return {
+      samples,
+      highSamples,
+      mediumSamples,
+      lowSamples,
+      sampleCounts,
+      supported,
+      comparisonSupported: false,
+      isSupported: false,
+      confidence,
+      adequacy: confidence,
+      summary,
+    };
   }
-  const avg = (arr: number[] | undefined) =>
-    arr && arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
-  const highAvg = avg(byEnergy.high);
-  const lowAvg = avg(byEnergy.low);
-  let summary = "Focus duration was similar across energy levels.";
-  if (highAvg > lowAvg + 5) {
-    summary = "You tended to focus longer on high-energy days.";
-  } else if (lowAvg > highAvg + 5) {
-    summary = "You tended to focus longer on low-energy days.";
+
+  const highMedian = medianOrNull(byEnergy.high) ?? 0;
+  const lowMedian = medianOrNull(byEnergy.low) ?? 0;
+  let summary: string;
+  if (highMedian > lowMedian + 5) {
+    summary =
+      locale === "vi"
+        ? "Trong dữ liệu đã ghi nhận, các phiên hoàn thành vào ngày năng lượng cao có thời lượng tập trung trung vị dài hơn."
+        : "In recorded data, completed sessions on high-energy days had a longer median focus time.";
+  } else if (lowMedian > highMedian + 5) {
+    summary =
+      locale === "vi"
+        ? "Trong dữ liệu đã ghi nhận, các phiên hoàn thành vào ngày năng lượng thấp có thời lượng tập trung trung vị dài hơn."
+        : "In recorded data, completed sessions on low-energy days had a longer median focus time.";
+  } else {
+    summary =
+      locale === "vi"
+        ? "Thời lượng tập trung trung vị khá tương đồng giữa các mức năng lượng."
+        : "Median focus time was similar across energy levels.";
   }
-  return { samples, summary };
+
+  return {
+    samples,
+    highSamples,
+    mediumSamples,
+    lowSamples,
+    sampleCounts,
+    supported: true,
+    comparisonSupported: true,
+    isSupported: true,
+    confidence,
+    adequacy: confidence,
+    summary,
+  };
 }
 
 export function computeMomentumInsights(
   sessions: readonly FocusHistorySession[],
+  locale: "vi" | "en" = "en",
 ): MomentumInsights {
   let micro = 0;
   let quick = 0;
   let standard = 0;
-  for (const s of sessions) {
-    if (s.status !== "completed" || !s.isValid) continue;
+  const valid = sessions.filter((s) => s.status === "completed" && s.isValid);
+  for (const s of valid) {
     if (s.sessionType === "micro_focus_1m") micro += 1;
     else if (s.sessionType === "quick_focus_2m") quick += 1;
     else standard += 1;
   }
-  const progressionNote =
-    micro > 0 && (quick > 0 || standard > 0)
-      ? "You progressed from short sessions to longer focus."
-      : micro > 0
-        ? "You used Micro Focus to get started."
-        : "No Micro Focus sessions recorded yet.";
-  return { microFocusCount: micro, quickFocusCount: quick, standardCount: standard, progressionNote };
+
+  let progressionState: MomentumInsights["progressionState"] = "insufficient_history";
+  if (valid.length < 3) {
+    progressionState = "insufficient_history";
+  } else if (micro === 0 && quick === 0) {
+    progressionState = "mixed_session_types";
+  } else if (standard === 0) {
+    progressionState = "short_sessions_only";
+  } else {
+    const ordered = [...valid].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+    const firstShort = ordered.findIndex((s) => s.sessionType === "micro_focus_1m" || s.sessionType === "quick_focus_2m");
+    const firstLong = ordered.findIndex((s) => s.sessionType !== "micro_focus_1m" && s.sessionType !== "quick_focus_2m");
+    if (firstShort >= 0 && firstLong >= 0 && firstShort < firstLong) {
+      progressionState = "chronological_progression";
+    } else {
+      progressionState = "mixed_session_types";
+    }
+  }
+
+  let progressionNote: string;
+  if (progressionState === "insufficient_history") {
+    progressionNote =
+      locale === "vi" ? "Chưa đủ lịch sử để xác định xu hướng." : "Not enough history to determine a trend.";
+  } else if (progressionState === "short_sessions_only") {
+    progressionNote =
+      locale === "vi" ? "Bạn đã sử dụng các phiên ngắn để bắt đầu." : "You used short sessions to get started.";
+  } else if (progressionState === "chronological_progression") {
+    progressionNote =
+      locale === "vi"
+        ? "Bạn đã bắt đầu bằng các phiên ngắn rồi tăng dần thời lượng."
+        : "You started with short sessions and gradually increased duration.";
+  } else {
+    progressionNote =
+      locale === "vi" ? "Bạn đã sử dụng cả phiên ngắn và phiên dài." : "You used both short and longer sessions.";
+  }
+
+  return {
+    microFocusCount: micro,
+    quickFocusCount: quick,
+    standardCount: standard,
+    progressionState,
+    progressionNote,
+  };
 }
 
 export function computeWeeklyReflection(
@@ -197,7 +317,9 @@ export function computeWeeklyReflection(
     if (changePercent >= 10) summary = "You focused more this week than last week.";
     else if (changePercent <= -10) summary = "You focused less this week than last week.";
   } else if (thisWeekMinutes > 0 && lastWeekMinutes === 0) {
-    summary = "You started tracking focus this week.";
+    summary = "No valid focus sessions were recorded last week.";
+  } else if (thisWeekMinutes === 0 && lastWeekMinutes === 0) {
+    summary = "No valid focus sessions were recorded in either week.";
   }
   return { thisWeekMinutes, lastWeekMinutes, changePercent, summary };
 }

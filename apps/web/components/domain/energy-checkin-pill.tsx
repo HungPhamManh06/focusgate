@@ -5,8 +5,7 @@ import { Flame, Moon, Sun, Wind } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
-import { claimActivityCoinsOnServer } from "@/lib/domain/coin-wallet-client";
-import { loadGameLoopState, saveGameLoopState } from "@/lib/domain/game-loop-engine";
+import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
 import { playTaskTickSfx } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
 import { getTodayEnergyAction, setTodayEnergyAction, getEnergyHistoryAction } from "@/lib/actions/energy";
@@ -86,20 +85,21 @@ export function EnergyCheckinPill() {
         return updated;
       });
 
-      if (isFirstCheckinToday) {
+      if (res.rewardApplied) {
         playTaskTickSfx();
-        // Server Coin Wallet is authoritative; claim the daily bonus there.
-        void claimActivityCoinsOnServer({
-          reason: "checkin_bonus",
-          refId: todayIso,
-          idempotencyKey: `checkin-bonus:${todayIso}`,
-          todayIso,
-        });
+        if (typeof res.balance === "number") {
+          applyAuthoritativeServerBalance(res.localDate ?? todayIso, res.balance);
+        }
         toast.push(
           "success",
           isVi
             ? "⚡ Điểm danh năng lượng đầu ngày thành công! +8 🪙"
             : "⚡ Daily energy check-in complete! +8 🪙",
+        );
+      } else if (isFirstCheckinToday) {
+        toast.push(
+          "success",
+          isVi ? "Đã lưu năng lượng hôm nay." : "Saved today's energy.",
         );
       }
     } finally {

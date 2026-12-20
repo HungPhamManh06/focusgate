@@ -73,3 +73,10 @@ Core modules:
 ## Production acceptance
 
 Local verification passed (typecheck 0, build pass, 411 web tests pass, 317 db checks pass). Remote production smoke test remains manual.
+## Phase 3.6.2 status
+
+- Migration 0045 added: energy table direct writes revoked, dedicated check-in + reward RPC, generic checkin_bonus rejected.
+- Energy history range fixed locally and in RPC.
+- Focus Insights weekly calculation, empty/error states, energy sample adequacy, momentum progression updated.
+- Recovery card actions wired to existing short-focus start flow.
+- Typecheck, web tests, db:verify, and web build pass.

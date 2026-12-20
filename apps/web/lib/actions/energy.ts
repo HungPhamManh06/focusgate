@@ -14,6 +14,12 @@ const energySchema = z.object({
 export interface EnergyCheckinActionResult extends ActionState {
   energyLevel?: EnergyLevelValue;
   localDate?: string;
+  updatedAtMs?: number;
+  rewardApplied?: boolean;
+  coinsEarned?: number;
+  balance?: number;
+  version?: number;
+  walletUpdatedAtMs?: number;
 }
 
 export async function getEnergyHistoryAction(days = 7): Promise<{ history: Array<{ localDate: string; energyLevel: EnergyLevelValue }> } | { error: string }> {
@@ -50,6 +56,12 @@ export async function setTodayEnergyAction(input: {
       success: "ok",
       energyLevel: checkin.energyLevel,
       localDate: checkin.localDate,
+      updatedAtMs: checkin.updatedAtMs,
+      rewardApplied: checkin.rewardApplied,
+      coinsEarned: checkin.coinsEarned,
+      balance: checkin.balance,
+      version: checkin.version,
+      walletUpdatedAtMs: checkin.walletUpdatedAtMs,
     };
   } catch (error) {
     return { error: friendlyDbError(error) };

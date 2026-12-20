@@ -2,15 +2,15 @@
 
 import { AlertTriangle, Loader2, Play } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { startFocusAction } from "@/lib/actions/focus";
+import { getActiveFocusSessionStatusAction, startFocusAction, startShortFocusAction } from "@/lib/actions/focus";
 import { getTodayEnergyAction } from "@/lib/actions/energy";
 import type { FocusCandidate } from "@/lib/data/focus";
 import type { FocusSession } from "@/lib/data/types";
 import { formatMinutes } from "@/lib/data/format";
 import { recommendFocusPlan } from "@/lib/domain/adaptive-focus/recommendation-engine";
 import { translateReasonCode } from "@/lib/domain/adaptive-focus/reason-codes";
-import { recommendRecoveryStrategy } from "@/lib/domain/adaptive-focus/recovery";
-import type { FocusHistorySession } from "@/lib/domain/adaptive-focus/types";
+import { recommendRecoveryStrategy, translateRecoveryReason } from "@/lib/domain/adaptive-focus/recovery";
+import type { ActiveSessionState, FocusHistorySession } from "@/lib/domain/adaptive-focus/types";
 import type { FocusMode } from "@/lib/data/types";
 import { evaluateFocusStarterOptions } from "@/lib/domain/focus-timer-state";
 import { trackFocusSessionEvent } from "@/lib/domain/focus-session-analytics";
@@ -67,6 +67,13 @@ export function FocusStarter({
   const [energy, setEnergy] = useState<"high" | "medium" | "low" | "unknown">("unknown");
   const [dismissed, setDismissed] = useState(false);
   const [recoveryDismissed, setRecoveryDismissed] = useState(false);
+  const [activeSessionState, setActiveSessionState] = useState<ActiveSessionState>("unknown");
+
+  useEffect(() => {
+    void getActiveFocusSessionStatusAction()
+      .then((res) => setActiveSessionState(res.status))
+      .catch(() => setActiveSessionState("unknown"));
+  }, []);
 
   useEffect(() => {
     void getTodayEnergyAction().then((res) => {
@@ -95,11 +102,11 @@ export function FocusStarter({
         energy,
         history: historyForRecommendation,
         tasks: candidates,
-        activeSession: "none",
+        activeSession: activeSessionState,
         minValidMinutes,
         timezone,
       }),
-    [energy, historyForRecommendation, candidates, minValidMinutes, timezone],
+    [activeSessionState, energy, historyForRecommendation, candidates, minValidMinutes, timezone],
   );
 
   const recovery = useMemo(() => {
@@ -115,7 +122,7 @@ export function FocusStarter({
     const recentMicroSuccess = recent.some((s) => s.sessionType === "micro_focus_1m" && s.status === "completed" && s.isValid);
     return recommendRecoveryStrategy({
       energy,
-      activeSession: "none",
+      activeSession: activeSessionState,
       recentEarlyStops: earlyStops,
       recentPausedSessions: pausedSessions,
       hoursSinceLastValidSession: hoursSince,
@@ -123,7 +130,34 @@ export function FocusStarter({
       recentMicroFocusSuccess: recentMicroSuccess,
       dismissedRecommendations: 0,
     });
-  }, [adaptiveHistory, candidates, energy]);
+  }, [activeSessionState, adaptiveHistory, candidates, energy]);
+
+  const [recoveryActionPending, setRecoveryActionPending] = useState(false);
+
+  async function runRecoveryAction() {
+    if (recoveryActionPending || activeSessionState !== "none") return;
+    setRecoveryActionPending(true);
+    try {
+      let result;
+      if (recovery.mechanism === "micro_focus") {
+        result = await startShortFocusAction({ taskId: null, minutes: 1, sessionType: "micro_focus_1m" });
+      } else if (recovery.mechanism === "quick_focus") {
+        result = await startShortFocusAction({ taskId: null, minutes: 2, sessionType: "quick_focus_2m" });
+      } else if (recovery.mechanism === "momentum") {
+        result = await startShortFocusAction({ taskId: null, minutes: 5, sessionType: "momentum_focus_5m" });
+      } else {
+        result = await startShortFocusAction({ taskId: null, minutes: 2, sessionType: "quick_focus_2m" });
+      }
+      if (result.error) {
+        toast.push("error", result.error);
+      } else if (result.success) {
+        toast.push("success", result.success);
+        setActiveSessionState("running");
+      }
+    } finally {
+      setRecoveryActionPending(false);
+    }
+  }
 
   function applyRecommendation() {
     if (recommendation.taskId) setTaskId(recommendation.taskId);
@@ -192,6 +226,10 @@ export function FocusStarter({
   ]);
 
   function start() {
+    if (activeSessionState !== "none") {
+      toast.push("error", isVi ? "Đang có phiên tập trung. Hoàn thành trước khi bắt đầu phiên mới." : "A focus session is already active. Finish it first.");
+      return;
+    }
     if (!durationCheck.valid) {
       setValidationError(durationCheck.error);
       toast.push("error", durationCheck.error);
@@ -243,10 +281,28 @@ export function FocusStarter({
                 : recovery.summary}
             </p>
             <p className="mt-1 text-[11px] text-muted">
-              {recovery.reasonCodes.join(" · ")} · {isVi ? "Độ tin cậy:" : "Confidence:"} {recovery.confidence}
+              {recovery.reasonCodes
+                .map((code) => translateRecoveryReason(code, isVi ? "vi" : "en"))
+                .join(" · ")} · {isVi ? "Độ tin cậy:" : "Confidence:"} {recovery.confidence}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 px-5 py-4 sm:px-7">
+            <Button
+              onClick={() => void runRecoveryAction()}
+              disabled={recoveryActionPending || activeSessionState !== "none"}
+              variant="accent"
+              size="sm"
+            >
+              {recoveryActionPending
+                ? isVi ? "Đang bắt đầu..." : "Starting..."
+                : recovery.mechanism === "micro_focus"
+                  ? isVi ? "Bắt đầu Micro Focus" : "Start Micro Focus"
+                  : recovery.mechanism === "quick_focus"
+                    ? isVi ? "Bắt đầu Quick Focus" : "Start Quick Focus"
+                    : recovery.mechanism === "momentum"
+                      ? isVi ? "Mở Momentum" : "Open Momentum"
+                      : isVi ? "Thử Random Restart" : "Try Random Restart"}
+            </Button>
             <Button onClick={() => setRecoveryDismissed(true)} variant="ghost" size="sm">
               {isVi ? "Bỏ qua" : "Dismiss"}
             </Button>

@@ -14,6 +14,12 @@ export type EnergyLevelValue = "high" | "medium" | "low";
 export interface EnergyCheckin {
   localDate: string;
   energyLevel: EnergyLevelValue;
+  updatedAtMs?: number;
+  rewardApplied?: boolean;
+  coinsEarned?: number;
+  balance?: number;
+  version?: number;
+  walletUpdatedAtMs?: number;
 }
 
 export async function getTodayEnergyCheckin(
@@ -67,12 +73,18 @@ export async function getEnergyHistory(
       [LOCAL_USER_ID],
     );
     const timezone = tzRes.rows[0]?.timezone ?? "UTC";
+    const safeDays = Number.isFinite(days)
+      ? Math.max(1, Math.min(30, Math.trunc(days)))
+      : 7;
+    const cutoffRes = await db.query<{ cutoff: string }>(
+      "select ((now() at time zone $1)::date - ($2 - 1))::text as cutoff",
+      [timezone, safeDays],
+    );
+    const cutoff = cutoffRes.rows[0]?.cutoff ?? localDateInTimezone(timezone);
     const today = localDateInTimezone(timezone);
-    const cutoff = new Date();
-    // approximate; server path is authoritative
     const result = await db.query<{ local_date: string; energy_level: string }>(
-      "select local_date, energy_level from public.energy_checkins where user_id = $1 and local_date >= $2 order by local_date desc",
-      [LOCAL_USER_ID, today],
+      "select local_date, energy_level from public.energy_checkins where user_id = $1 and local_date >= $2 and local_date <= $3 order by local_date desc",
+      [LOCAL_USER_ID, cutoff, today],
     );
     return result.rows.map((r) => ({
       localDate: r.local_date,
@@ -90,12 +102,30 @@ export async function setTodayEnergyCheckin(
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
     const today = localDateInTimezone(timezone);
     const data = unwrapSupabase(
-      await ctx.supabase.rpc("rpc_energy_checkin_set", {
+      await ctx.supabase.rpc("rpc_energy_checkin_set_and_reward", {
         p_local_date: today,
         p_energy_level: energyLevel,
       }),
-    ) as { localDate: string; energyLevel: string };
-    return { localDate: data.localDate, energyLevel: data.energyLevel as EnergyLevelValue };
+    ) as {
+      localDate: string;
+      energyLevel: string;
+      updatedAtMs?: number;
+      rewardApplied?: boolean;
+      coinsEarned?: number;
+      balance?: number;
+      version?: number;
+      walletUpdatedAtMs?: number;
+    };
+    return {
+      localDate: data.localDate,
+      energyLevel: data.energyLevel as EnergyLevelValue,
+      updatedAtMs: data.updatedAtMs,
+      rewardApplied: data.rewardApplied,
+      coinsEarned: data.coinsEarned,
+      balance: data.balance,
+      version: data.version,
+      walletUpdatedAtMs: data.walletUpdatedAtMs,
+    };
   }
 
   return withUser(async (db) => {
@@ -105,13 +135,29 @@ export async function setTodayEnergyCheckin(
     );
     const timezone = tzRes.rows[0]?.timezone ?? "UTC";
     const today = localDateInTimezone(timezone);
-    await db.query(
-      `insert into public.energy_checkins (user_id, local_date, energy_level)
-       values ($1, $2, $3)
-       on conflict (user_id, local_date) do update
-         set energy_level = excluded.energy_level, updated_at = now()`,
-      [LOCAL_USER_ID, today, energyLevel],
+    const result = await db.query<{ result: unknown }>(
+      "select public.rpc_energy_checkin_set_and_reward($1, $2) as result",
+      [today, energyLevel],
     );
-    return { localDate: today, energyLevel };
+    const data = result.rows[0]?.result as {
+      localDate: string;
+      energyLevel: string;
+      updatedAtMs?: number;
+      rewardApplied?: boolean;
+      coinsEarned?: number;
+      balance?: number;
+      version?: number;
+      walletUpdatedAtMs?: number;
+    };
+    return {
+      localDate: data.localDate,
+      energyLevel: data.energyLevel as EnergyLevelValue,
+      updatedAtMs: data.updatedAtMs,
+      rewardApplied: data.rewardApplied,
+      coinsEarned: data.coinsEarned,
+      balance: data.balance,
+      version: data.version,
+      walletUpdatedAtMs: data.walletUpdatedAtMs,
+    };
   });
 }

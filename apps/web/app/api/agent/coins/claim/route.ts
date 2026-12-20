@@ -72,7 +72,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const data = parsed.data;
+          const data = parsed.data;
+    if (data.kind === "activity" && data.reason === "checkin_bonus") {
+      return NextResponse.json(
+        { error: "checkin_bonus must use the energy check-in flow" },
+        { status: 400, headers: NO_STORE_HEADERS },
+      );
+    }
     const result =
       data.kind === "task"
         ? await claimTaskCoinReward(

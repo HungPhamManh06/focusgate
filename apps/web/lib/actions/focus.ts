@@ -3,6 +3,7 @@
 import {
   cancelFocusSession,
   completeFocusSession,
+  getActiveSession,
   pauseFocusSession,
   resumeFocusSession,
   startFocusSession,
@@ -24,6 +25,18 @@ export interface FocusStartActionResult extends ActionState {
   sessionId?: string;
   startedAt?: string;
   sessionType?: FocusSessionType;
+}
+
+export async function getActiveFocusSessionStatusAction(): Promise<{
+  status: "none" | "running" | "paused" | "unknown";
+}> {
+  try {
+    const session = await getActiveSession();
+    if (!session) return { status: "none" };
+    return { status: session.status === "paused" ? "paused" : "running" };
+  } catch {
+    return { status: "unknown" };
+  }
 }
 
 export async function startFocusAction(input: {

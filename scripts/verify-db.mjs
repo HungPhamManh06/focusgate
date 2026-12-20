@@ -70,6 +70,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000042_energy_checkins.sql",
   "supabase/migrations/20260101000043_coin_admin_topup_revoke.sql",
   "supabase/migrations/20260101000044_energy_checkin_date_validation.sql",
+  "supabase/migrations/20260101000045_energy_checkin_security_and_reward.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";

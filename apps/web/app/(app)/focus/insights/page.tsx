@@ -4,6 +4,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getWorkspace } from "@/lib/data/workspace";
+import { isAuthenticationError } from "@/lib/domain/load-error";
 import { getV2Settings } from "@/lib/data/v2-settings";
 import { getAdaptiveFocusHistory } from "@/lib/data/focus";
 import { getEnergyHistory } from "@/lib/data/energy";
@@ -26,17 +27,25 @@ export default async function FocusInsightsPage() {
   const isVi = (v2Settings?.language ?? "en") === "vi";
   const timezone = workspace.profile.timezone ?? "UTC";
 
+  let focusHistoryStatus: "ok" | "empty" | "error" = "ok";
   let history: Awaited<ReturnType<typeof getAdaptiveFocusHistory>> = [];
   try {
     history = await getAdaptiveFocusHistory({ days: 30 });
-  } catch {
+    focusHistoryStatus = history.length === 0 ? "empty" : "ok";
+  } catch (error) {
+    if (isAuthenticationError(error)) throw error;
+    focusHistoryStatus = "error";
     history = [];
   }
 
+  let energyHistoryStatus: "ok" | "empty" | "error" = "ok";
   let energyHistory: Array<{ localDate: string; energyLevel: "high" | "medium" | "low" }> = [];
   try {
     energyHistory = await getEnergyHistory(30);
-  } catch {
+    energyHistoryStatus = energyHistory.length === 0 ? "empty" : "ok";
+  } catch (error) {
+    if (isAuthenticationError(error)) throw error;
+    energyHistoryStatus = "error";
     energyHistory = [];
   }
 
@@ -84,6 +93,7 @@ export default async function FocusInsightsPage() {
     })),
     energyByDate,
     timezone,
+    isVi ? "vi" : "en",
   );
 
   const momentum = computeMomentumInsights(history.map((h) => ({
@@ -97,12 +107,37 @@ export default async function FocusInsightsPage() {
     pausedSeconds: h.pausedSeconds,
     interruptionCount: h.interruptionCount,
     isValid: h.isValid,
-  })));
+  })), isVi ? "vi" : "en");
 
-  const thisWeekMinutes = history
-    .filter((h) => h.status === "completed" && h.isValid)
-    .reduce((s, h) => s + (h.activeSeconds > 0 ? h.activeSeconds / 60 : h.actualMinutes), 0);
-  const weekly = computeWeeklyReflection(thisWeekMinutes, 0);
+  function mondayOfDateStr(dateStr: string): string {
+    const d = new Date(dateStr + "T00:00:00Z");
+    const diff = (d.getUTCDay() + 6) % 7;
+    d.setUTCDate(d.getUTCDate() - diff);
+    return d.toISOString().slice(0, 10);
+  }
+  const todayStr = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date());
+  const currentMonday = mondayOfDateStr(todayStr);
+  const prevMondayDate = new Date(todayStr + "T00:00:00Z");
+  prevMondayDate.setUTCDate(prevMondayDate.getUTCDate() - 7);
+  const previousMonday = mondayOfDateStr(prevMondayDate.toISOString().slice(0, 10));
+
+  let thisWeekMinutes = 0;
+  let lastWeekMinutes = 0;
+  for (const h of history) {
+    if (h.status !== "completed" || !h.isValid) continue;
+    const sessionDay = new Intl.DateTimeFormat("en-CA", { timeZone: timezone }).format(new Date(h.startedAt));
+    const sessionMonday = mondayOfDateStr(sessionDay);
+    const mins = h.activeSeconds > 0 ? h.activeSeconds / 60 : h.actualMinutes;
+    if (sessionMonday === currentMonday) thisWeekMinutes += mins;
+    else if (sessionMonday === previousMonday) lastWeekMinutes += mins;
+  }
+  const weekly = computeWeeklyReflection(thisWeekMinutes, lastWeekMinutes);
+
+  if (energyHistoryStatus === "error") {
+    energyRel.summary = isVi
+      ? "Dữ liệu năng lượng tạm thời không khả dụng."
+      : "Energy data is temporarily unavailable.";
+  }
 
   const completedCount = effectiveness.completedCount;
 
@@ -123,7 +158,13 @@ export default async function FocusInsightsPage() {
         }
       />
 
-      {completedCount === 0 ? (
+      {focusHistoryStatus === "error" ? (
+        <div className="mt-6 rounded-2xl border border-danger/30 bg-danger-soft px-5 py-6">
+          <p className="text-[13px] font-medium text-danger">
+            {isVi ? "Hiểu biết tập trung tạm thời không khả dụng." : "Focus insights are temporarily unavailable."}
+          </p>
+        </div>
+      ) : completedCount === 0 || focusHistoryStatus === "empty" ? (
         <div className="mt-6">
           <EmptyState
             icon={Timer}
