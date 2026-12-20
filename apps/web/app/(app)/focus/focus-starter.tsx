@@ -77,6 +77,8 @@ export function FocusStarter({
 
   useEffect(() => {
     setRecoveryDismissCount(readRecoveryDismissalCount(userId));
+    setRecoveryDismissed(false);
+    setDismissed(false);
   }, [userId]);
 
   useEffect(() => {

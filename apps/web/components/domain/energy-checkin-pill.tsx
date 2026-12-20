@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
 import { applyAuthoritativeServerBalance, syncServerWalletToLocal } from "@/lib/domain/coin-wallet-client";
+import { parseEnergyCheckinCoinResult } from "@/lib/domain/energy-checkin-response";
 import { playTaskTickSfx } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
 import { getTodayEnergyAction, setTodayEnergyAction, getEnergyHistoryAction } from "@/lib/actions/energy";
@@ -88,25 +89,22 @@ export function EnergyCheckinPill() {
         return updated;
       });
 
-      if (typeof res.balance === "number" && Number.isFinite(res.balance)) {
-        applyAuthoritativeServerBalance(serverDate, res.balance);
+      const coinResult = parseEnergyCheckinCoinResult(res);
+
+      if (coinResult.shouldApplyAuthoritativeBalance && coinResult.balance !== null) {
+        applyAuthoritativeServerBalance(serverDate, coinResult.balance);
       } else {
         void syncServerWalletToLocal(serverDate);
       }
 
-      const coinsEarned =
-        typeof res.coinsEarned === "number" && Number.isFinite(res.coinsEarned)
-          ? res.coinsEarned
-          : null;
-
-      if (res.rewardApplied) {
+      if (coinResult.rewardApplied) {
         playTaskTickSfx();
-        if (coinsEarned !== null) {
+        if (coinResult.coinsEarned !== null) {
           toast.push(
             "success",
             isVi
-              ? `⚡ Điểm danh năng lượng đầu ngày thành công! +${coinsEarned} 🪙`
-              : `⚡ Daily energy check-in complete! +${coinsEarned} 🪙`,
+              ? `⚡ Điểm danh năng lượng đầu ngày thành công! +${coinResult.coinsEarned} 🪙`
+              : `⚡ Daily energy check-in complete! +${coinResult.coinsEarned} 🪙`,
           );
         } else {
           toast.push(

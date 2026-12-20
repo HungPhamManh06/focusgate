@@ -71,7 +71,7 @@ async function postJson<T>(url: string, body: unknown): Promise<T | null> {
 let migratedAttemptedThisPage = false;
 
 export function applyAuthoritativeServerBalance(todayIso: string, balance: number): void {
-  if (typeof window === "undefined" || !Number.isFinite(balance) || balance < 0) return;
+  if (typeof window === "undefined" || !Number.isSafeInteger(balance) || balance < 0) return;
   const cur = loadGameLoopState(todayIso);
   if (cur.coins !== balance) {
     saveGameLoopState({ ...cur, coins: balance });

@@ -124,3 +124,16 @@ Local verification passed (typecheck 0, build pass, 411 web tests pass, 317 db c
 - No rendered component tests.
 - Remote Supabase migration not yet applied.
 - Android/Windows clients do not yet consume the new energy RPCs (web-first).
+
+## Final Release & Development Freeze
+
+1. Commit cuối cùng: 3335076a0006bfed20019924756bb2b0b05ba5a5
+2. Ngày hoàn thành: December 20, 2026.
+3. Chức năng đã hoàn thiện: Short Focus semantics, recovery correctness and account isolation, focus insights for short-focus users, energy check-in with authoritative server balance, coin wallet correctness, DB security/reward verification.
+4. Kiểm thử đã chạy: web unit tests 443 pass, typecheck 0, web production build pass, db:verify 336 pass, Android tests/build pass, Windows Agent tests 27 pass, verify:all pass.
+5. GitHub Actions status: CI status not verified in this session (gh not authenticated).
+6. Vercel status: latest production deployments Ready.
+7. Database migration status: migrations exist in repository and pass PGlite verification; remote Supabase migration not confirmed applied.
+8. Production smoke test status: NOT VERIFIED (remote DB, web smoke, Android/Windows device smoke not confirmed).
+9. Known limitations: PGlite does not prove production PostgreSQL concurrency; Android/Windows do not consume energy RPCs; no rendered component tests; remote Supabase migration pending.
+10. Điều kiện chuyển sang maintenance: code and automated checks pass; remaining items require manual production verification by the system owner.
