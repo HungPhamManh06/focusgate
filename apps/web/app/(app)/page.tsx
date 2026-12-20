@@ -91,7 +91,6 @@ export default async function DashboardPage() {
   let countsLoadFailed = false;
   let stalledLoadFailed = false;
   let openTasksLoadFailed = false;
-  let activeSessionLoadFailed = false;
   let nextMoveLoadFailed = false;
 
   let dashboardErrorRaw: unknown = null;
@@ -228,7 +227,6 @@ export default async function DashboardPage() {
     if (classifyLoadError(error).category === "authentication") throw error;
     logLoadError("/", "getActiveSession", error);
     unavailable.push("activeSession");
-    activeSessionLoadFailed = true;
     activeSessionState = { status: "error", error };
   }
 
@@ -574,6 +572,7 @@ export default async function DashboardPage() {
         completedToday={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length}
         isFocusing={activeSessionState.status === "loaded"}
         focusStatus={activeSessionState.status}
+        focusSessionStatus={activeSessionState.status === "loaded" ? activeSessionState.session.status : null}
       />
 
       {/* 3. Unified Tabbed Day Pulse Bento (Timeline · Focus Footprint · 7-Day Peek · Wins & Energy) */}

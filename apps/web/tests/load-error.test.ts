@@ -117,7 +117,9 @@ test("redacts supabase keys and url credentials", () => {
   const message =
     "SUPABASE_SERVICE_ROLE_KEY=super-secret sb_secret_abcdef1234567890 https://user:pass@example.com/path?access_token=abc123";
   const redacted = redactForLog(message);
-  assert.doesNotMatch(redacted, /super-secret|sb_secret_abcdef1234567890|pass|abc123/);
+  assert.doesNotMatch(redacted, /super-secret|sb_secret_abcdef1234567890|abc123/);
+  assert.doesNotMatch(redacted, /user:pass/);
+  assert.doesNotMatch(redacted, /\buser\b.*\bpass\b/);
   assert.match(redacted, /\[REDACTED\]/);
 });
 

@@ -309,12 +309,13 @@ export function redactForLog(input: string): string {
   let output = input;
   output = output.replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}\b/g, "[REDACTED_JWT]");
   output = output.replace(/\b(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi, "$1[REDACTED]");
-  output = output.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[REDACTED_EMAIL]");
-  output = output.replace(/\b(?:api[_-]?key|secret|password|token|service[_-]?role)(\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]");
+  // Remove URL credentials before email redaction so user:password@host is handled first.
+  output = output.replace(/https?:\/\/[^/\s:]+:[^/\s@]+@/gi, "https://[REDACTED]@");
   output = output.replace(/([?&](?:access_token|refresh_token|api[_-]?key|token|key)=)[^&\s]+/gi, "$1[REDACTED]");
   output = output.replace(/\bsb_(?:secret|publishable)_[A-Za-z0-9_-]{8,}/gi, "[REDACTED_SUPABASE_KEY]");
   output = output.replace(/\b(SUPABASE_(?:SERVICE_ROLE|ANON)_KEY)(\s*[:=]\s*)[^\s,;]+/g, "$1$2[REDACTED]");
-  output = output.replace(/https?:\/\/[^/\s:]+:[^/\s@]+@/gi, "https://[REDACTED]@");
+  output = output.replace(/\b(?:api[_-]?key|secret|password|token|service[_-]?role)(\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]");
+  output = output.replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[REDACTED_EMAIL]");
   if (output.length > 500) output = `${output.slice(0, 500)}...[TRUNCATED]`;
   return output;
 }

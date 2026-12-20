@@ -57,11 +57,13 @@ export function GateBuddySanctuaryRoom({
   completedToday,
   isFocusing = false,
   focusStatus,
+  focusSessionStatus = null,
 }: {
   todayIso: string;
   completedToday: number;
   isFocusing?: boolean;
   focusStatus?: "loaded" | "empty" | "error";
+  focusSessionStatus?: string | null;
 }) {
   const isVi = useLocale() === "vi";
   const toast = useToast();
@@ -109,16 +111,19 @@ export function GateBuddySanctuaryRoom({
       )
     : 100;
 
-  const resolvedFocusing = focusStatus ? focusStatus === "loaded" : isFocusing;
+  const resolvedFocusing =
+    focusStatus === "loaded" && focusSessionStatus === "running";
   const buddyMood: RobotMood = pettedMood
     ? "petted"
-    : resolvedFocusing
-      ? "focus"
-      : completedToday >= 2 || state.comboCount >= 2
-        ? "success"
-        : focusStatus === "error"
-          ? "thinking"
-          : "idle";
+    : focusStatus === "error"
+      ? "thinking"
+      : focusStatus === "loaded" && focusSessionStatus === "running"
+        ? "focus"
+        : focusStatus === "loaded" && focusSessionStatus === "paused"
+          ? "sleepy"
+          : completedToday >= 2 || state.comboCount >= 2
+            ? "success"
+            : "idle";
 
   function handleBuddyTap() {
     playTabSwitchSfx();

@@ -29,7 +29,11 @@ export function DashboardActivityTabs({
 }) {
   const isVi = locale === "vi";
   const [tab, setTab] = useState<"due" | "sessions">(
-    dueSoonTasks.length > 0 ? "due" : "sessions",
+    !dueSoonAvailable && sessionsAvailable
+      ? "sessions"
+      : dueSoonTasks.length > 0
+        ? "due"
+        : "sessions",
   );
 
   return (
@@ -45,7 +49,9 @@ export function DashboardActivityTabs({
             )}
           >
             <CalendarClock className="size-3.5 text-accent" />
-            {isVi ? `Sắp đến hạn (${dueSoonTasks.length})` : `Due soon (${dueSoonTasks.length})`}
+            {isVi
+              ? `Sắp đến hạn (${dueSoonAvailable ? dueSoonTasks.length : "—"})`
+              : `Due soon (${dueSoonAvailable ? dueSoonTasks.length : "—"})`}
           </button>
           <button
             type="button"
@@ -56,7 +62,9 @@ export function DashboardActivityTabs({
             )}
           >
             <Timer className="size-3.5 text-accent" />
-            {isVi ? `Phiên gần đây (${recentSessions.length})` : `Sessions (${recentSessions.length})`}
+            {isVi
+              ? `Phiên gần đây (${sessionsAvailable ? recentSessions.length : "—"})`
+              : `Sessions (${sessionsAvailable ? recentSessions.length : "—"})`}
           </button>
         </div>
 
