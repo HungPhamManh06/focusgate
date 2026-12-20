@@ -337,7 +337,6 @@ export function GateBuddyDiceGame({
   const pendingEscrowRef = useRef<number | null>(null);
   const [coinDelta, setCoinDelta] = useState<{ amount: number; key: number } | null>(null);
   const [autoAdvanceSec, setAutoAdvanceSec] = useState(0);
-  const [demoCoinInput, setDemoCoinInput] = useState(String(state.coins >= 100000 ? state.coins : 100000));
 
   const dropTimerRef = useRef<number | null>(null);
   const coverTimerRef = useRef<number | null>(null);
@@ -356,14 +355,32 @@ export function GateBuddyDiceGame({
     setHistory(loadTaiXiuHistory());
   }, []);
 
-  // Demo coins: grant a large local balance for testing, no server wallet sync.
+  // Shared server wallet: when signed in, import the local balance once and use
+  // the server balance from then on. Retry a few times so a slow first request
+  // does not silently leave the game on the local wallet.
   useEffect(() => {
-    const current = latestStateRef.current;
-    if (current.coins < 100000) {
-      const next = { ...current, coins: 100000 };
-      saveGameLoopState(next);
-      onStateChange(next);
+    let cancelled = false;
+    async function attempt() {
+      for (let i = 0; i < 4 && !cancelled; i += 1) {
+        const wallet = await migrateLocalCoins(latestStateRef.current.coins);
+        if (cancelled) return;
+        if (wallet) {
+          setServerWallet(true);
+          const current = latestStateRef.current;
+          if (wallet.balance !== current.coins) {
+            const next = { ...current, coins: wallet.balance };
+            saveGameLoopState(next);
+            onStateChange(next);
+          }
+          return;
+        }
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 1000));
+      }
     }
+    void attempt();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -383,12 +400,16 @@ export function GateBuddyDiceGame({
           }
         });
       } else {
-        const current = latestStateRef.current;
-        if (current.coins < 100000) {
-          const next = { ...current, coins: 100000 };
-          saveGameLoopState(next);
-          onStateChange(next);
-        }
+        void migrateLocalCoins(latestStateRef.current.coins).then((wallet) => {
+          if (!wallet) return;
+          setServerWallet(true);
+          const current = latestStateRef.current;
+          if (wallet.balance !== current.coins) {
+            const next = { ...current, coins: wallet.balance };
+            saveGameLoopState(next);
+            onStateChange(next);
+          }
+        });
       }
     };
     window.addEventListener("focus", onFocus);
@@ -850,16 +871,6 @@ export function GateBuddyDiceGame({
     }
   }
 
-  function handleSetDemoCoins() {
-    const value = Math.floor(Number(demoCoinInput));
-    if (!Number.isFinite(value) || value < 0) return;
-    const current = latestStateRef.current;
-    const next = { ...current, coins: value };
-    saveGameLoopState(next);
-    onStateChange(next);
-    setDemoCoinInput(String(value));
-  }
-
   const covered =
     phase === "covering" ||
     phase === "suspense" ||
@@ -1003,24 +1014,6 @@ export function GateBuddyDiceGame({
           </span>
         </div>
 
-        {/* Demo coin adjuster */}
-        <div className="mt-1 flex items-center justify-center gap-1.5">
-          <input
-            type="number"
-            min={0}
-            value={demoCoinInput}
-            onChange={(e) => setDemoCoinInput(e.target.value)}
-            className="w-24 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#f3d492] tabular-nums outline-none focus:border-amber-300"
-            aria-label={isVi ? "Số xu demo" : "Demo coins"}
-          />
-          <button
-            type="button"
-            onClick={handleSetDemoCoins}
-            className="rounded-full border border-[#a1783c]/55 bg-[#2a190d] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-[#f3d492] uppercase transition-all hover:border-amber-300 active:scale-95"
-          >
-            {isVi ? "Đặt xu" : "Set coins"}
-          </button>
-        </div>
 
         {/* Round badge plaque (#934042) */}
         <div className="-mb-2.5 mt-0.5 rounded-t-xl border border-b-0 border-[#c99b56]/70 bg-gradient-to-b from-[#1f120c] to-[#0e0704] px-4 py-0.5 font-mono text-[11px] font-bold tracking-wider text-[#f3d492] shadow-md">
