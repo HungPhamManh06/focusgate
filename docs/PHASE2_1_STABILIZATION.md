@@ -28,7 +28,7 @@ Migration `0040` tightens Momentum achievement progress:
 | --- | --- | --- | --- |
 | Web / Desktop browser | Yes — Mood Recovery modal, Micro tab and Random Restart handoff | Yes — server RPCs and `focus_sessions` | Primary target |
 | Mobile Web | Yes — responsive layout, 44px+ touch targets, server-authoritative timer | Yes — same API and workspace | Same code as Web |
-| Android | Yes — the app embeds the Web dashboard in a restricted WebView (`WebDashboardScreen`) | Yes — shared `/api/agent/focus-session` API | Native Android focus shortcut/notification still starts standard focus only; no duplicate Momentum engine |
+| Android | Yes — native Random Restart / Mood Recovery sheet plus the Web dashboard WebView (`WebDashboardScreen`) | Yes — shared `/api/agent/focus-session` API | Native sheet mirrors the 31-challenge pool, weighted spin, skip/complete and 1m/5m launch; XP shown is preview only |
 | Windows Agent | No dedicated native Momentum UI | Standard focus via existing Web/agent flow only | Floating timer and agent do not call `/api/agent/focus-session`; open the Web dashboard for Momentum |
 
 ## Known limitations

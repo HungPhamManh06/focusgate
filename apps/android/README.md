@@ -99,6 +99,26 @@ clears suspensions for 10 minutes; expiry or reboot re-applies them.
 FocusGate is a friction layer, not an uninstall-proof lock. The user can revoke
 permissions, force-stop the app, use safe mode or a custom ROM. OEM
 
+## Random Restart / Mood Recovery
+
+The Today screen includes a native **Random Restart · Mood Recovery** card that
+opens `MoodRecoverySheetContent` (`ui/MoodRecoverySheet.kt`):
+
+- **Challenge pool:** mirrors the web 31 challenges across Environment, Energy,
+  Brain, Action and Mind with EN/VI copy (`util/RandomRestartEngine.kt`).
+- **Spin and flow:** weighted category pick, recent-history skip, preview,
+  `I'M READY` countdown, skip, mark complete and return to idle. The session is
+  stored locally and resets the daily completed count on date rollover.
+- **Return to work:** choose an open task (active task first) and start a native
+  1-minute or 5-minute focus block, which records through the existing
+  `/api/agent/focus-session` flow. Linked challenges can open Chill Lounge
+  breathing or the soundscape mixer.
+- **Economy:** XP shown on the card is a preview only. Spinning or completing
+  awards no XP or coins locally.
+- **Unit tests:** `RandomRestartEngineTest` covers the pool, weighted pick,
+  recent skip, state transitions, date rollover, serialization validation and
+  task preference order.
+
 ## Cross-platform LIFE RANK summary (Phase 8)
 
 The Today screen includes a read-only `RankSummaryCard` (`ui/rank/`) positioned

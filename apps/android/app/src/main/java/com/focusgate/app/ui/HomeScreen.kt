@@ -121,6 +121,7 @@ import com.focusgate.app.util.SoundscapeMode
 import com.focusgate.app.util.PermissionChecks
 import com.focusgate.app.util.PlanSyncManager
 import com.focusgate.app.util.ProtectionWatchdog
+import com.focusgate.app.util.RestartContinuationTask
 import com.focusgate.app.util.SystemPackages
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -203,6 +204,7 @@ fun HomeScreen(
         }
     }
     var showChillSheet by remember { mutableStateOf(false) }
+    var showMoodRecoverySheet by remember { mutableStateOf(false) }
     var showLuckyDiceSheet by remember { mutableStateOf(false) }
     var showRewardShopSheet by remember { mutableStateOf(false) }
     var coinsRefreshTick by remember { mutableIntStateOf(0) }
@@ -920,6 +922,92 @@ fun HomeScreen(
             )
             val theme = LockScreenTheme.fromId(AgentPreferences.getLockScreenTheme(context))
             LockScreenWallpaperRenderer.applyWallpaper(context, data, theme, applyHomeToo = false)
+        }
+    }
+
+    if (showMoodRecoverySheet) {
+        val recoveryTasks = remember(planSnapshot) {
+            val planTasks = planSnapshot?.plan?.tasks.orEmpty()
+                .filter { it.status != "completed" && it.status != "cancelled" }
+                .map {
+                    RestartContinuationTask(
+                        id = it.taskId,
+                        title = it.title,
+                        status = it.status,
+                        inTodayPlan = true,
+                    )
+                }
+            val seen = planTasks.map { it.id }.toSet()
+            val openTasks = planSnapshot?.openTasks.orEmpty()
+                .filter { it.taskId !in seen && it.status != "completed" && it.status != "cancelled" }
+                .map {
+                    RestartContinuationTask(
+                        id = it.taskId,
+                        title = it.title,
+                        status = it.status,
+                        inTodayPlan = false,
+                    )
+                }
+            planTasks + openTasks
+        }
+        ModalBottomSheet(onDismissRequest = { showMoodRecoverySheet = false }) {
+            MoodRecoverySheetContent(
+                isVi = isVi,
+                tasks = recoveryTasks,
+                onStartFocus = { minutes, _taskId, taskTitle ->
+                    showMoodRecoverySheet = false
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    val duration = minutes.coerceIn(1, 180)
+                    val now = System.currentTimeMillis()
+                    val endsAt = now + duration * 60_000L
+                    val fallbackTitle = when {
+                        duration <= 1 -> tr("1-minute focus", "Tập trung 1 phút")
+                        duration <= 2 -> tr("2-minute momentum", "Mốc 2 phút")
+                        duration <= 5 -> tr("5-minute momentum", "Khởi động 5 phút")
+                        duration <= 10 -> tr("10-minute Mini-Win", "Mini-Win 10 phút")
+                        else -> tr("Focus session", "Phiên tập trung")
+                    }
+                    val focusTitle = taskTitle?.takeIf { it.isNotBlank() } ?: fallbackTitle
+                    AgentPreferences.setActiveFocusRunning(context, true)
+                    AgentPreferences.setActiveFocusEndsAt(context, endsAt)
+                    AgentPreferences.setActiveFocusTitle(context, focusTitle)
+                    AgentPreferences.setActiveFocusStartedAt(context, now)
+                    AgentPreferences.setActiveFocusPlannedMinutes(context, duration)
+                    AgentPreferences.setActiveFocusMode(
+                        context,
+                        when {
+                            duration <= 1 -> "micro_1"
+                            duration <= 5 -> "quick_5"
+                            duration <= 10 -> "mini_win_10"
+                            else -> "pomodoro_25_5"
+                        },
+                    )
+                    Notifications.showLiveFocusNotification(
+                        context = context,
+                        taskTitle = focusTitle,
+                        endsAtEpochMs = endsAt,
+                        isPaused = false,
+                    )
+                    FocusGateWidgetProvider.updateAll(context)
+                    showSanctuaryFullscreen = true
+                    scope.launch {
+                        withContext(Dispatchers.IO) {
+                            runCatching { PlanSyncManager.startRemoteFocusSession(context, duration) }
+                        }
+                        focusSyncVersion += 1
+                        coinsRefreshTick += 1
+                    }
+                },
+                onOpenChill = {
+                    showMoodRecoverySheet = false
+                    showChillSheet = true
+                },
+                onOpenSoundscape = {
+                    showMoodRecoverySheet = false
+                    showSoundscapeSheet = true
+                },
+                onDismiss = { showMoodRecoverySheet = false },
+            )
         }
     }
 
@@ -2416,6 +2504,49 @@ fun HomeScreen(
                                     )
                                 }
                             }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showMoodRecoverySheet = true
+                        },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("🎲", style = MaterialTheme.typography.titleMedium)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tr("Random Restart · Mood Recovery", "Random Restart · Phục hồi tâm trạng"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Text(
+                                    text = tr(
+                                        "Spin a 2–3 min reset challenge. No XP or coins are added automatically.",
+                                        "Quay thử thách 2–3 phút để bắt đầu lại. Không tự cộng XP hay xu.",
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                    lineHeight = 14.sp,
+                                )
+                            }
+                            Text(
+                                "›",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
                         }
                     }
                     // FocusGate 29.0: Compact Collapsible Daily Focus Goal Bar (tap to switch 60p/90p/120p)
