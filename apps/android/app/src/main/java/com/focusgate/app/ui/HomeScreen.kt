@@ -104,18 +104,23 @@ import com.focusgate.app.admin.ManagedDeviceController
 import com.focusgate.app.admin.ManagedPolicyAudit
 import com.focusgate.app.admin.PolicyOperationOutcome
 import com.focusgate.app.data.FocusGateDatabase
+import com.focusgate.app.policy.GuardExitEvaluator
+import com.focusgate.app.policy.GuardExitState
 import com.focusgate.app.policy.PolicyEvaluator
 import com.focusgate.app.policy.ProtectionEvaluator
 import com.focusgate.app.policy.ProtectionLevel
 import com.focusgate.app.policy.RemotePlanSnapshot
 import com.focusgate.app.service.AppUsageMonitorService
+import com.focusgate.app.service.GuardReminderWorker
 import com.focusgate.app.ui.rank.RankSummaryCard
 import com.focusgate.app.ui.rank.rememberRankSummaryState
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.AppUpdateInfo
 import com.focusgate.app.util.AppUpdater
 import com.focusgate.app.util.EmergencyAccess
+import com.focusgate.app.util.EntertainmentBudgetTracker
 import com.focusgate.app.util.FocusSoundscapePlayer
+import com.focusgate.app.util.GuardEventReporter
 import com.focusgate.app.util.Notifications
 import com.focusgate.app.util.SoundscapeMode
 import com.focusgate.app.util.PermissionChecks
@@ -305,6 +310,13 @@ fun HomeScreen(
     var userPullRefreshing by remember { mutableStateOf(false) }
     var backgroundSyncInFlight by remember { mutableStateOf(false) }
     var focusSyncVersion by remember { mutableIntStateOf(0) }
+    var guardExitState by remember { mutableStateOf<GuardExitState?>(null) }
+    var guardOverviewSummary by remember { mutableStateOf(AgentPreferences.getGuardOverviewSummary(context)) }
+    var strongGateEnabled by remember { mutableStateOf(AgentPreferences.isStrongGateEnabled(context)) }
+    var guardNotifyPartner by remember { mutableStateOf(AgentPreferences.isGuardNotifyPartner(context)) }
+    var entertainmentBudgetMinutes by remember { mutableIntStateOf(AgentPreferences.getEntertainmentBudgetMinutes(context)) }
+    var entertainmentRemainingMinutes by remember { mutableIntStateOf(EntertainmentBudgetTracker.remainingMinutes(context)) }
+    var entertainmentSpentMinutes by remember { mutableIntStateOf(EntertainmentBudgetTracker.spentMinutesToday(context)) }
 
     fun syncPlanFromWeb(silent: Boolean = false, fromPullToRefresh: Boolean = false) {
         if (AgentPreferences.getAccessToken(context) == null) return
@@ -327,6 +339,10 @@ fun HomeScreen(
                 planUnlocked = snapshot.unlocked
                 signedInEmail = AgentPreferences.getUserEmail(context)
                 earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
+                guardOverviewSummary = AgentPreferences.getGuardOverviewSummary(context)
+                entertainmentBudgetMinutes = AgentPreferences.getEntertainmentBudgetMinutes(context)
+                entertainmentRemainingMinutes = EntertainmentBudgetTracker.remainingMinutes(context)
+                entertainmentSpentMinutes = EntertainmentBudgetTracker.spentMinutesToday(context)
                 lastSyncedAtMs = System.currentTimeMillis()
                 focusSyncVersion += 1
                 coinsRefreshTick += 1
@@ -524,6 +540,10 @@ fun HomeScreen(
         while (true) {
             val nextRemaining = EmergencyAccess.remainingMillis(context)
             emergencyRemaining = nextRemaining
+            guardOverviewSummary = AgentPreferences.getGuardOverviewSummary(context)
+            entertainmentBudgetMinutes = AgentPreferences.getEntertainmentBudgetMinutes(context)
+            entertainmentRemainingMinutes = EntertainmentBudgetTracker.remainingMinutes(context)
+            entertainmentSpentMinutes = EntertainmentBudgetTracker.spentMinutesToday(context)
             serviceRunning = AppUsageMonitorService.isRunning
             monitorAppliedBlocked = AppUsageMonitorService.appliedBlockedPackages
             monitorAppliedExempt = AppUsageMonitorService.appliedExemptPackages
@@ -607,7 +627,104 @@ fun HomeScreen(
     }
 
     fun setMonitoring(enabled: Boolean) {
+        if (enabled && AgentPreferences.getGuardLastDisableReason(context) != null) {
+            GuardReminderWorker.cancel(context)
+            Notifications.cancelGuardNotifications(context)
+            AgentPreferences.setGuardPendingMustDo(context, 0)
+            AgentPreferences.setGuardPendingRemainingFocus(context, 0)
+            AgentPreferences.setGuardLastDisableReason(context, null)
+            scope.launch {
+                runCatching {
+                    GuardEventReporter.recordEvent(
+                        context = context,
+                        eventType = "monitoring_rearmed",
+                        reasonCode = "manual",
+                        pendingMustDo = 0,
+                        remainingFocusMinutes = 0,
+                    )
+                }
+            }
+        }
         runPolicyOperation { coordinator.setMonitoring(enabled) }
+    }
+
+    fun requestDisableMonitoring() {
+        val state = GuardExitEvaluator.evaluate(
+            monitorEnabled = monitorEnabled,
+            emergencyActive = emergencyActive,
+            plan = planSnapshot?.plan,
+        )
+        if (state.guarded) {
+            guardExitState = state
+        } else {
+            AgentPreferences.setGuardPendingMustDo(context, 0)
+            AgentPreferences.setGuardPendingRemainingFocus(context, 0)
+            setMonitoring(false)
+        }
+    }
+
+    fun disableMonitoringViaGuard(state: GuardExitState, reason: String, boundedBreak: Boolean) {
+        val storedReason = if (boundedBreak) "bounded_break" else reason
+        AgentPreferences.setGuardPendingMustDo(context, state.pendingMustDoCount)
+        AgentPreferences.setGuardPendingRemainingFocus(context, state.remainingFocusMinutes)
+        AgentPreferences.setGuardLastDisableReason(context, storedReason)
+        guardExitState = null
+        runPolicyOperation { coordinator.setMonitoring(false) }
+        if (boundedBreak) {
+            GuardReminderWorker.scheduleAutoReArm(context, 15L)
+        } else {
+            GuardReminderWorker.scheduleReminder(context, 10L)
+        }
+        scope.launch {
+            runCatching {
+                GuardEventReporter.recordEvent(
+                    context = context,
+                    eventType = if (boundedBreak) "bounded_break_started" else "monitoring_disabled",
+                    reasonCode = storedReason,
+                    pendingMustDo = state.pendingMustDoCount,
+                    remainingFocusMinutes = state.remainingFocusMinutes,
+                )
+            }
+            if (!boundedBreak) {
+                withContext(Dispatchers.IO) { GuardEventReporter.refreshOverview(context) }
+                guardOverviewSummary = AgentPreferences.getGuardOverviewSummary(context)
+            }
+        }
+    }
+
+    fun startGuardFocus(minutes: Int, title: String?, taskId: String?) {
+        if (AgentPreferences.isActiveFocusRunning(context)) {
+            banner = tr("A focus session is already running.", "Đang có phiên tập trung chạy.")
+            return
+        }
+        val endsAt = System.currentTimeMillis() + minutes * 60_000L
+        val focusTitle = title?.takeIf { it.isNotBlank() }
+            ?: tr("Quick Focus (${minutes}m)", "Tập trung nhanh (${minutes}p)")
+        AgentPreferences.setActiveFocusRunning(context, true)
+        AgentPreferences.setActiveFocusEndsAt(context, endsAt)
+        AgentPreferences.setActiveFocusTitle(context, focusTitle)
+        Notifications.showLiveFocusNotification(
+            context = context,
+            taskTitle = focusTitle,
+            endsAtEpochMs = endsAt,
+            isPaused = false,
+        )
+        FocusGateWidgetProvider.updateAll(context)
+        guardExitState = null
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    PlanSyncManager.startRemoteFocusSession(
+                        context = context,
+                        plannedMinutes = minutes,
+                        sessionType = if (minutes == 2) "quick_focus_2m" else "standard_focus",
+                        taskId = taskId,
+                    )
+                }
+            }
+            focusSyncVersion += 1
+            coinsRefreshTick += 1
+        }
     }
 
     fun setManaged(enabled: Boolean) {
@@ -648,6 +765,31 @@ fun HomeScreen(
                 TextButton(onClick = { showEmergencyDialog = false }) {
                     Text(tr("Cancel", "Hủy"))
                 }
+            },
+        )
+    }
+
+    guardExitState?.let { state ->
+        GuardOffSheet(
+            isVi = isVi,
+            state = state,
+            strongGateEnabled = strongGateEnabled,
+            notifyPartner = guardNotifyPartner,
+            emergencyAvailable = AgentPreferences.canUseEmergencyToday(context),
+            onKeep = { guardExitState = null },
+            onStartQuickFocus = { minutes ->
+                val current = guardExitState ?: state
+                startGuardFocus(minutes, current.nextTaskTitle, current.nextTaskId)
+            },
+            onEmergency = {
+                guardExitState = null
+                showEmergencyDialog = true
+            },
+            onBoundedBreak = { disableMonitoringViaGuard(state, "bounded_break", boundedBreak = true) },
+            onDisable = { reason -> disableMonitoringViaGuard(state, reason, boundedBreak = false) },
+            onToggleNotifyPartner = { checked ->
+                guardNotifyPartner = checked
+                AgentPreferences.setGuardNotifyPartner(context, checked)
             },
         )
     }
@@ -1340,6 +1482,37 @@ fun HomeScreen(
             }
 
             if (bottomTab == HomeBottomTab.TODAY) {
+            run {
+                val todayPlan = planSnapshot?.plan
+                val pendingMustDo = todayPlan?.tasks
+                    ?.filter { it.kind == "must_do" && it.status != "completed" }
+                    ?.takeIf { todayPlan.status != "completed" && todayPlan.status != "skipped" }
+                    .orEmpty()
+                if (pendingMustDo.isNotEmpty()) {
+                    item {
+                        val nextTask = pendingMustDo.firstOrNull()
+                        val remainingFocus = pendingMustDo.sumOf { maxOf(0, it.requiredFocusMinutes - it.focusDone) }
+                        GuardFinishLineCard(
+                            isVi = isVi,
+                            pendingCount = pendingMustDo.size,
+                            nextTaskTitle = nextTask?.title,
+                            remainingFocusMinutes = remainingFocus,
+                            onStart2 = { startGuardFocus(2, nextTask?.title, nextTask?.taskId) },
+                            onStart15 = { startGuardFocus(15, nextTask?.title, nextTask?.taskId) },
+                            onOpenGuard = { bottomTab = HomeBottomTab.GUARD },
+                        )
+                    }
+                }
+                if (!monitorEnabled) {
+                    item {
+                        GuardOffStateCard(
+                            isVi = isVi,
+                            pendingCount = pendingMustDo.size,
+                            onRearm = { setMonitoring(true) },
+                        )
+                    }
+                }
+            }
             if (syncError != null) {
                 item {
                     Surface(
@@ -3650,6 +3823,44 @@ fun HomeScreen(
             } // end HomeBottomTab.TODAY
 
             if (bottomTab == HomeBottomTab.GUARD) {
+            if (!monitorEnabled) {
+                item {
+                    GuardOffStateCard(
+                        isVi = isVi,
+                        pendingCount = planSnapshot?.plan?.tasks?.count { it.kind == "must_do" && it.status != "completed" } ?: 0,
+                        onRearm = { setMonitoring(true) },
+                    )
+                }
+            }
+            item {
+                GuardShieldCard(
+                    isVi = isVi,
+                    summary = guardOverviewSummary,
+                )
+            }
+            item {
+                GuardBudgetCard(
+                    isVi = isVi,
+                    budgetMinutes = entertainmentBudgetMinutes,
+                    remainingMinutes = entertainmentRemainingMinutes,
+                    spentMinutes = entertainmentSpentMinutes,
+                )
+            }
+            item {
+                GuardSettingsCard(
+                    isVi = isVi,
+                    strongGateEnabled = strongGateEnabled,
+                    notifyPartner = guardNotifyPartner,
+                    onStrongGateChange = { checked ->
+                        strongGateEnabled = checked
+                        AgentPreferences.setStrongGateEnabled(context, checked)
+                    },
+                    onNotifyPartnerChange = { checked ->
+                        guardNotifyPartner = checked
+                        AgentPreferences.setGuardNotifyPartner(context, checked)
+                    },
+                )
+            }
             item {
                 // FocusGate 37.0: Guard Shield Status Hero Card
                 val gateOpenNow = planSnapshot?.plan?.status == "completed" ||
@@ -4235,7 +4446,9 @@ fun HomeScreen(
                             }
                             Switch(
                                 checked = monitorEnabled,
-                                onCheckedChange = ::setMonitoring,
+                                onCheckedChange = { checked ->
+                                    if (checked) setMonitoring(true) else requestDisableMonitoring()
+                                },
                                 enabled = !isOperationInProgress,
                             )
                         }

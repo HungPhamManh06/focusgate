@@ -17,6 +17,7 @@ import { taskKinds } from "@/lib/validation";
 import { revalidateWorkspace } from "./shared";
 import type { ActionState } from "./types";
 import { claimPlanCoinReward, claimTaskCoinReward } from "@/lib/data/coin-wallet";
+import { claimGuardShieldBonus } from "@/lib/data/guard-integrity";
 import type { TaskKind } from "@/lib/data/types";
 
 export async function createPlanAction(): Promise<ActionState> {
@@ -189,6 +190,15 @@ export async function completePlanAction(planId: string): Promise<ActionState> {
       coinBalance = coinRes.balance;
     } catch {
       // Non-fatal if migration 0035 is not yet applied on remote DB.
+    }
+    try {
+      const shieldRes = await claimGuardShieldBonus();
+      if (shieldRes.coinsEarned > 0) {
+        coinsEarned = (coinsEarned ?? 0) + shieldRes.coinsEarned;
+        if (shieldRes.balance !== undefined) coinBalance = shieldRes.balance;
+      }
+    } catch {
+      // Non-fatal if migration 0046 is not yet applied on remote DB.
     }
     revalidateWorkspace();
     return {

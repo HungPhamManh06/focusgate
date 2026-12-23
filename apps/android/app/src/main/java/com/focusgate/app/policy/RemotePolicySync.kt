@@ -482,6 +482,62 @@ class RemoteAgentSyncClient(
         }
     }
 
+    fun pushProtectionEvent(
+        apiBaseUrl: String,
+        accessToken: String,
+        deviceId: String,
+        payloadJson: String,
+    ) {
+        val base = apiBaseUrl.trimEnd('/')
+        val conn = (URL("$base/api/agent/protection").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            doOutput = true
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Content-Type", "application/json")
+        }
+        val trimmed = payloadJson.trim().removeSuffix("}")
+        val body = "$trimmed,\"deviceId\":${quoteJson(deviceId)}}"
+        try {
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val responseBody = readResponseBody(conn, code)
+            if (code == 401) throw UnauthorizedApiException()
+            if (code !in 200..299) {
+                throw IOException(parseErrorMessage(responseBody, "Protection event sync failed ($code)"))
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    fun fetchGuardOverview(
+        apiBaseUrl: String,
+        accessToken: String,
+    ): String {
+        val base = apiBaseUrl.trimEnd('/')
+        val conn = (URL("$base/api/agent/protection").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            useCaches = false
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            setRequestProperty("Authorization", "Bearer $accessToken")
+            setRequestProperty("Cache-Control", "no-cache")
+        }
+        try {
+            val code = conn.responseCode
+            val body = readResponseBody(conn, code)
+            if (code == 401) throw UnauthorizedApiException()
+            if (code !in 200..299) {
+                throw IOException(parseErrorMessage(body, "Guard overview failed ($code)"))
+            }
+            return body
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun pushBlockRules(
         apiBaseUrl: String,
         accessToken: String,

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ListTodo, Target, Timer } from "lucide-react";
+import { AccountabilityCard } from "@/components/domain/accountability-card";
 import { AiCoachCard } from "@/components/domain/ai-coach-card";
+import { GuardIntegrityCard } from "@/components/domain/guard-integrity-card";
 import { DailyMissionCard } from "@/components/domain/daily-mission-card";
 import { DashboardActivityTabs } from "@/components/domain/dashboard-activity-tabs";
 import { DashboardBentoCustomizer } from "@/components/domain/dashboard-bento-customizer";
@@ -39,7 +41,8 @@ import { getStatistics } from "@/lib/data/stats";
 import { getTaskCounts, listTasks } from "@/lib/data/tasks";
 import { getV2Settings } from "@/lib/data/v2-settings";
 import { listPlanSchedules } from "@/lib/data/v3-features";
-import { getStalledTasks } from "@/lib/data/v4-ecosystem";
+import { getPartnerOverview, getStalledTasks } from "@/lib/data/v4-ecosystem";
+import { getGuardOverview } from "@/lib/data/guard-integrity";
 import { fetchTodayCalendarEvents } from "@/lib/data/v5-ecosystem";
 import { getWorkspace } from "@/lib/data/workspace";
 import {
@@ -85,6 +88,11 @@ export default async function DashboardPage() {
   let v2Settings: Awaited<ReturnType<typeof getV2Settings>> | null = null;
   let stalledTasks: Awaited<ReturnType<typeof getStalledTasks>> = [];
   let openTasksRaw: Awaited<ReturnType<typeof listTasks>> = [];
+  let guardOverview: Awaited<ReturnType<typeof getGuardOverview>> | null = null;
+  let partnerOverview: Awaited<ReturnType<typeof getPartnerOverview>> = {
+    pendingInviteCode: null,
+    partners: [],
+  };
   const unavailable: string[] = [];
   let walletLoadFailed = false;
   let upcomingLoadFailed = false;
@@ -193,9 +201,33 @@ export default async function DashboardPage() {
         unavailable.push("openTasks");
         return { ok: false as const, error };
       }),
+    getGuardOverview()
+      .then((value) => ({ ok: true as const, value }))
+      .catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
+        logLoadError("/", "getGuardOverview", error);
+        return { ok: false as const, error };
+      }),
+    getPartnerOverview()
+      .then((value) => ({ ok: true as const, value }))
+      .catch((error) => {
+        if (classifyLoadError(error).category === "authentication") throw error;
+        logLoadError("/", "getPartnerOverview", error);
+        return { ok: false as const, error };
+      }),
     ]);
 
-  const [walletR, upcomingR, sessionsR, countsR, v2R, stalledR, openTasksR] = recoverable;
+  const [
+    walletR,
+    upcomingR,
+    sessionsR,
+    countsR,
+    v2R,
+    stalledR,
+    openTasksR,
+    guardR,
+    partnerR,
+  ] = recoverable;
 
   if (walletR.ok) wallet = walletR.value;
   else {
@@ -219,6 +251,10 @@ export default async function DashboardPage() {
 
   if (openTasksR.ok) openTasksRaw = openTasksR.value;
   else openTasksLoadFailed = true;
+
+  if (guardR.ok) guardOverview = guardR.value;
+
+  if (partnerR.ok) partnerOverview = partnerR.value;
 
   // Active session: explicit state, never null-on-error.
   try {
@@ -505,6 +541,15 @@ export default async function DashboardPage() {
         locale={locale}
         canStartNewSession={activeSessionState.status === "empty"}
       />
+
+      {/* 1c. Guard Shield + Accountability Partner */}
+      <section className="mt-4 grid gap-4 lg:grid-cols-2">
+        <GuardIntegrityCard overview={guardOverview} isVi={isVi} />
+        <AccountabilityCard
+          pendingInviteCode={partnerOverview.pendingInviteCode}
+          partners={partnerOverview.partners}
+        />
+      </section>
 
       {/* 2. Game Loop Hub (Daily Chest, Zero-Friction 5m Quick Play, Combo & Rested XP) */}
       <GameLoopHub

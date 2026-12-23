@@ -25,6 +25,8 @@ object NotificationIds {
     const val LIVE_FOCUS_NOTIFICATION = 1005
     const val FLIP_UP_WARNING_ALERT = 1006
     const val BREAK_CYCLE_ALERT = 1007
+    const val GUARD_REMINDER = 1008
+    const val BUDGET_ALERT = 1009
 }
 
 object Notifications {
@@ -207,10 +209,26 @@ object Notifications {
         post(context, NotificationIds.PROTECTION_ALERT, notification)
     }
 
-    fun notifyMonitoringDisabled(context: Context) {
+    private fun guardRearmIntent(context: Context, requestCode: Int = 10080): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            requestCode,
+            Intent(context, com.focusgate.app.service.GuardActionReceiver::class.java).apply {
+                action = com.focusgate.app.service.GuardActionReceiver.ACTION_REARM
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    fun notifyMonitoringDisabled(context: Context, pendingMustDo: Int = AgentPreferences.getGuardPendingMustDo(context)) {
         val isVi = AgentPreferences.getLanguage(context) == "vi"
         val title = if (isVi) "FocusGate đã tắt giám sát" else "FocusGate protection is off"
-        val body = if (isVi) {
+        val body = if (pendingMustDo > 0) {
+            if (isVi) {
+                "Bạn vừa tắt giám sát khi còn $pendingMustDo việc Bắt buộc hôm nay. Các ứng dụng đã chọn không còn bị giới hạn."
+            } else {
+                "You turned off monitoring while $pendingMustDo Must-do task(s) remain today. Selected apps are no longer restricted."
+            }
+        } else if (isVi) {
             "Bạn vừa tắt giám sát. Các ứng dụng đã chọn không còn bị giới hạn. Chạm để bật lại bảo vệ."
         } else {
             "You turned off monitoring. Selected apps are no longer restricted. Tap to turn protection back on."
@@ -229,11 +247,117 @@ object Notifications {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openIntent)
+            .addAction(
+                android.R.drawable.ic_lock_lock,
+                if (isVi) "Bật lại giám sát" else "Turn protection back on",
+                guardRearmIntent(context),
+            )
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
         post(context, NotificationIds.PROTECTION_ALERT, notification)
+    }
+
+    fun notifyGuardReminder(context: Context, pendingMustDo: Int) {
+        val isVi = AgentPreferences.getLanguage(context) == "vi"
+        val title = if (isVi) {
+            "Còn $pendingMustDo việc để mở cổng hôm nay"
+        } else {
+            "$pendingMustDo task(s) left to open today's gate"
+        }
+        val body = if (isVi) {
+            "Giám sát đang tắt. Bật lại để giữ Lá chắn hôm nay và làm tiếp 2 phút thôi."
+        } else {
+            "Monitoring is off. Turn it back on to keep today's Shield and try just 2 minutes."
+        }
+        val openIntent = PendingIntent.getActivity(
+            context,
+            10081,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, NotificationIds.CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.stat_sys_warning)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(openIntent)
+            .addAction(
+                android.R.drawable.ic_lock_lock,
+                if (isVi) "Bật lại giám sát" else "Turn protection back on",
+                guardRearmIntent(context, 10082),
+            )
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        post(context, NotificationIds.GUARD_REMINDER, notification)
+    }
+
+    fun notifyEntertainmentBudgetWarning(context: Context, remainingMinutes: Int) {
+        val isVi = AgentPreferences.getLanguage(context) == "vi"
+        val title = if (isVi) "Sắp hết quỹ giải trí hôm nay" else "Almost out of today's leisure time"
+        val body = if (isVi) {
+            "Còn khoảng $remainingMinutes phút thưởng hôm nay. Hết quỹ, ứng dụng bị chặn sẽ tự khóa lại."
+        } else {
+            "About $remainingMinutes minutes of earned time left today. When it runs out, restricted apps lock again."
+        }
+        val openIntent = PendingIntent.getActivity(
+            context,
+            10083,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, NotificationIds.CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(openIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .build()
+        post(context, NotificationIds.BUDGET_ALERT, notification)
+    }
+
+    fun notifyEntertainmentBudgetExhausted(context: Context) {
+        val isVi = AgentPreferences.getLanguage(context) == "vi"
+        val title = if (isVi) "Hết quỹ giải trí hôm nay" else "Today's leisure budget is used up"
+        val body = if (isVi) {
+            "Ứng dụng bị chặn đã bật khóa lại. Nghỉ một chút và chuẩn bị cho ngày mai nhé."
+        } else {
+            "Restricted apps are locked again. Take a break and get ready for tomorrow."
+        }
+        val openIntent = PendingIntent.getActivity(
+            context,
+            10084,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, NotificationIds.CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_lock_lock)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(openIntent)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        post(context, NotificationIds.BUDGET_ALERT, notification)
+    }
+
+    fun cancelGuardNotifications(context: Context) {
+        NotificationManagerCompat.from(context).cancel(NotificationIds.PROTECTION_ALERT)
+        NotificationManagerCompat.from(context).cancel(NotificationIds.GUARD_REMINDER)
     }
 
     fun notifyBlockScreenFailed(context: Context, packageName: String) {

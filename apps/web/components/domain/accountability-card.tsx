@@ -126,7 +126,17 @@ export function AccountabilityCard({
                       : `${p.remainingTasks} tasks left · ${p.completedToday} done today`}
                   </p>
                   {p.lastCheer && (
-                    <p className="mt-1 text-[11px] italic text-accent">“{p.lastCheer.message}”</p>
+                    <p
+                      className={`mt-1 text-[11px] ${
+                        p.lastCheer.message.startsWith("⚠️")
+                          ? "font-medium not-italic text-danger"
+                          : "italic text-accent"
+                      }`}
+                    >
+                      {p.lastCheer.message.startsWith("⚠️")
+                        ? p.lastCheer.message
+                        : `“${p.lastCheer.message}”`}
+                    </p>
                   )}
                 </div>
                 <Button

@@ -55,10 +55,13 @@ object PlanSyncManager {
             val unlocked = planSnapshot.unlocked || policyUnlocked
             AgentPreferences.setPlanUnlocked(context, unlocked)
             AgentPreferences.setLastSyncAt(context, System.currentTimeMillis())
+            AgentPreferences.setEntertainmentBudgetMinutes(context, planSnapshot.activeGrantMinutes)
             updateWidgetState(context, planSnapshot, unlocked)
             runCatching { CoinWalletClient.syncWallet(context) }
             runCatching { pushPendingUsage(context, token, deviceId) }
             runCatching { pushLocalRules(context, token, deviceId) }
+            runCatching { GuardEventReporter.flushPending(context, token, deviceId) }
+            runCatching { GuardEventReporter.cacheOverview(context, token) }
             planSnapshot.copy(unlocked = unlocked)
         }
     }
@@ -240,7 +243,7 @@ object PlanSyncManager {
         }
     }
 
-    private fun ensureRegisteredDevice(context: Context, token: String): String {
+    internal fun ensureRegisteredDevice(context: Context, token: String): String {
         val existing = AgentPreferences.getDeviceId(context)
         if (existing != null && !AgentPreferences.getUserId(context).isNullOrBlank()) {
             return existing
@@ -421,7 +424,12 @@ object PlanSyncManager {
         }.getOrDefault(false)
     }
 
-    fun startRemoteFocusSession(context: Context, plannedMinutes: Int = 25) {
+    fun startRemoteFocusSession(
+        context: Context,
+        plannedMinutes: Int = 25,
+        sessionType: String? = null,
+        taskId: String? = null,
+    ) {
         withValidToken(context) { token ->
             val url = java.net.URL("${AgentPreferences.DEFAULT_API_BASE_URL}/api/agent/focus-session")
             val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
@@ -433,10 +441,13 @@ object PlanSyncManager {
                 setRequestProperty("Content-Type", "application/json")
             }
             try {
+                val resolvedType = sessionType ?: if (plannedMinutes == 2) "quick_focus_2m" else "standard_focus"
                 val payload = org.json.JSONObject()
                     .put("action", "start")
                     .put("plannedMinutes", plannedMinutes)
-                    .put("mode", "pomodoro_25_5")
+                    .put("mode", if (plannedMinutes == 2) "custom" else "pomodoro_25_5")
+                    .put("sessionType", resolvedType)
+                    .apply { if (!taskId.isNullOrBlank()) put("taskId", taskId) }
                     .toString()
                 conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
                 if (conn.responseCode in 200..299) {

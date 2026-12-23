@@ -566,4 +566,84 @@ object AgentPreferences {
     fun setPickupDailyGoal(context: Context, goal: Int) {
         prefs(context).edit().putInt("v92_pickup_daily_goal", goal.coerceIn(5, 100)).apply()
     }
+
+    // Guard integrity (Hold the Gate + Shield Day)
+    fun isGuardNotifyPartner(context: Context): Boolean =
+        prefs(context).getBoolean("guard_notify_partner", false)
+
+    fun setGuardNotifyPartner(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("guard_notify_partner", enabled).apply()
+    }
+
+    fun isStrongGateEnabled(context: Context): Boolean =
+        prefs(context).getBoolean("guard_strong_gate_enabled", false)
+
+    fun setStrongGateEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean("guard_strong_gate_enabled", enabled).apply()
+    }
+
+    fun getGuardPendingMustDo(context: Context): Int =
+        prefs(context).getInt("guard_pending_must_do", 0).coerceIn(0, 50)
+
+    fun setGuardPendingMustDo(context: Context, count: Int) {
+        prefs(context).edit().putInt("guard_pending_must_do", count.coerceIn(0, 50)).apply()
+    }
+
+    fun getGuardPendingRemainingFocus(context: Context): Int =
+        prefs(context).getInt("guard_pending_remaining_focus", 0).coerceAtLeast(0)
+
+    fun setGuardPendingRemainingFocus(context: Context, minutes: Int) {
+        prefs(context).edit().putInt("guard_pending_remaining_focus", minutes.coerceAtLeast(0)).apply()
+    }
+
+    fun getGuardLastDisableReason(context: Context): String? =
+        prefs(context).getString("guard_last_disable_reason", null)
+
+    fun setGuardLastDisableReason(context: Context, reason: String?) {
+        prefs(context).edit().putString("guard_last_disable_reason", reason).apply()
+    }
+
+    /** Cached server Shield summary: streak|todayStatus|perfect|rescued|broken|bonus. */
+    fun getGuardOverviewSummary(context: Context): String? =
+        prefs(context).getString("guard_overview_summary", null)
+
+    fun setGuardOverviewSummary(context: Context, summary: String) {
+        prefs(context).edit().putString("guard_overview_summary", summary).apply()
+    }
+
+    // Entertainment budget (local day-scoped tracking of the server grant minutes)
+    fun getEntertainmentBudgetMinutes(context: Context): Int =
+        prefs(context).getInt("ent_budget_minutes", 0).coerceAtLeast(0)
+
+    fun setEntertainmentBudgetMinutes(context: Context, minutes: Int) {
+        prefs(context).edit().putInt("ent_budget_minutes", minutes.coerceIn(0, 1440)).apply()
+    }
+
+    fun getEntertainmentBudgetDate(context: Context): String? =
+        prefs(context).getString("ent_budget_date", null)
+
+    fun setEntertainmentBudgetDate(context: Context, date: String) {
+        prefs(context).edit().putString("ent_budget_date", date).apply()
+    }
+
+    fun getEntertainmentSpentSeconds(context: Context): Int =
+        prefs(context).getInt("ent_budget_spent_seconds", 0).coerceAtLeast(0)
+
+    fun setEntertainmentSpentSeconds(context: Context, seconds: Int) {
+        prefs(context).edit().putInt("ent_budget_spent_seconds", seconds.coerceAtLeast(0)).apply()
+    }
+
+    fun isEntertainmentWarning80Shown(context: Context, date: String): Boolean =
+        prefs(context).getString("ent_budget_warn80_date", null) == date
+
+    fun markEntertainmentWarning80Shown(context: Context, date: String) {
+        prefs(context).edit().putString("ent_budget_warn80_date", date).apply()
+    }
+
+    fun isEntertainmentExhaustedNotified(context: Context, date: String): Boolean =
+        prefs(context).getString("ent_budget_exhausted_date", null) == date
+
+    fun markEntertainmentExhaustedNotified(context: Context, date: String) {
+        prefs(context).edit().putString("ent_budget_exhausted_date", date).apply()
+    }
 }

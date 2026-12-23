@@ -88,6 +88,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".service.GuardActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".service.FocusNotificationActionReceiver"
             android:exported="false">
             <intent-filter>

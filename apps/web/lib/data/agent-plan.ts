@@ -6,6 +6,7 @@ import { ensureAutoRolloverForToday } from "./auto-rollover-service";
 import { resetStaleDailyHabitsForNewDay } from "./tasks";
 import { getWalletSummary } from "./rewards";
 import { claimPlanCoinReward, claimTaskCoinReward } from "./coin-wallet";
+import { claimGuardShieldBonus } from "./guard-integrity";
 import type { PlanStatus, TaskKind, TaskStatus } from "./types";
 
 export interface AgentPlanTaskItem {
@@ -239,7 +240,15 @@ export async function completeAgentPlanTask(
     } catch {
       // Non-fatal
     }
-    const snap = await getAgentTodayPlan(request);
+    let snap = await getAgentTodayPlan(request);
+    if (snap.plan?.allCompleted && snap.plan.status !== "completed") {
+      const bonus = await claimGuardShieldBonus(request);
+      if (bonus.coinsEarned > 0) {
+        totalCoinsEarned += bonus.coinsEarned;
+        latestBalance = bonus.balance ?? latestBalance;
+      }
+      snap = await getAgentTodayPlan(request);
+    }
     return {
       ...snap,
       ...(totalCoinsEarned > 0 ? { coinsEarned: totalCoinsEarned } : {}),
@@ -291,6 +300,14 @@ export async function completeAgentPlanTask(
       latestBalance = planCoinRes.balance;
     } catch {
       // Non-fatal
+    }
+
+    try {
+      const shieldBonus = await claimGuardShieldBonus(request);
+      totalCoinsEarned += shieldBonus.coinsEarned;
+      if (shieldBonus.balance !== undefined) latestBalance = shieldBonus.balance;
+    } catch {
+      // Non-fatal if migration 0046 is pending
     }
 
     const finalSnap = await getAgentTodayPlan(request);

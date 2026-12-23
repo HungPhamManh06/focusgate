@@ -60,6 +60,9 @@ class OfflineSyncWorker(
                             json.optInt("plannedMinutes", 25),
                         )
                     }
+                    TYPE_PROTECTION_EVENT -> {
+                        GuardEventReporter.pushPayload(applicationContext, item.payloadJson)
+                    }
                 }
             }.isSuccess
 
@@ -77,6 +80,7 @@ class OfflineSyncWorker(
         const val TYPE_COMPLETE_TASK = "complete_task"
         const val TYPE_CREATE_TASK = "create_task"
         const val TYPE_START_FOCUS = "start_focus"
+        const val TYPE_PROTECTION_EVENT = "protection_event"
         private const val WORK_NAME = "focusgate_offline_sync"
         private const val MAX_RETRIES = 6
 

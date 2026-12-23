@@ -80,6 +80,7 @@ class AppUsageMonitorService : Service() {
     private val activeActivities = LinkedHashMap<String, String>()
     private var openUsageEventId: Long? = null
     private var lastShownBlockFor: String? = null
+    private var lastBudgetTickAtMs: Long = 0L
     private var lastBlockFailureAt = 0L
     private var lastUsageGranted = true
     private var lastOverlayGranted = true
@@ -592,6 +593,7 @@ class AppUsageMonitorService : Service() {
             if (!screenInteractive) {
                 if (wasUsable) {
                     val now = System.currentTimeMillis()
+                    lastBudgetTickAtMs = 0L
                     hideOverlay()
                     closeOpenEvent(now)
                     activeActivities.clear()
@@ -789,13 +791,43 @@ class AppUsageMonitorService : Service() {
         }
 
         if (current == null || current == packageName || emergencyActive) {
+            lastBudgetTickAtMs = 0L
             hideOverlay()
             lastShownBlockFor = null
             return
         }
 
+        val bedtimeNow = AgentPreferences.isCurrentlyBedtime(this)
+        var budgetExhaustedNow = com.focusgate.app.util.EntertainmentBudgetTracker.isExhaustedToday(this)
+        val wasUnlockedByPlan = AgentPreferences.isPlanUnlocked(this) &&
+            !bedtimeNow &&
+            !budgetExhaustedNow
+        if (wasUnlockedByPlan &&
+            blockedPackages.contains(current) &&
+            !exemptPackages.contains(current) &&
+            !PolicyEvaluator.isEssential(current, deviceEssential)
+        ) {
+            val nowMs = System.currentTimeMillis()
+            if (lastBudgetTickAtMs == 0L) lastBudgetTickAtMs = nowMs
+            val elapsedMs = nowMs - lastBudgetTickAtMs
+            if (elapsedMs >= 1_000L) {
+                val wholeSeconds = (elapsedMs / 1_000L).toInt()
+                lastBudgetTickAtMs += wholeSeconds * 1_000L
+                val tick = com.focusgate.app.util.EntertainmentBudgetTracker.addSpentSeconds(this, wholeSeconds)
+                if (tick.warning80) {
+                    com.focusgate.app.util.Notifications.notifyEntertainmentBudgetWarning(this, tick.remainingMinutes)
+                }
+                if (tick.exhausted) {
+                    com.focusgate.app.util.Notifications.notifyEntertainmentBudgetExhausted(this)
+                    budgetExhaustedNow = true
+                }
+            }
+        } else {
+            lastBudgetTickAtMs = 0L
+        }
         val unlockedByPlan = AgentPreferences.isPlanUnlocked(this) &&
-            !AgentPreferences.isCurrentlyBedtime(this)
+            !bedtimeNow &&
+            !budgetExhaustedNow
         val settingsGuardHit = !unlockedByPlan &&
             AgentPreferences.isSettingsGuardEnabled(this) &&
             current in SETTINGS_GUARD_PACKAGES
