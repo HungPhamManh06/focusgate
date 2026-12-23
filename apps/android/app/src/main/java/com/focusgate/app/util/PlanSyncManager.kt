@@ -6,6 +6,7 @@ import com.focusgate.app.BuildConfig
 import com.focusgate.app.data.FocusGateDatabase
 import com.focusgate.app.policy.RemoteAgentSyncClient
 import com.focusgate.app.policy.RemotePlanSnapshot
+import com.focusgate.app.policy.pendingMustDoCount
 import com.focusgate.app.policy.UnauthorizedApiException
 import com.focusgate.app.ui.FocusGateWidgetProvider
 import kotlinx.coroutines.flow.first
@@ -75,6 +76,7 @@ object PlanSyncManager {
         snapshot: RemotePlanSnapshot,
         unlocked: Boolean,
     ) {
+        AgentPreferences.setPendingMustDoCount(context, snapshot.pendingMustDoCount())
         val isVi = AgentPreferences.getLanguage(context) == "vi"
         val plan = snapshot.plan
         val summary = when {

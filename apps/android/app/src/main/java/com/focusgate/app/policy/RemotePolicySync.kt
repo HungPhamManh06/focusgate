@@ -74,6 +74,21 @@ data class RemotePlanSnapshot(
     val coinBalance: Int? = null,
 )
 
+/** Pending Must-do count for the current daily plan, or zero when no plan exists. */
+fun RemotePlanSnapshot.pendingMustDoCount(): Int =
+    BedtimeTaskReminder.pendingMustDoCount(plan?.tasks) ?: 0
+
+object BedtimeTaskReminder {
+    /** A null list means task state is unknown; an empty list is a confirmed zero. */
+    fun pendingMustDoCount(tasks: List<RemotePlanTask>?): Int? = tasks?.count { task ->
+        task.kind.equals("must_do", ignoreCase = true) &&
+            !task.status.equals("completed", ignoreCase = true)
+    }
+
+    fun shouldShow(isBedtime: Boolean, pendingMustDoCount: Int?): Boolean =
+        isBedtime && (pendingMustDoCount ?: 0) > 0
+}
+
 class UnauthorizedApiException : IOException("Unauthorized")
 
 /**

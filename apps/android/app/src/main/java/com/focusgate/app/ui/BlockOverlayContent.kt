@@ -70,6 +70,7 @@ fun BlockOverlayContent(
     onQuickFocus15: (() -> Unit)? = null,
     isVi: Boolean = false,
     planSummary: String = "",
+    pendingMustDoCount: Int? = null,
     topPriorityTask: String = "",
     strictFrictionMode: Boolean = false,
     isBedtimeMode: Boolean = false,
@@ -77,6 +78,8 @@ fun BlockOverlayContent(
     themePreset: String = "auto",
     onGrantIntentMinutes: ((Int) -> Unit)? = null,
 ) {
+    val showBedtimeTaskReminder =
+        com.focusgate.app.policy.BedtimeTaskReminder.shouldShow(isBedtimeMode, pendingMustDoCount)
     val haptic = LocalHapticFeedback.current
     val context = androidx.compose.ui.platform.LocalContext.current
     val rpgSnap = remember(context) { com.focusgate.app.util.MobileRpgEngine.loadSnapshot(context) }
@@ -259,6 +262,60 @@ fun BlockOverlayContent(
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Start,
             )
+
+            if (showBedtimeTaskReminder) {
+                Surface(
+                    color = Color(0xFF211D13),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp)
+                        .border(1.dp, Color(0xFFFDE68A).copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = if (isVi) {
+                                "🌙 Còn $pendingMustDoCount việc Must-do hôm nay"
+                            } else {
+                                "🌙 $pendingMustDoCount Must-do task${if (pendingMustDoCount == 1) "" else "s"} remain today"
+                            },
+                            color = Color(0xFFFDE68A),
+                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            text = if (isVi) {
+                                "Bạn có thể quay lại FocusGate để tiếp tục, hoặc nghỉ 10 phút. Giới hạn sẽ tự bật lại sau giờ nghỉ."
+                            } else {
+                                "Return to FocusGate to continue, or take a 10-minute break. Restrictions resume automatically when the break ends."
+                            },
+                            color = Color(0xFFD9D0BC),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Button(
+                            onClick = onOpenFocusGate,
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = overlayAccent,
+                                contentColor = overlayOnAccent,
+                            ),
+                        ) {
+                            Text(if (isVi) "Quay lại FocusGate" else "Return to FocusGate")
+                        }
+                        if (allowEmergency) {
+                            OutlinedButton(
+                                onClick = { confirmEmergency = true },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(if (isVi) "Nghỉ 10 phút" else "Take a 10-minute break")
+                            }
+                        }
+                    }
+                }
+            }
 
             if (topPriorityTask.isNotBlank()) {
                 Box(
@@ -610,7 +667,18 @@ fun BlockOverlayContent(
                         }
                     }
                 }
-            } else if (allowEmergency) {
+            } else if (!allowEmergency) {
+                Text(
+                    text = if (isVi) {
+                        "Chế độ nghiêm ngặt đang bật (không thể mở khẩn cấp hôm nay)."
+                    } else {
+                        "Strict mode active (emergency access unavailable today)."
+                    },
+                    color = Color(0xFF8C7C7F),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            } else if (!showBedtimeTaskReminder) {
                 TextButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -623,17 +691,6 @@ fun BlockOverlayContent(
                         color = Color(0xFF9E8D90),
                     )
                 }
-            } else {
-                Text(
-                    text = if (isVi) {
-                        "Chế độ nghiêm ngặt đang bật (không thể mở khẩn cấp hôm nay)."
-                    } else {
-                        "Strict mode active (emergency access unavailable today)."
-                    },
-                    color = Color(0xFF8C7C7F),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
             }
         }
         }

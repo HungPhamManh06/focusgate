@@ -25,6 +25,8 @@ object AgentPreferences {
     private const val KEY_EMERGENCY_LAST_DATE = "emergency_last_date"
     private const val KEY_BEDTIME_ENABLED = "bedtime_enabled"
     private const val KEY_PLAN_SUMMARY_TEXT = "plan_summary_text"
+    private const val KEY_PENDING_MUST_DO_COUNT = "pending_must_do_count"
+    private const val KEY_PENDING_MUST_DO_DATE = "pending_must_do_date"
     private const val KEY_EARNED_MINUTES = "earned_minutes_balance"
     private const val KEY_WHITELIST_FOCUS_MODE = "whitelist_focus_mode"
     private const val KEY_ACTIVE_FOCUS_RUNNING = "active_focus_running"
@@ -133,6 +135,8 @@ object AgentPreferences {
             .remove(KEY_DEVICE_ID)
             .putBoolean(KEY_PLAN_UNLOCKED, false)
             .remove(KEY_LAST_SYNC_AT)
+            .remove(KEY_PENDING_MUST_DO_COUNT)
+            .remove(KEY_PENDING_MUST_DO_DATE)
             .apply()
         clearRankPreferences(context)
     }
@@ -268,6 +272,28 @@ object AgentPreferences {
 
     fun setPlanSummaryText(context: Context, text: String) {
         prefs(context).edit().putString(KEY_PLAN_SUMMARY_TEXT, text).apply()
+    }
+
+    /** Null until a successful plan sync has established today's task count. */
+    fun getPendingMustDoCount(context: Context): Int? {
+        val preferences = prefs(context)
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        return if (
+            preferences.contains(KEY_PENDING_MUST_DO_COUNT) &&
+            preferences.getString(KEY_PENDING_MUST_DO_DATE, null) == today
+        ) {
+            preferences.getInt(KEY_PENDING_MUST_DO_COUNT, 0).coerceAtLeast(0)
+        } else {
+            null
+        }
+    }
+
+    fun setPendingMustDoCount(context: Context, count: Int) {
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        prefs(context).edit()
+            .putInt(KEY_PENDING_MUST_DO_COUNT, count.coerceAtLeast(0))
+            .putString(KEY_PENDING_MUST_DO_DATE, today)
+            .apply()
     }
 
     fun getLanguage(context: Context): String =

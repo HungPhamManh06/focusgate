@@ -60,6 +60,7 @@ class BlockOverlayController(private val context: Context) {
                         allowEmergency = AgentPreferences.canUseEmergencyToday(context),
                         isVi = AgentPreferences.getLanguage(context) == "vi",
                         planSummary = AgentPreferences.getPlanSummaryText(context),
+                        pendingMustDoCount = AgentPreferences.getPendingMustDoCount(context),
                         topPriorityTask = topPriorityTask,
                         strictFrictionMode = AgentPreferences.isStrictFrictionMode(context),
                         isBedtimeMode = AgentPreferences.isCurrentlyBedtime(context),
