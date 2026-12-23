@@ -17,6 +17,7 @@ import { GameLoopHub } from "@/components/domain/game-loop-hub";
 import { GateBuddySanctuaryRoom } from "@/components/domain/gatebuddy-sanctuary-room";
 import { GettingStartedStrip } from "@/components/domain/getting-started-strip";
 import { LiveGreetingHeader } from "@/components/domain/live-greeting-header";
+import { MobileMissionStrip } from "@/components/domain/mobile-mission-strip";
 import { MorningRitualBanner } from "@/components/domain/morning-ritual-banner";
 import { MottoCarouselStrip } from "@/components/domain/motto-carousel-strip";
 import { NextMoveCard } from "@/components/domain/next-move-card";
@@ -359,11 +360,13 @@ export default async function DashboardPage() {
             }
           />
           <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-line/85 bg-surface p-1 shadow-xs">
-            <OneThingSpotlight
-              taskId={nextMove?.task.id ?? null}
-              taskTitle={nextMove?.task.title ?? null}
-              estimatedMinutes={nextMove?.task.estimatedMinutes}
-            />
+            <div className="hidden lg:inline-flex">
+              <OneThingSpotlight
+                taskId={nextMove?.task.id ?? null}
+                taskTitle={nextMove?.task.title ?? null}
+                estimatedMinutes={nextMove?.task.estimatedMinutes}
+              />
+            </div>
             <EveningClutchLauncher
               todayIso={todayIso(workspace.profile.timezone)}
               remainingTasks={clutchTasks}
@@ -493,6 +496,16 @@ export default async function DashboardPage() {
         </div>
       </div>
 
+      {/* 1b. Compact Mobile Mission Strip — remaining Must-dos, next task, one-tap start */}
+      <MobileMissionStrip
+        plan={plan}
+        suggestion={nextMove}
+        nextMoveAvailable={!nextMoveLoadFailed}
+        minValidMinutes={workspace.settings.minValidFocusMinutes}
+        locale={locale}
+        canStartNewSession={activeSessionState.status === "empty"}
+      />
+
       {/* 2. Game Loop Hub (Daily Chest, Zero-Friction 5m Quick Play, Combo & Rested XP) */}
       <GameLoopHub
         todayIso={todayIso(workspace.profile.timezone)}
@@ -553,16 +566,18 @@ export default async function DashboardPage() {
               {isVi ? "Ví thưởng hiện không khả dụng." : "Reward wallet is currently unavailable."}
             </div>
           )}
-          <NextMoveCard
-            suggestion={nextMove}
-            hasPlan={Boolean(plan)}
-            totalTasksCount={counts?.total ?? 0}
-            completedTasksCount={counts?.completed ?? 0}
-            countsAvailable={!countsLoadFailed}
-            nextMoveAvailable={!nextMoveLoadFailed}
-            timezone={workspace.profile.timezone}
-            locale={locale}
-          />
+          <div className="hidden lg:block">
+            <NextMoveCard
+              suggestion={nextMove}
+              hasPlan={Boolean(plan)}
+              totalTasksCount={counts?.total ?? 0}
+              completedTasksCount={counts?.completed ?? 0}
+              countsAvailable={!countsLoadFailed}
+              nextMoveAvailable={!nextMoveLoadFailed}
+              timezone={workspace.profile.timezone}
+              locale={locale}
+            />
+          </div>
         </div>
       </section>
 

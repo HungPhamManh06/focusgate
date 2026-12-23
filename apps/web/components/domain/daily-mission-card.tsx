@@ -96,14 +96,16 @@ export function DailyMissionCard({
         </div>
       )}
       <div>
-        {/* Panoramic Real-Time Living Sanctuary Banner (Gate #1) */}
-        <LivingSanctuaryBanner
-          mustDoCompleted={plan?.progress.mustDoCompleted ?? 0}
-          mustDoTotal={plan?.progress.mustDoTotal ?? 0}
-          isUnlocked={isUnlockedDay}
-          themeId={themeId}
-          locale={locale}
-        />
+        {/* Panoramic Real-Time Living Sanctuary Banner (Gate #1) — hidden on mobile to reduce duplication with the mission strip */}
+        <div className="hidden sm:block">
+          <LivingSanctuaryBanner
+            mustDoCompleted={plan?.progress.mustDoCompleted ?? 0}
+            mustDoTotal={plan?.progress.mustDoTotal ?? 0}
+            isUnlocked={isUnlockedDay}
+            themeId={themeId}
+            locale={locale}
+          />
+        </div>
 
         {/* Unified Compact Header + Refined 5-Stage Journey Stepper */}
         <div className="flex flex-col gap-3 border-b border-line/80 bg-surface-2/40 px-5 py-3.5 sm:px-7">
@@ -245,7 +247,7 @@ export function DailyMissionCard({
           ) : (
             <>
               <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
-                <div className="max-w-xl">
+                <div className="hidden max-w-xl sm:block">
                   <p className="label-xs text-accent">
                     {isVi ? "Bước" : "Step"} {vm.currentStepNumber} · {vm.currentStepLabel}
                   </p>
@@ -312,14 +314,16 @@ export function DailyMissionCard({
                 /* STATES B2, C, D, E — POPULATED PLAN WITH MUST-DOS */
                 <div className="grid gap-5 sm:grid-cols-[auto_minmax(0,1fr)] sm:items-center">
                   {vm.hasMustDos && vm.mustDoPercent !== null ? (
-                    <LivingGateVisual
-                      status={plan.status}
-                      mustDoCompleted={plan.progress.mustDoCompleted}
-                      mustDoTotal={plan.progress.mustDoTotal}
-                      isUnlocked={Boolean(todayGrant) || plan.status === "completed"}
-                      locale={locale}
-                      themeId={themeId}
-                    />
+                    <div className="hidden justify-center sm:flex">
+                      <LivingGateVisual
+                        status={plan.status}
+                        mustDoCompleted={plan.progress.mustDoCompleted}
+                        mustDoTotal={plan.progress.mustDoTotal}
+                        isUnlocked={Boolean(todayGrant) || plan.status === "completed"}
+                        locale={locale}
+                        themeId={themeId}
+                      />
+                    </div>
                   ) : null}
 
                   <div className="min-w-0 space-y-4">

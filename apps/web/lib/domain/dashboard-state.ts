@@ -756,3 +756,42 @@ export function selectInitialActivityTab(
   if (sessionsAvailable) return "sessions";
   return "due";
 }
+
+export interface MobileMissionSummary {
+  hasPlan: boolean;
+  mustDoTotal: number;
+  mustDoCompleted: number;
+  remainingMustDo: number;
+  allMustDosDone: boolean;
+  nextTaskId: string | null;
+  nextTaskTitle: string | null;
+  startHref: string;
+}
+
+/**
+ * Compact data for the mobile mission strip near the top of the dashboard.
+ * Must-do remaining comes from the authoritative plan progress, and the next
+ * task comes from the server-selected next-move suggestion.
+ */
+export function buildMobileMissionSummary(
+  plan: Plan | null,
+  suggestion: NextMoveCandidateResult | null,
+): MobileMissionSummary {
+  const mustDoTotal = Math.max(0, plan?.progress.mustDoTotal ?? 0);
+  const mustDoCompleted = Math.max(0, plan?.progress.mustDoCompleted ?? 0);
+  const remainingMustDo = Math.max(0, mustDoTotal - mustDoCompleted);
+  const nextTaskId = suggestion?.task.id ?? null;
+
+  return {
+    hasPlan: Boolean(plan),
+    mustDoTotal,
+    mustDoCompleted,
+    remainingMustDo,
+    allMustDosDone: Boolean(plan) && mustDoTotal > 0 && remainingMustDo === 0,
+    nextTaskId,
+    nextTaskTitle: suggestion?.task.title ?? null,
+    startHref: nextTaskId
+      ? `/focus?taskId=${encodeURIComponent(nextTaskId)}`
+      : "/focus",
+  };
+}

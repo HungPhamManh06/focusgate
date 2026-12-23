@@ -2,9 +2,35 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { CheckCircle2, Flame, Sparkles, Swords, Timer, Volume2, VolumeX, Wind, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Coffee,
+  Flame,
+  Loader2,
+  Play,
+  Sparkles,
+  Swords,
+  Timer,
+  Volume2,
+  VolumeX,
+  Wind,
+  X,
+} from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { getFocusRelayAction, startFocusAction } from "@/lib/actions/focus";
+import { formatMinutes } from "@/lib/data/format";
+import {
+  buildFocusRelayViewModel,
+  type FocusRelayState,
+} from "@/lib/domain/focus-relay";
+import {
+  BREAK_AUTOSTART_STORAGE_KEY,
+  BREAK_START_EVENT,
+} from "@/app/(app)/focus/break-timer-card";
+import { useToast } from "@/components/ui/toast";
 import {
   CelebrationBurst,
   CHIME_MUTED_KEY,
@@ -35,7 +61,12 @@ type FocusQuality = "deep" | "steady" | "distracted";
 
 export function SessionDebriefModal() {
   const isVi = useLocale() === "vi";
+  const router = useRouter();
+  const toast = useToast();
   const [payload, setPayload] = useState<DebriefPayload | null>(null);
+  const [relay, setRelay] = useState<FocusRelayState | null>(null);
+  const [relayLoading, setRelayLoading] = useState(false);
+  const [relayPending, startRelayTransition] = useTransition();
   const [quality, setQuality] = useState<FocusQuality | null>(null);
   const [chimeMuted, setChimeMuted] = useState(false);
   const [bossHit, setBossHit] = useState<{
@@ -96,6 +127,30 @@ export function SessionDebriefModal() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!payload) {
+      setRelay(null);
+      setRelayLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setRelay(null);
+    setRelayLoading(true);
+    getFocusRelayAction(payload.sessionId)
+      .then((result) => {
+        if (!cancelled) setRelay(result);
+      })
+      .catch(() => {
+        if (!cancelled) setRelay(null);
+      })
+      .finally(() => {
+        if (!cancelled) setRelayLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [payload]);
+
   function toggleMute() {
     setChimeMuted((prev) => {
       const next = !prev;
@@ -145,9 +200,56 @@ export function SessionDebriefModal() {
     }
   }
 
+  const relayVm = buildFocusRelayViewModel(relay);
+  const effortRecap = relayVm?.effortRecap ?? null;
+  const currentRelayAction = relayVm?.currentAction ?? null;
+  const nextRelayAction = relayVm?.nextAction ?? null;
+  const relayBreakMinutes = relayVm?.breakMinutes ?? 5;
+
+  function startRelayTask(taskId: string, minutes: number) {
+    if (relayPending) return;
+    startRelayTransition(async () => {
+      const mode =
+        minutes === 25
+          ? "pomodoro_25_5"
+          : minutes === 50
+            ? "pomodoro_50_10"
+            : "custom";
+      const result = await startFocusAction({ taskId, mode, minutes });
+      if (result.error) {
+        toast.push("error", result.error);
+        return;
+      }
+      if (result.success) {
+        toast.push("success", result.success);
+        setPayload(null);
+        router.refresh();
+      }
+    });
+  }
+
+  function startRelayBreak(minutes: number) {
+    try {
+      window.sessionStorage.setItem(
+        BREAK_AUTOSTART_STORAGE_KEY,
+        JSON.stringify({ minutes, requestedAt: Date.now() }),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+    try {
+      window.dispatchEvent(
+        new CustomEvent(BREAK_START_EVENT, { detail: { minutes } }),
+      );
+    } catch {
+      // Ignore event errors
+    }
+    setPayload(null);
+  }
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={isVi ? "Tổng kết phiên tập trung" : "Focus session debrief"}
@@ -156,7 +258,7 @@ export function SessionDebriefModal() {
       }}
     >
       <CelebrationBurst />
-      <div className="fg-animate-in relative w-full max-w-md overflow-hidden rounded-3xl border border-line/90 bg-surface/96 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl">
+      <div className="fg-animate-in relative max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-line/90 bg-surface/96 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl sm:max-h-[calc(100dvh-2rem)]">
         <div className="bg-gradient-to-br from-accent/15 via-surface to-success/10 px-6 pb-5 pt-6">
           <div className="absolute right-4 top-4 flex items-center gap-1">
             <button
@@ -210,6 +312,64 @@ export function SessionDebriefModal() {
               </p>
             </div>
           </div>
+
+          {effortRecap ? (
+            <section
+              aria-label={isVi ? "Tổng kết nỗ lực" : "Effort recap"}
+              className="mt-3 rounded-2xl border border-accent/30 bg-accent-soft/45 p-3.5 text-left"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-accent">
+                    {isVi ? "Tổng kết nỗ lực" : "Effort recap"}
+                  </p>
+                  <p className="mt-0.5 truncate text-[12.5px] font-semibold text-ink">
+                    {effortRecap.taskTitle}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-accent/30 bg-surface px-2 py-0.5 text-[11px] font-semibold text-accent tabular-nums">
+                  {effortRecap.percent}%
+                </span>
+              </div>
+              <p className="mt-1.5 text-[12px] leading-relaxed text-ink-soft tabular-nums">
+                {isVi
+                  ? `Đã tích lũy ${formatMinutes(effortRecap.focusDone)} / ${formatMinutes(effortRecap.focusRequired)} tập trung hợp lệ. Còn ${formatMinutes(effortRecap.remainingMinutes)}.`
+                  : `${formatMinutes(effortRecap.focusDone)} of ${formatMinutes(effortRecap.focusRequired)} verified focus accumulated. ${formatMinutes(effortRecap.remainingMinutes)} left.`}
+              </p>
+              <div
+                role="progressbar"
+                aria-label={isVi ? "Tiến độ nỗ lực của nhiệm vụ" : "Task effort progress"}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={effortRecap.percent}
+                className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface"
+              >
+                <div
+                  className="h-full rounded-full bg-accent"
+                  style={{ width: `${effortRecap.percent}%` }}
+                />
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="min-w-0 flex-1 basis-52 text-[11px] leading-relaxed text-ink-soft">
+                  {isVi
+                    ? `Bước tiếp theo: làm thêm khối ${effortRecap.resumeMinutes} phút, rồi đánh dấu hoàn thành trong Kế hoạch khi xong.`
+                    : `Resume step: continue with a ${effortRecap.resumeMinutes}-minute block, then mark complete in Planner when done.`}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={relayPending}
+                  onClick={() => startRelayTask(effortRecap.taskId, effortRecap.resumeMinutes)}
+                >
+                  <Play className="size-3" />
+                  {isVi
+                    ? `Tiếp tục ${effortRecap.resumeMinutes}p`
+                    : `Continue ${effortRecap.resumeMinutes}m`}
+                </Button>
+              </div>
+            </section>
+          ) : null}
 
           {/* Visual Boss Slash Hit Banner */}
           {bossHit ? (
@@ -286,6 +446,128 @@ export function SessionDebriefModal() {
               {isVi ? "✓ Đã ghi nhận độ sâu phiên tập trung này" : "✓ Session focus depth logged"}
             </p>
           ) : null}
+
+          <section
+            aria-label="Focus Relay"
+            className="mt-4 rounded-2xl border border-line bg-surface-2/50 p-3.5 text-left"
+          >
+            <div className="flex items-center gap-1.5">
+              <ArrowRight className="size-3.5 shrink-0 text-accent" aria-hidden />
+              <p className="text-[12px] font-semibold text-ink">
+                {isVi ? "Focus Relay — chọn bước tiếp theo" : "Focus Relay — choose the next step"}
+              </p>
+            </div>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-muted">
+              {isVi
+                ? "Nhiệm vụ chỉ hoàn thành khi bạn tự đánh dấu. Tiến độ và XP vẫn do máy chủ xác thực."
+                : "Tasks only complete when you mark them done. Progress and XP stay server-verified."}
+            </p>
+
+            {relayLoading ? (
+              <p
+                role="status"
+                aria-live="polite"
+                className="mt-2.5 flex items-center gap-1.5 text-[11.5px] text-muted"
+              >
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                {isVi ? "Đang tải tiến độ đã xác thực…" : "Loading verified progress…"}
+              </p>
+            ) : relayVm ? (
+              <div className="mt-2.5 grid gap-2">
+                {currentRelayAction ? (
+                  <button
+                    type="button"
+                    disabled={relayPending}
+                    onClick={() =>
+                      startRelayTask(
+                        currentRelayAction.taskId,
+                        currentRelayAction.minutes,
+                      )
+                    }
+                    className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-accent/35 bg-accent-soft/60 px-3 py-2 text-left text-[12px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink disabled:opacity-60"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Play className="size-3.5 shrink-0 fill-current" aria-hidden />
+                      <span className="truncate">
+                        {isVi
+                          ? `Tiếp tục "${currentRelayAction.taskTitle}"`
+                          : `Continue "${currentRelayAction.taskTitle}"`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[10.5px] tabular-nums">
+                      {currentRelayAction.minutes}m
+                    </span>
+                  </button>
+                ) : null}
+
+                {nextRelayAction ? (
+                  <button
+                    type="button"
+                    disabled={relayPending}
+                    onClick={() =>
+                      startRelayTask(nextRelayAction.taskId, nextRelayAction.minutes)
+                    }
+                    className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:border-accent/45 hover:text-accent disabled:opacity-60"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <ArrowRight className="size-3.5 shrink-0 text-accent" aria-hidden />
+                      <span className="truncate">
+                        {isVi
+                          ? `Bắt đầu việc kế tiếp "${nextRelayAction.taskTitle}"`
+                          : `Start next queued task "${nextRelayAction.taskTitle}"`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
+                      {nextRelayAction.minutes}m
+                    </span>
+                  </button>
+                ) : null}
+
+                <button
+                  type="button"
+                  onClick={() => startRelayBreak(relayBreakMinutes)}
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-left text-[12px] font-medium text-ink-soft transition-colors hover:border-success/45 hover:text-success"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Coffee className="size-3.5 shrink-0 text-success" aria-hidden />
+                    <span>
+                      {isVi
+                        ? `Nghỉ ngắn ${relayBreakMinutes} phút`
+                        : `Take a ${relayBreakMinutes}-minute break`}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
+                    {relayBreakMinutes}m
+                  </span>
+                </button>
+              </div>
+            ) : (
+              <div className="mt-2.5 grid gap-2">
+                <Link
+                  href="/focus"
+                  onClick={() => setPayload(null)}
+                  className={cn(
+                    buttonVariants({ variant: "outline", size: "sm" }),
+                    "min-h-10 justify-between",
+                  )}
+                >
+                  <span>{isVi ? "Mở Focus cho bước tiếp theo" : "Open Focus for the next step"}</span>
+                  <ArrowRight className="size-3.5" aria-hidden />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => startRelayBreak(5)}
+                  className="flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface px-3 py-2 text-left text-[12px] font-medium text-ink-soft transition-colors hover:border-success/45 hover:text-success"
+                >
+                  <span className="flex items-center gap-2">
+                    <Coffee className="size-3.5 text-success" aria-hidden />
+                    {isVi ? "Nghỉ ngắn 5 phút" : "Take a 5-minute break"}
+                  </span>
+                  <Wind className="size-3.5 text-accent" aria-hidden />
+                </button>
+              </div>
+            )}
+          </section>
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
             <Link

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { LOCAL_USER_ID, withUser } from "@/lib/db";
+import { LOCAL_USER_ID, withUser, type Db } from "@/lib/db";
 import {
   assertSupabaseOk,
   getSupabaseContext,
@@ -18,6 +18,10 @@ import {
   type TrackingFocusStatus,
 } from "@/lib/domain/focus-tracking";
 import { validateAnyShortFocusPlannedMinutes } from "@/lib/domain/momentum-system";
+import type {
+  FocusRelayState,
+  FocusRelayTaskInfo,
+} from "@/lib/domain/focus-relay";
 import { toIso } from "./format";
 import type { FocusMode, FocusSession } from "./types";
 
@@ -688,6 +692,236 @@ export interface CompletedFocusSession {
   minValidMinutes: number;
   isValid: boolean;
   idempotent: boolean;
+}
+
+interface RelaySessionRow {
+  id: string;
+  task_id: string | null;
+  daily_plan_id: string | null;
+  status: FocusSession["status"];
+  is_valid: boolean;
+  credited_minutes: number | null;
+  active_seconds: number | null;
+  actual_minutes: number | null;
+  min_valid_minutes: number | null;
+}
+
+type RelayBaseState = Omit<FocusRelayState, "nextTask">;
+
+async function loadRelayBaseSupabase(
+  ctx: NonNullable<Awaited<ReturnType<typeof getSupabaseContext>>>,
+  sessionId: string,
+): Promise<RelayBaseState | null> {
+  const { data: sessionData, error: sessionError } = await ctx.supabase
+    .from("focus_sessions")
+    .select(
+      "id, task_id, daily_plan_id, status, is_valid, credited_minutes, active_seconds, actual_minutes, min_valid_minutes",
+    )
+    .eq("id", sessionId)
+    .eq("user_id", ctx.userId)
+    .maybeSingle();
+  if (sessionError) throw new Error(sessionError.message);
+  if (!sessionData) return null;
+  const row = sessionData as RelaySessionRow;
+
+  let currentTask: FocusRelayTaskInfo | null = null;
+  if (row.task_id) {
+    const { data: taskData } = await ctx.supabase
+      .from("tasks")
+      .select("id, title, required_focus_minutes, status")
+      .eq("id", row.task_id)
+      .eq("user_id", ctx.userId)
+      .maybeSingle();
+    if (taskData) {
+      const task = taskData as {
+        id: string;
+        title: string;
+        required_focus_minutes: number;
+        status: string;
+      };
+      let focusRequired = task.required_focus_minutes;
+      let isCompleted = task.status === "completed";
+      if (row.daily_plan_id) {
+        const { data: planTaskData } = await ctx.supabase
+          .from("daily_plan_tasks")
+          .select("required_focus_minutes, completed_at")
+          .eq("plan_id", row.daily_plan_id)
+          .eq("task_id", row.task_id)
+          .eq("user_id", ctx.userId)
+          .maybeSingle();
+        const planTask = planTaskData as
+          | { required_focus_minutes: number; completed_at: string | null }
+          | null;
+        if (planTask) {
+          focusRequired =
+            task.required_focus_minutes === 0
+              ? 0
+              : planTask.required_focus_minutes;
+          isCompleted = isCompleted || Boolean(planTask.completed_at);
+        }
+      }
+
+      let focusQuery = ctx.supabase
+        .from("focus_sessions")
+        .select("credited_minutes")
+        .eq("user_id", ctx.userId)
+        .eq("task_id", row.task_id)
+        .eq("is_valid", true)
+        .eq("status", "completed");
+      if (row.daily_plan_id) {
+        focusQuery = focusQuery.eq("daily_plan_id", row.daily_plan_id);
+      }
+      const { data: focusData } = await focusQuery;
+      const focusDone = ((focusData ?? []) as Array<{ credited_minutes: number | null }>).reduce(
+        (sum, entry) => sum + Math.max(0, entry.credited_minutes ?? 0),
+        0,
+      );
+
+      currentTask = {
+        id: task.id,
+        title: task.title,
+        focusDone,
+        focusRequired,
+        isCompleted,
+        inTodayPlan: Boolean(row.daily_plan_id),
+      };
+    }
+  }
+
+  return {
+    sessionId: row.id,
+    sessionIsValid: Boolean(row.is_valid),
+    sessionCreditedMinutes: Math.max(0, row.credited_minutes ?? 0),
+    sessionActiveSeconds: Math.max(
+      0,
+      row.active_seconds ?? (row.actual_minutes ?? 0) * 60,
+    ),
+    minValidMinutes: Math.max(1, row.min_valid_minutes ?? 1),
+    currentTask,
+  };
+}
+
+async function loadRelayBaseLocal(
+  db: Db,
+  sessionId: string,
+): Promise<RelayBaseState | null> {
+  const sessionResult = await db.query<RelaySessionRow>(
+    `select id, task_id, daily_plan_id, status, is_valid, credited_minutes,
+            active_seconds, actual_minutes, min_valid_minutes
+     from public.focus_sessions
+     where id = $1 and user_id = $2
+     limit 1`,
+    [sessionId, LOCAL_USER_ID],
+  );
+  const row = sessionResult.rows[0];
+  if (!row) return null;
+
+  let currentTask: FocusRelayTaskInfo | null = null;
+  if (row.task_id) {
+    const taskResult = await db.query<{
+      id: string;
+      title: string;
+      required_focus_minutes: number;
+      status: string;
+    }>(
+      `select id, title, required_focus_minutes, status
+       from public.tasks
+       where id = $1 and user_id = $2
+       limit 1`,
+      [row.task_id, LOCAL_USER_ID],
+    );
+    const task = taskResult.rows[0];
+    if (task) {
+      let focusRequired = task.required_focus_minutes;
+      let isCompleted = task.status === "completed";
+      if (row.daily_plan_id) {
+        const ptResult = await db.query<{
+          required_focus_minutes: number;
+          completed_at: string | Date | null;
+        }>(
+          `select required_focus_minutes, completed_at
+           from public.daily_plan_tasks
+           where plan_id = $1 and task_id = $2 and user_id = $3
+           limit 1`,
+          [row.daily_plan_id, row.task_id, LOCAL_USER_ID],
+        );
+        const pt = ptResult.rows[0];
+        if (pt) {
+          focusRequired =
+            task.required_focus_minutes === 0
+              ? 0
+              : pt.required_focus_minutes;
+          isCompleted = isCompleted || Boolean(pt.completed_at);
+        }
+      }
+
+      const focusResult = row.daily_plan_id
+        ? await db.query<{ total: number }>(
+            `select coalesce(sum(credited_minutes), 0)::int as total
+             from public.focus_sessions
+             where user_id = $1 and task_id = $2 and daily_plan_id = $3
+               and is_valid = true and status = 'completed'`,
+            [LOCAL_USER_ID, row.task_id, row.daily_plan_id],
+          )
+        : await db.query<{ total: number }>(
+            `select coalesce(sum(credited_minutes), 0)::int as total
+             from public.focus_sessions
+             where user_id = $1 and task_id = $2
+               and is_valid = true and status = 'completed'`,
+            [LOCAL_USER_ID, row.task_id],
+          );
+
+      currentTask = {
+        id: task.id,
+        title: task.title,
+        focusDone: Math.max(0, focusResult.rows[0]?.total ?? 0),
+        focusRequired,
+        isCompleted,
+        inTodayPlan: Boolean(row.daily_plan_id),
+      };
+    }
+  }
+
+  return {
+    sessionId: row.id,
+    sessionIsValid: Boolean(row.is_valid),
+    sessionCreditedMinutes: Math.max(0, row.credited_minutes ?? 0),
+    sessionActiveSeconds: Math.max(
+      0,
+      row.active_seconds ?? (row.actual_minutes ?? 0) * 60,
+    ),
+    minValidMinutes: Math.max(1, row.min_valid_minutes ?? 1),
+    currentTask,
+  };
+}
+
+/**
+ * Reads server-authoritative relay context for a completed session: linked
+ * task progress, the next open queued task, and the session's verified totals.
+ */
+export async function getFocusRelayState(
+  sessionId: string,
+): Promise<FocusRelayState | null> {
+  const ctx = await getSupabaseContext();
+  const base = ctx
+    ? await loadRelayBaseSupabase(ctx, sessionId)
+    : await withUser((db) => loadRelayBaseLocal(db, sessionId));
+  if (!base) return null;
+
+  const candidates = await getFocusCandidates().catch(() => []);
+  const next = candidates.find((candidate) => candidate.id !== base.currentTask?.id) ?? null;
+
+  return {
+    ...base,
+    nextTask: next
+      ? {
+          id: next.id,
+          title: next.title,
+          requiredFocusMinutes: next.requiredFocusMinutes,
+          inTodayPlan: next.inTodayPlan,
+        }
+      : null,
+  };
 }
 
 export async function completeFocusSession(

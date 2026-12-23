@@ -29,6 +29,7 @@ export function FocusStarter({
   candidates,
   minValidMinutes,
   initialTaskId = null,
+  initialMinutes = null,
   fromMoodRecovery = false,
   todaySessions = [],
   adaptiveHistory = [],
@@ -38,6 +39,7 @@ export function FocusStarter({
   candidates: FocusCandidate[];
   minValidMinutes: number;
   initialTaskId?: string | null;
+  initialMinutes?: number | null;
   fromMoodRecovery?: boolean;
   todaySessions?: FocusSession[];
   adaptiveHistory?: FocusHistorySession[];
@@ -59,13 +61,32 @@ export function FocusStarter({
   });
 
   const [mode, setMode] = useState<FocusMode>(() => {
+    if (initialMinutes && initialMinutes > 0) {
+      const matchingPreset = starterConfig.presets.find(
+        (preset) => preset.minutes === initialMinutes && !preset.disabled,
+      );
+      if (matchingPreset) return matchingPreset.mode;
+      if (
+        initialMinutes >= starterConfig.minAllowedCustomMinutes &&
+        initialMinutes <= 180
+      ) {
+        return "custom";
+      }
+    }
     const firstValidPreset = starterConfig.presets.find((preset) => !preset.disabled);
     return firstValidPreset ? firstValidPreset.mode : "custom";
   });
 
-  const [customMinutes, setCustomMinutes] = useState(() =>
-    Math.max(30, starterConfig.minAllowedCustomMinutes),
-  );
+  const [customMinutes, setCustomMinutes] = useState(() => {
+    if (
+      initialMinutes &&
+      initialMinutes >= starterConfig.minAllowedCustomMinutes &&
+      initialMinutes <= 180
+    ) {
+      return initialMinutes;
+    }
+    return Math.max(30, starterConfig.minAllowedCustomMinutes);
+  });
   const [validationError, setValidationError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const toast = useToast();

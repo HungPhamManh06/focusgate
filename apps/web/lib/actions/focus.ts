@@ -4,6 +4,7 @@ import {
   cancelFocusSession,
   completeFocusSession,
   getActiveSession,
+  getFocusRelayState,
   pauseFocusSession,
   resumeFocusSession,
   startFocusSession,
@@ -17,6 +18,7 @@ import {
   validatePlannedDurationAgainstMinValid,
 } from "@/lib/validation";
 import type { FocusSessionType } from "@/lib/domain/focus-tracking";
+import type { FocusRelayState } from "@/lib/domain/focus-relay";
 import { revalidateWorkspace } from "./shared";
 import { firstIssue, type ActionState } from "./types";
 import type { FocusMode } from "@/lib/data/types";
@@ -108,6 +110,17 @@ export async function startShortFocusAction(input: {
     };
   } catch (error) {
     return { error: friendlyDbError(error) };
+  }
+}
+
+export async function getFocusRelayAction(
+  sessionId: string,
+): Promise<FocusRelayState | null> {
+  if (!sessionId) return null;
+  try {
+    return await getFocusRelayState(sessionId);
+  } catch {
+    return null;
   }
 }
 

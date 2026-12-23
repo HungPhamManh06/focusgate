@@ -102,7 +102,7 @@ function FocusLoadError({
 export default async function FocusPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ taskId?: string; from?: string }>;
+  searchParams?: Promise<{ taskId?: string; from?: string; minutes?: string }>;
 }) {
   const params = searchParams ? await searchParams : {};
 
@@ -184,6 +184,11 @@ export default async function FocusPage({
   }
   const { timezone } = workspace.profile;
   const initialTaskId = resolveInitialFocusTaskId(candidates, params.taskId ?? null);
+  const parsedInitialMinutes = params.minutes ? Number.parseInt(params.minutes, 10) : null;
+  const initialMinutes =
+    parsedInitialMinutes !== null && Number.isFinite(parsedInitialMinutes)
+      ? parsedInitialMinutes
+      : null;
   const readyToComplete = active ? [] : findReadyToCompletePlanTasks(plan);
   const metrics = buildFocusPageMetrics({
     sessionsCount: summary.sessions,
@@ -430,6 +435,7 @@ export default async function FocusPage({
                 candidates={candidates}
                 minValidMinutes={workspace.settings.minValidFocusMinutes}
                 initialTaskId={initialTaskId}
+                initialMinutes={initialMinutes}
                 fromMoodRecovery={params.from === "mood-recovery"}
                 todaySessions={sessions}
                 timezone={workspace.profile.timezone}
