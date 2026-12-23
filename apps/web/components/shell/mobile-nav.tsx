@@ -22,7 +22,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
     });
   }, []);
 
-  // Eight destinations do not fit a 320px pill without truncating labels, so
+  // All destinations do not fit a 320px pill without truncating labels, so
   // the bar scrolls horizontally, centres the active destination on navigation,
   // and applies edge-fade masks so off-screen destinations remain discoverable.
   useEffect(() => {

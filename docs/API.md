@@ -49,6 +49,11 @@ Forbidden by privilege, not just by UI: any insert/update/delete on
 `focus_sessions`, `daily_plan_events`, `user_settings`, `unlock_grants`,
 `reward_ledger`, `rank_seasons` or `rank_xp_ledger`.
 
+Discover Suite tables are **RPC-only**: `time_capsules` and
+`victory_jar_entries` have RLS enabled and all table privileges revoked from
+`public`, `anon` and `authenticated`. Read and write them only through the RPCs
+in §4.1.
+
 ## 4. RPC contracts
 
 ### `rpc_create_daily_plan(p_plan_date date default null) → jsonb`
@@ -534,6 +539,52 @@ Changing it never rewrites history: ledger rows already written keep the domain
 and XP they were awarded with. The check constraint rejects unknown values with
 `23514`, and the web form validates the same list first.
 
+### 4.1 Discover Suite – time capsules and victory jar (migrations 0047–0048)
+
+All functions are `SECURITY DEFINER`, pin `search_path = public, pg_temp`,
+derive the owner from `auth.uid()`, and are executable by `authenticated` only.
+They never award coins, XP, or unlock grants.
+
+**Time capsules (`time_capsules`)**
+
+| RPC | Params | Response |
+|---|---|---|
+| `rpc_create_time_capsule` | `p_body text`, `p_unlock_kind text`, `p_unlock_date date`, `p_target_focus_minutes integer` | capsule metadata (no `body`) |
+| `rpc_list_time_capsules` | — | `{ "capsules": [ … ] }` metadata only |
+| `rpc_open_time_capsule` | `p_id uuid` | capsule metadata **plus `body`** |
+| `rpc_delete_time_capsule` | `p_id uuid` | `{ "deleted": true, "id": "…" }` |
+
+- Body trimmed 20–1200 chars. `unlock_kind` is `'date'` (date required, target
+  null; tomorrow through profile-local today + 730) or `'focus_minutes'` (date
+  null; target 30–5000).
+- The profile IANA timezone is snapshotted into `timezone` at creation.
+- Focus progress sums `credited_minutes` of the owner's completed, valid
+  sessions with `started_at >= created_at`, clamped to target.
+- List items carry `id`, `unlockKind`, `unlockDate`, `targetFocusMinutes`,
+  `currentFocusMinutes`, `timezone`, `createdAt`, `openedAt`, `state`
+  (`sealed | ready | opened`) — never `body`.
+- Opening re-checks readiness server-side; `time_capsule_locked` when sealed;
+  successful open sets `opened_at` once and repeats idempotently.
+- Foreign/missing ids raise `time_capsule_not_found`.
+
+**Victory jar (`victory_jar_entries`)**
+
+| RPC | Params | Response |
+|---|---|---|
+| `rpc_add_victory_note` | `p_body text` | fresh note object |
+| `rpc_list_victory_notes` | — | `{ "notes": [ … ] }` pinned-first then newest |
+| `rpc_draw_victory_note` | — | drawn note object or `null` (empty jar) |
+| `rpc_toggle_victory_pin` | `p_id uuid` | updated note object |
+| `rpc_delete_victory_note` | `p_id uuid` | `{ "deleted": true, "id": "…" }` |
+
+- Note body trimmed 1–280 chars.
+- Note payload: `id`, `body`, `isPinned`, `drawCount`, `lastDrawnAt`,
+  `createdAt`.
+- Draw picks randomly among the owner's notes, excluding the most recently
+  drawn note (`last_drawn_at`) when more than one exists, then increments
+  `draw_count` and sets `last_drawn_at`.
+- Foreign/missing ids raise `victory_note_not_found`.
+
 ## 5. Error codes
 
 | Code in message | Meaning | Client behaviour |
@@ -550,6 +601,15 @@ and XP they were awarded with. The check constraint rejects unknown values with
 | `focus_session_closed` | Session completed/cancelled | Refresh focus state |
 | `idempotency_conflict` | Key reused with different parameters | Generate a new key; do not retry blindly |
 | `invalid_input` | Validation failure | Surface message |
+| `invalid_capsule_body` | Letter body not 20–1200 chars after trim | Fix letter length |
+| `invalid_unlock_kind` | Unknown letter unlock kind | Choose date or focus minutes |
+| `invalid_unlock_date` | Letter date is today/past or >730 days ahead | Choose a future date within 730 days |
+| `invalid_unlock_condition` | Both or neither unlock conditions supplied | Supply exactly one condition |
+| `invalid_focus_target` | Focus target outside 30–5000 | Enter 30–5000 minutes |
+| `time_capsule_locked` | Letter's date or focus target not yet reached | Keep sealed; retry later |
+| `time_capsule_not_found` | Letter missing or owned by another user | Refresh the list |
+| `invalid_victory_note_body` | Victory note empty or >280 chars after trim | Fix note length |
+| `victory_note_not_found` | Victory note missing or owned by another user | Refresh the jar |
 
 ## 6. Sync protocol (Phase 4)
 

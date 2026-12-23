@@ -251,6 +251,7 @@ export function Sidebar({
               "/focus": "G F",
               "/wallet": "G W",
               "/rank": "G R",
+              "/discover": "G X",
               "/relax": "G C",
               "/statistics": "G S",
             };

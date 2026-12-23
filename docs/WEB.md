@@ -5,7 +5,7 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 ## 1. Architecture & Data Layer
 
 - **Server-First Data Access (`apps/web/lib/data/*`):** All reads run in Server Components via `withUser()` (`apps/web/lib/db/index.ts`), which executes queries inside a transaction with `role = authenticated` and `request.jwt.claim.sub` bound to the active user so RLS policies and `SECURITY DEFINER` RPCs behave identically to Supabase PostgREST.
-- **Local PGlite Persistence:** In local development, `.data/postgres` runs embedded PostgreSQL (PGlite) initialized from every migration in `supabase/migrations/`, applied in lexical order (currently `0001` through `0029`, including LIFE RANK tables, XP triggers, quests/boss, achievements/cosmetics, Phase 7 integrity fixes, and Phase 8 consolidated native read RPCs). `applyLocalMigrations()` (`apps/web/lib/db/migrations.ts`) tracks applied migrations (`migration:<filename>`), durable supersession intent (`pending_supersede:<filename>`), and completed supersession (`"superseded_by_0007"`) in `auth.local_meta`:
+- **Local PGlite Persistence:** In local development, `.data/postgres` runs embedded PostgreSQL (PGlite) initialized from every migration in `supabase/migrations/`, applied in lexical order (currently `0001` through `0048`, including LIFE RANK tables, XP triggers, quests/boss, achievements/cosmetics, Phase 7 integrity fixes, Phase 8 consolidated native read RPCs, and the Discover Suite migrations `0047`/`0048`). `applyLocalMigrations()` (`apps/web/lib/db/migrations.ts`) tracks applied migrations (`migration:<filename>`), durable supersession intent (`pending_supersede:<filename>`), and completed supersession (`"superseded_by_0007"`) in `auth.local_meta`:
   - **Applied (`"1"`):** Migration SQL executed on this workspace.
   - **Pending Supersession (`pending_supersede:0006`):** Written before running `0007` on a `0005` workspace so an interruption or failed `0007` never causes `0006` to be misclassified as `"1"` or prematurely marked `"superseded_by_0007"`.
   - **Superseded (`"superseded_by_0007"`):** Recorded only after `0007` completes successfully; `0008` ensures identical trigger/constraint parity.
@@ -34,8 +34,9 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 ## 3. Verification Commands
 
 ```bash
-npm run db:verify                 # Runs every migration + 246 PGlite security/integrity checks
-npm run test                      # Runs Node.js unit test suites in apps/web/tests/*.test.ts (212 tests)
+npm run db:verify                 # Runs every migration + 387 PGlite security/integrity checks
+npm run test                      # Runs Node.js unit test suites in apps/web/tests/*.test.ts (467 tests)
+npm run verify:all                # lint + typecheck + test + db:verify
 npm run typecheck                 # Runs tsc --noEmit across all workspaces
 npm run web:build                 # Builds production Next.js bundle
 ```
@@ -259,13 +260,53 @@ cap is full, and offers **Add to today** when the task was outside today's plan
   value, which could corrupt a Bonus task's kind on save; Phase 5 fixed it and
   `tests/task-rank-domain.test.ts` covers the round-trip.)
 
-## 8. Local verification notes
+## 8. Discover Suite (`/discover`, `/discover/replay`, `/discover/letters`, `/discover/jar`)
 
-- `npm run db:verify` applies all 28 migrations to PGlite, including 0024
+Three private reflection features live under `/discover`; see
+[docs/DISCOVER_SUITE.md](DISCOVER_SUITE.md) for the full contract. Summary:
+
+- `/discover` is a hub with live counts (ready/sealed/opened letters, note and
+  pinned counts), a sync-pending banner when a migration is missing, and no
+  dashboard card dependency.
+- `Thước phim 7 ngày` (`/discover/replay`) aggregates 7 or 30 local calendar days
+  from completed valid `credited_minutes`, completed tasks, guard days, and
+  read-only coin/XP ledger rows. Empty slides are omitted; `ReplayDeck` is a
+  focusable story deck (`ArrowLeft`/`ArrowRight`/`Home`/`End`, scene tabs, live
+  region) and exports a 1080×1350 PNG containing aggregate verified numbers
+  only (no task titles, email, or note/letter content).
+- `Lá thư tương lai` (`/discover/letters`) calls capsule RPCs. List payloads
+  never contain `body`; `rpc_open_time_capsule` re-checks date/focus readiness
+  server-side before returning a body. The client shows progress for
+  focus-gated letters, supports presets, and deletes any letter via
+  `ConfirmDialog`.
+- `Hũ Chiến Thắng` (`/discover/jar`) adds/pins/draws/deletes notes through RPCs.
+  Draws never immediately repeat when more than one note exists; the jar shake
+  and note reveal respect `prefers-reduced-motion`.
+- Domain modules: `lib/domain/focus-replay.ts`, `lib/domain/time-capsule.ts`,
+  `lib/domain/victory-jar.ts`. Dual data layers: `lib/data/focus-replay.ts`,
+  `lib/data/time-capsules.ts`, `lib/data/victory-jar.ts`. Server actions:
+  `lib/actions/discover.ts`. Missing-schema errors are normalized by
+  `lib/data/discover-errors.ts`, so `/discover/letters` and `/discover/jar`
+  render `DiscoverSyncPending` until migrations `0047`/`0048` are deployed.
+- Entry points besides the hub: sidebar and mobile nav, mobile top-bar compass,
+  command palette routes/quick actions, `G` then `X` shortcut, sticky header
+  titles, Statistics "View Replay" button, and Chill Lounge "Open Victory Jar"
+  button.
+- Copy is bilingual via `getV2Settings().language`; empty, loading
+  (`app/(app)/discover/loading.tsx`), error and sync-pending states are explicit.
+  No coins, XP, grants, public profiles or leaderboards are added.
+
+## 9. Local verification notes
+
+- `npm run db:verify` applies all 48 migrations to PGlite, including 0024
   (quests, contributions, bosses), 0025 (season-aware assignment), 0026
   (achievements, cosmetics, evaluator and their RPCs), 0027 (net XP,
-  DELETE-safe cosmetics guard), and 0028 (`rpc_get_rank_equipped_identity`,
-  `rpc_get_rank_recent_achievements`) and checks their RLS.
+  DELETE-safe cosmetics guard), 0028 (`rpc_get_rank_equipped_identity`,
+  `rpc_get_rank_recent_achievements`), 0047 (time capsules) and 0048 (victory
+  jar) and checks their RLS.
+- `apps/web/tests/discover-suite.test.ts` covers replay windows/aggregation and
+  slide selection, capsule validation/date/progress helpers, jar
+  validation/order/draw rules, and Discover command-palette routes.
 - `apps/web/tests/rank-client-api.test.ts` and `apps/web/tests/rank-cross-platform.test.ts`
   cover `parseRankClientSummary`, `/api/agent/rank` auth/device guards,
   cross-platform parity across task completion + cosmetic equip, device

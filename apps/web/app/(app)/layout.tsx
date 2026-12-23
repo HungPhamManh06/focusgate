@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Compass } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { formatMinutes } from "@/lib/data/format";
@@ -125,6 +126,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <Logo hideTagline />
             </Link>
             <div className="flex items-center gap-1.5">
+              <Link
+                href="/discover"
+                title={isVi ? "Khám phá" : "Discover"}
+                aria-label={isVi ? "Khám phá" : "Discover"}
+                className="flex size-8 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-colors hover:border-accent/35 hover:text-ink"
+              >
+                <Compass className="size-4" />
+              </Link>
               <MobileCommandTrigger isVi={isVi} />
               <Link
                 href="/wallet"

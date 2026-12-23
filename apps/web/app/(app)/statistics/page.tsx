@@ -3,6 +3,7 @@ import {
   BarChart3,
   CalendarDays,
   CheckCircle2,
+  Clapperboard,
   Flame,
   Sparkles,
   Timer,
@@ -97,6 +98,13 @@ export default async function StatisticsPage({
         }
         actions={
           <>
+            <Link
+              href="/discover/replay"
+              className={buttonVariants({ variant: "subtle", size: "md" })}
+            >
+              <Clapperboard className="size-4" />
+              {isVi ? "Xem Thước phim" : "View Replay"}
+            </Link>
             <Link href="/focus" className={buttonVariants({ variant: "outline", size: "md" })}>
               <Timer className="size-4" /> {isVi ? "Bắt đầu phiên" : "Start a session"}
             </Link>

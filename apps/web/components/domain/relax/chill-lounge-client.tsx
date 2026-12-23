@@ -193,6 +193,10 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
           >
             <RotateCcw className="size-3.5" />
           </Button>
+          <Link href="/discover/jar" className={buttonVariants({ variant: "subtle", size: "sm" })}>
+            <Sparkles className="size-3.5" />
+            {isVi ? "Mở Hũ Chiến Thắng" : "Open Victory Jar"}
+          </Link>
           <Link href="/focus" className={buttonVariants({ variant: "outline", size: "sm" })}>
             <ArrowLeft className="size-3.5" />
             {isVi ? "Về Phòng Tập Trung" : "Back to Focus"}

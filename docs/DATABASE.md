@@ -1,6 +1,6 @@
 # FocusGate – Database
 
-PostgreSQL 15+ (Supabase). Twenty-two migrations, executed and tested against
+PostgreSQL 15+ (Supabase). Forty-eight migrations, executed and tested against
 real PostgreSQL semantics.
 
 ```
@@ -16,6 +16,9 @@ supabase/migrations/20260101000009_focus_pause_resume.sql                      p
 supabase/migrations/20260101000010_optional_task_focus_requirement.sql         optional focus requirement + direct completion RPC
 supabase/migrations/20260101000011..00021_*.sql                                habits, v2/v3/v4/v5 tables, settings RPCs, device commands
 supabase/migrations/20260101000022_rank_system.sql                             LIFE RANK seasons, XP ledger, XP engine
+supabase/migrations/20260101000023..00046_*.sql                                rank read/challenges/achievements, coin wallet, shop, energy, unified focus, guard/momentum
+supabase/migrations/20260101000047_time_capsules.sql                           Discover Suite: sealed future-self letters (RPC-only, RLS)
+supabase/migrations/20260101000048_victory_jar.sql                             Discover Suite: private victory notes (RPC-only, RLS)
 supabase/seed.sql                                                              development data
 ```
 
@@ -51,6 +54,8 @@ supabase/seed.sql                                                              d
 | `rank_user_achievements` | Unlocked achievements per user | unique `(user_id, definition_id, scope_key)`, `season_id` nullable, snapshot text, `xp_granted` |
 | `rank_user_unlocks` | Permanent cosmetic inventory | unique `(user_id, definition_id)`, FK `(achievement_id, user_id)` |
 | `rank_profile_cosmetics` | Equipped badge/title | `user_id` PK, both slots nullable, FK `(user_id, unlock_id)` |
+| `time_capsules` | Private letters to a future self, sealed until a local date or verified focus-minute target | `user_id`, `body`, `unlock_kind`, `unlock_date`, `target_focus_minutes`, `timezone`, `opened_at`; RPC-only |
+| `victory_jar_entries` | Private small-win notes with random draw history | `user_id`, `body`, `is_pinned`, `draw_count`, `last_drawn_at`; RPC-only |
 
 `tasks.rank_domain` (nullable, five LIFE RANK domains) is an explicit domain
 override; when it is NULL the task category is mapped (see §14).
@@ -68,6 +73,8 @@ devices 1─* focus_sessions / block_rules / usage_events
 daily_plans 1─* unlock_grants 1─* reward_ledger
 unlock_grants 1─* usage_events (nullable)
 profiles 1─* rank_seasons 1─* rank_xp_ledger (composite ownership)
+profiles 1─* time_capsules
+profiles 1─* victory_jar_entries
 ```
 
 Migration `0003` adds `(id, user_id)` unique keys and composite foreign keys so
@@ -284,14 +291,15 @@ npm install
 npm run db:verify
 ```
 
-Verification result on this workspace: **197/197 checks passed** — every migration
+Verification result on this workspace: **387/387 checks passed** — every migration
 applies in order, profile/auth bootstrap, RLS isolation, cross-account denial,
 RPC-only plan and focus writes, server-derived focus time, one-open-session rule,
 completed-plan reward gating, grant/consume idempotency, key-conflict detection,
 odraft, expiry, device revocation, composite tenant constraints, full RLS
 coverage, the LIFE RANK suite described in §14 (including a profile timezone
 change between seasons, a rollover that inherits a boundary from another zone,
-and a 30-day season crossing a real DST transition), and the read API in §15.
+and a 30-day season crossing a real DST transition), the read API in §15, and the
+Discover Suite tables/RPCs described in §21.
 
 The hosted Supabase project, `supabase db reset` and `seed.sql` have **not** been
 executed in this environment: Docker Desktop is installed but WSL is not
@@ -771,3 +779,57 @@ achievement cascades its unlock, which cascades the equipped row.
 - `npm run db:integration:supabase` runs the five cross-connection races against
 a real database and reports **NOT RUN** without `SUPABASE_DB_URL` +
   `RANK_INTEGRATION_CONFIRM=yes`. It has not been run in this environment.
+
+## 21. Discover Suite – time capsules and victory jar (migrations 0047–0048)
+
+Both tables are private, single-owner, RPC-only and have RLS enabled. Direct
+privileges are revoked from `public`, `anon` and `authenticated`; every RPC is
+`SECURITY DEFINER` with `search_path = public, pg_temp` and derives the owner
+from `auth.uid()` (never a client-supplied user id). Neither table touches
+`coin_ledger`, `rank_xp_ledger`, `unlock_grants` or any reward balance.
+
+### 21.1 `time_capsules` (0047)
+
+- `body` trimmed length 20–1200; `timezone` 1–80 chars, snapshotted from the
+  profile at creation (falls back to `UTC` if invalid).
+- Unlock shape check: `date` requires a non-null date and null target;
+  `focus_minutes` requires null date and target 30–5000.
+- Creation rejects dates at or before the profile-timezone today and dates more
+  than 730 days ahead.
+- Focus progress sums `focus_sessions.credited_minutes` where
+  `user_id = auth.uid()`, `status = 'completed'`, `is_valid = true` and
+  `started_at >= time_capsules.created_at`. Progress is clamped to the target
+  for payloads.
+- `rpc_list_time_capsules()` returns metadata, derived state (`sealed`, `ready`,
+  `opened`) and focus progress but **never `body`** — even for opened rows.
+- `rpc_open_time_capsule(p_id)` row-locks the owner's capsule, re-checks date or
+  focus readiness, sets `opened_at` once (idempotent re-open keeps the original
+  timestamp) and only then returns `body`.
+- `rpc_delete_time_capsule(p_id)` deletes the owner's row regardless of state;
+  foreign or missing ids raise `time_capsule_not_found`.
+- Index: `ix_time_capsules_user_created (user_id, created_at desc)`.
+
+### 21.2 `victory_jar_entries` (0048)
+
+- `body` trimmed length 1–280; `draw_count >= 0`.
+- Listing order is pinned first, then newest (`created_at desc`, stable id
+  tie-break).
+- Draw selects randomly from the owner's rows, excluding the most recently
+  drawn note (`last_drawn_at`) whenever more than one note exists, then
+  increments `draw_count` and stamps `last_drawn_at`. An empty jar returns
+  `null`. Single-note jars may redraw that note.
+- Pin toggle and delete operate only on the caller's rows; missing or foreign
+  ids raise `victory_note_not_found`.
+- Indexes: `(user_id, is_pinned desc, created_at desc)` for listing and
+  `(user_id, last_drawn_at desc)` for last-draw lookup.
+
+### 21.3 Verification coverage
+
+`scripts/verify-db.mjs` proves direct insert/select revocation, anonymous
+denial, validation bounds, timezone snapshotting, sealed/ready/opened
+transitions, pre-seal/invalid session exclusion, metadata-only list payloads,
+idempotent re-open, cross-account non-visibility and non-mutation, jar trimming,
+pinned-first ordering, non-repeating draws, draw count/last-drawn timestamp and
+owner-only delete. `apps/web/tests/discover-suite.test.ts` mirrors the client
+domain rules, and `npm run verify:all` plus `npm run web:build` cover the web
+routes.

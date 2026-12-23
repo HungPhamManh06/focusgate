@@ -1,6 +1,7 @@
 import {
   BarChart3,
   CalendarClock,
+  Compass,
   LayoutDashboard,
   ListTodo,
   Timer,
@@ -27,6 +28,7 @@ export const navItems: NavItem[] = [
   { href: "/focus", label: "Focus", labelVi: "Tập trung", shortLabel: "Focus", shortLabelVi: "Tập trung", icon: Timer },
   { href: "/wallet", label: "Wallet", labelVi: "Ví thưởng", shortLabel: "Wallet", shortLabelVi: "Ví", icon: Wallet },
   { href: "/rank", label: "Rank", labelVi: "Xếp hạng", shortLabel: "Rank", shortLabelVi: "Hạng", icon: Trophy },
+  { href: "/discover", label: "Discover", labelVi: "Khám phá", shortLabel: "Discover", shortLabelVi: "Khám phá", icon: Compass },
   { href: "/relax", label: "Chill Lounge", labelVi: "Trạm xả hơi", shortLabel: "Chill", shortLabelVi: "Xả hơi", icon: Wind },
   { href: "/statistics", label: "Statistics", labelVi: "Thống kê", shortLabel: "Stats", shortLabelVi: "Thống kê", icon: BarChart3 },
 ];

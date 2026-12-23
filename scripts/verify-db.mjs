@@ -72,6 +72,8 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000044_energy_checkin_date_validation.sql",
   "supabase/migrations/20260101000045_energy_checkin_security_and_reward.sql",
   "supabase/migrations/20260101000046_guard_integrity.sql",
+  "supabase/migrations/20260101000047_time_capsules.sql",
+  "supabase/migrations/20260101000048_victory_jar.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -4707,6 +4709,451 @@ await db.exec("reset role; set role anon;");
 await expectError(
   "energy: anonymous users cannot check in",
   () => db.query("select public.rpc_energy_checkin_set_and_reward($1::date, 'low')", [energyToday]),
+  "permission denied",
+);
+await db.exec("reset role;");
+
+// ---------------------------------------------------------------------------
+// Discover Suite – Time Capsules (0047).
+// Uses a fresh account so no earlier sessions can affect progress totals.
+// ---------------------------------------------------------------------------
+const DISCOVER_USER = "d15c0e00-0000-4000-8000-000000000047";
+await asSuperuser(async () => {
+  await db.query(
+    `insert into auth.users (id, email, raw_user_meta_data)
+     values ($1, 'discover@example.com', '{"display_name":"Discover Tester"}'::jsonb)
+     on conflict (id) do nothing`,
+    [DISCOVER_USER],
+  );
+});
+const discoverDeviceRow = await asSuperuser(() =>
+  db.query(
+    `insert into public.devices (user_id, name, platform)
+     values ($1, 'Discover PC', 'web') returning id`,
+    [DISCOVER_USER],
+  ),
+);
+const discoverDevice = discoverDeviceRow.rows[0].id;
+const discoverTzRow = await db.query(
+  "select timezone from public.profiles where id = $1",
+  [DISCOVER_USER],
+);
+const discoverTz = discoverTzRow.rows[0]?.timezone ?? "UTC";
+const discoverToday = (
+  await db.query("select (now() at time zone $1)::date::text as d", [discoverTz])
+).rows[0].d;
+const addDateDays = (dateText, days) => {
+  const date = new Date(`${dateText}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+await expectError(
+  "time capsule: direct insert is revoked",
+  () => asUser(DISCOVER_USER, () => db.query(
+    `insert into public.time_capsules (user_id, body, unlock_kind, unlock_date, timezone)
+     values ($1, 'A private letter that should never be inserted directly', 'date', $2::date, 'UTC')`,
+    [DISCOVER_USER, addDateDays(discoverToday, 7)],
+  )),
+  "permission denied",
+);
+await expectError(
+  "time capsule: direct select is revoked",
+  () => asUser(DISCOVER_USER, () => db.query("select id from public.time_capsules")),
+  "permission denied",
+);
+
+await asUser(DISCOVER_USER, async () => {
+  const invalidSamples = [
+    ["short body", "too short", "date", addDateDays(discoverToday, 7), null, "invalid_capsule_body"],
+    ["today unlock", "A valid length letter for today that is not allowed", "date", discoverToday, null, "invalid_unlock_date"],
+    ["past unlock", "A valid length letter for yesterday that is not allowed", "date", addDateDays(discoverToday, -1), null, "invalid_unlock_date"],
+    ["too far unlock", "A valid length letter beyond the two year limit", "date", addDateDays(discoverToday, 731), null, "invalid_unlock_date"],
+    ["bad focus target low", "A valid length letter with an invalid focus target", "focus_minutes", null, 29, "invalid_focus_target"],
+    ["bad focus target high", "A valid length letter with an invalid focus target", "focus_minutes", null, 5001, "invalid_focus_target"],
+    ["mismatched condition", "A valid length letter with two unlock conditions", "date", addDateDays(discoverToday, 7), 60, "invalid_unlock_condition"],
+  ];
+  for (const [label, body, kind, unlockDate, target, expected] of invalidSamples) {
+    await expectError(
+      `time capsule: rejects ${label}`,
+      () => db.query(
+        "select public.rpc_create_time_capsule($1::text, $2::text, $3::date, $4::int)",
+        [body, kind, unlockDate, target],
+      ),
+      expected,
+    );
+  }
+});
+
+let dateCapsuleId;
+let focusCapsuleId;
+const dateCapsuleBody = "Ngày mai mình sẽ mở lá thư này và nhớ vì sao mình bắt đầu.";
+const focusCapsuleBody = "Sau 60 phút tập trung hợp lệ, hãy đọc lại lá thư này thật chậm.";
+const dateUnlock = addDateDays(discoverToday, 3);
+
+await asUser(DISCOVER_USER, async () => {
+  const created = await db.query(
+    "select public.rpc_create_time_capsule($1::text, 'date', $2::date, null) as r",
+    [dateCapsuleBody, dateUnlock],
+  );
+  const capsule = created.rows[0].r;
+  dateCapsuleId = capsule.id;
+  check(
+    "time capsule: creates a sealed date capsule with snapshot timezone",
+    capsule.state === "sealed" &&
+      capsule.unlockKind === "date" &&
+      capsule.unlockDate === dateUnlock &&
+      capsule.timezone === discoverTz &&
+      capsule.openedAt === null &&
+      !("body" in capsule),
+    JSON.stringify(capsule),
+  );
+});
+
+await expectError(
+  "time capsule: opening before unlock date is refused",
+  () => asUser(DISCOVER_USER, () => db.query(
+    "select public.rpc_open_time_capsule($1::uuid)",
+    [dateCapsuleId],
+  )),
+  "time_capsule_locked",
+);
+
+await asUser(USER_A, async () => {
+  const list = (await db.query("select public.rpc_list_time_capsules() as r")).rows[0].r ?? {};
+  check(
+    "time capsule RLS: another user never sees the owner's capsules",
+    Array.isArray(list.capsules) && list.capsules.length === 0,
+    JSON.stringify(list),
+  );
+  await expectError(
+    "time capsule RLS: another user cannot open the owner's capsule",
+    () => db.query("select public.rpc_open_time_capsule($1::uuid)", [dateCapsuleId]),
+    "time_capsule_not_found",
+  );
+  await expectError(
+    "time capsule RLS: another user cannot delete the owner's capsule",
+    () => db.query("select public.rpc_delete_time_capsule($1::uuid)", [dateCapsuleId]),
+    "time_capsule_not_found",
+  );
+});
+
+await asSuperuser(() =>
+  db.query("update public.time_capsules set unlock_date = $2::date where id = $1", [
+    dateCapsuleId,
+    discoverToday,
+  ]),
+);
+
+let dateOpenedAt;
+await asUser(DISCOVER_USER, async () => {
+  const opened = await db.query("select public.rpc_open_time_capsule($1::uuid) as r", [dateCapsuleId]);
+  const capsule = opened.rows[0].r;
+  dateOpenedAt = capsule.openedAt;
+  check(
+    "time capsule: opens once the local unlock date arrives and returns the body",
+    capsule.state === "opened" &&
+      capsule.body === dateCapsuleBody &&
+      typeof capsule.openedAt === "string",
+    JSON.stringify({ state: capsule.state, openedAt: capsule.openedAt, hasBody: Boolean(capsule.body) }),
+  );
+  const reopened = await db.query("select public.rpc_open_time_capsule($1::uuid) as r", [dateCapsuleId]);
+  check(
+    "time capsule: reopening is idempotent and keeps the original openedAt",
+    reopened.rows[0].r.openedAt === dateOpenedAt && reopened.rows[0].r.body === dateCapsuleBody,
+    JSON.stringify({ first: dateOpenedAt, second: reopened.rows[0].r.openedAt }),
+  );
+});
+
+await asUser(DISCOVER_USER, async () => {
+  const created = await db.query(
+    "select public.rpc_create_time_capsule($1::text, 'focus_minutes', null, 60) as r",
+    [focusCapsuleBody],
+  );
+  focusCapsuleId = created.rows[0].r.id;
+  check(
+    "time capsule: creates a sealed focus-minutes capsule",
+    created.rows[0].r.state === "sealed" &&
+      created.rows[0].r.targetFocusMinutes === 60 &&
+      created.rows[0].r.currentFocusMinutes === 0,
+    JSON.stringify(created.rows[0].r),
+  );
+});
+
+await expectError(
+  "time capsule: focus capsule stays locked before enough minutes",
+  () => asUser(DISCOVER_USER, () => db.query(
+    "select public.rpc_open_time_capsule($1::uuid)",
+    [focusCapsuleId],
+  )),
+  "time_capsule_locked",
+);
+
+// Simulate an older capsule so focus sessions can be inserted after its seal.
+await asSuperuser(() =>
+  db.query("update public.time_capsules set created_at = now() - interval '3 hours' where id = $1", [
+    focusCapsuleId,
+  ]),
+);
+
+const insertDiscoverSession = async (clientId, startedExpr, endedExpr, actualMinutes) => {
+  await asSuperuser(() =>
+    db.query(
+      `insert into public.focus_sessions
+         (user_id, device_id, client_id, mode, planned_minutes, actual_minutes,
+          status, started_at, ended_at)
+       values ($1, $2, $3, 'pomodoro_25_5', 60, $4, 'completed',
+               now() + $5::interval, now() + $6::interval)`,
+      [DISCOVER_USER, discoverDevice, clientId, actualMinutes, startedExpr, endedExpr],
+    ),
+  );
+};
+
+// Session sealed BEFORE the capsule started must never count.
+await insertDiscoverSession("discover-before-cap", "-5 hours", "-4 hours 15 minutes", 45);
+// Two valid sessions worth 55 minutes after the capsule was sealed.
+await insertDiscoverSession("discover-after-30", "-2 hours", "-90 minutes", 30);
+await insertDiscoverSession("discover-after-25", "-80 minutes", "-55 minutes", 25);
+// Completed but invalid session (actual_minutes = 0): must not count.
+await insertDiscoverSession("discover-invalid-0", "-50 minutes", "-45 minutes", 0);
+
+await asUser(DISCOVER_USER, async () => {
+  const listed = (await db.query("select public.rpc_list_time_capsules() as r")).rows[0].r ?? {};
+  const focusEntry = (listed.capsules ?? []).find((entry) => entry.id === focusCapsuleId);
+  check(
+    "time capsule: list shows progress, excludes pre-seal/invalid sessions, and never leaks body",
+    focusEntry &&
+      focusEntry.state === "sealed" &&
+      focusEntry.currentFocusMinutes === 55 &&
+      !("body" in focusEntry) &&
+      !JSON.stringify(listed).includes(focusCapsuleBody),
+    JSON.stringify(focusEntry),
+  );
+  const dateEntry = (listed.capsules ?? []).find((entry) => entry.id === dateCapsuleId);
+  check(
+    "time capsule: opened entries stay listed without body",
+    dateEntry && dateEntry.state === "opened" && !("body" in dateEntry),
+    JSON.stringify(dateEntry),
+  );
+});
+
+await expectError(
+  "time capsule: 55/60 focus minutes is still locked",
+  () => asUser(DISCOVER_USER, () => db.query(
+    "select public.rpc_open_time_capsule($1::uuid)",
+    [focusCapsuleId],
+  )),
+  "time_capsule_locked",
+);
+
+// One more valid session pushes past the 60-minute target.
+await insertDiscoverSession("discover-after-30-more", "-30 minutes", "-5 minutes", 25);
+
+await asUser(DISCOVER_USER, async () => {
+  const listed = (await db.query("select public.rpc_list_time_capsules() as r")).rows[0].r ?? {};
+  const focusEntry = (listed.capsules ?? []).find((entry) => entry.id === focusCapsuleId);
+  check(
+    "time capsule: reaches ready state once verified focus minutes hit the target",
+    focusEntry && focusEntry.state === "ready" && focusEntry.currentFocusMinutes === 60,
+    JSON.stringify(focusEntry),
+  );
+  const opened = await db.query("select public.rpc_open_time_capsule($1::uuid) as r", [focusCapsuleId]);
+  check(
+    "time capsule: opens the focus capsule and reveals the letter",
+    opened.rows[0].r.state === "opened" && opened.rows[0].r.body === focusCapsuleBody,
+    JSON.stringify({ state: opened.rows[0].r.state, hasBody: Boolean(opened.rows[0].r.body) }),
+  );
+  const deleted = await db.query("select public.rpc_delete_time_capsule($1::uuid) as r", [dateCapsuleId]);
+  check("time capsule: owner can delete a capsule", deleted.rows[0].r.deleted === true);
+  const remaining = (await db.query("select public.rpc_list_time_capsules() as r")).rows[0].r ?? {};
+  check(
+    "time capsule: deleted capsule disappears from the list",
+    (remaining.capsules ?? []).every((entry) => entry.id !== dateCapsuleId),
+    `remaining=${(remaining.capsules ?? []).length}`,
+  );
+  await expectError(
+    "time capsule: deleting an already deleted capsule fails cleanly",
+    () => db.query("select public.rpc_delete_time_capsule($1::uuid)", [dateCapsuleId]),
+    "time_capsule_not_found",
+  );
+});
+
+await db.exec("reset role; set role anon;");
+await expectError(
+  "time capsule: anonymous users cannot create capsules",
+  () => db.query(
+    "select public.rpc_create_time_capsule($1::text, 'date', $2::date, null)",
+    [dateCapsuleBody, addDateDays(discoverToday, 7)],
+  ),
+  "permission denied",
+);
+await expectError(
+  "time capsule: anonymous users cannot list capsules",
+  () => db.query("select public.rpc_list_time_capsules()"),
+  "permission denied",
+);
+await db.exec("reset role;");
+
+// ---------------------------------------------------------------------------
+// Discover Suite – Victory Jar (0048).
+// ---------------------------------------------------------------------------
+let jarNoteOneId;
+let jarNoteTwoId;
+let jarNoteThreeId;
+let lastJarDrawnId = null;
+
+await expectError(
+  "victory jar: direct insert is revoked",
+  () => asUser(USER_B, () => db.query(
+    "insert into public.victory_jar_entries (user_id, body) values ($1, 'Direct note')",
+    [USER_B],
+  )),
+  "permission denied",
+);
+await expectError(
+  "victory jar: direct select is revoked",
+  () => asUser(USER_B, () => db.query("select id from public.victory_jar_entries")),
+  "permission denied",
+);
+
+await asUser(USER_A, async () => {
+  const emptyDraw = await db.query("select public.rpc_draw_victory_note() as r");
+  check("victory jar: drawing from an empty jar returns null", emptyDraw.rows[0].r === null, JSON.stringify(emptyDraw.rows[0].r));
+});
+
+await asUser(USER_B, async () => {
+  await expectError(
+    "victory jar: rejects empty or whitespace-only note",
+    () => db.query("select public.rpc_add_victory_note($1::text)", ["   "]),
+    "invalid_victory_note_body",
+  );
+  await expectError(
+    "victory jar: rejects notes longer than 280 characters",
+    () => db.query("select public.rpc_add_victory_note($1::text)", ["x".repeat(281)]),
+    "invalid_victory_note_body",
+  );
+
+  const note1 = await db.query(
+    "select public.rpc_add_victory_note($1::text) as r",
+    ["  Hôm nay mình đã bắt đầu dù rất lười  "],
+  );
+  jarNoteOneId = note1.rows[0].r.id;
+  check(
+    "victory jar: add trims the note and returns a fresh entry",
+    note1.rows[0].r.body === "Hôm nay mình đã bắt đầu dù rất lười" &&
+      note1.rows[0].r.isPinned === false &&
+      note1.rows[0].r.drawCount === 0 &&
+      note1.rows[0].r.lastDrawnAt === null,
+    JSON.stringify(note1.rows[0].r),
+  );
+  const note2 = await db.query(
+    "select public.rpc_add_victory_note($1::text) as r",
+    ["Dậy đúng giờ và không snooze"],
+  );
+  jarNoteTwoId = note2.rows[0].r.id;
+  const note3 = await db.query(
+    "select public.rpc_add_victory_note($1::text) as r",
+    ["Xong báo cáo trước hạn"],
+  );
+  jarNoteThreeId = note3.rows[0].r.id;
+
+  const pinned = await db.query("select public.rpc_toggle_victory_pin($1::uuid) as r", [jarNoteOneId]);
+  check("victory jar: pin toggles on", pinned.rows[0].r.isPinned === true, JSON.stringify(pinned.rows[0].r));
+  const listed = (await db.query("select public.rpc_list_victory_notes() as r")).rows[0].r ?? {};
+  check(
+    "victory jar: list returns own notes pinned first",
+    (listed.notes ?? []).length === 3 &&
+      listed.notes[0].id === jarNoteOneId &&
+      listed.notes[0].isPinned === true,
+    JSON.stringify(listed.notes?.map((n) => ({ id: n.id, pinned: n.isPinned }))),
+  );
+
+  let previousId = null;
+  let avoidedRepeat = true;
+  let drawIncrements = true;
+  const counts = new Map();
+  for (let i = 0; i < 12; i += 1) {
+    const drawn = (await db.query("select public.rpc_draw_victory_note() as r")).rows[0].r;
+    if (!drawn || typeof drawn.id !== "string") {
+      avoidedRepeat = false;
+      break;
+    }
+    if (previousId && drawn.id === previousId) avoidedRepeat = false;
+    if (previousId) {
+      const prior = (await db.query(
+        "select public.rpc_list_victory_notes() as r",
+      )).rows[0].r.notes.find((n) => n.id === drawn.id);
+      const expected = (counts.get(drawn.id) ?? 0) + 1;
+      if (!prior || prior.drawCount < expected) drawIncrements = false;
+      counts.set(drawn.id, expected);
+    }
+    previousId = drawn.id;
+  }
+  check("victory jar: draw never repeats the immediately previous note", avoidedRepeat, `last=${previousId}`);
+  check("victory jar: draw records lastDrawnAt and increments drawCount", drawIncrements, "see counts");
+  lastJarDrawnId = previousId;
+
+  const unpinned = await db.query("select public.rpc_toggle_victory_pin($1::uuid) as r", [jarNoteOneId]);
+  check("victory jar: pin toggles back off", unpinned.rows[0].r.isPinned === false);
+});
+
+const lastDrawn = (await asSuperuser(() => db.query(
+  "select last_drawn_at, draw_count from public.victory_jar_entries where id = $1",
+  [lastJarDrawnId],
+))).rows[0];
+check(
+  "victory jar: every draw selects one of the owner's notes",
+  [jarNoteOneId, jarNoteTwoId, jarNoteThreeId].includes(lastJarDrawnId) &&
+    lastDrawn?.last_drawn_at != null &&
+    lastDrawn?.draw_count >= 1,
+  JSON.stringify(lastDrawn ?? {}),
+);
+
+await asUser(USER_A, async () => {
+  const listed = (await db.query("select public.rpc_list_victory_notes() as r")).rows[0].r ?? {};
+  check(
+    "victory jar RLS: another user sees an empty jar",
+    Array.isArray(listed.notes) && listed.notes.length === 0,
+    JSON.stringify(listed),
+  );
+  await expectError(
+    "victory jar RLS: another user cannot pin the owner's note",
+    () => db.query("select public.rpc_toggle_victory_pin($1::uuid)", [jarNoteTwoId]),
+    "victory_note_not_found",
+  );
+  await expectError(
+    "victory jar RLS: another user cannot delete the owner's note",
+    () => db.query("select public.rpc_delete_victory_note($1::uuid)", [jarNoteTwoId]),
+    "victory_note_not_found",
+  );
+});
+
+await asUser(USER_B, async () => {
+  const deleted = await db.query("select public.rpc_delete_victory_note($1::uuid) as r", [jarNoteThreeId]);
+  check("victory jar: owner can delete a note", deleted.rows[0].r.deleted === true);
+  const listed = (await db.query("select public.rpc_list_victory_notes() as r")).rows[0].r ?? {};
+  check(
+    "victory jar: deleted note disappears from the list",
+    (listed.notes ?? []).length === 2 &&
+      (listed.notes ?? []).every((note) => note.id !== jarNoteThreeId),
+    JSON.stringify(listed.notes?.map((n) => n.id)),
+  );
+  await expectError(
+    "victory jar: deleting an already deleted note fails cleanly",
+    () => db.query("select public.rpc_delete_victory_note($1::uuid)", [jarNoteThreeId]),
+    "victory_note_not_found",
+  );
+});
+
+await db.exec("reset role; set role anon;");
+await expectError(
+  "victory jar: anonymous users cannot list notes",
+  () => db.query("select public.rpc_list_victory_notes()"),
+  "permission denied",
+);
+await expectError(
+  "victory jar: anonymous users cannot draw notes",
+  () => db.query("select public.rpc_draw_victory_note()"),
   "permission denied",
 );
 await db.exec("reset role;");

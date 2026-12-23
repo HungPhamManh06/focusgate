@@ -17,6 +17,7 @@ const GO_ROUTES: Array<{
   { key: "f", href: "/focus", label: "Focus Studio", labelVi: "Tập trung" },
   { key: "w", href: "/wallet", label: "Reward Wallet", labelVi: "Ví thưởng" },
   { key: "r", href: "/rank", label: "Life Rank", labelVi: "Xếp hạng" },
+  { key: "x", href: "/discover", label: "Discover", labelVi: "Khám phá" },
   { key: "c", href: "/relax", label: "Chill Lounge", labelVi: "Trạm xả hơi" },
   { key: "s", href: "/statistics", label: "Statistics", labelVi: "Thống kê" },
   { key: "v", href: "/devices", label: "Devices & Rules", labelVi: "Thiết bị & Chặn" },

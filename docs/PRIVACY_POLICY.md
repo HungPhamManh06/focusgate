@@ -18,6 +18,8 @@ FocusGate enforces intentional work and entertainment budgets **without inspecti
 | **Focus Sessions** | Session start/end/pause timestamps, planned & credited duration, mode | Server-verified focus duration and reward unlocking | PostgreSQL (`focus_sessions`) |
 | **Devices & Policy Rules** | Device name, platform (`web`/`windows`/`android`), app/process identifiers you configure (`block_rules`) | Syncing your lock state and revoking lost devices | PostgreSQL (`devices`, `block_rules`), local DPAPI/Room caches |
 | **App Usage Telemetry** | Foreground app identifier, optional display name, duration, blocked flag (`usage_events`) | Enforcing block rules and displaying recent device activity | Local SQLite/Room + PostgreSQL (`usage_events`) |
+| **Discover – Letters to the Future** (`time_capsules`) | Letter body, unlock date or focus-minute target, profile timezone snapshot, created/opened timestamps | Private future-self reminders; body revealed only after server-side unlock check | PostgreSQL (`time_capsules`); RPC-only, RLS owner-only |
+| **Discover – Victory Jar** (`victory_jar_entries`) | Note body, pin flag, draw count, last-drawn timestamp, created timestamp | Private small-win notes and non-repeating random draw | PostgreSQL (`victory_jar_entries`); RPC-only, RLS owner-only |
 
 ## 3. What FocusGate NEVER Collects
 
@@ -35,4 +37,5 @@ FocusGate enforces intentional work and entertainment budgets **without inspecti
 ## 5. User Controls & Revocation
 
 - You can **rename or revoke** any registered device from `/devices` at any time. Revoking a device immediately cancels any open focus session on that device, revokes active entertainment grants issued to it, and blocks future API sync (`403`).
-- Deleting your account cascades and removes associated profile, tasks, plans, sessions, devices, and ledger records (`ON DELETE CASCADE`).
+- You can **delete any sealed or opened letter** at `/discover/letters` and any victory note at `/discover/jar` at any time. Discover data is never used for public profiles, rankings, or reward calculations.
+- Deleting your account cascades and removes associated profile, tasks, plans, sessions, devices, Discover letters/notes, and ledger records (`ON DELETE CASCADE`).

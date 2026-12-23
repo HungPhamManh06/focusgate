@@ -7,11 +7,14 @@ do verified focus work, and only then earn time in the entertainment apps you
 chose to restrict.
 
 > **Status: Phase 0 stabilized and hardened locally (Milestone 1.2.3), plus
-> LIFE RANK Phase 4 (database, XP engine, read API and competitive dashboard).**
-> The database, RLS, plan lifecycle, server-owned focus sessions, reward engine
-> and the rank seasons/XP ledger plus the rank read API are implemented across
-> 23 migrations and 197 automated checks on PGlite PostgreSQL. The Next.js dashboard runs locally against the same schema
-> via PGlite (`LOCAL_USER_ID` is local development only, not production auth).
+> LIFE RANK Phase 4 (database, XP engine, read API and competitive dashboard)
+> and the Discover Suite (`/discover`: 7-Day Replay, Letters to the Future,
+> Victory Jar).**
+> The database, RLS, plan lifecycle, server-owned focus sessions, reward engine,
+> rank seasons/XP ledger, rank read API and Discover Suite are implemented across
+> 48 migrations and 387 automated checks on PGlite PostgreSQL. The Next.js
+> dashboard runs locally against the same schema via PGlite (`LOCAL_USER_ID` is
+> local development only, not production auth).
 > The Windows agent PoC builds and passes `--selftest`; the Android module
 > (`personal` and `managed` flavors) compiles and passes **103/103 unit tests per
 > flavor** (206 total). Physical-device testing (Redmi Note 13 / Android 15) and
@@ -22,8 +25,8 @@ chose to restrict.
 | Component | Status | Evidence |
 |---|---|---|
 | Windows agent PoC (.NET 10) | Working (PoC) | `dotnet build` 0 warnings / 0 errors; `--selftest` 5 pass / 0 fail / 3 skip (headless) |
-| Database schema + RLS + RPCs | Working locally | 23 migrations; 197/197 automated checks on PGlite PostgreSQL (incl. multi-device and LIFE RANK) |
-| Web dashboard (Next.js) | Working locally | app screens incl. `/rank` (HTTP 200); `typecheck` + `next build` pass; local PGlite backend |
+| Database schema + RLS + RPCs | Working locally | 48 migrations; 387/387 automated checks on PGlite PostgreSQL (incl. multi-device, LIFE RANK and Discover Suite) |
+| Web dashboard (Next.js) | Working locally | app screens incl. `/rank` and `/discover/*`; `typecheck`, 467 web tests + `next build` pass; local PGlite backend |
 | Android module (Kotlin/Compose) | Compiled & unit-tested | `personalDebug` & `managedDebug` APKs built; 103/103 unit tests per flavor; emulator-tested (API 36), **physical device untested** |
 | Hosted Supabase / Vercel | Not deployed | needs a Supabase project, real Auth and credentials |
 
@@ -40,9 +43,9 @@ supabase/
   migrations/      schema, RLS, plan lifecycle, focus and reward engine
   seed.sql         development users/tasks/plan/device policy
 scripts/
-  verify-db.mjs    runs all migrations + 197 RLS/reward/focus/rank assertions without Docker
+  verify-db.mjs    runs all migrations + 387 RLS/reward/focus/rank/discover assertions without Docker
   verify-local-seed.mjs  verifies the web app's local PGlite seed workspace
-docs/              PRD, architecture, database, API, platform analyses, roadmap, audit & test reports
+docs/              PRD, architecture, database, API, Discover Suite, platform analyses, roadmap, audit & test reports
 ```
 
 ## Quick start
@@ -51,9 +54,9 @@ docs/              PRD, architecture, database, API, platform analyses, roadmap,
 
 ```bash
 npm ci
-npm run db:verify          # real PostgreSQL semantics via PGlite; 197 assertions
-npm run typecheck          # strict TypeScript for all workspaces
-npm run build -w @focusgate/web
+npm run db:verify          # real PostgreSQL semantics via PGlite; 387 assertions
+npm run verify:all         # lint + typecheck + 467 web tests + db:verify
+npm run web:build          # production Next.js build (includes /discover routes)
 ```
 
 ### Web dashboard
@@ -144,6 +147,16 @@ in the repository.
   ladder; history pages with the keyset cursor. Tasks can override their rank
   domain (`Automatic | Knowledge | English | Career | Health | Personal`) so a
   study task can feed English XP. No client-side XP write exists.
+- Discover Suite (`/discover/replay`, `/discover/letters`, `/discover/jar`):
+  no new coins/XP or public sharing. Replay aggregates only completed, valid,
+  credited focus evidence and omits empty slides; its PNG share card contains
+  aggregate numbers only (no task titles or email). Sealed letter bodies and
+  timezone snapshots live in RPC-only `time_capsules`; list RPCs never include
+  bodies, and `rpc_open_time_capsule` re-checks date/focus-minute readiness.
+  Victory notes live in RPC-only `victory_jar_entries` with pinned-first
+  ordering and non-repeating random draws. Both new tables have RLS enabled and
+  direct table privileges revoked; if the migrations are not deployed yet, the
+  pages show a sync-pending state.
 - RLS on every table, composite `(id, user_id)` foreign keys across tasks/plans/
   devices/grants/seasons, and SECURITY DEFINER RPCs that re-check ownership.
 - Cross-account denial is covered by automated tests, not just UI assumptions.
@@ -153,6 +166,7 @@ in the repository.
 - [Product requirements](docs/PRD.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [LIFE RANK](docs/RANK.md)
+- [Discover Suite](docs/DISCOVER_SUITE.md)
 - [Database](docs/DATABASE.md)
 - [API contracts](docs/API.md)
 - [Android app lock](docs/ANDROID_LOCK.md)
@@ -182,11 +196,13 @@ in the repository.
 - Web Dashboard currently uses PGlite with a hardcoded `LOCAL_USER_ID` for
   local development only; it is **not** production authentication.
 - Supabase hosted deployment was not performed: Docker/WSL and Supabase project
-  credentials are unavailable here. The SQL was verified on PGlite (197
+  credentials are unavailable here. The SQL was verified on PGlite (387
   assertions), but `supabase db reset` against a real Supabase stack is still
-  required before production. LIFE RANK has not been exercised on hosted
-  Supabase; PGlite serializes statements on one connection, so the daily-cap
-  lock is verified logically rather than with genuinely parallel sessions.
+  required before production. Discover Suite migrations `0047`/`0048` have not
+  been applied to a hosted project (pages degrade to a sync-pending state until
+  they are). LIFE RANK has not been exercised on hosted Supabase; PGlite
+  serializes statements on one connection, so the daily-cap lock is verified
+  logically rather than with genuinely parallel sessions.
 
 ## Security
 

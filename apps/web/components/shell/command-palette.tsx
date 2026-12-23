@@ -2,14 +2,17 @@
 
 import {
   ArrowRight,
+  Clapperboard,
   Command,
   Globe,
   History,
   Loader2,
+  Mail,
   Maximize2,
   Palette,
   Plus,
   Search,
+  Sparkles,
   Timer,
   Volume2,
   VolumeX,
@@ -218,6 +221,45 @@ export function CommandPalette() {
           playTabSwitchSfx();
           setOpen(false);
           router.push("/relax");
+        },
+      },
+      {
+        id: "act-discover-replay",
+        labelEn: "Discover: 7-Day Replay",
+        labelVi: "Khám phá: Thước phim 7 ngày",
+        keywords: "discover replay story week film thuoc phim kham pha",
+        icon: Clapperboard,
+        run: () => {
+          pushRecent("replay");
+          playTabSwitchSfx();
+          setOpen(false);
+          router.push("/discover/replay");
+        },
+      },
+      {
+        id: "act-discover-letters",
+        labelEn: "Discover: Letters to the Future",
+        labelVi: "Khám phá: Lá thư tương lai",
+        keywords: "discover letters future capsule la thu tuong lai kham pha",
+        icon: Mail,
+        run: () => {
+          pushRecent("letters");
+          playTabSwitchSfx();
+          setOpen(false);
+          router.push("/discover/letters");
+        },
+      },
+      {
+        id: "act-discover-jar",
+        labelEn: "Discover: Victory Jar",
+        labelVi: "Khám phá: Hũ Chiến Thắng",
+        keywords: "discover victory jar wins hu chien thang kham pha",
+        icon: Sparkles,
+        run: () => {
+          pushRecent("victory jar");
+          playTabSwitchSfx();
+          setOpen(false);
+          router.push("/discover/jar");
         },
       },
       {
