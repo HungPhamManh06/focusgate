@@ -123,4 +123,8 @@ class AndroidPolicyCoordinatorStore(context: Context) : PolicyCoordinatorStore {
     override fun notifyProtectionLost(message: String) {
         Notifications.notifyProtectionLost(appContext, message)
     }
+
+    override fun notifyMonitoringDisabled() {
+        Notifications.notifyMonitoringDisabled(appContext)
+    }
 }

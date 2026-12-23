@@ -39,6 +39,7 @@ interface PolicyCoordinatorStore {
     fun isManagedFlavor(): Boolean
     fun hasPersonalPermissions(): Boolean
     fun notifyProtectionLost(message: String)
+    fun notifyMonitoringDisabled()
 }
 
 /**
@@ -123,9 +124,16 @@ class PolicyOperationCoordinator(
     suspend fun setMonitoring(enabled: Boolean): PolicyOperationOutcome = mutex.withLock {
         val before = store.readRuntimeState()
         if (!enabled) {
+            val managedActive = store.isManagedFlavor() && before.managedEnabled && before.deviceOwner
+            val wasProtected = before.monitorEnabled &&
+                !before.emergencyActive &&
+                (managedActive || store.hasPersonalPermissions())
             store.setMonitorEnabled(false)
             store.stopPersonalMonitor()
             val outcome = reconcileLocked("disable_monitoring")
+            if (wasProtected) {
+                store.notifyMonitoringDisabled()
+            }
             return@withLock outcome.copy(
                 bannerMessage = outcome.applyResult?.takeIf { !it.applied }?.message
                     ?: "Protection is off. Selected apps are not being restricted.",

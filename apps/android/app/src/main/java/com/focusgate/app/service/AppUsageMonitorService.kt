@@ -541,6 +541,7 @@ class AppUsageMonitorService : Service() {
         appliedBlockedPackages = emptySet()
         appliedExemptPackages = emptySet()
         hideOverlayNow()
+        stopForeground(STOP_FOREGROUND_REMOVE)
         scope.cancel()
         started = false
         scheduleRestartIfNeeded()

@@ -172,6 +172,10 @@ class PolicyOperationCoordinatorTest {
         override fun notifyProtectionLost(message: String) {
             callLog.add("notify:$message")
         }
+
+        override fun notifyMonitoringDisabled() {
+            callLog.add("notifyMonitoringDisabled")
+        }
     }
 
     @Test
@@ -542,6 +546,55 @@ class PolicyOperationCoordinatorTest {
         assertEquals(setOf(youtube), store.trackedSuspended)
         assertFalse(outcome.audit.deviceOwnerValid)
         assertEquals(ProtectionLevel.DEGRADED, evaluateOutcome(outcome).level)
+    }
+
+    @Test
+    fun `disabling monitoring while protected posts protection-off notification`() = runBlocking {
+        val store = FakeCoordinatorStore(
+            monitorState = true,
+            managedFlavor = false,
+            managedState = false,
+            deviceOwner = false,
+            personalPermissions = true,
+            savedBlocked = setOf(youtube),
+        )
+        val coordinator = PolicyOperationCoordinator(store)
+        val outcome = coordinator.setMonitoring(false)
+
+        assertFalse(outcome.state.monitorEnabled)
+        assertFalse(store.personalMonitorRunning)
+        assertTrue(store.callLog.contains("notifyMonitoringDisabled"))
+    }
+
+    @Test
+    fun `disabling monitoring when already off does not notify`() = runBlocking {
+        val store = FakeCoordinatorStore(
+            monitorState = false,
+            managedFlavor = false,
+            managedState = false,
+            deviceOwner = false,
+            personalPermissions = true,
+        )
+        val coordinator = PolicyOperationCoordinator(store)
+        coordinator.setMonitoring(false)
+
+        assertFalse(store.callLog.contains("notifyMonitoringDisabled"))
+    }
+
+    @Test
+    fun `disabling monitoring during emergency does not claim protection was lost`() = runBlocking {
+        val store = FakeCoordinatorStore(
+            monitorState = true,
+            managedFlavor = false,
+            managedState = false,
+            deviceOwner = false,
+            emergencyActive = true,
+            personalPermissions = true,
+        )
+        val coordinator = PolicyOperationCoordinator(store)
+        coordinator.setMonitoring(false)
+
+        assertFalse(store.callLog.contains("notifyMonitoringDisabled"))
     }
 
     // -------------------------------------------------------------------------
