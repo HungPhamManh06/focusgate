@@ -25,13 +25,13 @@ export function PlannerModeSwitcher({
           onClick={() => setMode("today")}
           aria-pressed={mode === "today"}
           className={cn(
-            "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[12.5px] font-semibold transition-all",
+            "inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[12.5px] font-semibold transition-all",
             mode === "today"
               ? "bg-ink text-canvas shadow-xs"
               : "text-muted hover:bg-surface-2 hover:text-ink",
           )}
         >
-          <CalendarClock className="size-3.5" />
+          <CalendarClock className="size-3.5" aria-hidden="true" />
           {isVi ? "Cổng Hôm Nay" : "Today's Gate"}
         </button>
         <button
@@ -39,13 +39,13 @@ export function PlannerModeSwitcher({
           onClick={() => setMode("upcoming")}
           aria-pressed={mode === "upcoming"}
           className={cn(
-            "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[12.5px] font-semibold transition-all",
+            "inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[12.5px] font-semibold transition-all",
             mode === "upcoming"
               ? "bg-accent text-accent-ink shadow-xs"
               : "text-muted hover:bg-surface-2 hover:text-ink",
           )}
         >
-          <CalendarRange className="size-3.5" />
+          <CalendarRange className="size-3.5" aria-hidden="true" />
           {isVi ? "Sắp tới · 14 ngày" : "Upcoming · 14d"}
           {upcomingCount > 0 ? (
             <span

@@ -993,7 +993,12 @@ export function FocusTimer({
         ) : clockStyle === "minimal" ? (
           <div className="flex flex-col items-center py-6">
             <p className="label-xs text-muted">{timerState.ringLabel}</p>
-            <p className="mt-2 font-display text-[84px] leading-none tracking-[-0.04em] tabular-nums sm:text-[96px]">
+            <p
+              role="timer"
+              aria-live="off"
+              aria-label={`${timerState.ringLabel}: ${timerState.clockDisplay}`}
+              className="mt-2 font-display text-[84px] leading-none tracking-[-0.04em] tabular-nums sm:text-[96px]"
+            >
               {timerState.clockDisplay}
             </p>
             <p className="mt-3 text-[12.5px] font-medium text-ink-soft tabular-nums">

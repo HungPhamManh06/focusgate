@@ -1591,7 +1591,7 @@ fun HomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clickable { recapExpanded = !recapExpanded },
+                            .clickable(role = Role.Button) { recapExpanded = !recapExpanded },
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                             Row(
@@ -2333,7 +2333,7 @@ fun HomeScreen(
                                             color = if (selected) Color(0xFF10B981) else MaterialTheme.colorScheme.surfaceVariant,
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(999.dp))
-                                                .clickable {
+                                                .clickable(role = Role.Button) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     breakPresetMinutes = mins
                                                     if (breakRunningNow) {
@@ -2737,7 +2737,7 @@ fun HomeScreen(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .clickable { goalSelectorOpen = !goalSelectorOpen }
+                            .clickable(role = Role.Button) { goalSelectorOpen = !goalSelectorOpen }
                             .padding(horizontal = 12.dp, vertical = 9.dp),
                     ) {
                         val goalMet = goalFraction >= 1f
@@ -5006,7 +5006,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .clickable(role = Role.Button) {
                             if (tab == AppTab.RESTRICT) {
                                 if (isRestricted) {
                                     pendingBlocked = pendingBlocked - app.packageName
@@ -5318,6 +5318,7 @@ fun HomeScreen(
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = labelColor,
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

@@ -3,6 +3,7 @@
 import { Headphones, NotebookPen, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { handleTabListKeyDown } from "@/components/ui/tab-keys";
 import { cn } from "@/lib/utils";
 
 type FocusAsideTab = "gate" | "sound" | "notes";
@@ -40,10 +41,14 @@ export function FocusAsideTabs({
           return (
             <button
               key={item.key}
+              id={`focus-aside-tab-${item.key}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={`focus-aside-panel-${item.key}`}
+              tabIndex={active ? 0 : -1}
               onClick={() => setTab(item.key)}
+              onKeyDown={handleTabListKeyDown}
               className={cn(
                 "inline-flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-[11.5px] font-semibold transition-all",
                 active
@@ -68,7 +73,13 @@ export function FocusAsideTabs({
         })}
       </div>
 
-      <div key={tab} className="fg-animate-panel space-y-4">
+      <div
+        key={tab}
+        id={`focus-aside-panel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`focus-aside-tab-${tab}`}
+        className="fg-animate-panel space-y-4"
+      >
         {tab === "gate" && gatePanel}
         {tab === "sound" && soundPanel}
         {tab === "notes" && notesPanel}

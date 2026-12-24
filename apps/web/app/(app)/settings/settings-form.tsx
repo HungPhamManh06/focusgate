@@ -82,6 +82,7 @@ export function SettingsForm({
                 type="button"
                 variant={language === "en" ? "accent" : "outline"}
                 size="sm"
+                aria-pressed={language === "en"}
                 onClick={() => setLanguage("en")}
               >
                 English
@@ -90,6 +91,7 @@ export function SettingsForm({
                 type="button"
                 variant={language === "vi" ? "accent" : "outline"}
                 size="sm"
+                aria-pressed={language === "vi"}
                 onClick={() => setLanguage("vi")}
               >
                 Tiếng Việt

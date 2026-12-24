@@ -29,6 +29,7 @@ import {
   type ReplaySlideId,
   type ReplaySummary,
 } from "@/lib/domain/focus-replay";
+import { handleTabListKeyDown } from "@/components/ui/tab-keys";
 import { cn } from "@/lib/utils";
 
 interface ReplayDeckProps {
@@ -661,10 +662,12 @@ export function ReplayDeck({ summary, locale }: ReplayDeckProps) {
                     type="button"
                     role="tab"
                     aria-selected={active}
+                    tabIndex={active ? 0 : -1}
                     aria-label={isVi ? meta.vi : meta.en}
                     onClick={() => goTo(slideIndex)}
+                    onKeyDown={handleTabListKeyDown}
                     className={cn(
-                      "h-2.5 rounded-full transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+                      "relative h-2.5 rounded-full transition-all after:absolute after:-inset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
                       active ? "w-7 bg-accent" : "w-2.5 bg-line hover:bg-muted/60",
                     )}
                   />

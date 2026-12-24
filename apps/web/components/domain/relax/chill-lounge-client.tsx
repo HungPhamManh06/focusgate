@@ -20,6 +20,7 @@ import { claimActivityCoinsOnServer } from "@/lib/domain/coin-wallet-client";
 import { loadGameLoopState, saveGameLoopState } from "@/lib/domain/game-loop-engine";
 import { useToast } from "@/components/ui/toast";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { handleTabListKeyDown } from "@/components/ui/tab-keys";
 import { cn } from "@/lib/utils";
 import { GateBuddyPlayPanel } from "./gatebuddy-play-panel";
 import { GuidedResetPanel } from "./guided-reset-panel";
@@ -218,8 +219,8 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-accent/40 bg-accent-soft/60 px-4 py-3 text-[12.5px]">
           <span className="font-semibold text-ink">
             {isVi
-              ? "✨ Hết giờ xả hơi rồi — tâm trí đã tươi mới, quay lại phiên tập trung tiếp theo nhé!"
-              : "✨ Break complete — mind refreshed and ready for your next focus sprint!"}
+              ? "Hết giờ xả hơi rồi — tâm trí đã tươi mới, quay lại phiên tập trung tiếp theo nhé!"
+              : "Break complete — mind refreshed and ready for your next focus sprint!"}
           </span>
           <Link href="/focus" className={buttonVariants({ variant: "primary", size: "sm" })}>
             {isVi ? "Vào Phòng Tập Trung →" : "Enter Focus Room →"}
@@ -239,10 +240,14 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
           return (
             <button
               key={item.id}
+              id={`relax-tab-${item.id}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={`relax-panel-${item.id}`}
+              tabIndex={active ? 0 : -1}
               onClick={() => setTab(item.id)}
+              onKeyDown={handleTabListKeyDown}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12px] font-medium transition-all active:scale-95",
                 active
@@ -258,7 +263,11 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
       </div>
 
       {/* Active Relaxation Panel */}
-      <div>
+      <div
+        id={`relax-panel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`relax-tab-${tab}`}
+      >
         {tab === "zen" ? (
           <ZenToysPanel isVi={isVi} />
         ) : tab === "breath" ? (

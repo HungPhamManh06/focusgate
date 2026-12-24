@@ -1,6 +1,6 @@
 "use client";
 
-import { CornerDownLeft, Loader2, Plus, Sparkles } from "lucide-react";
+import { CalendarDays, Clock, CornerDownLeft, Loader2, Plus, Sparkles } from "lucide-react";
 import { useRef, useState, useTransition } from "react";
 import { createTaskAction } from "@/lib/actions/tasks";
 import { EMPTY_ACTION_STATE } from "@/lib/actions/types";
@@ -131,11 +131,16 @@ export function QuickAddTaskBar() {
     >
       <div className="flex items-center gap-2.5 px-1.5">
         <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
-          {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+          {pending ? (
+            <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          ) : (
+            <Plus className="size-3.5" aria-hidden="true" />
+          )}
         </span>
         <input
           ref={inputRef}
           type="text"
+          aria-label={isVi ? "Thêm nhanh nhiệm vụ" : "Quick-add a task"}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onFocus={() => setFocused(true)}
@@ -151,10 +156,10 @@ export function QuickAddTaskBar() {
         <button
           type="submit"
           disabled={pending || !parsed?.title}
-          className="inline-flex h-8 shrink-0 items-center gap-1 rounded-xl bg-ink px-3 text-[11.5px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-35"
+          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-ink px-3.5 text-[12px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-35"
         >
           <span>{isVi ? "Thêm" : "Add"}</span>
-          <CornerDownLeft className="size-3" />
+          <CornerDownLeft className="size-3" aria-hidden="true" />
         </button>
       </div>
 
@@ -170,7 +175,7 @@ export function QuickAddTaskBar() {
               { group: "category" as const, token: isVi ? "#học" : "#study", label: isVi ? "#Học" : "#Study", active: parsed?.category === "study" },
               { group: "category" as const, token: isVi ? "#work" : "#work", label: isVi ? "#Công việc" : "#Work", active: parsed?.category === "work" && /#(work|công\s?việc)/i.test(input) },
               { group: "category" as const, token: isVi ? "#health" : "#health", label: isVi ? "#Sức khỏe" : "#Health", active: parsed?.category === "health" },
-              { group: "date" as const, token: isVi ? "ngày mai" : "tomorrow", label: isVi ? "📅 Ngày mai" : "📅 Tomorrow", active: Boolean(parsed?.dueDate) },
+              { group: "date" as const, token: isVi ? "ngày mai" : "tomorrow", label: isVi ? "Ngày mai" : "Tomorrow", active: Boolean(parsed?.dueDate) },
             ]
           ).map((chip) => (
             <button
@@ -178,12 +183,13 @@ export function QuickAddTaskBar() {
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => applyChip(chip.group, chip.token)}
-              className={
+              className={`inline-flex min-h-8 items-center gap-1 rounded-full border px-3 py-1.5 text-[11.5px] transition-colors ${
                 chip.active
-                  ? "rounded-full border border-accent bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-accent-ink transition-colors"
-                  : "rounded-full border border-line/80 bg-surface-2/70 px-2.5 py-0.5 text-[11px] font-medium text-ink-soft transition-colors hover:border-accent/40 hover:text-ink"
-              }
+                  ? "border-accent bg-accent font-semibold text-accent-ink"
+                  : "border-line/80 bg-surface-2/70 font-medium text-ink-soft hover:border-accent/40 hover:text-ink"
+              }`}
             >
+              {chip.group === "date" ? <CalendarDays className="size-3" aria-hidden="true" /> : null}
               {chip.label}
             </button>
           ))}
@@ -214,15 +220,17 @@ export function QuickAddTaskBar() {
                   ? "Nên làm"
                   : "Should-do"}
           </span>
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 font-medium tabular-nums text-ink">
-            ⏱ {parsed.estimatedMinutes}{isVi ? "p" : "m"}
+          <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 font-medium tabular-nums text-ink">
+            <Clock className="size-3" aria-hidden="true" />
+            {parsed.estimatedMinutes}{isVi ? "p" : "m"}
           </span>
           <span className="rounded-full border border-line bg-surface px-2 py-0.5 font-medium text-ink-soft">
             #{parsed.category}
           </span>
           {parsed.dueDate ? (
-            <span className="rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 font-medium tabular-nums text-accent">
-              📅 {parsed.dueDate.slice(8, 10)}/{parsed.dueDate.slice(5, 7)}
+            <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 font-medium tabular-nums text-accent">
+              <CalendarDays className="size-3" aria-hidden="true" />
+              {parsed.dueDate.slice(8, 10)}/{parsed.dueDate.slice(5, 7)}
             </span>
           ) : null}
         </div>

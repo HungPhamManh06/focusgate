@@ -68,7 +68,7 @@ export function BarChart({
   }
 
   return (
-    <div>
+    <figure className="m-0">
       <div className="flex items-center justify-between pb-3">
         <p className="text-[10.5px] text-muted tabular-nums">
           {activePoint ? (
@@ -152,6 +152,41 @@ export function BarChart({
           </div>
         </div>
       </div>
-    </div>
+
+      <details className="mt-3 rounded-xl border border-line bg-surface-2/40 px-3 py-2 text-[12px]">
+        <summary className="cursor-pointer select-none font-medium text-ink-soft">
+          {isVi ? "Xem dữ liệu dạng bảng" : "View data as a table"}
+        </summary>
+        <div className="mt-2 max-h-64 overflow-y-auto">
+          <table className="w-full text-left text-[11.5px]">
+            <caption className="pb-1.5 text-left text-[11px] text-muted">
+              {isVi ? "Số liệu từng mốc trong biểu đồ" : "Values for each point in the chart"}
+            </caption>
+            <thead>
+              <tr className="border-b border-line">
+                <th scope="col" className="py-1.5 pr-2 font-semibold text-ink-soft">
+                  {isVi ? "Mốc" : "Point"}
+                </th>
+                <th scope="col" className="py-1.5 text-right font-semibold text-ink-soft">
+                  {isVi ? "Giá trị" : "Value"}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((point, index) => (
+                <tr key={`${point.label}-row-${index}`} className="border-b border-line/50 last:border-0">
+                  <th scope="row" className="py-1.5 pr-2 font-normal text-muted">
+                    {point.label}
+                  </th>
+                  <td className="py-1.5 text-right font-medium text-ink tabular-nums">
+                    {renderValue(point.value)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </figure>
   );
 }

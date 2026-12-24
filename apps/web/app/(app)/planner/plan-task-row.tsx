@@ -252,7 +252,7 @@ export function PlanTaskRow({
             }
             aria-label={`Move ${task.title} to tomorrow`}
             className={cn(
-              "inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[10.5px] font-medium transition-colors disabled:opacity-70",
+              "inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium transition-colors disabled:opacity-70",
               movedToTomorrow
                 ? "border-accent/35 bg-accent-soft text-accent"
                 : "border-line bg-surface-2/60 text-muted hover:border-accent/35 hover:bg-accent-soft/60 hover:text-accent",
@@ -279,7 +279,7 @@ export function PlanTaskRow({
                 : "Amend commitment tier (logged in gate history)"
             }
             aria-label={`Amend ${task.title}`}
-            className="inline-flex h-7 items-center gap-1 rounded-lg border border-line bg-surface-2/60 px-2 text-[10.5px] font-medium text-muted transition-colors hover:border-ink/20 hover:bg-surface-2 hover:text-ink"
+            className="inline-flex h-9 items-center gap-1 rounded-lg border border-line bg-surface-2/60 px-2.5 text-[11px] font-medium text-muted transition-colors hover:border-ink/20 hover:bg-surface-2 hover:text-ink"
           >
             <FileEdit className="size-3" />
             <span className="hidden sm:inline">{isVi ? "Điều chỉnh" : "Amend"}</span>
@@ -298,7 +298,7 @@ export function PlanTaskRow({
                     : `Needs ${formatMinutes(remainingFocus)} more focus`
               }
               aria-label={`Complete ${task.title}`}
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-success-soft hover:text-success disabled:cursor-not-allowed disabled:opacity-35"
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-success-soft hover:text-success disabled:cursor-not-allowed disabled:opacity-35"
             >
               {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-4" />}
             </button>

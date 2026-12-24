@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -302,7 +303,7 @@ private fun IntroStep(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onPrivacyConsentChange(!privacyConsent) },
+                    .clickable(role = Role.Checkbox) { onPrivacyConsentChange(!privacyConsent) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(

@@ -189,7 +189,7 @@ export function UpcomingPlannerView({
             disabled={pending}
             onClick={() => handleComplete(task)}
             title={isVi ? "Đánh dấu hoàn thành" : "Mark complete"}
-            className="flex size-5 shrink-0 items-center justify-center rounded-full border border-line text-transparent transition-colors hover:border-success hover:bg-success-soft hover:text-success"
+            className="flex size-6 shrink-0 items-center justify-center rounded-full border border-line text-transparent transition-colors hover:border-success hover:bg-success-soft hover:text-success"
           >
             <Check className="size-3" strokeWidth={2.8} />
           </button>
@@ -213,7 +213,7 @@ export function UpcomingPlannerView({
               type="button"
               disabled={pending}
               onClick={() => handleAddToTodayGate(task)}
-              className="inline-flex h-7 items-center gap-1 rounded-lg border border-accent/35 bg-accent-soft px-2.5 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+              className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-accent/35 bg-accent-soft px-3 text-[11.5px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
             >
               <Sparkles className="size-3" />
               {isVi ? "Vào Cổng" : "To Gate"}
@@ -224,7 +224,7 @@ export function UpcomingPlannerView({
             type="button"
             onClick={() => setReschedulingTaskId(isMenuOpen ? null : task.id)}
             className={cn(
-              "inline-flex h-7 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium transition-colors",
+              "inline-flex min-h-9 items-center gap-1 rounded-lg border px-3 text-[11.5px] font-medium transition-colors",
               isMenuOpen
                 ? "border-accent bg-accent-soft text-accent"
                 : "border-line bg-surface-2/70 text-ink-soft hover:border-accent/40 hover:text-ink",
@@ -245,7 +245,7 @@ export function UpcomingPlannerView({
                     key={opt.key}
                     type="button"
                     onClick={() => handleReschedule(task.id, opt.dateIso)}
-                    className="flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-[12px] text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
+                    className="flex min-h-10 w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-[12px] text-ink-soft transition-colors hover:bg-surface-2 hover:text-ink"
                   >
                     <span className="flex items-center gap-1.5">
                       {opt.key === "today" ? (
@@ -301,8 +301,8 @@ export function UpcomingPlannerView({
               </p>
               <p className="text-[11.5px] text-muted">
                 {isVi
-                  ? "Bấm chọn ngày để nhảy tới, thêm việc trực tiếp hoặc kéo-thả nhiệm vụ giữa các ngày."
-                  : "Click any day to jump, add tasks inline, or drag tasks between days."}
+                  ? "Bấm chọn ngày để nhảy tới, thêm việc trực tiếp, hoặc dời nhiệm vụ sang ngày khác bằng nút Dời ngày (không cần kéo-thả)."
+                  : "Click any day to jump, add tasks inline, or move tasks with the Reschedule button (no dragging needed)."}
               </p>
             </div>
             <div className="flex items-center gap-2">

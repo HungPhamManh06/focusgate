@@ -140,16 +140,16 @@ export function AddPlanTask({
                         disabled={pending}
                         onClick={() => add(task.id, option.kind)}
                         className={cn(
-                          "inline-flex h-7 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition-colors disabled:opacity-50",
+                          "inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-[11.5px] font-medium transition-colors disabled:opacity-50",
                           isDefault
                             ? "border-accent/40 bg-accent-soft text-accent hover:bg-accent hover:text-accent-ink"
                             : "border-line bg-surface-2/60 text-ink-soft hover:border-ink/25 hover:bg-surface-2",
                         )}
                       >
                         {isLoading ? (
-                          <Loader2 className="size-3 animate-spin" />
+                          <Loader2 className="size-3 animate-spin" aria-hidden="true" />
                         ) : (
-                          <Plus className="size-3" />
+                          <Plus className="size-3" aria-hidden="true" />
                         )}
                         {(isVi ? option.shortLabelVi : option.shortLabel).replace("+ ", "")}
                       </button>

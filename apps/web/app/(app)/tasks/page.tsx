@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ListTodo, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowRight, ListTodo, Repeat, Search, SlidersHorizontal } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -152,9 +152,9 @@ export default async function TasksPage({
             <SlidersHorizontal className="mx-1 size-3.5 text-muted" aria-hidden />
             <Link
               href={buildHref(params, { kind: undefined })}
-              aria-current={!kind ? "page" : undefined}
+              aria-current={!kind ? "true" : undefined}
               className={cn(
-                "rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                "inline-flex min-h-9 items-center rounded-full border px-3 py-1.5 text-[11.5px] transition-colors",
                 !kind
                   ? "border-ink/20 bg-surface-2 font-medium text-ink"
                   : "border-transparent text-muted hover:text-ink",
@@ -166,9 +166,9 @@ export default async function TasksPage({
               <Link
                 key={option}
                 href={buildHref(params, { kind: option === kind ? undefined : option })}
-                aria-current={kind === option ? "page" : undefined}
+                aria-current={kind === option ? "true" : undefined}
                 className={cn(
-                  "rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                  "inline-flex min-h-9 items-center rounded-full border px-3 py-1.5 text-[11.5px] transition-colors",
                   kind === option
                     ? "border-accent/30 bg-accent-soft font-medium text-accent"
                     : "border-transparent text-muted hover:text-ink",
@@ -179,15 +179,15 @@ export default async function TasksPage({
             ))}
             <Link
               href={buildHref(params, { habits: habitsOnly ? undefined : "1" })}
-              aria-current={habitsOnly ? "page" : undefined}
+              aria-current={habitsOnly ? "true" : undefined}
               className={cn(
-                "rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                "inline-flex min-h-9 items-center gap-1 rounded-full border px-3 py-1.5 text-[11.5px] transition-colors",
                 habitsOnly
                   ? "border-success/35 bg-success-soft font-medium text-success"
                   : "border-transparent text-muted hover:text-ink",
               )}
             >
-              🔁 {isVi ? "Thói quen" : "Habits"}
+              <Repeat className="size-3" aria-hidden="true" /> {isVi ? "Thói quen" : "Habits"}
             </Link>
           </div>
 

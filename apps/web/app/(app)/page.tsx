@@ -542,7 +542,45 @@ export default async function DashboardPage() {
         canStartNewSession={activeSessionState.status === "empty"}
       />
 
-      {/* 1c. Guard Shield + Accountability Partner */}
+      {/* 1c. Today's focus cockpit moved above secondary widgets: the main task card answers "what do I do next?" first. */}
+      <section
+        className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1.95fr)_minmax(340px,1fr)]"
+        aria-label={isVi ? "Buồng lái tập trung hôm nay" : "Today's focus cockpit"}
+      >
+        <DailyMissionCard
+          plan={plan}
+          settings={workspace.settings}
+          todayGrant={todayGrant}
+          latestSession={sessions[0]}
+          timezone={workspace.profile.timezone}
+          locale={locale}
+          themeId={v2Settings?.gateTheme ?? "stone"}
+        />
+
+        <div className="flex flex-col gap-5">
+          {wallet ? (
+            <RewardWalletCard wallet={wallet} timezone={workspace.profile.timezone} locale={locale} />
+          ) : (
+            <div className="rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-[12.5px] text-ink-soft">
+              {isVi ? "Ví thưởng hiện không khả dụng." : "Reward wallet is currently unavailable."}
+            </div>
+          )}
+          <div className="hidden lg:block">
+            <NextMoveCard
+              suggestion={nextMove}
+              hasPlan={Boolean(plan)}
+              totalTasksCount={counts?.total ?? 0}
+              completedTasksCount={counts?.completed ?? 0}
+              countsAvailable={!countsLoadFailed}
+              nextMoveAvailable={!nextMoveLoadFailed}
+              timezone={workspace.profile.timezone}
+              locale={locale}
+            />
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Guard Shield + Accountability Partner */}
       <section className="mt-4 grid gap-4 lg:grid-cols-2">
         <GuardIntegrityCard overview={guardOverview} isVi={isVi} />
         <AccountabilityCard
@@ -588,43 +626,6 @@ export default async function DashboardPage() {
           <MorningRitualBanner suggestedTasks={upcomingRaw} />
         </div>
       ) : null}
-
-      <section
-        className="mt-5 grid items-start gap-5 lg:grid-cols-[minmax(0,1.95fr)_minmax(340px,1fr)]"
-        aria-label={isVi ? "Buồng lái tập trung hôm nay" : "Today's focus cockpit"}
-      >
-        <DailyMissionCard
-          plan={plan}
-          settings={workspace.settings}
-          todayGrant={todayGrant}
-          latestSession={sessions[0]}
-          timezone={workspace.profile.timezone}
-          locale={locale}
-          themeId={v2Settings?.gateTheme ?? "stone"}
-        />
-
-        <div className="flex flex-col gap-5">
-          {wallet ? (
-            <RewardWalletCard wallet={wallet} timezone={workspace.profile.timezone} locale={locale} />
-          ) : (
-            <div className="rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-[12.5px] text-ink-soft">
-              {isVi ? "Ví thưởng hiện không khả dụng." : "Reward wallet is currently unavailable."}
-            </div>
-          )}
-          <div className="hidden lg:block">
-            <NextMoveCard
-              suggestion={nextMove}
-              hasPlan={Boolean(plan)}
-              totalTasksCount={counts?.total ?? 0}
-              completedTasksCount={counts?.completed ?? 0}
-              countsAvailable={!countsLoadFailed}
-              nextMoveAvailable={!nextMoveLoadFailed}
-              timezone={workspace.profile.timezone}
-              locale={locale}
-            />
-          </div>
-        </div>
-      </section>
 
       {/* Living GateBuddy Evolution & Customizable Sanctuary Room */}
       <GateBuddySanctuaryRoom

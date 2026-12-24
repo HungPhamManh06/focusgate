@@ -65,13 +65,13 @@ export function TaskFormDialog({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          aria-label={`Edit ${task?.title ?? "task"}`}
+          aria-label={isVi ? `Sửa nhiệm vụ ${task?.title ?? ""}` : `Edit task ${task?.title ?? ""}`}
           className={cn(
-            "flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink",
+            "flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink",
             className,
           )}
         >
-          <Pencil className="size-3.5" />
+          <Pencil className="size-3.5" aria-hidden="true" />
         </button>
       ) : (
         <Button variant="accent" onClick={() => setOpen(true)} className={className}>
@@ -109,10 +109,10 @@ export function TaskFormDialog({
                 type="button"
                 onClick={() => setOpen(false)}
                 disabled={pending}
-                aria-label="Close dialog"
-                className="flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50"
+                aria-label={isVi ? "Đóng hộp thoại" : "Close dialog"}
+                className="flex size-10 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50"
               >
-                <X className="size-4" />
+                <X className="size-4" aria-hidden="true" />
               </button>
             </div>
 
@@ -120,7 +120,10 @@ export function TaskFormDialog({
               {task ? <input type="hidden" name="id" value={task.id} /> : null}
 
               {state.error ? (
-                <p className="rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-[12px] text-danger">
+                <p
+                  role="alert"
+                  className="rounded-xl border border-danger/20 bg-danger-soft px-3.5 py-2.5 text-[12.5px] text-danger"
+                >
                   {state.error}
                 </p>
               ) : null}

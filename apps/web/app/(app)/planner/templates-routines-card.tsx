@@ -185,10 +185,10 @@ export function TemplatesRoutinesCard({
                         if (res.error) toast.push("error", res.error);
                       })
                     }
-                    className="rounded p-1 text-muted hover:text-danger"
-                    aria-label="Delete rule"
+                    className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-50"
+                    aria-label={isVi ? `Xóa quy tắc ${rule.title}` : `Delete rule ${rule.title}`}
                   >
-                    <Trash2 className="size-3.5" />
+                    <Trash2 className="size-3.5" aria-hidden="true" />
                   </button>
                 </div>
               ))}

@@ -311,7 +311,7 @@ export function TaskRow({
         aria-label={completed ? `Reopen ${task.title}` : `Complete ${task.title}`}
         aria-pressed={completed}
         className={cn(
-          "mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border transition-all duration-200 active:scale-90",
+          "relative mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border transition-all duration-200 after:absolute after:-inset-2 after:content-[''] active:scale-90",
           completed
             ? "scale-105 border-success bg-success text-white shadow-[0_0_12px_-3px_var(--success)]"
             : "border-line bg-surface hover:scale-105 hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-45",
@@ -369,6 +369,7 @@ export function TaskRow({
               onClick={cyclePriority}
               disabled={pending}
               title={isVi ? "Bấm để xoay vòng độ ưu tiên" : "Click to cycle priority"}
+              aria-label={isVi ? "Đổi độ ưu tiên" : "Change priority"}
               className="transition-transform active:scale-95"
             >
               {priority === "urgent" ? (
@@ -394,7 +395,7 @@ export function TaskRow({
               title={isVi ? "Tập trung ngay cho việc này" : "Start focus on this task"}
               className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/70 px-2 py-0.5 text-[10.5px] font-semibold text-accent opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
             >
-              ▶ {isVi ? "Focus" : "Focus"}
+              <Play className="size-2.5 fill-current" aria-hidden="true" /> {isVi ? "Tập trung" : "Focus"}
             </Link>
           ) : null}
           {isStale ? (
@@ -495,7 +496,7 @@ export function TaskRow({
             aria-label={`Delete ${task.title}`}
             className="flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
           >
-            <Trash2 className="size-3.5" />
+            <Trash2 className="size-3.5" aria-hidden="true" />
           </button>
         </div>
       </div>

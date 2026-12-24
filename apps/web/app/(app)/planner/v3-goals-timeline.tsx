@@ -196,9 +196,9 @@ export function V3GoalsTimeline({
                         );
                       });
                     }}
-                    className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2.5 py-1 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
+                    className="inline-flex min-h-9 items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-3 py-1.5 text-[11.5px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
                   >
-                    ✨ {isVi ? "Tự động xếp giờ thông minh" : "Smart auto-schedule"}
+                    {isVi ? "Tự động xếp giờ thông minh" : "Smart auto-schedule"}
                   </button>
                 ) : null}
                 {unscheduled.length === 0 ? (
@@ -240,7 +240,7 @@ export function V3GoalsTimeline({
                                   else toast.push("success", isVi ? `Đã đặt lịch ${slot}–${end}` : `Scheduled ${slot}–${end}`);
                                 })
                               }
-                              className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[9.5px] font-medium text-muted hover:border-accent/40 hover:text-accent"
+                              className="min-h-8 min-w-8 rounded-md border border-line bg-surface px-2 py-1 font-mono text-[10.5px] font-medium text-muted hover:border-accent/40 hover:text-accent"
                             >
                               {slot.slice(0, 2)}h
                             </button>
@@ -250,7 +250,7 @@ export function V3GoalsTimeline({
                           type="button"
                           disabled={pending}
                           onClick={() => assignToHour(item.planTaskId, Math.max(8, Math.min(21, new Date().getHours() + 1)))}
-                          className="shrink-0 rounded-md bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent hover:bg-accent/20"
+                          className="min-h-8 min-w-8 shrink-0 rounded-md bg-accent/10 px-2 py-1 text-[11px] font-semibold text-accent hover:bg-accent/20"
                         >
                           +
                         </button>
@@ -357,8 +357,8 @@ export function V3GoalsTimeline({
                               <button
                                 type="button"
                                 onClick={() => clearSchedule(item.planTaskId)}
-                                className="rounded p-0.5 text-muted hover:text-ink"
-                                aria-label="Clear schedule"
+                                className="flex size-7 items-center justify-center rounded text-muted hover:text-ink"
+                                aria-label={isVi ? "Bỏ khung giờ" : "Clear schedule"}
                               >
                                 <X className="size-3" />
                               </button>

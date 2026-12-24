@@ -87,7 +87,7 @@ export function SpendForm({ grants, timezone }: { grants: Grant[]; timezone: str
                 onClick={() => setMinutes(preset)}
                 aria-pressed={minutes === preset}
                 className={cn(
-                  "rounded-md border px-2 py-0.5 text-[10.5px] font-medium tabular-nums transition-colors",
+                  "inline-flex min-h-8 items-center rounded-lg border px-2.5 py-1 text-[11.5px] font-medium tabular-nums transition-colors",
                   minutes === preset
                     ? "border-accent/40 bg-accent-soft text-accent"
                     : "border-line bg-surface-2/60 text-muted hover:text-ink",
@@ -142,7 +142,7 @@ export function SpendForm({ grants, timezone }: { grants: Grant[]; timezone: str
               onClick={() => setLabel(source)}
               aria-pressed={label === source}
               className={cn(
-                "rounded-full border px-2.5 py-0.5 text-[10.5px] transition-colors",
+                "rounded-full border px-3 py-1.5 text-[11.5px] transition-colors",
                 label === source
                   ? "border-accent/40 bg-accent-soft font-medium text-accent"
                   : "border-line bg-surface-2/50 text-muted hover:text-ink",
@@ -188,7 +188,7 @@ export function SpendForm({ grants, timezone }: { grants: Grant[]; timezone: str
         disabled={pending || frictionSlider < 85}
         className="w-full"
       >
-        {pending ? <Loader2 className="size-4 animate-spin" /> : <MinusCircle className="size-4" />}
+        {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <MinusCircle className="size-4" aria-hidden="true" />}
         {frictionSlider < 85
           ? isVi
             ? "Kéo thanh trượt để mở khóa nút dùng"
@@ -197,6 +197,11 @@ export function SpendForm({ grants, timezone }: { grants: Grant[]; timezone: str
             ? `Dùng ${clampedMinutes} phút`
             : `Spend ${clampedMinutes} min`}
       </Button>
+      {state.error ? (
+        <p role="alert" className="text-[12px] leading-relaxed text-danger">
+          {state.error}
+        </p>
+      ) : null}
     </form>
   );
 }

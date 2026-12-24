@@ -3,6 +3,7 @@
 import { History, Scale, Ticket } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { handleTabListKeyDown } from "@/components/ui/tab-keys";
 import { cn } from "@/lib/utils";
 
 type WalletTabKey = "pass" | "goals" | "ledger";
@@ -50,10 +51,14 @@ export function WalletTabsShell({
           return (
             <button
               key={item.key}
+              id={`wallet-tab-${item.key}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={`wallet-panel-${item.key}`}
+              tabIndex={active ? 0 : -1}
               onClick={() => setTab(item.key)}
+              onKeyDown={handleTabListKeyDown}
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[12.5px] font-semibold transition-all",
                 active
@@ -68,7 +73,13 @@ export function WalletTabsShell({
         })}
       </div>
 
-      <div key={tab} className="fg-animate-panel mt-4 space-y-4">
+      <div
+        key={tab}
+        id={`wallet-panel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`wallet-tab-${tab}`}
+        className="fg-animate-panel mt-4 space-y-4"
+      >
         {tab === "pass" && passPanel}
         {tab === "goals" && goalsPanel}
         {tab === "ledger" && ledgerPanel}

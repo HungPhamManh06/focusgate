@@ -3,6 +3,7 @@
 import { Activity, BarChart3, Crown, Flame } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { handleTabListKeyDown } from "@/components/ui/tab-keys";
 import { cn } from "@/lib/utils";
 
 type StatsTabKey = "overview" | "rhythm" | "passport" | "health";
@@ -71,10 +72,14 @@ export function StatisticsTabsShell({
           return (
             <button
               key={item.key}
+              id={`statistics-tab-${item.key}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={`statistics-panel-${item.key}`}
+              tabIndex={active ? 0 : -1}
               onClick={() => setTab(item.key)}
+              onKeyDown={handleTabListKeyDown}
               className={cn(
                 "inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-150 active:scale-[0.98]",
                 active
@@ -89,7 +94,13 @@ export function StatisticsTabsShell({
         })}
       </div>
 
-      <div key={tab} className="fg-animate-panel mt-4 space-y-4">
+      <div
+        key={tab}
+        id={`statistics-panel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`statistics-tab-${tab}`}
+        className="fg-animate-panel mt-4 space-y-4"
+      >
         {tab === "overview" && overviewPanel}
         {tab === "rhythm" && rhythmPanel}
         {tab === "passport" && passportPanel}

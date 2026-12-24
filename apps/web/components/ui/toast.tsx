@@ -2,6 +2,7 @@
 
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useLocale } from "@/components/i18n/language-provider";
 import { cn } from "@/lib/utils";
 
 type ToastKind = "success" | "error" | "info";
@@ -38,6 +39,7 @@ function ToastCard({
   toast: ToastItem;
   onDismiss: (id: number) => void;
 }) {
+  const isVi = useLocale() === "vi";
   const [paused, setPaused] = useState(false);
   const remainingRef = useRef(toast.durationMs);
   const startedAtRef = useRef<number>(Date.now());
@@ -72,6 +74,7 @@ function ToastCard({
 
   return (
     <div
+      role={toast.kind === "error" ? "alert" : "status"}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocusCapture={() => setPaused(true)}
@@ -91,7 +94,7 @@ function ToastCard({
           toast.kind === "info" && "bg-accent-soft text-accent",
         )}
       >
-        <Icon className="size-3.5" strokeWidth={2.2} />
+        <Icon className="size-3.5" strokeWidth={2.2} aria-hidden="true" />
       </span>
       <p className="flex-1 text-[12.5px] font-medium leading-relaxed text-ink">{toast.message}</p>
       {toast.action ? (
@@ -109,10 +112,10 @@ function ToastCard({
       <button
         type="button"
         onClick={() => onDismiss(toast.id)}
-        aria-label="Dismiss notification"
-        className="text-muted transition-colors hover:text-ink"
+        aria-label={isVi ? "Đóng thông báo" : "Dismiss notification"}
+        className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink"
       >
-        <X className="size-3.5" />
+        <X className="size-3.5" aria-hidden="true" />
       </button>
 
       {/* Auto-dismiss countdown bar (pauses cleanly on hover/focus) */}
@@ -152,7 +155,6 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div
-        aria-live="polite"
         className="pointer-events-none fixed inset-x-4 bottom-24 z-[60] flex flex-col items-end gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6"
       >
         {toasts.map((toast) => (

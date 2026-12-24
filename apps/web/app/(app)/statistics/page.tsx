@@ -116,14 +116,18 @@ export default async function StatisticsPage({
       />
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-line/90 bg-surface p-1 shadow-xs sm:w-fit">
+        <div
+          role="group"
+          aria-label={isVi ? "Chọn khoảng thời gian" : "Choose reporting period"}
+          className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-line/90 bg-surface p-1 shadow-xs sm:w-fit"
+        >
           {periods.map((option) => (
             <Link
               key={option.value}
               href={`/statistics?period=${option.value}`}
-              aria-current={period === option.value ? "page" : undefined}
+              aria-current={period === option.value ? "true" : undefined}
               className={cn(
-                "inline-flex h-8 items-center rounded-xl px-3.5 text-[12px] font-semibold transition-all",
+                "inline-flex h-9 items-center rounded-xl px-3.5 text-[12px] font-semibold transition-all",
                 period === option.value
                   ? "bg-ink text-canvas shadow-xs"
                   : "text-muted hover:bg-surface-2 hover:text-ink",

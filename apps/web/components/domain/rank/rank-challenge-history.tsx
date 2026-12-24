@@ -64,9 +64,9 @@ export function RankChallengeHistory({
 
         {history.length > 0 ? (
           <div
-            role="tablist"
+            role="group"
             aria-label={isVi ? "Lọc lịch sử thử thách" : "Filter challenge history"}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface-2/70 p-0.5 text-[10.5px]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface-2/70 p-0.5 text-[11px]"
           >
             {(
               [
@@ -80,11 +80,10 @@ export function RankChallengeHistory({
                 <button
                   key={tab.key}
                   type="button"
-                  role="tab"
-                  aria-selected={active}
+                  aria-pressed={active}
                   onClick={() => setFilter(tab.key)}
                   className={cn(
-                    "rounded-full px-2.5 py-1 font-medium transition-colors tabular-nums",
+                    "min-h-8 rounded-full px-3 py-1.5 font-medium transition-colors tabular-nums",
                     active
                       ? "bg-surface text-ink shadow-xs"
                       : "text-muted hover:text-ink-soft",

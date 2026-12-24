@@ -68,21 +68,24 @@ export function DeadlineMiniCalendar({ items }: { items: DueItem[] }) {
           <button
             type="button"
             onClick={() => shiftMonth(-1)}
-            aria-label="Previous month"
-            className="flex size-7 items-center justify-center rounded-lg border border-line bg-surface-2 text-muted hover:text-ink"
+            aria-label={isVi ? "Tháng trước" : "Previous month"}
+            className="flex size-9 items-center justify-center rounded-lg border border-line bg-surface-2 text-muted hover:text-ink"
           >
-            <ChevronLeft className="size-3.5" />
+            <ChevronLeft className="size-3.5" aria-hidden="true" />
           </button>
-          <span className="min-w-[110px] text-center text-[12px] font-medium capitalize text-ink">
+          <span
+            aria-live="polite"
+            className="min-w-[110px] text-center text-[12px] font-medium capitalize text-ink"
+          >
             {monthLabel}
           </span>
           <button
             type="button"
             onClick={() => shiftMonth(1)}
-            aria-label="Next month"
-            className="flex size-7 items-center justify-center rounded-lg border border-line bg-surface-2 text-muted hover:text-ink"
+            aria-label={isVi ? "Tháng sau" : "Next month"}
+            className="flex size-9 items-center justify-center rounded-lg border border-line bg-surface-2 text-muted hover:text-ink"
           >
-            <ChevronRight className="size-3.5" />
+            <ChevronRight className="size-3.5" aria-hidden="true" />
           </button>
         </div>
       </CardHeader>

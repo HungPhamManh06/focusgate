@@ -152,9 +152,9 @@ export function ConfirmDialog({
             onClick={onClose}
             disabled={pending}
             aria-label={isVi ? "Đóng hộp thoại" : "Close dialog"}
-            className="flex size-8 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink disabled:opacity-50"
           >
-            <X className="size-4" />
+            <X className="size-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -181,7 +181,7 @@ export function ConfirmDialog({
             disabled={pending}
             autoFocus={!children}
           >
-            {pending ? <Loader2 className="size-4 animate-spin" /> : null}
+            {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
             {resolvedConfirmLabel}
           </Button>
         </div>

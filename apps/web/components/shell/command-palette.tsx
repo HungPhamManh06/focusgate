@@ -101,6 +101,8 @@ export function CommandPalette() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [recentCmds, setRecentCmds] = useState<string[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
 
   const pushRecent = useCallback((label: string) => {
     setRecentCmds((prev) => {
@@ -145,12 +147,37 @@ export function CommandPalette() {
 
   useEffect(() => {
     if (open) {
+      restoreFocusRef.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setActiveIndex(0);
-      window.setTimeout(() => inputRef.current?.focus(), 20);
-    } else {
-      setQuery("");
+      const focusTimer = window.setTimeout(() => inputRef.current?.focus(), 20);
+      return () => window.clearTimeout(focusTimer);
     }
+    setQuery("");
+    const previous = restoreFocusRef.current;
+    if (previous?.isConnected) previous.focus();
+    return undefined;
   }, [open]);
+
+  function handleDialogKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab" || !dialogRef.current) return;
+    const focusable = Array.from(
+      dialogRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ).filter((node) => node.offsetParent !== null);
+    if (focusable.length === 0) return;
+    const first = focusable[0]!;
+    const last = focusable[focusable.length - 1]!;
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !dialogRef.current.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !dialogRef.current.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 
   const toggleSfx = useCallback(() => {
     setSfxEnabled((prev) => {
@@ -543,9 +570,12 @@ export function CommandPalette() {
               onClick={() => setOpen(false)}
             >
               <div
+                ref={dialogRef}
+                id="command-palette-dialog"
                 role="dialog"
                 aria-modal="true"
                 aria-label={isVi ? "Bảng lệnh nhanh FocusGate" : "FocusGate command palette"}
+                onKeyDown={handleDialogKeyDown}
                 className="fg-animate-in w-full max-w-lg overflow-hidden rounded-2xl border border-line/90 bg-surface/95 shadow-2xl ring-1 ring-white/15 backdrop-blur-2xl"
                 onClick={(e) => e.stopPropagation()}
               >
@@ -564,9 +594,10 @@ export function CommandPalette() {
               }}
               className="flex items-center gap-2.5 border-b border-line px-4 py-3"
             >
-              <Search className="size-4 shrink-0 text-muted" />
+              <Search className="size-4 shrink-0 text-muted" aria-hidden="true" />
               <input
                 ref={inputRef}
+                aria-label={isVi ? "Tìm lệnh hoặc trang" : "Search commands or pages"}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyNavigation}
@@ -580,10 +611,10 @@ export function CommandPalette() {
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="rounded-md p-1 text-muted hover:bg-surface-2 hover:text-ink"
-                aria-label={isVi ? "Đóng" : "Close"}
+                className="flex size-10 shrink-0 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                aria-label={isVi ? "Đóng bảng lệnh" : "Close command palette"}
               >
-                <X className="size-4" />
+                <X className="size-4" aria-hidden="true" />
               </button>
             </form>
 

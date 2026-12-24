@@ -3,6 +3,7 @@
 import { CalendarClock, CalendarRange, Layers, Wand2 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { handleTabListKeyDown } from "@/components/ui/tab-keys";
 import { cn } from "@/lib/utils";
 
 type PlannerTabKey = "upcoming" | "timeline" | "templates" | "tools";
@@ -72,18 +73,22 @@ export function PlannerTabsShell({
             return (
               <button
                 key={item.key}
+                id={`planner-tab-${item.key}`}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls={`planner-panel-${item.key}`}
+                tabIndex={active ? 0 : -1}
                 onClick={() => setTab(item.key)}
+                onKeyDown={handleTabListKeyDown}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-150 active:scale-[0.98]",
+                  "inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-150 active:scale-[0.98]",
                   active
                     ? "bg-ink text-canvas shadow-xs"
                     : "text-muted hover:bg-surface-2 hover:text-ink",
                 )}
               >
-                <Icon className="size-3.5" />
+                <Icon className="size-3.5" aria-hidden="true" />
                 {item.label}
               </button>
             );
@@ -91,7 +96,13 @@ export function PlannerTabsShell({
         </div>
       </div>
 
-      <div key={tab} className="fg-animate-panel">
+      <div
+        key={tab}
+        id={`planner-panel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`planner-tab-${tab}`}
+        className="fg-animate-panel"
+      >
         {tab === "upcoming" && upcomingPanel}
         {tab === "timeline" && timelinePanel}
         {tab === "templates" && templatesPanel}

@@ -91,7 +91,7 @@ fun GuardOffSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(
-                text = if (isVi) "🛡️ Cổng đang giữ ${state.pendingMustDoCount} việc" else "🛡️ The gate is holding ${state.pendingMustDoCount} task(s)",
+                text = if (isVi) "Cổng đang giữ ${state.pendingMustDoCount} việc" else "The gate is holding ${state.pendingMustDoCount} task(s)",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )

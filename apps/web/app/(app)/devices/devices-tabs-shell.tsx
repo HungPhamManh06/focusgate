@@ -3,6 +3,7 @@
 import { Activity, Laptop, ShieldAlert } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { handleTabListKeyDown } from "@/components/ui/tab-keys";
 import { cn } from "@/lib/utils";
 
 type DevicesTabKey = "devices" | "rules" | "activity";
@@ -59,10 +60,14 @@ export function DevicesTabsShell({
           return (
             <button
               key={item.key}
+              id={`devices-tab-${item.key}`}
               type="button"
               role="tab"
               aria-selected={active}
+              aria-controls={`devices-panel-${item.key}`}
+              tabIndex={active ? 0 : -1}
               onClick={() => setTab(item.key)}
+              onKeyDown={handleTabListKeyDown}
               className={cn(
                 "inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[12.5px] font-semibold transition-all",
                 active
@@ -87,7 +92,13 @@ export function DevicesTabsShell({
         })}
       </div>
 
-      <div key={tab} className="fg-animate-panel mt-4 space-y-4">
+      <div
+        key={tab}
+        id={`devices-panel-${tab}`}
+        role="tabpanel"
+        aria-labelledby={`devices-tab-${tab}`}
+        className="fg-animate-panel mt-4 space-y-4"
+      >
         {tab === "devices" && devicesPanel}
         {tab === "rules" && rulesPanel}
         {tab === "activity" && activityPanel}
