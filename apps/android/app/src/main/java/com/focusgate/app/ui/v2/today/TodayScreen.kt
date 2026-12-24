@@ -49,6 +49,8 @@ import com.focusgate.app.ui.v2.FgSheet
 import com.focusgate.app.ui.v2.LocalFgHost
 import com.focusgate.app.ui.v2.design.FgBadge
 import com.focusgate.app.ui.v2.design.FgCard
+import com.focusgate.app.ui.v2.design.FgDisclosure
+import androidx.compose.material3.LinearProgressIndicator
 import com.focusgate.app.ui.v2.design.FgDivider
 import com.focusgate.app.ui.v2.design.FgErrorState
 import com.focusgate.app.ui.v2.design.FgHeroCard
@@ -251,9 +253,22 @@ fun TodayScreen(
                                 text = nextTask?.title ?: if (isVi) "Tập trung tự do" else "Free focus",
                                 style = MaterialTheme.typography.titleLarge,
                                 color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 2,
+                                maxLines = 4,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (totalCount > 0) {
+                                LinearProgressIndicator(
+                                    progress = { completedCount.toFloat() / totalCount },
+                                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                                )
+                                Text(
+                                    text = if (isVi) "$completedCount/$totalCount việc đã xong" else "$completedCount/$totalCount tasks done",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             if (nextTask != null) {
                                 Text(
                                     text = kindLabel(nextTask.kind, isVi) +
@@ -284,9 +299,9 @@ fun TodayScreen(
                         )
 
                         else -> {
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 FgPrimaryButton(
-                                    text = if (isVi) "Bắt đầu 25 phút" else "Start 25 min",
+                                    text = if (isVi) "Bắt đầu tập trung · 25 phút" else "Start focus · 25 min",
                                     onClick = {
                                         host.requestFocus(
                                             minutes = 25,
@@ -295,16 +310,17 @@ fun TodayScreen(
                                         )
                                         nav.selectTab(AppTab.FOCUS)
                                     },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                                FgSecondaryButton(
-                                    text = if (isVi) "Thêm việc" else "Add task",
+                                TextButton(
                                     onClick = {
                                         nav.selectTab(AppTab.PLAN)
                                         host.requestNewTask()
                                     },
-                                    modifier = Modifier.weight(1f),
-                                )
+                                    modifier = Modifier.align(Alignment.CenterHorizontally),
+                                ) {
+                                    Text(if (isVi) "Thêm việc" else "Add task")
+                                }
                             }
                             if (openTasks.isNotEmpty() && plan.status != "active") {
                                 FgNotice(
@@ -329,33 +345,6 @@ fun TodayScreen(
             }
             if (infoMessage != null) {
                 FgNotice(text = infoMessage ?: "", tone = com.focusgate.app.ui.v2.design.FgNoticeTone.INFO)
-            }
-
-            // Quick stats row (real local values only).
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                FgCard(modifier = Modifier.weight(1f), contentPadding = 14.dp) {
-                    FgStat(
-                        value = "$completedCount/$totalCount",
-                        label = if (isVi) "Việc hôm nay" else "Tasks today",
-                    )
-                }
-                FgCard(modifier = Modifier.weight(1f), contentPadding = 14.dp) {
-                    FgStat(
-                        value = "${AgentPreferences.getEarnedMinutesBalance(context)}′",
-                        label = if (isVi) "Phút được mở" else "Unlock minutes",
-                        accent = MaterialTheme.colorScheme.secondary,
-                    )
-                }
-                FgCard(modifier = Modifier.weight(1f), contentPadding = 14.dp) {
-                    FgStat(
-                        value = "${AgentPreferences.getSanctuaryCoins(context)}",
-                        label = if (isVi) "Xu" else "Coins",
-                        accent = MaterialTheme.colorScheme.tertiary,
-                    )
-                }
             }
 
             // Today's plan checklist.
@@ -412,6 +401,36 @@ fun TodayScreen(
                 }
             }
 
+            FgDisclosure(title = if (isVi) "Thống kê nhanh" else "Quick stats", isVi = isVi) {
+            // Quick stats row (real local values only).
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                FgCard(modifier = Modifier.weight(1f), contentPadding = 14.dp) {
+                    FgStat(
+                        value = "$completedCount/$totalCount",
+                        label = if (isVi) "Việc hôm nay" else "Tasks today",
+                    )
+                }
+                FgCard(modifier = Modifier.weight(1f), contentPadding = 14.dp) {
+                    FgStat(
+                        value = "${AgentPreferences.getEarnedMinutesBalance(context)}′",
+                        label = if (isVi) "Phút được mở" else "Unlock minutes",
+                        accent = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+                FgCard(modifier = Modifier.weight(1f), contentPadding = 14.dp) {
+                    FgStat(
+                        value = "${AgentPreferences.getSanctuaryCoins(context)}",
+                        label = if (isVi) "Xu" else "Coins",
+                        accent = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+            }
+
+            }
+
             // Open tasks not yet in today's plan.
             val openNotPlanned = snapshot?.openTasks.orEmpty()
             if (openNotPlanned.isNotEmpty()) {
@@ -461,8 +480,8 @@ fun TodayScreen(
                 }
             }
 
+            FgDisclosure(title = if (isVi) "Thao tác nhanh" else "Quick actions", isVi = isVi) {
             // Quick actions: every global tool one tap from Today.
-            FgSectionHeader(title = if (isVi) "Thao tác nhanh" else "Quick actions")
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -508,6 +527,8 @@ fun TodayScreen(
                     modifier = Modifier.weight(1f),
                     onClick = { nav.push(AppRoute.RANK) },
                 )
+            }
+
             }
 
             // Private evening reflection.

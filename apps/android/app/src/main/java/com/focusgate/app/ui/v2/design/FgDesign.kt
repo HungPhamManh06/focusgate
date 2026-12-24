@@ -26,8 +26,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.setValue
 import com.focusgate.app.ui.v2.design.FgScreenContent
 import com.focusgate.app.ui.v2.FgSheet
 import com.focusgate.app.ui.v2.data.AgentMobileApi
@@ -474,3 +478,33 @@ fun FgNotice(
 }
 
 enum class FgNoticeTone { INFO, WARN, ERROR }
+
+/** Keeps secondary tools available without competing with the next action. */
+@Composable
+fun FgDisclosure(
+    title: String,
+    isVi: Boolean,
+    content: @Composable () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        TextButton(
+            onClick = { expanded = !expanded },
+            modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
+                stateDescription = if (expanded) {
+                    if (isVi) "Đã mở rộng" else "Expanded"
+                } else {
+                    if (isVi) "Đã thu gọn" else "Collapsed"
+                }
+            },
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(title, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(if (expanded) "−" else "+", style = MaterialTheme.typography.titleLarge)
+            }
+        }
+        if (expanded) {
+            Column(verticalArrangement = Arrangement.spacedBy(FgSpace.md)) { content() }
+        }
+    }
+}

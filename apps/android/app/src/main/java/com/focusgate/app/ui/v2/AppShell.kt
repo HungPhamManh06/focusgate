@@ -307,33 +307,7 @@ private fun FgShellBottomBar(
                     selected = selected,
                     onClick = { nav.selectTab(tab) },
                     icon = {
-                        if (tab == AppTab.FOCUS) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .background(
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        },
-                                        shape = RoundedCornerShape(14.dp),
-                                    ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = null,
-                                    tint = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    },
-                                )
-                            }
-                        } else {
-                            Icon(imageVector = tab.icon, contentDescription = null)
-                        }
+                        Icon(imageVector = tab.icon, contentDescription = null)
                     },
                     label = {
                         Text(
@@ -347,11 +321,7 @@ private fun FgShellBottomBar(
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = MaterialTheme.colorScheme.primary,
                         selectedTextColor = MaterialTheme.colorScheme.primary,
-                        indicatorColor = if (tab == AppTab.FOCUS) {
-                            Color.Transparent
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer
-                        },
+                        indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                         unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                         unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),

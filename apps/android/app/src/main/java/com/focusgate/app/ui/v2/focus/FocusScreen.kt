@@ -45,6 +45,9 @@ import com.focusgate.app.ui.v2.FgSheet
 import com.focusgate.app.ui.v2.LocalFgHost
 import com.focusgate.app.ui.v2.design.FgBadge
 import com.focusgate.app.ui.v2.design.FgCard
+import com.focusgate.app.ui.v2.design.FgDisclosure
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.text.input.KeyboardType
 import com.focusgate.app.ui.v2.design.FgDivider
 import com.focusgate.app.ui.v2.design.FgErrorState
 import com.focusgate.app.ui.v2.design.FgHeroCard
@@ -94,6 +97,7 @@ fun FocusScreen(
     var elapsedSec by rememberSaveable { mutableStateOf(0) }
     var plannedMinutes by rememberSaveable { mutableStateOf(25) }
     var sessionMode by rememberSaveable { mutableStateOf("pomodoro_25_5") }
+    var customMinutes by rememberSaveable { mutableStateOf("25") }
     var taskId by rememberSaveable { mutableStateOf<String?>(null) }
     var sessionTitle by rememberSaveable { mutableStateOf("") }
     var isPaused by rememberSaveable { mutableStateOf(false) }
@@ -136,7 +140,8 @@ fun FocusScreen(
     val secondsRem = remainingSec.coerceAtLeast(0) % 60
 
     // Start timer from consumeFocusStart
-    LaunchedEffect(host.consumeFocusStart()?.minutes ?: plannedMinutes) {
+    val pendingStart = host.pendingFocusStart
+    LaunchedEffect(pendingStart?.nonce) {
         val pending = host.consumeFocusStart()
         if (pending != null && pending.minutes > 0) {
             plannedMinutes = pending.minutes
@@ -211,16 +216,33 @@ fun FocusScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "$minutesRem:$secondsRem%02d",
+                            text = "%02d:%02d".format(Locale.US, minutesRem, secondsRem),
                             style = MaterialTheme.typography.displayLarge,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
                         )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        if (sessionTitle.isNotBlank()) {
+                            Text(
+                                text = sessionTitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { (elapsedSec.toFloat() / totalSec.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             FgPrimaryButton(
-                                text = if (isVi) "Tạm dừng" else "Pause",
-                                onClick = { isPaused = true },
+                                text = if (isPaused) {
+                                    if (isVi) "Tiếp tục" else "Resume"
+                                } else {
+                                    if (isVi) "Tạm dừng" else "Pause"
+                                },
+                                onClick = { isPaused = !isPaused },
                                 modifier = Modifier.weight(1f),
                             )
                             FgSecondaryButton(
@@ -232,65 +254,71 @@ fun FocusScreen(
                     }
                 }
             } else {
-                // Start card
-                FgHeroCard(contentPadding = 24.dp) {
-                    Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                // Choose a duration before starting. Two columns keep labels readable on phones.
+                FgHeroCard(contentPadding = 20.dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = if (isVi) "Bắt đầu phiên tập trung" else "Start Focus Session",
-                            style = MaterialTheme.typography.titleLarge,
+                            text = if (isVi) "Bắt đầu phiên tập trung" else "Start a focus session",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (isVi) "Chọn thời lượng phù hợp với bạn." else "Choose a duration that suits you.",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            modeValues.forEachIndexed { idx, mode ->
-                                val selected = sessionMode == mode
-                                FgPill(
-                                    text = modeLabels[idx],
-                                    selected = selected,
-                                    onClick = {
-                                        sessionMode = mode
-                                        // map mode to planned minutes
-                                        plannedMinutes = when (mode) {
-                                            "quick_15" -> 15
-                                            "pomodoro_25_5" -> 25
-                                            "deep_50_10" -> 50
-                                            "custom" -> 25 // default, user can edit
-                                            else -> 25
-                                        }
-                                        elapsedSec = 0
-                                        activeSession = true
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
+                        modeValues.chunked(2).forEachIndexed { rowIndex, modes ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                modes.forEachIndexed { columnIndex, mode ->
+                                    val index = rowIndex * 2 + columnIndex
+                                    FgPill(
+                                        text = modeLabels[index],
+                                        selected = sessionMode == mode,
+                                        onClick = { sessionMode = mode },
+                                        modifier = Modifier.weight(1f).height(48.dp),
+                                    )
+                                }
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
+                        if (sessionMode == "custom") {
+                            OutlinedTextField(
+                                value = customMinutes,
+                                onValueChange = { value -> customMinutes = value.filter(Char::isDigit).take(3) },
+                                label = { Text(if (isVi) "Số phút" else "Minutes") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        val customValid = sessionMode != "custom" || (customMinutes.toIntOrNull() ?: 0) in 1..180
                         FgPrimaryButton(
-                            text = if (isVi) "Tự do 25p" else "Free 25m",
+                            text = if (isVi) "Bắt đầu tập trung" else "Start focus",
+                            enabled = customValid,
                             onClick = {
-                                plannedMinutes = 25
+                                plannedMinutes = when (sessionMode) {
+                                    "quick_15" -> 15
+                                    "deep_50_10" -> 50
+                                    "custom" -> customMinutes.toIntOrNull() ?: 25
+                                    else -> 25
+                                }
                                 taskId = null
                                 sessionTitle = if (isVi) "Tập trung tự do" else "Free focus"
-                                activeSession = true
                                 elapsedSec = 0
+                                isPaused = false
+                                activeSession = true
                             },
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        if (taskId != null) {
-                                val displayTaskId = taskId?.take(20) ?: ""
-                                FgNotice(
-                                    text = if (isVi) "Việc: $displayTaskId" else "Task: $displayTaskId",
-                                    tone = com.focusgate.app.ui.v2.design.FgNoticeTone.INFO,
-                                )
-                            }
                     }
                 }
             }
 
+            FgDisclosure(title = if (isVi) "Công cụ tập trung" else "Focus tools", isVi = isVi) {
             // --- Quick actions row ---
-            FgSectionHeader(
-                title = if (isVi) "Thao tác nhanh" else "Quick actions",
-            )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // AI Coach
                 FgCard(modifier = Modifier.weight(1f), onClick = { host.sheet = FgSheet.AI }) {
@@ -313,6 +341,8 @@ fun FocusScreen(
                         Text(text = if (isVi) "Tâm trạng" else "Mood reset", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                     }
                 }
+            }
+
             }
 
             // --- Energy check-in ---
@@ -404,7 +434,7 @@ fun FocusScreen(
                 FgHeroCard(contentPadding = 16.dp) {
                     Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(text = if (isVi) "Thời gian nghỉ" else "Break time", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
-                        Text(text = "$brMin:$brSec%02d", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        Text(text = "%02d:%02d".format(Locale.US, brMin, brSec), style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.SpaceBetween) {
                             FgPrimaryButton(text = if (isVi) "Tiếp tục" else "Resume", onClick = { showBreakTimer = false; breakSecLeft = 0 }, modifier = Modifier.weight(1f))
