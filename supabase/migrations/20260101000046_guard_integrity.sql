@@ -191,6 +191,7 @@ alter table public.coin_ledger
         'chill_reset',
         'reward_redeem',
         'reward_refund',
+        'admin_topup',
         'guard_shield_bonus'
     ));
 
@@ -222,7 +223,7 @@ begin
         'local_wallet_migration', 'focus_session', 'plan_complete',
         'health_goal', 'distraction_resist', 'micro_step', 'boss_defeat',
         'flash_bounty', 'checkin_bonus', 'chill_reset',
-        'reward_redeem', 'reward_refund', 'guard_shield_bonus'
+        'reward_redeem', 'reward_refund', 'admin_topup', 'guard_shield_bonus'
     ) then
         raise exception 'invalid_reason' using errcode = '22023';
     end if;
