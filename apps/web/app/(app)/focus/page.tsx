@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MobileDisclosure } from "@/components/ui/mobile-disclosure";
 import { RetryButton } from "@/components/ui/retry-button";
 import { buildLoadDiagnosticEntry, createDiagnosticReference, getSafeErrorMessage, isAuthenticationError } from "@/lib/domain/load-error";
 import {
@@ -201,6 +202,8 @@ export default async function FocusPage({
     <div className="mx-auto w-full max-w-[1280px] px-5 py-8 sm:px-8 sm:py-10">
       <SessionDebriefModal />
       <PageHeader
+        compactMobile
+        mobileTitle={active ? (isVi ? "Phiên đang chạy" : "Active session") : (isVi ? "Tập trung" : "Focus")}
         eyebrow={isVi ? "Chế độ tập trung" : "Focus mode"}
         title={
           active
@@ -230,7 +233,7 @@ export default async function FocusPage({
       />
 
       {active ? (
-        <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-xl border border-line bg-surface px-4 py-2.5 text-[12px] text-muted">
+        <div className="mt-6 hidden flex-wrap items-center gap-x-5 gap-y-1.5 rounded-xl border border-line bg-surface px-4 py-2.5 text-[12px] text-muted lg:flex">
           <span>
             {isVi ? "Tập trung hôm nay:" : "Focus today:"}{" "}
             <strong className="font-medium text-ink">{formatFocusDuration(summary.seconds)}</strong>
@@ -248,7 +251,7 @@ export default async function FocusPage({
         </div>
       ) : (
         <>
-          <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl border border-line bg-surface p-2 sm:hidden">
+          <div className="mt-5 hidden grid-cols-3 gap-2 rounded-2xl border border-line bg-surface p-2 sm:hidden">
             <div className="rounded-xl px-2.5 py-2">
               <p className="text-[11px] font-medium text-muted">{isVi ? "Hôm nay" : "Today"}</p>
               <p className="mt-0.5 text-[15px] font-bold text-ink tabular-nums">{formatFocusDuration(summary.seconds)}</p>
@@ -269,7 +272,7 @@ export default async function FocusPage({
             </div>
           </div>
 
-          <section className="mt-6 hidden gap-3 sm:grid sm:grid-cols-3">
+          <section className="mt-6 hidden gap-3 lg:grid lg:grid-cols-3">
             <StatCard
               label={isVi ? "Tập trung hôm nay" : "Focus today"}
               value={formatFocusDuration(summary.seconds)}
@@ -323,10 +326,15 @@ export default async function FocusPage({
         </>
       )}
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="space-y-4">
+      <div className="mt-4 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <div className="contents">
           {rankChallenges ? (
-            <FocusStakesCard challenges={rankChallenges} isVi={isVi} />
+            <div className="order-3 lg:order-none">
+            <MobileDisclosure title={isVi ? "Thử thách Rank" : "Rank challenges"}>
+              <FocusStakesCard challenges={rankChallenges} isVi={isVi} />
+            </MobileDisclosure>
+            </div>
           ) : null}
           {plan && (plan.status === "draft" || plan.status === "confirmed") ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-warning/25 bg-warning-soft px-4 py-3 text-[12px]">
@@ -418,6 +426,8 @@ export default async function FocusPage({
             </div>
           ) : null}
 
+          </div>
+          <div className="order-1 min-w-0 space-y-4 lg:order-none">
           {active ? (
             <FocusTimer
               session={active}
@@ -429,8 +439,13 @@ export default async function FocusPage({
               }))}
             />
           ) : (
-            <>
-              <FocusIntentionCard />
+            <div className="flex flex-col gap-4">
+              <div className="order-2 lg:order-none">
+                <MobileDisclosure title={isVi ? "Ý định trước phiên" : "Session intention"}>
+                  <FocusIntentionCard />
+                </MobileDisclosure>
+              </div>
+              <div className="order-1 lg:order-none">
               <FocusStarter
                 candidates={candidates}
                 minValidMinutes={workspace.settings.minValidFocusMinutes}
@@ -453,8 +468,10 @@ export default async function FocusPage({
                   isValid: entry.isValid,
                 }))}
               />
-            </>
+              </div>
+            </div>
           )}
+          </div>
 
           {sessions.length > 0 ? (
             <SessionHistoryTimeline
@@ -470,6 +487,7 @@ export default async function FocusPage({
           ) : null}
         </div>
 
+        <MobileDisclosure title={isVi ? "Công cụ và hàng đợi" : "Focus tools and queue"}>
         <FocusAsideTabs
           notesCount={focusNotes.length}
           gatePanel={
@@ -619,6 +637,7 @@ export default async function FocusPage({
           }
           notesPanel={<SessionNotesCard items={focusNotes} />}
         />
+        </MobileDisclosure>
       </div>
 
       <section className="mt-6">

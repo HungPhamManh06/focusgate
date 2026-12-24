@@ -22,6 +22,12 @@ function translateNextMoveBadge(label: string, isVi: boolean): string {
 
 function translateNextMoveReason(reason: string, isVi: boolean): string {
   if (!isVi) return reason;
+  const remainingFocus = reason.match(
+    /^Suggested because this is your highest-priority unfinished commitment \((.+) focus remaining\)\.$/,
+  );
+  if (remainingFocus) {
+    return `Gợi ý vì đây là cam kết chưa hoàn thành có mức ưu tiên cao nhất. Còn ${remainingFocus[1]} tập trung.`;
+  }
   const map: Record<string, string> = {
     "Suggested because this is your highest-priority unfinished commitment.":
       "Gợi ý vì đây là cam kết chưa hoàn thành có mức ưu tiên cao nhất hôm nay.",

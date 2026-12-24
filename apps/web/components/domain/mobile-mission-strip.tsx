@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Play, Timer } from "lucide-react";
+import { CheckCircle2, Play } from "lucide-react";
 import { useTransition } from "react";
 import { startFocusAction } from "@/lib/actions/focus";
 import { formatMinutes } from "@/lib/data/format";
@@ -27,6 +27,7 @@ export function MobileMissionStrip({
   minValidMinutes,
   locale = "en",
   canStartNewSession,
+  activeSession = false,
 }: {
   plan: Plan | null;
   suggestion: NextMoveCandidateResult | null;
@@ -34,6 +35,7 @@ export function MobileMissionStrip({
   minValidMinutes: number;
   locale?: "en" | "vi";
   canStartNewSession: boolean;
+  activeSession?: boolean;
 }) {
   const isVi = locale === "vi";
   const router = useRouter();
@@ -103,9 +105,11 @@ export function MobileMissionStrip({
   return (
     <section
       aria-label={isVi ? "Nhiệm vụ nhanh trên di động" : "Mobile mission strip"}
-      className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line/90 bg-surface/95 px-3.5 py-3 shadow-xs lg:hidden"
+      className="mt-4 rounded-2xl border border-accent/30 bg-surface px-4 py-4 shadow-card lg:hidden"
     >
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
+        <p className="mb-1 text-[13px] font-semibold text-accent">{isVi ? "Việc tiếp theo" : "Next task"}</p>
+        <h2 className="mb-2 break-words text-[20px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">{nextLabel}</h2>
         <div className="flex items-center gap-2">
           <span
             className={cn(
@@ -127,13 +131,6 @@ export function MobileMissionStrip({
           </span>
           <p className="text-[11.5px] font-semibold text-ink-soft">{countLabel}</p>
         </div>
-        <p
-          className="mt-1.5 flex items-center gap-1.5 truncate text-[13px] font-medium text-ink"
-          title={nextLabel}
-        >
-          <Timer className="size-3.5 shrink-0 text-accent" aria-hidden />
-          <span className="truncate">{nextLabel}</span>
-        </p>
         {suggestion && suggestion.focusRequired > 0 && suggestion.inTodayPlan ? (
           <p className="mt-0.5 text-[11px] text-muted tabular-nums">
             {isVi
@@ -143,7 +140,8 @@ export function MobileMissionStrip({
         ) : null}
       </div>
 
-      {canStartNewSession && nextMoveAvailable ? (
+      <div className="mt-4">
+      {canStartNewSession && nextMoveAvailable && summary.nextTaskId ? (
         <button
           type="button"
           onClick={handleStart}
@@ -159,7 +157,7 @@ export function MobileMissionStrip({
           }
           className={cn(
             buttonVariants({ variant: "accent", size: "md" }),
-            "min-h-10 shrink-0 px-4 text-[12.5px]",
+            "min-h-12 w-full px-4 text-base",
           )}
         >
           <Play className="size-3.5 fill-current" aria-hidden />
@@ -168,27 +166,30 @@ export function MobileMissionStrip({
               ? "Đang bắt đầu…"
               : "Starting…"
             : isVi
-              ? `Bắt đầu ${blockMinutes}p`
-              : `Start ${blockMinutes}m`}
+              ? "Bắt đầu tập trung"
+              : "Start focus"}
         </button>
       ) : (
         <Link
-          href="/focus"
+          href={activeSession || !nextMoveAvailable ? "/focus" : "/tasks"}
           className={cn(
             buttonVariants({ variant: "accent", size: "md" }),
-            "min-h-10 shrink-0 px-4 text-[12.5px]",
+            "min-h-12 w-full px-4 text-base",
           )}
         >
           <Play className="size-3.5 fill-current" aria-hidden />
-          {canStartNewSession
+          {activeSession
+            ? isVi ? "Quay lại phiên tập trung" : "Return to focus"
+            : !nextMoveAvailable
             ? isVi
               ? "Mở Focus"
               : "Open Focus"
             : isVi
-              ? "Mở phiên đang chạy"
-              : "Open active focus"}
+              ? "Mở danh sách việc"
+              : "Open tasks"}
         </Link>
       )}
+      </div>
     </section>
   );
 }

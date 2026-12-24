@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Laptop, Settings, X } from "lucide-react";
+import { Laptop, Settings, Sparkles, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { DialogShell } from "@/components/ui/dialog-shell";
 import {
@@ -46,9 +46,9 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
     <>
       <nav
         aria-label={isVi ? "Điều hướng chính" : "Primary"}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[calc(env(safe-area-inset-bottom)+10px)] lg:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[calc(env(safe-area-inset-bottom)+4px)] lg:hidden"
       >
-        <div className="pointer-events-auto mx-auto max-w-md overflow-hidden rounded-[28px] border border-line/90 bg-surface/88 shadow-[0_12px_36px_rgba(0,0,0,0.32)] ring-1 ring-inset ring-white/15 backdrop-blur-2xl">
+        <div className="pointer-events-auto mx-auto max-w-md overflow-hidden rounded-2xl border border-line bg-surface shadow-lift backdrop-blur-lg">
           <ul className="grid grid-cols-5 items-stretch px-1 py-1">
             {mobilePrimaryNavItems.map((item) => {
               const active = isNavActive(item, pathname);
@@ -58,7 +58,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative flex min-h-[56px] min-w-0 flex-col items-center justify-center gap-1 rounded-[22px] px-0.5 py-1.5 text-[12px] font-medium leading-none transition-all active:scale-95",
+                      "relative flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[12px] font-medium leading-none transition-colors motion-reduce:transition-none",
                       "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                       active
                         ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/35"
@@ -92,7 +92,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                 aria-haspopup="dialog"
                 aria-expanded={moreOpen}
                 className={cn(
-                  "flex min-h-[56px] w-full min-w-0 flex-col items-center justify-center gap-1 rounded-[22px] px-0.5 py-1.5 text-[12px] font-medium leading-none transition-all active:scale-95",
+                  "flex min-h-[48px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[12px] font-medium leading-none transition-colors motion-reduce:transition-none",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                   moreIsActive
                     ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/35"
@@ -146,6 +146,14 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
 
         <div className="flex-1 overflow-y-auto px-4 py-3">
           <ul className="grid grid-cols-2 gap-1.5">
+            <li>
+              <button type="button" onClick={() => {
+                setMoreOpen(false);
+                window.dispatchEvent(new CustomEvent("focusgate:open-ai"));
+              }} className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-ink-soft hover:bg-surface-2">
+                <Sparkles className="size-4 shrink-0 text-accent" aria-hidden /> GateBuddy AI
+              </button>
+            </li>
             {mobileSecondaryNavItems.map((item) => {
               const active = isNavActive(item, pathname);
               return (

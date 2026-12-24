@@ -20,6 +20,7 @@ import { trackFocusSessionEvent } from "@/lib/domain/focus-session-analytics";
 import { trackMoodRecoveryEvent } from "@/lib/domain/mood-recovery-analytics";
 import { validatePlannedDurationAgainstMinValid } from "@/lib/validation";
 import { useLocale } from "@/components/i18n/language-provider";
+import { MobileDisclosure } from "@/components/ui/mobile-disclosure";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
@@ -321,7 +322,10 @@ export function FocusStarter({
   }
 
   return (
-    <>
+    <div className="flex flex-col gap-4">
+      <div className="order-2 space-y-3 lg:order-none">
+      {(!recoveryDismissed && recovery.mechanism !== "none") || (!dismissed && recommendation.durationMinutes > 0) ? (
+        <MobileDisclosure title={isVi ? "Gợi ý phiên tập trung" : "Focus suggestions"}>
       {!recoveryDismissed && recovery.mechanism !== "none" ? (
         <div className="surface-card mb-4 border border-accent/20">
           <div className="px-5 py-4 sm:px-7">
@@ -418,20 +422,23 @@ export function FocusStarter({
           </div>
         </div>
       ) : null}
-      <div className="surface-card">
+        </MobileDisclosure>
+      ) : null}
+      </div>
+      <div className="surface-card order-1 lg:order-none">
       <div className="border-b border-line px-5 py-5 sm:px-7">
         <p className="label-xs text-muted">{isVi ? "Phiên mới" : "New session"}</p>
         <h2 className="mt-2 font-display text-[28px] leading-none tracking-[-0.01em]">
           {isVi ? "Bắt đầu phiên tập trung." : "Start a focus block."}
         </h2>
-        <p className="mt-2 text-[12px] leading-relaxed text-muted">
+        <p className="mt-2 text-[12px] leading-relaxed text-muted max-lg:hidden">
           {isVi
             ? `Chọn một nhiệm vụ và giữ đúng cam kết. Thời gian hợp lệ được tính theo đồng hồ máy chủ và áp dụng ngưỡng tối thiểu ${formatMinutes(starterConfig.minValidMinutes)} khi bắt đầu.`
             : `Pick one task. Keep the block honest. Valid focus is computed from the server clock and locks your current ${formatMinutes(starterConfig.minValidMinutes)} minimum threshold when started.`}
         </p>
       </div>
 
-      <div className="space-y-6 px-5 py-6 sm:px-7">
+      <div className="space-y-4 px-4 py-4 sm:space-y-6 sm:px-7 sm:py-6">
         <div>
           <label htmlFor="focus-task" className="mb-1.5 block text-[12px] font-medium text-ink-soft">
             {isVi ? "Bạn đang tập trung vào việc gì?" : "What are you focusing on?"}
@@ -449,6 +456,11 @@ export function FocusStarter({
               </option>
             ))}
           </Select>
+          {selectedTask ? (
+            <p className="mt-2 break-words text-[15px] font-medium text-ink lg:hidden [overflow-wrap:anywhere]">
+              {selectedTask.title}
+            </p>
+          ) : null}
           {selectedTask ? (
             <p className="mt-1.5 text-[11px] text-muted">
               {selectedTask.requiredFocusMinutes > 0
@@ -506,7 +518,7 @@ export function FocusStarter({
             </div>
           ) : null}
 
-          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4" role="group" aria-label="Session length presets">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" role="group" aria-label={isVi ? "Thời lượng phiên" : "Session length presets"}>
             {starterConfig.presets.map((preset) => (
               <button
                 key={preset.mode}
@@ -555,6 +567,8 @@ export function FocusStarter({
               </button>
             ))}
 
+            <MobileDisclosure title={isVi ? "Thời lượng khác" : "Other durations"} className="col-span-2 lg:contents lg:[&>div]:contents">
+            <div className="grid grid-cols-2 gap-2 lg:contents">
             <button
               type="button"
               aria-pressed={mode === "open_ended"}
@@ -606,6 +620,8 @@ export function FocusStarter({
                     : `Min ${starterConfig.minAllowedCustomMinutes} min`}
               </span>
             </button>
+            </div>
+            </MobileDisclosure>
           </div>
 
           {mode === "custom" ? (
@@ -675,6 +691,6 @@ export function FocusStarter({
         </div>
       </div>
     </div>
-    </>
+    </div>
   );
 }

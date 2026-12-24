@@ -63,6 +63,8 @@ export function LiveGreetingHeader({
 
   return (
     <PageHeader
+      compactMobile
+      className="lg:flex-col lg:items-start"
       eyebrow={header.dateLabel}
       title={`${header.greetingText}, ${customName || firstName}.`}
       description={description}

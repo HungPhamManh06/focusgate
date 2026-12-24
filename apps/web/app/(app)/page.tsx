@@ -20,6 +20,7 @@ import { GameLoopHub } from "@/components/domain/game-loop-hub";
 import { GateBuddySanctuaryRoom } from "@/components/domain/gatebuddy-sanctuary-room";
 import { GettingStartedStrip } from "@/components/domain/getting-started-strip";
 import { LiveGreetingHeader } from "@/components/domain/live-greeting-header";
+import { MobileDisclosure } from "@/components/ui/mobile-disclosure";
 import { MobileMissionStrip } from "@/components/domain/mobile-mission-strip";
 import { MorningRitualBanner } from "@/components/domain/morning-ritual-banner";
 import { MottoCarouselStrip } from "@/components/domain/motto-carousel-strip";
@@ -394,7 +395,7 @@ export default async function DashboardPage() {
 
       {/* 1. Greeting Header + Compact Metric Strip */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div className="space-y-2.5">
+        <div className="min-w-0 flex-1 space-y-2.5">
           <LiveGreetingHeader
             firstName={firstName}
             initialDateLabel={dateLabel}
@@ -405,7 +406,7 @@ export default async function DashboardPage() {
                 : "Finish what matters right here, focus deeply, and unlock guilt-free freedom."
             }
           />
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-line/85 bg-surface p-1 shadow-xs">
+          <div className="hidden flex-wrap items-center gap-1 rounded-2xl border border-line/85 bg-surface p-1 shadow-xs lg:inline-flex">
             <div className="hidden lg:inline-flex">
               <OneThingSpotlight
                 taskId={nextMove?.task.id ?? null}
@@ -425,7 +426,7 @@ export default async function DashboardPage() {
         </div>
 
         <div
-          className="spotlight-card grid grid-cols-3 gap-1.5 rounded-2xl border border-line/90 bg-surface/95 p-2 shadow-card backdrop-blur-md sm:w-auto sm:min-w-[410px]"
+          className="spotlight-card hidden grid-cols-3 lg:grid gap-1.5 rounded-2xl border border-line/90 bg-surface/95 p-2 shadow-card backdrop-blur-md sm:w-auto sm:min-w-[410px]"
           aria-label={isVi ? "Chỉ số nhanh hôm nay" : "Quick metrics"}
         >
           <Link
@@ -544,13 +545,27 @@ export default async function DashboardPage() {
         minValidMinutes={workspace.settings.minValidFocusMinutes}
         locale={locale}
         canStartNewSession={activeSessionState.status === "empty"}
+        activeSession={activeSessionState.status === "loaded"}
       />
 
+      <section className="mt-4 rounded-xl border border-line bg-surface px-4 py-3 lg:hidden" aria-label={isVi ? "Tiến độ hôm nay" : "Today's progress"}>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-base font-semibold text-ink">{isVi ? "Tiến độ hôm nay" : "Today's progress"}</h2>
+          <span className="text-sm font-medium tabular-nums text-muted">{plan ? `${mustDoDoneCount}/${mustDoTotalCount}` : "—"}</span>
+        </div>
+        {plan && mustDoTotalCount > 0 ? (
+          <div role="progressbar" aria-label={isVi ? "Việc bắt buộc đã xong" : "Must-do progress"} aria-valuenow={gateReadinessPct} aria-valuemin={0} aria-valuemax={100} className="mt-2 h-2 overflow-hidden rounded-full bg-surface-2">
+            <div className="h-full rounded-full bg-accent" style={{ width: `${gateReadinessPct}%` }} />
+          </div>
+        ) : null}
+        <p className="mt-2 text-sm text-muted">{isVi ? "Tập trung hợp lệ" : "Verified focus"} · {formatMinutes(focus.minutes)}</p>
+      </section>
       {/* 1c. Today's focus cockpit moved above secondary widgets: the main task card answers "what do I do next?" first. */}
       <section
         className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1.95fr)_minmax(340px,1fr)]"
         aria-label={isVi ? "Buồng lái tập trung hôm nay" : "Today's focus cockpit"}
       >
+        <MobileDisclosure title={isVi ? "Danh sách và tiến độ nhiệm vụ" : "Task list and mission progress"}>
         <DailyMissionCard
           plan={plan}
           settings={workspace.settings}
@@ -560,8 +575,10 @@ export default async function DashboardPage() {
           locale={locale}
           themeId={v2Settings?.gateTheme ?? "stone"}
         />
+        </MobileDisclosure>
 
         <div className="flex flex-col gap-5">
+          <MobileDisclosure title={isVi ? "Ví thưởng và tiến độ" : "Wallet and focus progress"}>
           {wallet ? (
             <RewardWalletCard wallet={wallet} timezone={workspace.profile.timezone} locale={locale} />
           ) : (
@@ -572,6 +589,7 @@ export default async function DashboardPage() {
           {focusGhostSnapshot ? (
             <FocusGhostCard snapshot={focusGhostSnapshot} locale={locale} />
           ) : null}
+          </MobileDisclosure>
           <div className="hidden lg:block">
             <NextMoveCard
               suggestion={nextMove}
@@ -587,6 +605,9 @@ export default async function DashboardPage() {
         </div>
       </section>
 
+      <MobileDisclosure title={isVi ? "Thống kê, phần thưởng và công cụ" : "Stats, rewards and tools"}>
+      <div className="space-y-4">
+      <div className="flex flex-wrap gap-2 lg:hidden"><EveningWrapupTrigger focusMinutes={focus.minutes} completedCount={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length} earnedMinutes={walletLoadFailed ? null : (wallet?.availableMinutes ?? 0)} remainingTasks={(plan?.tasks ?? []).filter((t) => !t.completedAt)} /><DashboardBentoCustomizer /><ZenViewToggle /></div>
       {/* 2. Guard Shield + Accountability Partner (secondary — hidden in compact view) */}
       <section className="mt-4 grid gap-4 lg:grid-cols-2" data-zen-hide="true">
         <GuardIntegrityCard overview={guardOverview} isVi={isVi} />
@@ -722,6 +743,8 @@ export default async function DashboardPage() {
         <AiCoachCard stalledTasks={stalledTasks} insights={coachInsights} />
       </section>
 
+      </div>
+      </MobileDisclosure>
       <OnboardingTourModal initiallyOpen={v2Settings !== null && !v2Settings.onboardingCompleted} />
     </div>
   );

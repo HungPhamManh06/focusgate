@@ -203,7 +203,7 @@ test("custom accent overrides keep button text readable in light and dark", () =
 test("mobile dock exposes four primary destinations plus More, desktop keeps all grouped", () => {
   assert.deepEqual(
     mobilePrimaryNavItems.map((item) => item.href),
-    ["/", "/tasks", "/focus", "/discover"],
+    ["/", "/tasks", "/focus", "/planner"],
   );
   assert.equal(mobileSecondaryNavItems.length, 5);
   assert.equal(navGroupsMeta.length, 3);

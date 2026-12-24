@@ -29,7 +29,7 @@ export function FocusAsideTabs({
   ];
 
   return (
-    <aside className="space-y-3">
+    <aside className="min-w-0 space-y-3">
       <div
         role="tablist"
         aria-label={isVi ? "Công cụ tập trung" : "Focus tools"}
@@ -50,7 +50,7 @@ export function FocusAsideTabs({
               onClick={() => setTab(item.key)}
               onKeyDown={handleTabListKeyDown}
               className={cn(
-                "inline-flex h-8 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 text-[11.5px] font-semibold transition-all",
+                "inline-flex min-h-11 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1 text-[12px] font-semibold transition-colors",
                 active
                   ? "bg-ink text-canvas shadow-xs"
                   : "text-muted hover:bg-surface-2 hover:text-ink",

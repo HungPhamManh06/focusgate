@@ -145,7 +145,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </div>
           </header>
 
-          <main id="main-content" tabIndex={-1} className="flex-1 pb-32 focus:outline-none lg:pb-8">
+          <main id="main-content" tabIndex={-1} className="flex-1 pb-[calc(env(safe-area-inset-bottom)+136px)] focus:outline-none lg:pb-8">
             {children}
           </main>
           <FocusHeaderRibbon />

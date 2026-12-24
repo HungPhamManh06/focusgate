@@ -58,6 +58,7 @@ import {
 import { useLocale } from "@/components/i18n/language-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { MobileDisclosure } from "@/components/ui/mobile-disclosure";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FocusSoundscape } from "@/components/focus-soundscape";
 import { AdaptiveFocusRadio } from "@/components/domain/adaptive-focus-radio";
@@ -794,6 +795,7 @@ export function FocusTimer({
             </Badge>
           ) : null}
         </div>
+        <MobileDisclosure title={isVi ? "Tùy chọn phiên" : "Session options"}>
         <div
           className={cn(
             "flex flex-wrap items-center gap-3 transition-opacity duration-500",
@@ -903,6 +905,7 @@ export function FocusTimer({
             )}
           </button>
         </div>
+        </MobileDisclosure>
       </div>
 
       {/* Main Clock Area */}
@@ -919,6 +922,8 @@ export function FocusTimer({
             <div className="size-72 animate-pulse rounded-full bg-accent/12 blur-3xl [animation-duration:4000ms]" />
           </div>
         ) : null}
+        <div className="order-last w-full lg:order-none">
+        <MobileDisclosure title={isVi ? "Đồng hồ và công cụ" : "Clock and tools"}>
         {/* 3 Clock Style Switcher */}
         <div className={cn("transition-opacity duration-500", breatheMode ? "opacity-25 hover:opacity-100" : "opacity-100")}>
           <FocusSanctuaryTools darkSurface={zenMode} />
@@ -955,6 +960,8 @@ export function FocusTimer({
           ))}
         </div>
 
+        </MobileDisclosure>
+        </div>
         {clockStyle === "flip" ? (
           <div className="flex flex-col items-center">
             <p className="label-xs mb-3 text-muted">{timerState.ringLabel}</p>
@@ -1446,9 +1453,13 @@ export function FocusTimer({
           )}
         </div>
 
+        <div className="mt-4 w-full max-w-xl">
+        <MobileDisclosure title={isVi ? "Âm thanh tập trung" : "Focus audio"}>
         <FocusSoundscape onPresetChange={setActiveSound} darkSurface={zenMode} />
         <div className="mt-2 w-full max-w-xl">
           <AdaptiveFocusRadio elapsedSeconds={timerState.elapsedSeconds} />
+        </div>
+        </MobileDisclosure>
         </div>
 
         {splitView ? (
