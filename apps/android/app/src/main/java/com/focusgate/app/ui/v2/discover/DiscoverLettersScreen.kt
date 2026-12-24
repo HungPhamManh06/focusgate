@@ -1,6 +1,7 @@
 ﻿package com.focusgate.app.ui.v2.discover
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,11 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Message
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,22 @@ import com.focusgate.app.ui.v2.nav.AppRoute
 import com.focusgate.app.util.AgentPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.setValue
+import com.focusgate.app.ui.v2.design.FgScreenContent
+import com.focusgate.app.ui.v2.FgSheet
+import com.focusgate.app.ui.v2.data.AgentMobileApi
+import com.focusgate.app.util.PlanSyncManager
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.rememberCoroutineScope
+import org.json.JSONObject
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
+import com.focusgate.app.ui.v2.design.FgPill
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 
 /** Discover Letters - future letters / capsule correspondence. */
 @Composable
@@ -60,7 +78,7 @@ fun DiscoverLettersScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffectUnit {
+    LaunchedEffect(Unit) {
         // In real app: GET /api/agent/discover/letters
         loading = false
     }
@@ -74,7 +92,7 @@ fun DiscoverLettersScreen(
         FgScreenContent {
 
             FgHeroCard(contentPadding = 20.dp) {
-                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Center) {
+                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = if (isVi) "Lá thư tương lai" else "Letters to the Future",
                         style = MaterialTheme.typography.displayMedium,
@@ -99,9 +117,9 @@ fun DiscoverLettersScreen(
                         // Placeholder: show existing letters count + compose button
                         FgCard(contentPadding = 8.dp) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Filled.Message, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Icon(Icons.Filled.Email, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 Spacer(Modifier.width(8.dp))
-                                Column(verticalAlignment = Alignment.CenterVertically) {
+                                Column(verticalArrangement = Arrangement.Center) {
                                     Text(
                                         text = if (isVi) "2 lá thư" else "2 letters",
                                         style = MaterialTheme.typography.bodyMedium,

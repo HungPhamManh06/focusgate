@@ -1,6 +1,7 @@
 ﻿package com.focusgate.app.ui.v2.discover
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,23 @@ import com.focusgate.app.ui.v2.nav.AppRoute
 import com.focusgate.app.util.AgentPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.setValue
+import com.focusgate.app.ui.v2.design.FgScreenContent
+import com.focusgate.app.ui.v2.FgSheet
+import com.focusgate.app.ui.v2.data.AgentMobileApi
+import com.focusgate.app.util.PlanSyncManager
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.rememberCoroutineScope
+import org.json.JSONObject
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
+import com.focusgate.app.ui.v2.design.FgPill
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 
 /** Discover Victory Jar - collect and pin victory notes. */
 @Composable
@@ -60,7 +79,7 @@ fun DiscoverJarScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffectUnit {
+    LaunchedEffect(Unit) {
         // In real app: GET /api/agent/discover/jar
         loading = false
     }
@@ -74,7 +93,7 @@ fun DiscoverJarScreen(
         FgScreenContent {
 
             FgHeroCard(contentPadding = 20.dp) {
-                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Center) {
+                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = if (isVi) "Hũ Chiến Thắng" else "Victory Jar",
                         style = MaterialTheme.typography.displayMedium,
@@ -105,10 +124,9 @@ fun DiscoverJarScreen(
                                         .size(44.dp)
                                         .background(MaterialTheme.colorScheme.primary, CircleShape)
                                         .clip(CircleShape)
-                                        .contentAlignment(Alignment.Center)
                                 )
                                 Spacer(Modifier.width(8.dp))
-                                Column(verticalAlignment = Alignment.CenterVertically) {
+                                Column(verticalArrangement = Arrangement.Center) {
                                     Text(
                                         text = if (isVi) "12 Chiến Thắng" else "12 Victories",
                                         style = MaterialTheme.typography.bodyMedium,
@@ -140,7 +158,7 @@ fun DiscoverJarScreen(
                                             .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(4.dp))
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Column(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(verticalArrangement = Arrangement.Center) {
                                         Text(
                                             text = if (isVi) "Thành tựa ${idx}" else "Victory ${idx}",
                                             style = MaterialTheme.typography.labelMedium,
@@ -156,7 +174,7 @@ fun DiscoverJarScreen(
                                         )
                                     }
                                     Spacer(Modifier.width(4.dp))
-                                    Icon(Icons.Filled.Pin, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                    Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }

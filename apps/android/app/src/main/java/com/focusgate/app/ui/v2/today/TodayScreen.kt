@@ -71,6 +71,13 @@ import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.focusgate.app.ui.v2.data.AgentMobileApi
+import org.json.JSONObject
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
+import com.focusgate.app.ui.v2.design.FgPill
+import com.focusgate.app.ui.v2.design.FgEmptyState
+import androidx.compose.ui.draw.clip
 
 /**
  * Today: the daily cockpit. One hero next-action card, the plan checklist with

@@ -1,6 +1,7 @@
 ﻿package com.focusgate.app.ui.v2.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -46,6 +47,23 @@ import com.focusgate.app.ui.v2.nav.AppNavigator
 import com.focusgate.app.ui.v2.nav.AppRoute
 import com.focusgate.app.ui.v2.nav.AppTab
 import com.focusgate.app.util.AgentPreferences
+import androidx.compose.runtime.setValue
+import com.focusgate.app.ui.v2.design.FgScreenContent
+import com.focusgate.app.ui.v2.FgSheet
+import com.focusgate.app.ui.v2.data.AgentMobileApi
+import com.focusgate.app.util.PlanSyncManager
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.rememberCoroutineScope
+import org.json.JSONObject
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.style.TextAlign
+import com.focusgate.app.ui.v2.design.FgPill
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 
 /** Settings - account, general, security, and web fallback. */
 @Composable
@@ -60,13 +78,13 @@ fun SettingsScreen(
     val host = LocalFgHost.current
 
     // Account state
-    var signedIn by remember { AgentPreferences.getAccessToken(context) != null }
-    var selectedLanguage by remember { AgentPreferences.getLanguage(context) }
-    var selectedTheme by remember { AgentPreferences.getAppThemePreset(context) }
+    var signedIn by remember { mutableStateOf(AgentPreferences.getAccessToken(context) != null) }
+    var selectedLanguage by remember { mutableStateOf(AgentPreferences.getLanguage(context)) }
+    var selectedTheme by remember { mutableStateOf(AgentPreferences.getAppThemePreset(context)) }
 
     // --- Account / Profile ---
     FgHeroCard(contentPadding = 20.dp) {
-        Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Center) {
+        Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             if (!signedIn) {
                 // Sign in card
                 FgSectionHeader(title = if (isVi) "Tài khoản" else "Account")
@@ -101,10 +119,9 @@ fun SettingsScreen(
     // --- General ---
     FgSectionHeader(title = if (isVi) "Thông chung" else "General")
     // Language pills
-    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.space(8.dp)) {
+    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
         FgSecondaryButton(
             text = if (isVi) "VI" else "VI",
-            selected = selectedLanguage == "vi",
             onClick = {
                 AgentPreferences.setLanguage(context, "vi")
                 selectedLanguage = "vi"
@@ -113,7 +130,6 @@ fun SettingsScreen(
         )
         FgSecondaryButton(
             text = if (isVi) "EN" else "EN",
-            selected = selectedLanguage == "en",
             onClick = {
                 AgentPreferences.setLanguage(context, "en")
                 selectedLanguage = "en"

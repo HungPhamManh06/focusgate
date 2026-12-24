@@ -1,6 +1,7 @@
 ﻿package com.focusgate.app.ui.v2.focus
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,7 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,12 +61,27 @@ import com.focusgate.app.ui.v2.nav.AppTab
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.PlanSyncManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Lock
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
+import com.focusgate.app.ui.v2.design.FgScreenContent
+import com.focusgate.app.ui.v2.data.AgentMobileApi
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.rememberCoroutineScope
+import org.json.JSONObject
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
+import com.focusgate.app.ui.v2.design.FgPill
+import com.focusgate.app.ui.v2.design.FgEmptyState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 
 /** Focus màn - màn tập trung đầy đủ (timer + task + insights + energy). */
 @Composable
@@ -81,24 +97,24 @@ fun FocusScreen(
 
     // State timer & fokus
     var activeSession by remember { mutableStateOf(false) }
-    var elapsedSec by rememberSaveable { 0 }
-    var plannedMinutes by rememberSaveable { 25 }
-    var sessionMode by rememberSaveable { "pomodoro_25_5" }
-    var taskId by rememberSaveable { null }
-    var sessionTitle by rememberSaveable {""}
-    var isPaused by rememberSaveable {false}
-    var showBreakTimer by rememberSaveable {false}
-    var breakSecLeft by rememberSaveable {0}
+    var elapsedSec by rememberSaveable { mutableStateOf(0) }
+    var plannedMinutes by rememberSaveable { mutableStateOf(25) }
+    var sessionMode by rememberSaveable { mutableStateOf("pomodoro_25_5") }
+    var taskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var sessionTitle by rememberSaveable { mutableStateOf("") }
+    var isPaused by rememberSaveable { mutableStateOf(false) }
+    var showBreakTimer by rememberSaveable { mutableStateOf(false) }
+    var breakSecLeft by rememberSaveable { mutableStateOf(0) }
 
     // Loading / error
     var snapshot by remember { mutableStateOf<RemotePlanSnapshot?>(null) }
     var loadingInsights by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var energyLevel by rememberSaveable {5}
-    var todayCoinsEarned by rememberSaveable {0}
+    var energyLevel by rememberSaveable { mutableStateOf(5) }
+    var todayCoinsEarned by rememberSaveable { mutableStateOf(0) }
 
     // ------------ Load plan & open tasks ------------
-    LaunchedEffectUnit(activeSession) {
+    LaunchedEffect(activeSession) {
         if (activeSession) {
             // load plan + energy + insights lazily khi đang focus
             scope.launch {
@@ -129,10 +145,11 @@ fun FocusScreen(
 
     // Start timer from consumeFocusStart
     LaunchedEffect(host.consumeFocusStart()?.minutes ?: plannedMinutes) {
-        if (host.consumeFocusStart()?.minutes ?: 0 > 0) {
-            plannedMinutes = host.consumeFocusStart().minutes
-            taskId = host.consumeFocusStart().taskId
-            sessionTitle = host.consumeFocusStart().title ?: if (isVi) "Tập trung tự do" else "Free focus"
+        val pending = host.consumeFocusStart()
+        if (pending != null && pending.minutes > 0) {
+            plannedMinutes = pending.minutes
+            taskId = pending.taskId
+            sessionTitle = pending.title ?: if (isVi) "Tập trung tự do" else "Free focus"
             activeSession = true
             elapsedSec = 0
             isPaused = false
@@ -145,7 +162,7 @@ fun FocusScreen(
     LaunchedEffect(activeSession, isPaused) {
         if (activeSession && !isPaused) {
             timerJob = kotlinx.coroutines.withContext(Dispatchers.Main) {
-                kotlinx.coroutines.async {
+                async {
                     while (activeSession && !isPaused && elapsedSec < totalSec) {
                         kotlinx.coroutines.delay(1000L)
                         if (activeSession && !isPaused) {
@@ -199,7 +216,7 @@ fun FocusScreen(
             // --- Header: active timer or start card ---
             if (activeSession) {
                 FgHeroCard(contentPadding = 20.dp) {
-                    Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Center) {
+                    Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = if (isVi) "Tập trung đang chạy" else "Focus in progress",
                             style = MaterialTheme.typography.titleLarge,
@@ -230,7 +247,7 @@ fun FocusScreen(
             } else {
                 // Start card
                 FgHeroCard(contentPadding = 24.dp) {
-                    Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Center) {
+                    Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
                             text = if (isVi) "Bắt đầu phiên tập trung" else "Start Focus Session",
                             style = MaterialTheme.typography.titleLarge,
@@ -273,7 +290,7 @@ fun FocusScreen(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         if (taskId != null) {
-                                val displayTaskId = taskId.take(20)
+                                val displayTaskId = taskId?.take(20) ?: ""
                                 FgNotice(
                                     text = if (isVi) "Việc: $displayTaskId" else "Task: $displayTaskId",
                                     tone = com.focusgate.app.ui.v2.design.FgNoticeTone.INFO,
@@ -324,7 +341,7 @@ fun FocusScreen(
                     )
                 }
                 // Energy chips
-                Row(horizontalArrangement = Arrangement.space(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (1..5).forEach { level ->
                         val selected = energyLevel == level
                         FgPill(
@@ -350,7 +367,7 @@ fun FocusScreen(
                 OutlinedTextField(
                     value = "",
                     onValueChange = {},
-                    placeholder = if (isVi) "Ghi nhận cảm nhận" else "Add a note",
+                    placeholder = { Text(if (isVi) "Ghi nhận cảm nhận" else "Add a note") },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 1,
                     maxLines = 1,
@@ -366,14 +383,15 @@ fun FocusScreen(
                 FgLoading(label = if (isVi) "Đang tải…" else "Loading…")
             } else if (snapshot != null) {
                 // simple row aggregate
-                val totalSessions = snapshot.plan?.tasks?.size ?: 0
-                val validMinutes = snapshot.plan?.tasks?.sumByInt { it.requiredFocusMinutes } ?: 0
+                val totalSessions = snapshot!!.plan?.tasks?.size ?: 0
+                val validMinutes = snapshot!!.plan?.tasks?.sumOf { it.requiredFocusMinutes } ?: 0
                 val rowItems = if (isVi) "$totalSessions phiên, $validMinutes phút" else "$totalSessions sessions, $validMinutes minutes"
                 FgCard(contentPadding = 12.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(text = rowItems, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                        if (snapshot.plan?.tasks?.isNotEmpty() == true) {
-                            snapshot.plan.tasks.take(4).forEach { task ->
+                        val plan = snapshot!!.plan
+                        if (plan != null && plan.tasks.isNotEmpty()) {
+                            plan.tasks.take(4).forEach { task ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(text = task.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     Text(text = "${task.requiredFocusMinutes}′", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -397,7 +415,7 @@ fun FocusScreen(
                 val brMin = breakSecLeft / 60
                 val brSec = breakSecLeft % 60
                 FgHeroCard(contentPadding = 16.dp) {
-                    Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Center) {
+                    Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(text = if (isVi) "Thời gian nghỉ" else "Break time", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onBackground)
                         Text(text = "$brMin:$brSec%02d", style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))

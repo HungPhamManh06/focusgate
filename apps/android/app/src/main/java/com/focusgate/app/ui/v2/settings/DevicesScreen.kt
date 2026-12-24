@@ -1,6 +1,7 @@
 ﻿package com.focusgate.app.ui.v2.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -44,6 +45,25 @@ import com.focusgate.app.ui.v2.nav.AppNavigator
 import com.focusgate.app.ui.v2.nav.AppRoute
 import com.focusgate.app.ui.v2.nav.AppTab
 import com.focusgate.app.util.AgentPreferences
+import androidx.compose.runtime.setValue
+import com.focusgate.app.ui.v2.design.FgScreenContent
+import com.focusgate.app.ui.v2.FgSheet
+import com.focusgate.app.ui.v2.data.AgentMobileApi
+import com.focusgate.app.util.PlanSyncManager
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.rememberCoroutineScope
+import org.json.JSONObject
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.ui.text.style.TextAlign
+import com.focusgate.app.ui.v2.design.FgPill
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 
 /** Devices - list registered devices, rename, revoke. */
 @Composable
@@ -56,7 +76,7 @@ fun DevicesScreen(
     val host = LocalFgHost.current
 
     // Device list state - placeholder using local preferences
-    var devices by remember {
+    var devices by remember { mutableStateOf(
         // In real app: fetch from API, here we use local data
         listOf(
             Triple("Device Android", "android", "12/5/2024"),
@@ -64,7 +84,7 @@ fun DevicesScreen(
         ).mapNotNull { (name, platform, lastSeen) ->
             if (name.isNotBlank()) Triple(name, platform, lastSeen) else null
         }
-    }
+    ) }
 
     // Helper format last seen
     fun formatLastSeen(dateStr: String): String {
@@ -83,7 +103,7 @@ fun DevicesScreen(
 
             // --- Header ---
             FgHeroCard(contentPadding = 20.dp) {
-                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Center) {
+                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = if (isVi) "Danh sách thiết bị" else "Devices",
                         style = MaterialTheme.typography.titleLarge,
@@ -104,17 +124,16 @@ fun DevicesScreen(
             } else {
                 devices.mapIndexed { index, (name, platform, lastSeen) ->
                     FgCard(contentPadding = 12.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.space(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
                             // Device badge
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
                                     .background(MaterialTheme.colorScheme.primary, CircleShape)
                                     .clip(CircleShape)
-                                    .contentAlignment(Alignment.Center)
                             )
                             Spacer(Modifier.width(8.dp))
-                            Column(verticalAlignment = Alignment.CenterVertically) {
+                            Column(verticalArrangement = Arrangement.Center) {
                                 Text(
                                     text = name,
                                     style = MaterialTheme.typography.bodyMedium,

@@ -1,6 +1,7 @@
 ﻿package com.focusgate.app.ui.v2.progress
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,10 +49,29 @@ import com.focusgate.app.ui.v2.design.FgSectionHeader
 import com.focusgate.app.ui.v2.design.FgSpace
 import com.focusgate.app.ui.v2.design.FgStat
 import com.focusgate.app.ui.v2.nav.AppNavigator
+import com.focusgate.app.ui.v2.nav.AppTab
 import com.focusgate.app.ui.v2.nav.AppRoute
 import com.focusgate.app.util.AgentPreferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.focusgate.app.ui.v2.design.FgScreenContent
+import com.focusgate.app.ui.v2.FgSheet
+import com.focusgate.app.ui.v2.data.AgentMobileApi
+import com.focusgate.app.util.PlanSyncManager
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.rememberCoroutineScope
+import org.json.JSONObject
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
+import com.focusgate.app.ui.v2.design.FgPill
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 
 /** Full-screen LIFE RANK - current tier, domains, quests, achievements, cosmetics. */
 @Composable
@@ -69,7 +89,7 @@ fun RankScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffectUnit {
+    LaunchedEffect(Unit) {
         try {
             val fresh = withContext(Dispatchers.IO) { PlanSyncManager.syncNow(context) }
             snapshot = fresh
@@ -101,9 +121,9 @@ fun RankScreen(
 
             // --- Header: current tier & season info ---
             FgHeroCard(contentPadding = 20.dp) {
-                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Center) {
+                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     // Tier badge
-                    val tier = if (snapshot != null && snapshot.plan != null) "Tier ${snapshot.plan.status?.takeIf { it.isNotBlank() } ?: "1"}".trim() else "---"
+                    val tier = snapshot?.plan?.let { p -> "Tier ${p.status?.takeIf { it.isNotBlank() } ?: "1"}".trim() } ?: "---"
                     Text(
                         text = if (isVi) "Hạng ${tier}" else "Tier ${tier}",
                         style = MaterialTheme.typography.displayMedium,
@@ -112,7 +132,7 @@ fun RankScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     // XP bar
-                    val lifetimeXp = snapshot?.plan?.tasks?.sumByInt { it.requiredFocusMinutes } ?: 0
+                    val lifetimeXp = snapshot?.plan?.tasks?.sumOf { it.requiredFocusMinutes } ?: 0
                     val seasonXp = lifetimeXp
                     val progress = if (lifetimeXp + 100 > 0) lifetimeXp.coerceAtMost(100) else 0
                     Row(horizontalArrangement = Arrangement.SpaceBetween) {
@@ -139,7 +159,7 @@ fun RankScreen(
             FgCard(contentPadding = 12.dp) {
                 // We'll show 5 domain cards with server XP if available
                 // Using simple grid via Row inside Column
-                Column(verticalArrangement = Arrangement.space(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     // Domain 1: Knowledge
                     FgCard(contentPadding = 12.dp) {
                         Column(verticalArrangement = Arrangement.Center) {
@@ -212,7 +232,7 @@ fun RankScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Column(verticalAlignment = Alignment.CenterVertical) {
+                            Column(verticalArrangement = Arrangement.Center) {
                                 Text(text = if (isVi) "Hoàn thành 3 phiên tập trung" else "Complete 3 focus sessions", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                 Text(text = "Khen thưởng: 50 xu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -223,7 +243,7 @@ fun RankScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Column(verticalAlignment = Alignment.CenterVertical) {
+                            Column(verticalArrangement = Arrangement.Center) {
                                 Text(text = if (isVi) "Thắng boss tuần" else "Weekly boss battle", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                 Text(text = "Khen thưởng: 200 xu + cosmetics", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -232,9 +252,9 @@ fun RankScreen(
                     // Season boss
                     FgCard(contentPadding = 8.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Filled.Trophy, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Column(verticalAlignment = Alignment.CenterVertical) {
+                            Column(verticalArrangement = Arrangement.Center) {
                                 Text(text = if (isVi) "Boss mùa" else "Season boss", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                 Text(text = "HP: 1000/1000", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
@@ -260,7 +280,7 @@ fun RankScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(text = if (isVi) "Frame: Độc nhất" else "Frame: Unique", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                             Spacer(Modifier.width(8.dp))
-                            Icon(Icons.Filled.Trophy, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -271,9 +291,9 @@ fun RankScreen(
                 FgLoading(label = if (isVi) "Đang tải…" else "Loading…")
             } else if (error != null) {
                 FgErrorState(
-                    message = error,
+                    message = error ?: "",
                     onRetry = {
-                        LaunchedEffectUnit {
+                        scope.launch {
                             try {
                                 val fresh = withContext(Dispatchers.IO) { PlanSyncManager.syncNow(context) }
                                 snapshot = fresh

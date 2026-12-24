@@ -80,6 +80,17 @@ import com.focusgate.app.ui.v2.settings.ThemesScreen
 import com.focusgate.app.ui.v2.today.TodayScreen
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.FocusSoundscapePlayer
+import com.focusgate.app.ui.v2.design.FgScreenContent
+import com.focusgate.app.ui.v2.FgSheet
+import com.focusgate.app.ui.v2.data.AgentMobileApi
+import com.focusgate.app.util.PlanSyncManager
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.rememberCoroutineScope
+import org.json.JSONObject
+import androidx.compose.ui.text.style.TextAlign
+import com.focusgate.app.ui.v2.design.FgPill
+import com.focusgate.app.ui.v2.design.FgEmptyState
+import androidx.compose.ui.draw.clip
 
 /**
  * Root of the rebuilt native Android app.

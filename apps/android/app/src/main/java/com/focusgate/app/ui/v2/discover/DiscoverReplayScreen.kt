@@ -1,6 +1,7 @@
 ﻿package com.focusgate.app.ui.v2.discover
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -10,11 +11,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,23 @@ import com.focusgate.app.ui.v2.nav.AppRoute
 import com.focusgate.app.util.AgentPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.setValue
+import com.focusgate.app.ui.v2.design.FgScreenContent
+import com.focusgate.app.ui.v2.FgSheet
+import com.focusgate.app.ui.v2.data.AgentMobileApi
+import com.focusgate.app.util.PlanSyncManager
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.rememberCoroutineScope
+import org.json.JSONObject
+import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextAlign
+import com.focusgate.app.ui.v2.design.FgPill
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 
 /** Discover Replay - 7-day focus replay / slides. */
 @Composable
@@ -60,7 +79,7 @@ fun DiscoverReplayScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffectUnit {
+    LaunchedEffect(Unit) {
         // In real app: GET /api/agent/discover/replay?days=7
         loading = false
     }
@@ -74,7 +93,7 @@ fun DiscoverReplayScreen(
         FgScreenContent {
 
             FgHeroCard(contentPadding = 20.dp) {
-                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.Center) {
+                Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = if (isVi) "Thước phim 7 ngày" else "7-Day Replay",
                         style = MaterialTheme.typography.displayMedium,
@@ -106,7 +125,7 @@ fun DiscoverReplayScreen(
                                             .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    Column(verticalAlignment = Alignment.CenterVertically) {
+                                    Column(verticalArrangement = Arrangement.Center) {
                                         Text(
                                             text = if (isVi) "Phiên ${idx}" else "Session ${idx}",
                                             style = MaterialTheme.typography.bodyMedium,
