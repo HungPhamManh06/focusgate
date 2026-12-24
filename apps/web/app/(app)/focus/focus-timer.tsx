@@ -60,6 +60,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FocusSoundscape } from "@/components/focus-soundscape";
+import { AdaptiveFocusRadio } from "@/components/domain/adaptive-focus-radio";
 import { AmbientStudioBackdrop } from "@/components/domain/ambient-studio-backdrop";
 import { FocusSanctuaryTools } from "@/components/domain/focus-sanctuary-tools";
 import { BREAK_AUTOSTART_STORAGE_KEY, BREAK_START_EVENT } from "./break-timer-card";
@@ -1446,6 +1447,9 @@ export function FocusTimer({
         </div>
 
         <FocusSoundscape onPresetChange={setActiveSound} darkSurface={zenMode} />
+        <div className="mt-2 w-full max-w-xl">
+          <AdaptiveFocusRadio elapsedSeconds={timerState.elapsedSeconds} />
+        </div>
 
         {splitView ? (
           <div

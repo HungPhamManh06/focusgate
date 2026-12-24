@@ -127,6 +127,18 @@ fun SoundscapeMixerSheetContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 2.dp),
                 )
+                if (activeMode.isAdaptiveRadio) {
+                    Text(
+                        text = if (isVi) {
+                            "Radio thích ứng mở thêm lớp âm thanh khi phiên tập trung kéo dài."
+                        } else {
+                            "Adaptive Radio layers new textures as your focus session deepens."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
             }
             // Live 5-bar equalizer indicator
             Row(
@@ -160,7 +172,7 @@ fun SoundscapeMixerSheetContent(
 
         // 2-column soundscape cards
         val modes = SoundscapeMode.entries
-        val emojis = listOf("🌧️", "🌊", "🔥", "🌲", "☕", "🎧")
+        val emojis = listOf("🌧️", "🌊", "🔥", "🌲", "☕", "🎧", "📻", "🌙")
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             modes.chunked(2).forEachIndexed { rowIdx, pair ->
                 Row(

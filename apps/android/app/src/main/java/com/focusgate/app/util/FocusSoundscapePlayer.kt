@@ -11,12 +11,16 @@ import kotlin.random.Random
 enum class SoundscapeMode(
     val labelEn: String,
     val labelVi: String,
+    val isAdaptiveRadio: Boolean = false,
 ) {
     BROWN("Brown", "Ồn nâu"),
     PINK("Pink", "Ồn hồng"),
     RAIN("Rain", "Tiếng mưa"),
     OCEAN("Ocean", "Sóng biển"),
     AMBIENT("Ambient", "Nhạc êm"),
+    RADIO_DEEP("Radio · Deep", "Radio · Sâu", isAdaptiveRadio = true),
+    RADIO_CALM("Radio · Calm", "Radio · Êm", isAdaptiveRadio = true),
+    RADIO_NIGHT("Radio · Night", "Radio · Đêm", isAdaptiveRadio = true),
 }
 
 object FocusSoundscapePlayer {
@@ -89,6 +93,7 @@ object FocusSoundscapePlayer {
                 var b2 = 0.0
                 var dropEnv = 0.0
                 var sampleIndex = 0L
+                val radioEnvelopes = doubleArrayOf(1.0, 0.0, 0.0, 0.0)
 
                 while (playing) {
                     val activeMode = currentMode
@@ -132,6 +137,27 @@ object FocusSoundscapePlayer {
                                     ) * 0.06
                                 val breath = 0.75 + 0.25 * sin(2.0 * PI * 0.15 * tSec)
                                 tone * breath
+                            }
+                            SoundscapeMode.RADIO_DEEP,
+                            SoundscapeMode.RADIO_CALM,
+                            SoundscapeMode.RADIO_NIGHT -> {
+                                val station = AdaptiveFocusRadio.stationFor(activeMode)
+                                if (station == null) {
+                                    0.0
+                                } else {
+                                    val elapsedSec = sampleIndex / sampleRate.toDouble()
+                                    val layer = AdaptiveFocusRadio.layerForElapsedSeconds(elapsedSec)
+                                    for (layerIdx in 0..3) {
+                                        val target = if (layerIdx <= layer) 1.0 else 0.0
+                                        radioEnvelopes[layerIdx] +=
+                                            (target - radioEnvelopes[layerIdx]) * 0.00003
+                                    }
+                                    AdaptiveFocusRadio.sample(
+                                        station = station,
+                                        elapsedSeconds = elapsedSec,
+                                        layerEnvelopes = radioEnvelopes,
+                                    ) * 0.9
+                                }
                             }
                         }
                         sampleIndex += 1
