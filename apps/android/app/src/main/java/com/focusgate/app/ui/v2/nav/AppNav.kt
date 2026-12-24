@@ -4,8 +4,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -80,7 +80,7 @@ enum class AppTab(
     PLAN(AppRoute.PLAN, "Plan", "Kế hoạch", Icons.Filled.List),
     FOCUS(AppRoute.FOCUS, "Focus", "Tập trung", Icons.Filled.PlayArrow),
     EXPLORE(AppRoute.EXPLORE, "Explore", "Khám phá", Icons.Filled.Star),
-    GUARD(AppRoute.GUARD, "Guard", "Bảo vệ", Icons.Filled.Star);
+    GUARD(AppRoute.GUARD, "Guard", "Bảo vệ", Icons.Filled.Lock);
 
     companion object {
         val ordered: List<AppTab> = listOf(TODAY, PLAN, FOCUS, EXPLORE, GUARD)

@@ -61,19 +61,15 @@ import com.focusgate.app.ui.v2.nav.AppTab
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.PlanSyncManager
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import java.util.concurrent.locks.ReentrantLock
 import com.focusgate.app.ui.v2.design.FgScreenContent
 import com.focusgate.app.ui.v2.data.AgentMobileApi
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.rememberCoroutineScope
 import org.json.JSONObject
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextAlign
@@ -92,8 +88,6 @@ fun FocusScreen(
 ) {
     val context = LocalContext.current
     val host = LocalFgHost.current
-    val scope = rememberCoroutineScope()
-    val lock = remember { ReentrantLock() }
 
     // State timer & fokus
     var activeSession by remember { mutableStateOf(false) }
@@ -117,22 +111,20 @@ fun FocusScreen(
     LaunchedEffect(activeSession) {
         if (activeSession) {
             // load plan + energy + insights lazily khi đang focus
-            scope.launch {
-                try {
-                    val fresh = withContext(Dispatchers.IO) { PlanSyncManager.syncNow(context) }
-                    snapshot = fresh
-                    host.updatePlanTasks(fresh)
-                    // energy check-in
-                    val en = withContext(Dispatchers.IO) {
-                        AgentMobileApi.get(context, "energy")
-                    }
-                    energyLevel = en.optInt("level", 5)
-                    todayCoinsEarned = en.optInt("coinsEarned", 0)
-                } catch (e: Exception) {
-                    errorMessage = e.message ?: "Không tải được dữ liệu"
-                } finally {
-                    loadingInsights = false
+            try {
+                val fresh = withContext(Dispatchers.IO) { PlanSyncManager.syncNow(context) }
+                snapshot = fresh
+                host.updatePlanTasks(fresh)
+                // energy check-in
+                val en = withContext(Dispatchers.IO) {
+                    AgentMobileApi.get(context, "energy")
                 }
+                energyLevel = en.optInt("level", 5)
+                todayCoinsEarned = en.optInt("coinsEarned", 0)
+            } catch (e: Exception) {
+                errorMessage = e.message ?: "Không tải được dữ liệu"
+            } finally {
+                loadingInsights = false
             }
         }
     }
@@ -158,12 +150,9 @@ fun FocusScreen(
     }
 
     // Timer tick coroutine (runs while active & not paused)
-    var timerJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     LaunchedEffect(activeSession, isPaused) {
         if (activeSession && !isPaused) {
-            timerJob = kotlinx.coroutines.withContext(Dispatchers.Main) {
-                async {
-                    while (activeSession && !isPaused && elapsedSec < totalSec) {
+            while (activeSession && !isPaused && elapsedSec < totalSec) {
                         kotlinx.coroutines.delay(1000L)
                         if (activeSession && !isPaused) {
                             elapsedSec += 1
@@ -189,16 +178,14 @@ fun FocusScreen(
                                     } catch (_: Exception) {
                                         // ignore energy failure, timer complete is main
                                     }
-                                } catch (_: Exception) {
-                                    // non-critical
-                                }
+                            } catch (_: Exception) {
+                                // non-critical
                             }
                         }
                     }
                 }
             }
         }
-    }
 
     // ------------ UI ------------
     // Mode selector row (quick presets)

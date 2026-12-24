@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.verticalScroll
@@ -72,6 +73,8 @@ fun SettingsScreen(
     isVi: Boolean,
     onOpenSetup: () -> Unit,
     onOpenThemePicker: () -> Unit,
+    currentPreset: String = "",
+    onThemePresetChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -80,7 +83,7 @@ fun SettingsScreen(
     // Account state
     var signedIn by remember { mutableStateOf(AgentPreferences.getAccessToken(context) != null) }
     var selectedLanguage by remember { mutableStateOf(AgentPreferences.getLanguage(context)) }
-    var selectedTheme by remember { mutableStateOf(AgentPreferences.getAppThemePreset(context)) }
+    var selectedTheme by remember { mutableStateOf(currentPreset.ifBlank { AgentPreferences.getAppThemePreset(context) }) }
 
     // --- Account / Profile ---
     FgHeroCard(contentPadding = 20.dp) {
@@ -119,25 +122,54 @@ fun SettingsScreen(
     // --- General ---
     FgSectionHeader(title = if (isVi) "Thông chung" else "General")
     // Language pills
-    Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-        FgSecondaryButton(
-            text = if (isVi) "VI" else "VI",
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FgPill(
+            text = "VI",
+            selected = selectedLanguage == "vi",
             onClick = {
                 AgentPreferences.setLanguage(context, "vi")
                 selectedLanguage = "vi"
                 host.bumpData()
-            }
+            },
         )
-        FgSecondaryButton(
-            text = if (isVi) "EN" else "EN",
+        FgPill(
+            text = "EN",
+            selected = selectedLanguage == "en",
             onClick = {
                 AgentPreferences.setLanguage(context, "en")
                 selectedLanguage = "en"
                 host.bumpData()
-            }
+            },
         )
     }
-    // Theme row
+    // Theme pills
+    val themePresets = listOf(
+        "crimson" to if (isVi) "Giấy Ấm" else "Crimson",
+        "espresso" to if (isVi) "Xanh Đêm" else "Moss Night",
+        "obsidian" to if (isVi) "Đen OLED" else "Obsidian",
+        "matcha" to if (isVi) "Trà Kyoto" else "Matcha",
+        "nordic" to if (isVi) "Bắc Âu" else "Nordic",
+        "wellness" to if (isVi) "Kính Mờ" else "Wellness",
+        "velvet" to if (isVi) "Nhung Đêm" else "Velvet",
+        "smarthome" to if (isVi) "VisionOS" else "Smart Home",
+    )
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        themePresets.forEach { (id, label) ->
+            FgPill(
+                text = label,
+                selected = selectedTheme == id,
+                onClick = {
+                    AgentPreferences.setAppThemePreset(context, id)
+                    selectedTheme = id
+                    onThemePresetChange(id)
+                    host.bumpData()
+                },
+            )
+        }
+    }
     FgPrimaryButton(
         text = if (isVi) "Giao diện" else "Theme",
         onClick = { onOpenThemePicker() },

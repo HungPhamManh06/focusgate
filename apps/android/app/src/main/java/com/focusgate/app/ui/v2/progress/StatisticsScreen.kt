@@ -64,7 +64,6 @@ import org.json.JSONObject
 import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextAlign
 import com.focusgate.app.ui.v2.design.FgPill
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.shape.RoundedCornerShape

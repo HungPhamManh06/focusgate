@@ -180,6 +180,8 @@ fun FocusGateAppShell(
                         isVi = isVi,
                         onOpenSetup = onOpenSetup,
                         onOpenThemePicker = { host.sheet = FgSheet.THEME },
+                        currentPreset = themePreset,
+                        onThemePresetChange = onThemePresetChange,
                     )
                     AppRoute.DEVICES -> DevicesScreen(nav = nav, isVi = isVi)
                     AppRoute.THEMES -> ThemesScreen(
