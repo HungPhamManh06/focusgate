@@ -75,6 +75,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000047_time_capsules.sql",
   "supabase/migrations/20260101000048_victory_jar.sql",
   "supabase/migrations/20260101000049_rank_challenger_6000_focus_mood_xp.sql",
+  "supabase/migrations/20260101000050_victory_jar_draw_monotonic.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
