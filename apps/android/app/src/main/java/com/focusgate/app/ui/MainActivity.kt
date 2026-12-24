@@ -204,7 +204,7 @@ private fun FocusGateRoot(
     }
 
     if (onboardingComplete) {
-        HomeScreen(
+        com.focusgate.app.ui.v2.FocusGateAppShell(
             onOpenSetup = {
                 AgentPreferences.setOnboardingComplete(context, false)
                 onboardingComplete = false
