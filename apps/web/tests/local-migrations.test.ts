@@ -640,7 +640,7 @@ test("Scenario E — Existing 0007 database & Fresh 0001..0008: applies 0008 onl
   // 2. Fresh installation of every migration
   const dbFresh = await createBootstrappedDb();
   const freshFirst = await applyLocalMigrations(dbFresh, MIGRATIONS_DIR);
-  assert.equal(freshFirst.applied.length, 48);
+  assert.equal(freshFirst.applied.length, 49);
   assert.deepEqual(freshFirst.superseded, []);
 
   const freshSecond = await applyLocalMigrations(dbFresh, MIGRATIONS_DIR);

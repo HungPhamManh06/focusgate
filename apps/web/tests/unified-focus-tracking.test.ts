@@ -35,7 +35,7 @@ async function createMigratedDb(): Promise<PGlite> {
   const db = new PGlite();
   await db.exec(await readFile(BOOTSTRAP_SQL, "utf8"));
   const applied = await applyLocalMigrations(db, MIGRATIONS_DIR);
-  assert.equal(applied.applied.length, 48);
+  assert.equal(applied.applied.length, 49);
   return db;
 }
 
