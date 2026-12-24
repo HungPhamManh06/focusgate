@@ -2,108 +2,46 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { LIVE_SYNC_CHANNEL, useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
 
-export const LIVE_SYNC_CHANNEL = "focusgate-live-sync";
-const STALE_THRESHOLD_MS = 5_000;
-const VISIBLE_POLL_MS = 12_000;
+export { broadcastFocusGateSync } from "@/lib/client/focus-session-sync";
+export { LIVE_SYNC_CHANNEL } from "@/lib/client/focus-session-sync";
 
-export function broadcastFocusGateSync() {
-  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
-  try {
-    const ch = new BroadcastChannel(LIVE_SYNC_CHANNEL);
-    ch.postMessage({ ts: Date.now() });
-    ch.close();
-  } catch {
-    // Ignore unsupported BroadcastChannel contexts
-  }
-}
-
-/**
- * FocusGate v88.0 (Personal Life OS Phase 1):
- * 1. Refreshes active Web route immediately upon returning from another app/phone (> 5s away).
- * 2. Watches remote focus-session state every 12s while visible so starting/pausing/completing
- *    a sprint on Android updates the open PC Web tab automatically without pressing F5.
- * 3. Syncs across open browser tabs instantaneously via BroadcastChannel.
- */
+/** Refresh server-rendered content on actual session changes or after a long absence. */
 export function LiveSyncHeartbeat() {
   const router = useRouter();
-  const hiddenAtRef = useRef<number | null>(null);
-  const lastSessionSigRef = useRef<string | null>(null);
+  const session = useFocusSessionSnapshot();
+  const lastStatus = useRef<string | undefined>(undefined);
 
   useEffect(() => {
-    const checkReturnRefresh = () => {
-      if (hiddenAtRef.current !== null) {
-        const awayMs = Date.now() - hiddenAtRef.current;
-        hiddenAtRef.current = null;
-        if (awayMs >= STALE_THRESHOLD_MS && navigator.onLine) {
-          router.refresh();
-        }
+    if (session === undefined) return;
+    const status = session ? `${session.id}:${session.status}` : "idle";
+    if (lastStatus.current !== undefined && lastStatus.current !== status) router.refresh();
+    lastStatus.current = status;
+  }, [session, router]);
+
+  useEffect(() => {
+    let hiddenAt: number | null = document.hidden ? Date.now() : null;
+    const onVisibility = () => {
+      if (document.hidden) {
+        hiddenAt = Date.now();
+      } else if (hiddenAt !== null) {
+        const awayMs = Date.now() - hiddenAt;
+        hiddenAt = null;
+        if (awayMs >= 60_000 && navigator.onLine) router.refresh();
       }
     };
-
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "hidden") {
-        hiddenAtRef.current = Date.now();
-        return;
-      }
-      if (document.visibilityState === "visible") {
-        checkReturnRefresh();
-      }
-    };
-
-    const onWindowBlur = () => {
-      if (hiddenAtRef.current === null) {
-        hiddenAtRef.current = Date.now();
-      }
-    };
-
-    const pollRemoteState = async () => {
-      if (document.visibilityState !== "visible" || !navigator.onLine) return;
-      try {
-        const res = await fetch("/api/agent/focus-session", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = (await res.json()) as {
-          active: boolean;
-          session?: { id: string; status: string } | null;
-        };
-        const nextSig = data.active && data.session
-          ? `${data.session.id}:${data.session.status}`
-          : "idle";
-        if (lastSessionSigRef.current !== null && lastSessionSigRef.current !== nextSig) {
-          lastSessionSigRef.current = nextSig;
-          router.refresh();
-        } else {
-          lastSessionSigRef.current = nextSig;
-        }
-      } catch {
-        // Ignore transient offline/network errors
-      }
-    };
-
-    void pollRemoteState();
-    const pollTimer = window.setInterval(() => void pollRemoteState(), VISIBLE_POLL_MS);
-
+    document.addEventListener("visibilitychange", onVisibility);
     let channel: BroadcastChannel | null = null;
     if (typeof BroadcastChannel !== "undefined") {
       try {
         channel = new BroadcastChannel(LIVE_SYNC_CHANNEL);
-        channel.onmessage = () => {
-          router.refresh();
-        };
-      } catch {
-        channel = null;
-      }
+        channel.onmessage = () => router.refresh();
+      } catch { channel = null; }
     }
-
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("blur", onWindowBlur);
-    window.addEventListener("focus", checkReturnRefresh);
     return () => {
-      window.clearInterval(pollTimer);
+      document.removeEventListener("visibilitychange", onVisibility);
       channel?.close();
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("blur", onWindowBlur);
-      window.removeEventListener("focus", checkReturnRefresh);
     };
   }, [router]);
 

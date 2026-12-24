@@ -100,6 +100,24 @@ export async function syncServerWalletToLocal(todayIso: string): Promise<number 
   return wallet.balance;
 }
 
+// Passive dashboard mounts and focus/visibility events often arrive together.
+// Explicit wallet actions still call the uncached sync function above.
+let passiveSync: Promise<number | null> | null = null;
+let lastPassiveSyncAt = 0;
+let lastPassiveDate = "";
+
+export function syncServerWalletOnResume(todayIso: string): Promise<number | null> {
+  if (typeof window === "undefined" || document.hidden) return Promise.resolve(null);
+  if (passiveSync) return passiveSync;
+  if (lastPassiveDate === todayIso && Date.now() - lastPassiveSyncAt < 60_000) {
+    return Promise.resolve(null);
+  }
+  lastPassiveDate = todayIso;
+  lastPassiveSyncAt = Date.now();
+  passiveSync = syncServerWalletToLocal(todayIso).finally(() => { passiveSync = null; });
+  return passiveSync;
+}
+
 export async function claimActivityCoinsOnServer(input: {
   reason: CoinActivityReason;
   refId: string;

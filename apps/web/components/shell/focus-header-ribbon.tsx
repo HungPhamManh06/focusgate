@@ -4,16 +4,7 @@ import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { cn } from "@/lib/utils";
 
-type ActiveSessionPayload = {
-  id: string;
-  status: string;
-  mode?: string;
-  startedAt: string;
-  pausedAt?: string | null;
-  pausedSeconds?: number;
-  taskTitle?: string | null;
-  plannedMinutes: number;
-};
+import { useFocusSessionSnapshot, type FocusSessionSnapshot as ActiveSessionPayload } from "@/lib/client/focus-session-sync";
 
 function computeElapsedSeconds(session: ActiveSessionPayload): number {
   const startedMs = new Date(session.startedAt).getTime();
@@ -30,46 +21,24 @@ function computeElapsedSeconds(session: ActiveSessionPayload): number {
 
 export function FocusHeaderRibbon() {
   const isVi = useLocale() === "vi";
-  const [session, setSession] = useState<ActiveSessionPayload | null>(null);
+  const session = useFocusSessionSnapshot() ?? null;
   const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
-    let cancelled = false;
-
-    const load = async () => {
-      try {
-        const res = await fetch("/api/agent/focus-session", { cache: "no-store" });
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as {
-          active: boolean;
-          session?: ActiveSessionPayload | null;
-        };
-        if (cancelled) return;
-        if (data.active && data.session) {
-          setSession(data.session);
-          setElapsedSec(computeElapsedSeconds(data.session));
-        } else {
-          setSession(null);
-        }
-      } catch {
-        // Ignore transient network errors
-      }
-    };
-
-    void load();
-    const poll = window.setInterval(load, 30_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(poll);
-    };
-  }, []);
+    if (session) setElapsedSec(computeElapsedSeconds(session));
+  }, [session]);
 
   useEffect(() => {
     if (!session || session.status === "paused") return;
-    const tick = window.setInterval(() => {
-      setElapsedSec((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(tick);
+    const syncClock = () => setElapsedSec(computeElapsedSeconds(session));
+    const tick = window.setInterval(syncClock, 1000);
+    document.addEventListener("visibilitychange", syncClock);
+    window.addEventListener("focus", syncClock);
+    return () => {
+      window.clearInterval(tick);
+      document.removeEventListener("visibilitychange", syncClock);
+      window.removeEventListener("focus", syncClock);
+    };
   }, [session]);
 
   // FocusGate 22.0: Dynamic Focus Tab Favicon Ring

@@ -16,7 +16,8 @@ import {
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { DEBRIEF_STORAGE_KEY } from "@/components/domain/session-debrief-modal";
-import { broadcastFocusGateSync, LIVE_SYNC_CHANNEL } from "@/components/shell/live-sync-heartbeat";
+import { broadcastFocusGateSync } from "@/components/shell/live-sync-heartbeat";
+import { useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
@@ -101,59 +102,24 @@ export function FloatingFocusPill() {
     );
   }, []);
 
+  const remoteSession = useFocusSessionSnapshot();
   useEffect(() => {
-    if (pathname === "/focus") return;
-    let cancelled = false;
-
-    const load = async () => {
-      try {
-        const res = await fetch("/api/agent/focus-session", { cache: "no-store" });
-        if (!res.ok || cancelled) return;
-        const data = (await res.json()) as {
-          active: boolean;
-          session?: ActiveSessionPayload | null;
-        };
-        if (cancelled) return;
-        if (data.active && data.session) {
-          setSession(data.session);
-          setElapsedSec(computeElapsedSeconds(data.session));
-        } else {
-          setSession(null);
-        }
-      } catch {
-        // Ignore transient network errors
-      }
-    };
-
-    void load();
-    const poll = window.setInterval(() => {
-      if (document.visibilityState === "visible") void load();
-    }, 8_000);
-    const onFocus = () => void load();
-    window.addEventListener("focus", onFocus);
-    let ch: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== "undefined") {
-      try {
-        ch = new BroadcastChannel(LIVE_SYNC_CHANNEL);
-        ch.onmessage = () => void load();
-      } catch {
-        ch = null;
-      }
-    }
-    return () => {
-      cancelled = true;
-      window.clearInterval(poll);
-      window.removeEventListener("focus", onFocus);
-      ch?.close();
-    };
-  }, [pathname]);
+    if (remoteSession === undefined) return;
+    setSession(remoteSession);
+    if (remoteSession) setElapsedSec(computeElapsedSeconds(remoteSession));
+  }, [remoteSession]);
 
   useEffect(() => {
     if (!session || session.status === "paused") return;
-    const tick = window.setInterval(() => {
-      setElapsedSec((prev) => prev + 1);
-    }, 1000);
-    return () => window.clearInterval(tick);
+    const syncClock = () => setElapsedSec(computeElapsedSeconds(session));
+    const tick = window.setInterval(syncClock, 1000);
+    document.addEventListener("visibilitychange", syncClock);
+    window.addEventListener("focus", syncClock);
+    return () => {
+      window.clearInterval(tick);
+      document.removeEventListener("visibilitychange", syncClock);
+      window.removeEventListener("focus", syncClock);
+    };
   }, [session]);
 
   // Keep the browser tab title updated with the live focus clock on every page outside /focus

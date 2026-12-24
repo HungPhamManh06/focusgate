@@ -40,7 +40,7 @@ import {
 import { playChestOpenSfx, playFocusStartSfx, playTabSwitchSfx } from "@/lib/domain/gate-sfx";
 import {
   claimActivityCoinsOnServer,
-  syncServerWalletToLocal,
+  syncServerWalletOnResume,
 } from "@/lib/domain/coin-wallet-client";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
@@ -83,7 +83,7 @@ export function GameLoopHub({
   useEffect(() => {
     setState(loadGameLoopState(todayIso));
     setMounted(true);
-    void syncServerWalletToLocal(todayIso);
+    void syncServerWalletOnResume(todayIso);
 
     const onUpdated = (e: Event) => {
       const detail = (e as CustomEvent<GameLoopState>).detail;
@@ -96,23 +96,19 @@ export function GameLoopHub({
       window.setTimeout(() => setBossHitPopup(null), 2200);
     };
     const onFocusSync = () => {
-      if (!document.hidden) void syncServerWalletToLocal(todayIso);
+      if (!document.hidden) void syncServerWalletOnResume(todayIso);
     };
     window.addEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
     window.addEventListener(GAME_ACTION_EVENT, onAction);
     window.addEventListener("focus", onFocusSync);
     document.addEventListener("visibilitychange", onFocusSync);
     const tick = window.setInterval(() => setNowMs(Date.now()), 1000);
-    const walletPoll = window.setInterval(() => {
-      if (!document.hidden) void syncServerWalletToLocal(todayIso);
-    }, 25_000);
     return () => {
       window.removeEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
       window.removeEventListener(GAME_ACTION_EVENT, onAction);
       window.removeEventListener("focus", onFocusSync);
       document.removeEventListener("visibilitychange", onFocusSync);
       window.clearInterval(tick);
-      window.clearInterval(walletPoll);
     };
   }, [todayIso]);
 

@@ -44,7 +44,7 @@ import {
 import { playChestOpenSfx, playTabSwitchSfx } from "@/lib/domain/gate-sfx";
 import {
   claimActivityCoinsOnServer,
-  syncServerWalletToLocal,
+  syncServerWalletOnResume,
 } from "@/lib/domain/coin-wallet-client";
 import { useLocale } from "@/components/i18n/language-provider";
 import type { FocusSession } from "@/lib/data/types";
@@ -118,14 +118,14 @@ export function GateBuddySanctuaryRoom({
   useEffect(() => {
     setState(loadGameLoopState(todayIso));
     setMounted(true);
-    void syncServerWalletToLocal(todayIso);
+    void syncServerWalletOnResume(todayIso);
 
     const onUpdated = (e: Event) => {
       const detail = (e as CustomEvent<GameLoopState>).detail;
       if (detail) setState(detail);
     };
     const onFocusSync = () => {
-      if (!document.hidden) void syncServerWalletToLocal(todayIso);
+      if (!document.hidden) void syncServerWalletOnResume(todayIso);
     };
     window.addEventListener(GAME_LOOP_UPDATED_EVENT, onUpdated);
     window.addEventListener("focus", onFocusSync);
