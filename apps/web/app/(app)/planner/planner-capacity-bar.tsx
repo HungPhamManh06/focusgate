@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Gauge } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, Gauge } from "lucide-react";
 import { formatMinutes } from "@/lib/data/format";
 import type { TaskKind } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
@@ -138,9 +138,10 @@ export function PlannerCapacityBar({
           </span>
           <a
             href="/tasks"
-            className="shrink-0 rounded-full border border-danger/30 bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-danger transition-colors hover:bg-danger hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-danger/30 bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-danger transition-colors hover:bg-danger hover:text-white"
           >
-            {isVi ? "Dời bớt việc phụ →" : "Trim tasks →"}
+            {isVi ? "Dời bớt việc phụ" : "Trim tasks"}
+            <ArrowRight className="size-3" aria-hidden="true" />
           </a>
         </div>
       ) : null}
@@ -162,10 +163,11 @@ export function PlannerCapacityBar({
           <strong className="font-medium text-ink tabular-nums">{formatMinutes(bonusMin)}</strong>
         </span>
         {totalMin > 0 ? (
-          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line/80 bg-surface-2/80 px-2.5 py-0.5 text-[10.5px] font-medium tabular-nums text-ink-soft">
+          <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-line/80 bg-surface-2/80 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-soft">
             {remainingWorkMin === 0 ? (
-              <span className="text-success font-semibold">
-                {isVi ? "✓ Đã xong 100% khối lượng" : "✓ 100% workload complete"}
+              <span className="inline-flex items-center gap-1 font-semibold text-success">
+                <Check className="size-3" aria-hidden="true" />
+                {isVi ? "Đã xong 100% khối lượng" : "100% workload complete"}
               </span>
             ) : (
               <>

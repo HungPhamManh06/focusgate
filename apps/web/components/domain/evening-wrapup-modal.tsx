@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { ArrowRight, Award, CalendarArrowUp, Check, MoonStar, Sparkles, X } from "lucide-react";
-import { useEffect, useState, useTransition } from "react";
-import { createPortal } from "react-dom";
+import { useState, useTransition } from "react";
 import { completeTaskAction } from "@/lib/actions/tasks";
 import { rolloverSelectedTasksAction, rolloverTasksAction } from "@/lib/actions/v2";
 import { addDaysIso } from "@/lib/domain/upcoming-schedule";
@@ -11,6 +10,7 @@ import { formatMinutes } from "@/lib/data/format";
 import type { PlanTask } from "@/lib/data/types";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Button } from "@/components/ui/button";
+import { DialogShell } from "@/components/ui/dialog-shell";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
@@ -32,18 +32,6 @@ export function EveningWrapupTrigger({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [movedIds, setMovedIds] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
-
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setOpen(false);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
 
   const movedSet = new Set(movedIds);
   const selectableTasks = remainingTasks.filter((t) => !movedSet.has(t.taskId));
@@ -134,19 +122,14 @@ export function EveningWrapupTrigger({
         {isVi ? "Tổng kết ngày" : "Evening wrap-up"}
       </button>
 
-      {open && typeof document !== "undefined"
-        ? createPortal(
-            <div
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
-              role="dialog"
-              aria-modal="true"
-              aria-label={isVi ? "Tổng kết cuối ngày" : "Evening wrap-up"}
-              onClick={(e) => {
-                if (e.target === e.currentTarget) setOpen(false);
-              }}
-            >
-          <div className="fg-animate-in relative w-full max-w-lg overflow-hidden rounded-3xl border border-line bg-surface/95 shadow-2xl backdrop-blur-xl">
-            <div className="bg-gradient-to-br from-ink/5 via-surface to-accent-soft/50 px-6 pb-5 pt-6">
+      <DialogShell
+        open={open}
+        onClose={() => setOpen(false)}
+        ariaLabel={isVi ? "Tổng kết cuối ngày" : "Evening wrap-up"}
+        overlayClassName="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+        className="fg-animate-in relative w-full max-w-lg overflow-hidden rounded-3xl border border-line bg-surface/95 shadow-2xl backdrop-blur-xl"
+      >
+        <div className="bg-gradient-to-br from-ink/5 via-surface to-accent-soft/50 px-6 pb-5 pt-6">
               <button
                 type="button"
                 onClick={() => setOpen(false)}
@@ -167,19 +150,19 @@ export function EveningWrapupTrigger({
 
               <div className="mt-4 grid grid-cols-3 gap-2.5">
                 <div className="rounded-2xl border border-line bg-surface p-3">
-                  <p className="text-[10.5px] text-muted">{isVi ? "Tập trung" : "Focus"}</p>
+                  <p className="text-[11px] text-muted">{isVi ? "Tập trung" : "Focus"}</p>
                   <p className="mt-0.5 font-display text-[22px] tabular-nums text-ink">
                     {formatMinutes(focusMinutes)}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-line bg-surface p-3">
-                  <p className="text-[10.5px] text-muted">{isVi ? "Đã xong" : "Completed"}</p>
+                  <p className="text-[11px] text-muted">{isVi ? "Đã xong" : "Completed"}</p>
                   <p className="mt-0.5 font-display text-[22px] tabular-nums text-success">
                     {completedCount}
                   </p>
                 </div>
                 <div className="rounded-2xl border border-line bg-surface p-3">
-                  <p className="text-[10.5px] text-muted">{isVi ? "Ví thưởng" : "Wallet"}</p>
+                  <p className="text-[11px] text-muted">{isVi ? "Ví thưởng" : "Wallet"}</p>
                   <p className="mt-0.5 font-display text-[22px] tabular-nums text-accent">
                     {earnedMinutes === null ? "—" : formatMinutes(earnedMinutes)}
                   </p>
@@ -247,9 +230,9 @@ export function EveningWrapupTrigger({
                           </label>
                           <div className="flex shrink-0 items-center gap-1.5">
                             {isMoved ? (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[10.5px] font-semibold text-accent">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent">
                                 <CalendarArrowUp className="size-3" />
-                                {isVi ? "Đã hẹn mai ✓" : "Moved ✓"}
+                                {isVi ? "Đã hẹn mai" : "Moved"}
                               </span>
                             ) : (
                               <>
@@ -358,11 +341,7 @@ export function EveningWrapupTrigger({
                 </Button>
               </div>
             </div>
-          </div>
-        </div>,
-            document.body,
-          )
-        : null}
+      </DialogShell>
     </>
   );
 }

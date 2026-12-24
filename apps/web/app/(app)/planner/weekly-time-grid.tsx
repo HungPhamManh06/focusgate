@@ -120,7 +120,7 @@ export function WeeklyTimeGrid({
                 )}
               >
                 <div className="flex w-full items-center justify-between gap-1">
-                  <span className={cn("text-[10.5px] font-semibold uppercase", col.isToday ? "text-accent" : "text-muted")}>
+                  <span className={cn("text-[11px] font-semibold uppercase", col.isToday ? "text-accent" : "text-muted")}>
                     {col.label}
                   </span>
                   <span className="text-[11px] font-semibold tabular-nums text-ink">{col.dayNum}</span>
@@ -134,7 +134,7 @@ export function WeeklyTimeGrid({
                     style={{ width: `${Math.max(col.blocks.length > 0 ? 16 : 0, loadPct)}%` }}
                   />
                 </div>
-                <p className="mt-1.5 text-[10px] font-medium text-muted tabular-nums">
+                <p className="mt-1.5 text-[11px] font-medium text-muted tabular-nums">
                   {col.blocks.length > 0
                     ? `${col.blocks.length} · ${formatMinutes(col.totalMinutes)}`
                     : isVi
@@ -172,7 +172,7 @@ export function WeeklyTimeGrid({
                     className="flex items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-[11.5px]"
                   >
                     <span className="truncate font-medium text-ink">{b.title}</span>
-                    <span className="shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
+                    <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
                       {b.time ? `${b.time} · ` : ""}
                       {formatMinutes(b.minutes)}
                     </span>

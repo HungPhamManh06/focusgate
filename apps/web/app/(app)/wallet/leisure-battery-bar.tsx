@@ -1,4 +1,4 @@
-import { BatteryCharging, BatteryLow, BatteryWarning, Lock } from "lucide-react";
+import { BatteryCharging, BatteryLow, BatteryWarning, Lightbulb, Lock } from "lucide-react";
 import { formatMinutes } from "@/lib/data/format";
 import { cn } from "@/lib/utils";
 
@@ -87,15 +87,17 @@ export function LeisureBatteryBar({
       </div>
 
       {availableMinutes >= 20 ? (
-        <p className="mt-2.5 rounded-xl bg-surface-2/80 px-3 py-1.5 text-[11px] text-muted">
-          💡{" "}
-          {isVi
-            ? `Gợi ý chia quỹ: ${Math.min(15, Math.floor(availableMinutes / 3))}p nghỉ giữa ngày + ${
-                availableMinutes - Math.min(15, Math.floor(availableMinutes / 3))
-              }p thư giãn buổi tối để giữ nhịp kỷ luật.`
-            : `Smart budget split: ${Math.min(15, Math.floor(availableMinutes / 3))}m midday break + ${
-                availableMinutes - Math.min(15, Math.floor(availableMinutes / 3))
-              }m evening unwind.`}
+        <p className="mt-2.5 flex items-start gap-1.5 rounded-xl bg-surface-2/80 px-3 py-1.5 text-[11px] text-muted">
+          <Lightbulb className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            {isVi
+              ? `Gợi ý chia quỹ: ${Math.min(15, Math.floor(availableMinutes / 3))}p nghỉ giữa ngày + ${
+                  availableMinutes - Math.min(15, Math.floor(availableMinutes / 3))
+                }p thư giãn buổi tối để giữ nhịp kỷ luật.`
+              : `Smart budget split: ${Math.min(15, Math.floor(availableMinutes / 3))}m midday break + ${
+                  availableMinutes - Math.min(15, Math.floor(availableMinutes / 3))
+                }m evening unwind.`}
+          </span>
         </p>
       ) : null}
     </section>

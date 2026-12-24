@@ -44,7 +44,7 @@ export function Logo({
         <span className="flex flex-col leading-none">
           <span className="whitespace-nowrap text-[15px] font-semibold tracking-[-0.02em]">FocusGate</span>
           {!hideTagline ? (
-            <span className="mt-1 whitespace-nowrap text-[10px] tracking-[0.08em] text-muted">
+            <span className="mt-1 whitespace-nowrap text-[11px] tracking-[0.08em] text-muted">
               FOCUS · EARN · UNLOCK
             </span>
           ) : null}

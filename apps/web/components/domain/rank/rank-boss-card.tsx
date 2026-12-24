@@ -75,7 +75,7 @@ export function RankBossCard({
                   <ShieldCheck className="size-7 text-success drop-shadow" aria-hidden />
                 </div>
               ) : null}
-              <span className="absolute right-0 bottom-0 left-0 bg-black/65 py-0.5 text-center text-[10px] font-semibold text-white tabular-nums backdrop-blur-[1px]">
+              <span className="absolute right-0 bottom-0 left-0 bg-black/65 py-0.5 text-center text-[11px] font-semibold text-white tabular-nums backdrop-blur-[1px]">
                 {percent}%
               </span>
             </div>
@@ -93,14 +93,14 @@ export function RankBossCard({
               {rankChallengeTitle(boss.title, boss.titleVi, isVi)}
             </h2>
             <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted">
-              <span className="inline-flex items-center gap-1 rounded-full border border-danger/30 bg-danger/10 px-2 py-0.5 text-[10px] font-medium text-danger">
+              <span className="inline-flex items-center gap-1 rounded-full border border-danger/30 bg-danger/10 px-2 py-0.5 text-[11px] font-medium text-danger">
                 <Flame className="size-3" aria-hidden />
                 {isVi
                   ? `Khắc hệ: ${rankDomainLabel(boss.domain, true)} ×1.5`
                   : `Weakness: ${rankDomainLabel(boss.domain, false)} ×1.5`}
               </span>
               {!defeated && !expired && remaining > 0 ? (
-                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10px] font-medium tabular-nums text-ink-soft">
+                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium tabular-nums text-ink-soft">
                   <Timer className="size-3 text-accent" aria-hidden />
                   {isVi
                     ? `≈ ${Math.max(1, Math.ceil(remaining / 25))} phiên 25p`
@@ -144,7 +144,7 @@ export function RankBossCard({
             </div>
             <span
               className={cn(
-                "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium tabular-nums",
+                "shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums",
                 reward.tone === "reward"
                   ? "border-success/40 bg-success/10 text-success"
                   : reward.tone === "capped"
@@ -166,7 +166,7 @@ export function RankBossCard({
           </div>
 
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10.5px] tabular-nums text-muted">
+            <p className="text-[11px] tabular-nums text-muted">
               {boss.progress.toLocaleString(isVi ? "vi-VN" : "en-US")} /{" "}
               {boss.target.toLocaleString(isVi ? "vi-VN" : "en-US")}{" "}
               {isVi ? "phút tập trung hợp lệ" : "verified focus minutes"}
@@ -181,7 +181,7 @@ export function RankBossCard({
           </div>
 
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-[10px] text-muted">
+            <p className="text-[11px] text-muted">
               {defeated && boss.defeatedAt
                 ? `${isVi ? "Hạ gục lúc" : "Defeated"} ${formatDate(
                     boss.defeatedAt,

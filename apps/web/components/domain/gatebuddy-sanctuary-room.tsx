@@ -1,7 +1,30 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Check, Coins, Dices, Gift, Music, Palette, ShoppingBag, Sparkles, Swords, Trees } from "lucide-react";
+import {
+  Cat,
+  Check,
+  CloudRain,
+  Coins,
+  Coffee,
+  Crown,
+  Dices,
+  Gift,
+  Lamp,
+  Lock,
+  Monitor,
+  Music,
+  Palette,
+  Shield,
+  ShoppingBag,
+  Sparkles,
+  Sprout,
+  Swords,
+  Trees,
+  Trophy,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { type RobotMood } from "@/components/ui/ai-robot-avatar";
 import {
@@ -34,13 +57,31 @@ import { LootCrateModal } from "./loot-crate-modal";
 import { RewardShopPanel } from "./reward-shop/reward-shop-panel";
 import { RoomMusicPlayer } from "./room-music-player";
 import { LootVaultPanel, SkillTreePanel, SoloLevelingStatsPanel } from "./rpg-progression-tabs";
+const STAGE_BADGE_ICONS: Record<number, LucideIcon> = {
+  1: Sprout,
+  2: Zap,
+  3: Shield,
+  4: Crown,
+};
+
+const DECOR_ICONS: Record<string, LucideIcon> = {
+  bonsai: Sprout,
+  matcha: Coffee,
+  neon: Lamp,
+  rain: CloudRain,
+  cat: Cat,
+  dualscreen: Monitor,
+  trophy: Trophy,
+  galaxy: Sparkles,
+};
+
 const GateBuddyRoomDiorama = dynamic(
   () => import("./gatebuddy-room-diorama").then((m) => m.GateBuddyRoomDiorama),
   {
     ssr: false,
     loading: () => (
       <div className="flex h-[400px] w-full items-center justify-center rounded-2xl border border-white/10 bg-[#06091b] text-xs text-white/60 sm:h-[460px] lg:h-[500px]">
-        ✨ Đang dựng không gian 3D Chill Corner...
+        Đang dựng không gian 3D Chill Corner...
       </div>
     ),
   },
@@ -99,6 +140,7 @@ export function GateBuddySanctuaryRoom({
   if (!mounted) return null;
 
   const stage = getGateBuddyStage(state.totalActions);
+  const StageBadgeIcon = STAGE_BADGE_ICONS[stage.level] ?? Sparkles;
   const evoPct = stage.nextActions
     ? Math.min(
         100,
@@ -136,8 +178,8 @@ export function GateBuddySanctuaryRoom({
       toast.push(
         "error",
         isVi
-          ? `Cần thêm ${item.cost - state.coins} 🪙 để mua "${item.nameVi}".`
-          : `Need ${item.cost - state.coins} more 🪙 for "${item.nameEn}".`,
+          ? `Cần thêm ${item.cost - state.coins} xu để mua "${item.nameVi}".`
+          : `Need ${item.cost - state.coins} more coins for "${item.nameEn}".`,
       );
       return;
     }
@@ -148,8 +190,8 @@ export function GateBuddySanctuaryRoom({
       toast.push(
         "success",
         isVi
-          ? `✨ Đã đặt "${item.nameVi}" vào ${slotLabel(item.slot, true).toLowerCase()} trong phòng GateBuddy!`
-          : `✨ Placed "${item.nameEn}" in GateBuddy's room!`,
+          ? `Đã đặt "${item.nameVi}" vào ${slotLabel(item.slot, true).toLowerCase()} trong phòng GateBuddy!`
+          : `Placed "${item.nameEn}" in GateBuddy's room!`,
       );
       void claimActivityCoinsOnServer({
         reason: "decor_purchase",
@@ -167,7 +209,7 @@ export function GateBuddySanctuaryRoom({
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <CardTitle className="flex items-center gap-2 text-[14.5px]">
-            <span>{stage.badgeEmoji}</span>
+            <StageBadgeIcon className="size-4 text-accent" aria-hidden="true" />
             {isVi
               ? `Phòng GateBuddy · Cấp ${stage.level}: ${stage.nameVi}`
               : `GateBuddy Room · Lv.${stage.level}: ${stage.nameEn}`}
@@ -185,8 +227,8 @@ export function GateBuddySanctuaryRoom({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <span className="rounded-full border border-line bg-surface-2 px-2.5 py-1 font-mono text-[11px] font-semibold text-ink tabular-nums">
-            🪙 {state.coins}
+          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-1 font-mono text-[11px] font-semibold text-ink tabular-nums">
+            <Coins className="size-3.5" aria-hidden="true" /> {state.coins}
           </span>
           {state.skillPoints > 0 ? (
             <button
@@ -197,16 +239,21 @@ export function GateBuddySanctuaryRoom({
               }}
               className="inline-flex items-center gap-1 rounded-full border border-amber-400/50 bg-amber-500/15 px-2.5 py-1 font-mono text-[11px] font-bold text-amber-300 transition-all hover:bg-amber-500/25 active:scale-95"
             >
-              ✨ {state.skillPoints} SP
+              <Sparkles className="size-3" aria-hidden="true" /> {state.skillPoints} SP
             </button>
           ) : null}
           {state.unopenedCrates.length > 0 ? (
             <button
               type="button"
               onClick={() => setOpeningCrate(state.unopenedCrates[0] ?? null)}
+              aria-label={
+                isVi
+                  ? `Mở hòm chiến lợi phẩm (${state.unopenedCrates.length})`
+                  : `Open loot crate (${state.unopenedCrates.length})`
+              }
               className="inline-flex animate-pulse items-center gap-1 rounded-full border border-purple-400/60 bg-purple-500/20 px-2.5 py-1 text-[11px] font-bold text-purple-200 transition-all hover:bg-purple-500/30 active:scale-95"
             >
-              <Gift className="size-3.5" />
+              <Gift className="size-3.5" aria-hidden="true" />
               {state.unopenedCrates.length}
             </button>
           ) : null}
@@ -295,14 +342,17 @@ export function GateBuddySanctuaryRoom({
             </div>
 
             <div className="flex min-w-[170px] items-center gap-2">
-              <span className="shrink-0 text-[11px] text-muted tabular-nums">
-                {stage.nextActions
-                  ? isVi
+              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-muted tabular-nums">
+                {stage.nextActions ? (
+                  isVi
                     ? `Tiến hóa ${state.totalActions}/${stage.nextActions}`
                     : `Evo ${state.totalActions}/${stage.nextActions}`
-                  : isVi
-                    ? "👑 Tối đa"
-                    : "👑 Max"}
+                ) : (
+                  <>
+                    <Crown className="size-3.5 text-amber-400" aria-hidden="true" />
+                    {isVi ? "Tối đa" : "Max"}
+                  </>
+                )}
               </span>
               <Progress value={evoPct} tone="accent" className="h-1.5 w-24" />
               <span className="font-mono text-[11px] font-semibold text-accent tabular-nums">
@@ -325,14 +375,14 @@ export function GateBuddySanctuaryRoom({
                   { id: "classic" as RoomTheme3DId, labelVi: "Chill Corner", labelEn: "Chill Corner", unlocked: true },
                   {
                     id: "cyberpunk" as RoomTheme3DId,
-                    labelVi: "🌆 Cyberpunk Neon",
-                    labelEn: "🌆 Cyberpunk Neon",
+                    labelVi: "Cyberpunk Neon",
+                    labelEn: "Cyberpunk Neon",
                     unlocked: state.unlockedSkills.includes("theme_cyberpunk"),
                   },
                   {
                     id: "kyoto" as RoomTheme3DId,
-                    labelVi: "🏮 Zen Kyoto Gold",
-                    labelEn: "🏮 Zen Kyoto Gold",
+                    labelVi: "Zen Kyoto Gold",
+                    labelEn: "Zen Kyoto Gold",
                     unlocked: state.unlockedSkills.includes("theme_kyoto"),
                   },
                 ]
@@ -348,7 +398,7 @@ export function GateBuddySanctuaryRoom({
                     playTabSwitchSfx();
                   }}
                   className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-all",
+                    "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-all",
                     state.activeRoomTheme === th.id
                       ? "border-accent bg-accent text-accent-ink"
                       : th.unlocked
@@ -356,7 +406,7 @@ export function GateBuddySanctuaryRoom({
                         : "border-dashed border-line/70 bg-surface/40 text-muted opacity-60",
                   )}
                 >
-                  {th.unlocked ? "" : "🔒 "}
+                  {!th.unlocked ? <Lock className="size-3" aria-hidden="true" /> : null}
                   {isVi ? th.labelVi : th.labelEn}
                 </button>
               ))}
@@ -367,6 +417,7 @@ export function GateBuddySanctuaryRoom({
                 const owned = state.ownedDecorIds.includes(item.id);
                 const active = state.activeDecorIds.includes(item.id);
                 const affordable = state.coins >= item.cost;
+                const DecorIcon = DECOR_ICONS[item.id] ?? Sparkles;
                 return (
                   <button
                     key={item.id}
@@ -384,7 +435,7 @@ export function GateBuddySanctuaryRoom({
                     )}
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className="text-[18px]">{item.emoji}</span>
+                      <DecorIcon className="size-[18px] shrink-0 text-accent" aria-hidden="true" />
                       <span className="min-w-0">
                         <span className="block truncate font-medium">
                           {isVi ? item.nameVi : item.nameEn}
@@ -408,8 +459,8 @@ export function GateBuddySanctuaryRoom({
                       </span>
                     ) : (
                       <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums">
-                        <Sparkles className="size-2.5 text-accent" />
-                        {item.cost} 🪙
+                        <Sparkles className="size-2.5 text-accent" aria-hidden="true" />
+                        {item.cost} <Coins className="size-3" aria-hidden="true" />
                       </span>
                     )}
                   </button>

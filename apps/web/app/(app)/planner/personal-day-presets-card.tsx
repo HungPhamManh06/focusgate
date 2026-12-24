@@ -146,7 +146,7 @@ export function PersonalDayPresetsCard() {
                   )}
                   {isVi ? preset.labelVi : preset.labelEn}
                 </span>
-                <span className="rounded-full border border-line bg-surface px-1.5 py-px font-mono text-[10px] text-muted tabular-nums">
+                <span className="rounded-full border border-line bg-surface px-1.5 py-px font-mono text-[11px] text-muted tabular-nums">
                   +{(isVi ? preset.tasksVi : preset.tasksEn).length}
                 </span>
               </div>

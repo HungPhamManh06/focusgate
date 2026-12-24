@@ -50,7 +50,7 @@ export function RankChallengeHistory({
             <History className="size-4 text-muted" aria-hidden />
             {isVi ? "Lịch sử thử thách" : "Challenge history"}
             {history.length > 0 ? (
-              <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[10px] font-semibold text-success tabular-nums">
+              <span className="rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success tabular-nums">
                 {isVi ? `Đạt ${winRate}%` : `${winRate}% win`}
               </span>
             ) : null}
@@ -139,7 +139,7 @@ export function RankChallengeHistory({
                     <p className="truncate text-[12.5px] font-medium">
                       {rankChallengeTitle(quest.title, quest.titleVi, isVi)}
                     </p>
-                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] text-muted tabular-nums">
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted tabular-nums">
                       <span>{rankDomainLabel(quest.domain, isVi)}</span>
                       <span aria-hidden>·</span>
                       <span>{rankQuestPeriodLabel(quest.period, isVi)}</span>
@@ -171,7 +171,7 @@ export function RankChallengeHistory({
                   </div>
                   <span
                     className={cn(
-                      "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[10px] font-medium tabular-nums",
+                      "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium tabular-nums",
                       completed && quest.xpGranted > 0
                         ? "border-success/40 bg-success/10 text-success"
                         : completed

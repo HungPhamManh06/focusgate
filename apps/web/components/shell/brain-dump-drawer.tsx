@@ -4,6 +4,7 @@ import { ListChecks, NotebookPen, Plus, Sparkles, Trash2, X } from "lucide-react
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { useDialogA11y } from "@/components/ui/dialog-shell";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
@@ -19,6 +20,11 @@ export function BrainDumpDrawer() {
   const [kind, setKind] = useState<DumpKind>("should_do");
   const [converting, setConverting] = useState<"one" | "all" | null>(null);
   const areaRef = useRef<HTMLTextAreaElement | null>(null);
+  const dialogRef = useDialogA11y<HTMLDivElement>({
+    open,
+    onClose: () => setOpen(false),
+    initialFocusRef: areaRef,
+  });
 
   const lines = useMemo(
     () =>
@@ -44,8 +50,6 @@ export function BrainDumpDrawer() {
         e.preventDefault();
         setOpen((prev) => !prev);
         window.setTimeout(() => areaRef.current?.focus(), 60);
-      } else if (e.key === "Escape" && open) {
-        setOpen(false);
       }
     };
     const onOpenEvent = () => {
@@ -58,7 +62,7 @@ export function BrainDumpDrawer() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("focusgate:open-brain-dump", onOpenEvent);
     };
-  }, [open]);
+  }, []);
 
   function updateText(next: string) {
     setText(next);
@@ -139,9 +143,12 @@ export function BrainDumpDrawer() {
 
   return (
     <div
-      className="fg-animate-in fixed bottom-24 left-4 z-50 w-[min(92vw,380px)] overflow-hidden rounded-2xl border border-line bg-surface/96 shadow-2xl backdrop-blur-xl lg:bottom-6 lg:left-[calc(var(--sidebar-w,250px)+16px)]"
+      ref={dialogRef}
+      className="fg-animate-in fixed bottom-24 left-4 z-50 w-[min(92vw,380px)] overflow-hidden rounded-2xl border border-line bg-surface/96 shadow-2xl outline-none backdrop-blur-xl lg:bottom-6 lg:left-[calc(var(--sidebar-w,250px)+16px)]"
       role="dialog"
+      aria-modal="true"
       aria-label={isVi ? "Ghi chú nhanh (Brain-Dump)" : "Quick Brain-Dump"}
+      tabIndex={-1}
     >
       <div className="flex items-center justify-between border-b border-line bg-surface-2/80 px-4 py-2.5">
         <div className="flex items-center gap-2">
@@ -150,11 +157,11 @@ export function BrainDumpDrawer() {
             {isVi ? "Ghi chú nhanh" : "Quick Brain-Dump"}
           </span>
           {lines.length > 0 ? (
-            <span className="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-accent">
+            <span className="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-accent">
               {lines.length}
             </span>
           ) : null}
-          <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[9.5px] text-muted">
+          <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-muted">
             Alt+N
           </kbd>
         </div>
@@ -196,7 +203,7 @@ export function BrainDumpDrawer() {
               type="button"
               onClick={() => setKind(opt.id)}
               className={cn(
-                "rounded-full border px-2.5 py-0.5 text-[10.5px] font-medium transition-colors",
+                "rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors",
                 kind === opt.id
                   ? "border-accent bg-accent-soft font-semibold text-accent"
                   : "border-line/80 bg-surface-2/60 text-muted hover:text-ink",

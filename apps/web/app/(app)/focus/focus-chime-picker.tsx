@@ -100,7 +100,7 @@ export function FocusChimePicker() {
           onClick={() => playChimePreview(chime)}
           disabled={chime === "silent"}
           title={isVi ? "Nghe thử chuông" : "Preview chime"}
-          className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted transition hover:border-accent/40 hover:text-ink disabled:opacity-40"
+          className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted transition hover:border-accent/40 hover:text-ink disabled:opacity-40"
         >
           <Volume2 className="size-3" />
           {isVi ? "Thử" : "Test"}

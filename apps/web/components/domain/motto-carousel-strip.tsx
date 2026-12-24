@@ -125,7 +125,7 @@ export function MottoCarouselStrip() {
             >
               <ChevronLeft className="size-3.5" />
             </button>
-            <span className="px-0.5 text-[10px] font-medium text-muted tabular-nums">
+            <span className="px-0.5 text-[11px] font-medium text-muted tabular-nums">
               {(idx % list.length) + 1}/{list.length}
             </span>
             <button
@@ -164,7 +164,7 @@ export function MottoCarouselStrip() {
           type="button"
           onClick={() => setEditing((v) => !v)}
           title={isVi ? "Ghim châm ngôn cá nhân" : "Pin personal motto"}
-          className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted hover:text-ink"
+          className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted hover:text-ink"
         >
           <Pin className="size-3 text-accent" />
           {customMotto ? (isVi ? "Sửa" : "Edit") : isVi ? "Ghim câu riêng" : "Pin motto"}

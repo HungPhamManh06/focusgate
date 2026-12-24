@@ -90,7 +90,7 @@ export function RankHeroCard({
               <p className="label-xs text-muted">{isVi ? "Hạng hiện tại" : "Current rank"}</p>
               <span
                 className={cn(
-                  "rounded-full border px-2 py-0.5 text-[10px] font-medium tabular-nums",
+                  "rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums",
                   visual.border,
                   visual.soft,
                   visual.text,
@@ -131,7 +131,7 @@ export function RankHeroCard({
                             : `Division ${band.division} · Upcoming`
                     }
                     className={cn(
-                      "rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums",
+                      "rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-semibold leading-none tabular-nums",
                       band.state === "current"
                         ? cn(visual.border, visual.soft, visual.text)
                         : band.state === "reached"
@@ -202,7 +202,7 @@ export function RankHeroCard({
                   {nextStepLabel}
                 </p>
               </div>
-              <span className="ml-auto shrink-0 rounded-full border border-line/80 bg-surface/85 px-2.5 py-0.5 font-mono text-[10px] font-medium text-ink-soft tabular-nums">
+              <span className="ml-auto shrink-0 rounded-full border border-line/80 bg-surface/85 px-2.5 py-0.5 font-mono text-[11px] font-medium text-ink-soft tabular-nums">
                 {(division.nextMinXp ?? 0).toLocaleString(locale)} XP
               </span>
             </div>
@@ -227,9 +227,9 @@ export function RankHeroCard({
               </p>
               <Link
                 href="/focus"
-                className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-surface/85 px-2.5 py-0.5 text-[10.5px] font-semibold text-ink transition-colors hover:border-accent/50 hover:text-accent"
+                className="inline-flex items-center gap-1 rounded-full border border-line/80 bg-surface/85 px-2.5 py-0.5 text-[11px] font-semibold text-ink transition-colors hover:border-accent/50 hover:text-accent"
               >
-                {isVi ? "⚡ Leo hạng ngay" : "⚡ Climb now"}
+                {isVi ? "Leo hạng ngay" : "Climb now"}
                 <ArrowUpRight className="size-3" aria-hidden />
               </Link>
             </div>
@@ -261,7 +261,7 @@ export function RankHeroCard({
               <p className={cn("mt-0.5 font-display text-[18px] leading-tight", visual.text)}>
                 {isVi ? "Không còn mốc cao hơn" : "No tier above"}
               </p>
-              <p className="mt-1 text-[10.5px] text-ink-soft">
+              <p className="mt-1 text-[11px] text-ink-soft">
                 {isVi ? "Giữ vị trí này tới hết mùa." : "Hold it until the season ends."}
               </p>
             </div>
@@ -278,7 +278,7 @@ export function RankHeroCard({
             </div>
             <span
               className={cn(
-                "shrink-0 rounded-full border px-2.5 py-1 text-[10.5px] font-medium tabular-nums",
+                "shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-medium tabular-nums",
                 visual.border,
                 visual.soft,
                 visual.text,
@@ -305,7 +305,7 @@ export function RankHeroCard({
             />
           </div>
 
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-muted">
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
             {season ? (
               <p>
                 {season.seasonNumber

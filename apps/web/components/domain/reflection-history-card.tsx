@@ -1,6 +1,6 @@
 "use client";
 
-import { Brain } from "lucide-react";
+import { Brain, Flame, Frown, ThumbsUp } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -62,23 +62,33 @@ export function ReflectionHistoryCard() {
           {distractedPct > 0 ? <div className="h-full bg-warning/80 transition-all duration-500" style={{ width: `${distractedPct}%` }} /> : null}
         </div>
         <div className="flex flex-wrap gap-2 text-[12px] tabular-nums">
-          <span className="rounded-full bg-success-soft px-3 py-1 font-semibold text-success">
-            🔥 {isVi ? `Sâu: ${deepCount}` : `Deep: ${deepCount}`}
+          <span className="inline-flex items-center gap-1 rounded-full bg-success-soft px-3 py-1 font-semibold text-success">
+            <Flame className="size-3.5" aria-hidden="true" />
+            {isVi ? `Sâu: ${deepCount}` : `Deep: ${deepCount}`}
           </span>
-          <span className="rounded-full bg-surface-2 px-3 py-1 font-semibold text-ink-soft">
-            👍 {isVi ? `Ổn định: ${steadyCount}` : `Steady: ${steadyCount}`}
+          <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-3 py-1 font-semibold text-ink-soft">
+            <ThumbsUp className="size-3.5" aria-hidden="true" />
+            {isVi ? `Ổn định: ${steadyCount}` : `Steady: ${steadyCount}`}
           </span>
-          <span className="rounded-full bg-warning-soft px-3 py-1 font-semibold text-warning">
-            😵‍💫 {isVi ? `Xao nhãng: ${distractedCount}` : `Distracted: ${distractedCount}`}
+          <span className="inline-flex items-center gap-1 rounded-full bg-warning-soft px-3 py-1 font-semibold text-warning">
+            <Frown className="size-3.5" aria-hidden="true" />
+            {isVi ? `Xao nhãng: ${distractedCount}` : `Distracted: ${distractedCount}`}
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
           {entries.map((e, idx) => (
             <span
               key={`${e.date}-${idx}`}
-              className="rounded-lg border border-line bg-surface-2/60 px-2.5 py-1 text-[11px] text-ink-soft"
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-2/60 px-2.5 py-1 text-[11px] text-ink-soft"
             >
-              {e.quality === "deep" ? "🔥" : e.quality === "steady" ? "👍" : "😵‍💫"} {e.minutes}m ·{" "}
+              {e.quality === "deep" ? (
+                <Flame className="size-3" aria-hidden="true" />
+              ) : e.quality === "steady" ? (
+                <ThumbsUp className="size-3" aria-hidden="true" />
+              ) : (
+                <Frown className="size-3" aria-hidden="true" />
+              )}
+              {e.minutes}m ·{" "}
               <span className="text-muted">{e.date.slice(5)}</span>
             </span>
           ))}

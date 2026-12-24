@@ -114,7 +114,7 @@ export function YearlyDisciplineGrid({
             ) : null}
           </div>
         </div>
-        <div className="flex items-center gap-1.5 text-[10.5px] text-muted">
+        <div className="flex items-center gap-1.5 text-[11px] text-muted">
           <span>{isVi ? "Ít" : "Less"}</span>
           {([0, 1, 2, 3, 4] as const).map((lvl) => (
             <span

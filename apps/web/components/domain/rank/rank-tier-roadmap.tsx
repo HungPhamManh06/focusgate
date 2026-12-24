@@ -69,7 +69,7 @@ export function RankTierRoadmap({
               : "Select any tier to preview its crest, XP threshold, and estimated climb pace."}
           </p>
         </div>
-        <span className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[10.5px] font-medium text-muted tabular-nums">
+        <span className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[11px] font-medium text-muted tabular-nums">
           {isVi
             ? `Đã chạm ${currentIndex + 1}/${RANK_TIERS.length} bậc`
             : `${currentIndex + 1}/${RANK_TIERS.length} tiers reached`}
@@ -142,7 +142,7 @@ export function RankTierRoadmap({
                     />
                     <span
                       className={cn(
-                        "mt-1.5 max-w-full truncate text-[10.5px] leading-tight",
+                        "mt-1.5 max-w-full truncate text-[11px] leading-tight",
                         isCurrent || isSelected
                           ? cn("font-semibold", visual.text)
                           : isReached
@@ -154,7 +154,7 @@ export function RankTierRoadmap({
                         ? rankTierWithDivisionLabel(tier.tier, currentDivision.division, isVi)
                         : rankTierLabel(tier.tier, isVi)}
                     </span>
-                    <span className="mt-0.5 font-mono text-[9px] text-muted tabular-nums">
+                    <span className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
                       {tier.minXp.toLocaleString("en-US")}
                     </span>
                   </button>
@@ -195,7 +195,7 @@ export function RankTierRoadmap({
                     ? rankTierWithDivisionLabel(selectedConfig.tier, currentDivision.division, isVi)
                     : rankTierLabel(selectedConfig.tier, isVi)}
                 </p>
-                <span className="rounded-full border border-line/80 bg-surface/80 px-2 py-0.5 font-mono text-[10px] text-muted tabular-nums">
+                <span className="rounded-full border border-line/80 bg-surface/80 px-2 py-0.5 font-mono text-[11px] text-muted tabular-nums">
                   {selectedConfig.maxXp === null
                     ? `${selectedConfig.minXp.toLocaleString("en-US")}+ XP`
                     : `${selectedConfig.minXp.toLocaleString("en-US")}–${selectedConfig.maxXp.toLocaleString("en-US")} XP`}
@@ -238,7 +238,7 @@ export function RankTierRoadmap({
 
           <span
             className={cn(
-              "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-medium",
+              "inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium",
               selectedCurrent
                 ? cn(selectedVisual.border, selectedVisual.soft, selectedVisual.text)
                 : selectedReached
@@ -298,7 +298,7 @@ export function RankTierRoadmap({
                     <Sparkles className={cn("size-3", selectedVisual.text)} aria-hidden />
                   ) : null}
                 </div>
-                <p className="mt-0.5 font-mono text-[10px] text-muted tabular-nums">
+                <p className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
                   {band.minXp.toLocaleString("en-US")}–{band.maxXp.toLocaleString("en-US")} XP
                 </p>
               </div>

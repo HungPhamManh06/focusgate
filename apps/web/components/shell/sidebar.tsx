@@ -24,18 +24,14 @@ import { Logo } from "@/components/ui/logo";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { SidebarAmbientPlayer } from "@/components/shell/sidebar-ambient-player";
 import { ActivityBellDrawer } from "@/components/shell/activity-bell-drawer";
-import { isNavActive, navItems } from "./nav-items";
-
-const QUICK_THEMES = [
-  { id: "crimson", label: "Crimson", isDark: false, dot: "#b91c1c" },
-  { id: "espresso", label: "Soft Moss", isDark: true, dot: "#86efac" },
-  { id: "obsidian", label: "Obsidian OLED", isDark: true, dot: "#09090d" },
-  { id: "matcha", label: "Kyoto Matcha", isDark: false, dot: "#2d6a4f" },
-  { id: "nordic", label: "Nordic Slate", isDark: false, dot: "#2563eb" },
-  { id: "wellness", label: "Liquid Glass", isDark: true, dot: "#1546a0" },
-  { id: "velvet", label: "Velvet Shield", isDark: true, dot: "#7b7cff" },
-  { id: "smarthome", label: "VisionOS Glass", isDark: true, dot: "#2dd4bf" },
-] as const;
+import {
+  PRIMARY_THEME_PRESETS,
+  THEME_PRESETS,
+  applyThemePreset,
+  readCurrentThemePreset,
+  type ThemePresetId,
+} from "@/lib/theme-presets";
+import { isNavActive, itemsInNavGroup, navGroupsMeta } from "./nav-items";
 
 export function Sidebar({
   displayName,
@@ -68,7 +64,13 @@ export function Sidebar({
   const isVi = language === "vi";
   const [collapsed, setCollapsed] = useState(false);
   const [compactWin, setCompactWin] = useState(false);
-  const [activePreset, setActivePreset] = useState<string>("crimson");
+  const [activePreset, setActivePreset] = useState<ThemePresetId>("crimson");
+
+  useEffect(() => {
+    const syncPreset = () => setActivePreset(readCurrentThemePreset());
+    window.addEventListener("focusgate:preset-change", syncPreset);
+    return () => window.removeEventListener("focusgate:preset-change", syncPreset);
+  }, []);
 
   useEffect(() => {
     try {
@@ -81,7 +83,7 @@ export function Sidebar({
 
       const savedPreset = window.localStorage.getItem("focusgate-preset");
       if (savedPreset) {
-        setActivePreset(savedPreset);
+        setActivePreset(readCurrentThemePreset());
         if (
           savedPreset === "matcha" ||
           savedPreset === "nordic" ||
@@ -92,8 +94,8 @@ export function Sidebar({
         ) {
           document.documentElement.setAttribute("data-preset", savedPreset);
         }
-      } else if (document.documentElement.classList.contains("dark")) {
-        setActivePreset("espresso");
+      } else {
+        setActivePreset(readCurrentThemePreset());
       }
     } catch {
       // ignore
@@ -127,28 +129,22 @@ export function Sidebar({
     });
   }
 
-  function applyQuickTheme(item: (typeof QUICK_THEMES)[number]) {
-    setActivePreset(item.id);
-    document.documentElement.classList.toggle("dark", item.isDark);
-    if (
-      item.id === "matcha" ||
-      item.id === "nordic" ||
-      item.id === "obsidian" ||
-      item.id === "wellness" ||
-      item.id === "velvet" ||
-      item.id === "smarthome"
-    ) {
-      document.documentElement.setAttribute("data-preset", item.id);
-    } else {
-      document.documentElement.removeAttribute("data-preset");
-    }
-    try {
-      window.localStorage.setItem("focusgate-preset", item.id);
-      window.localStorage.setItem("focusgate-theme", item.isDark ? "dark" : "light");
-    } catch {
-      // ignore
-    }
+  function applyQuickTheme(id: ThemePresetId) {
+    applyThemePreset(id);
+    setActivePreset(id);
   }
+
+  const shortcuts: Record<string, string> = {
+    "/": "G D",
+    "/tasks": "G T",
+    "/planner": "G P",
+    "/focus": "G F",
+    "/wallet": "G W",
+    "/rank": "G R",
+    "/discover": "G X",
+    "/relax": "G C",
+    "/statistics": "G S",
+  };
 
   return (
     <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-surface transition-all duration-200 lg:flex">
@@ -169,7 +165,7 @@ export function Sidebar({
               onClick={toggleCollapsed}
               title={isVi ? "Thu gọn thanh bên" : "Collapse sidebar"}
               aria-label={isVi ? "Thu gọn thanh bên" : "Collapse sidebar"}
-              className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+              className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink pointer-coarse:size-11"
             >
               <PanelLeftClose className="size-4" />
             </button>
@@ -200,7 +196,7 @@ export function Sidebar({
               <Search className="size-3.5" />
               {isVi ? "Lệnh nhanh..." : "Quick command..."}
             </span>
-            <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-muted">
+            <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-muted">
               Ctrl K
             </kbd>
           </button>
@@ -235,113 +231,118 @@ export function Sidebar({
       </div>
 
       <nav aria-label="Primary" className="flex-1 overflow-y-auto px-3">
-        {!collapsed ? (
-          <p className="label-xs px-3 pb-2.5 text-muted">
-            {isVi ? "Không gian làm việc" : "Workspace"}
-          </p>
-        ) : null}
-        <ul className="space-y-0.5">
-          {navItems.map((item) => {
-            const active = isNavActive(item, pathname);
-            const label = isVi ? item.labelVi : item.label;
-            const shortcutMap: Record<string, string> = {
-              "/": "G D",
-              "/tasks": "G T",
-              "/planner": "G P",
-              "/focus": "G F",
-              "/wallet": "G W",
-              "/rank": "G R",
-              "/discover": "G X",
-              "/relax": "G C",
-              "/statistics": "G S",
-            };
-            const shortcut = shortcutMap[item.href];
-            const linkTitle = shortcut ? `${label} (${shortcut})` : label;
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  title={linkTitle}
-                  aria-current={active ? "page" : undefined}
-                  className={cn(
-                    "group relative flex h-9 items-center rounded-xl text-[13px] transition-colors",
-                    collapsed ? "justify-center px-0" : "gap-3 px-3",
-                    active
-                      ? "bg-accent-soft font-medium text-accent"
-                      : "text-ink-soft hover:bg-surface-2 hover:text-ink",
-                  )}
-                >
-                  {active && !collapsed ? (
-                    <span
-                      aria-hidden
-                      className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-accent shadow-[0_0_8px_var(--accent)]"
-                    />
-                  ) : null}
-                  <item.icon
-                    className={cn(
-                      "size-[16px] shrink-0",
-                      active ? "text-accent" : "text-muted group-hover:text-ink-soft",
-                    )}
-                    strokeWidth={1.8}
+        {navGroupsMeta.map((group, groupIndex) => (
+          <div key={group.id} className={cn(groupIndex > 0 && "mt-3")}>
+            {!collapsed ? (
+              <p className="label-xs px-3 pb-1.5 text-muted">
+                {isVi ? group.labelVi : group.label}
+              </p>
+            ) : groupIndex > 0 ? (
+              <div aria-hidden="true" className="mx-2 mb-2 border-t border-line" />
+            ) : null}
+            <ul className="space-y-0.5">
+              {itemsInNavGroup(group.id).map((item) => {
+                const active = isNavActive(item, pathname);
+                const label = isVi ? item.labelVi : item.label;
+                const shortcut = shortcuts[item.href];
+                const linkTitle = shortcut ? `${label} (${shortcut})` : label;
+                return (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      title={linkTitle}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "group relative flex h-10 items-center rounded-xl text-[13px] transition-colors",
+                        collapsed ? "justify-center px-0" : "gap-3 px-3",
+                        active
+                          ? "bg-accent-soft font-medium text-accent"
+                          : "text-ink-soft hover:bg-surface-2 hover:text-ink",
+                      )}
+                    >
+                      {active && !collapsed ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-accent shadow-[0_0_8px_var(--accent)]"
+                        />
+                      ) : null}
+                      <item.icon
+                        className={cn(
+                          "size-[16px] shrink-0",
+                          active ? "text-accent" : "text-muted group-hover:text-ink-soft",
+                        )}
+                        strokeWidth={1.8}
+                        aria-hidden="true"
+                      />
+                      {!collapsed ? label : null}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+        <div className="mt-3 border-t border-line pt-2">
+          {!collapsed ? (
+            <p className="label-xs px-3 pb-1.5 text-muted">{isVi ? "H? th?ng" : "System"}</p>
+          ) : null}
+          <ul className="space-y-0.5">
+            <li>
+              <Link
+                href="/devices"
+                title={collapsed ? (isVi ? "Thi?t b?" : "Devices") : undefined}
+                aria-current={pathname === "/devices" ? "page" : undefined}
+                className={cn(
+                  "group relative flex h-10 items-center rounded-xl text-[13px] transition-colors",
+                  collapsed ? "justify-center px-0" : "gap-3 px-3",
+                  pathname === "/devices"
+                    ? "bg-accent-soft font-medium text-accent"
+                    : "text-ink-soft hover:bg-surface-2 hover:text-ink",
+                )}
+              >
+                {pathname === "/devices" && !collapsed ? (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-accent shadow-[0_0_8px_var(--accent)]"
                   />
-                  {!collapsed ? label : null}
-                </Link>
-              </li>
-            );
-          })}
-          <li>
-            <Link
-              href="/devices"
-              title={collapsed ? (isVi ? "Thiết bị" : "Devices") : undefined}
-              aria-current={pathname === "/devices" ? "page" : undefined}
-              className={cn(
-                "group relative flex h-9 items-center rounded-xl text-[13px] transition-colors",
-                collapsed ? "justify-center px-0" : "gap-3 px-3",
-                pathname === "/devices"
-                  ? "bg-accent-soft font-medium text-accent"
-                  : "text-ink-soft hover:bg-surface-2 hover:text-ink",
-              )}
-            >
-              {pathname === "/devices" && !collapsed ? (
-                <span
-                  aria-hidden
-                  className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-accent shadow-[0_0_8px_var(--accent)]"
+                ) : null}
+                <Laptop
+                  className={cn(
+                    "size-[16px] shrink-0",
+                    pathname === "/devices" ? "text-accent" : "text-muted group-hover:text-ink-soft",
+                  )}
+                  strokeWidth={1.8}
+                  aria-hidden="true"
                 />
-              ) : null}
-              <Laptop
+                {!collapsed ? (isVi ? "Thi?t b?" : "Devices") : null}
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/settings"
+                title={collapsed ? (isVi ? "C?i ??t" : "Settings") : undefined}
+                aria-current={pathname === "/settings" ? "page" : undefined}
                 className={cn(
-                  "size-[16px] shrink-0",
-                  pathname === "/devices" ? "text-accent" : "text-muted group-hover:text-ink-soft",
+                  "group flex h-10 items-center rounded-xl text-[13px] transition-colors",
+                  collapsed ? "justify-center px-0" : "gap-3 px-3",
+                  pathname === "/settings"
+                    ? "bg-accent-soft font-medium text-accent"
+                    : "text-ink-soft hover:bg-surface-2 hover:text-ink",
                 )}
-                strokeWidth={1.8}
-              />
-              {!collapsed ? (isVi ? "Thiết bị" : "Devices") : null}
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/settings"
-              title={collapsed ? (isVi ? "Cài đặt" : "Settings") : undefined}
-              aria-current={pathname === "/settings" ? "page" : undefined}
-              className={cn(
-                "group flex h-9 items-center rounded-xl text-[13px] transition-colors",
-                collapsed ? "justify-center px-0" : "gap-3 px-3",
-                pathname === "/settings"
-                  ? "bg-accent-soft font-medium text-accent"
-                  : "text-ink-soft hover:bg-surface-2 hover:text-ink",
-              )}
-            >
-              <Settings
-                className={cn(
-                  "size-[16px] shrink-0",
-                  pathname === "/settings" ? "text-accent" : "text-muted group-hover:text-ink-soft",
-                )}
-                strokeWidth={1.8}
-              />
-              {!collapsed ? (isVi ? "Cài đặt" : "Settings") : null}
-            </Link>
-          </li>
-        </ul>
+              >
+                <Settings
+                  className={cn(
+                    "size-[16px] shrink-0",
+                    pathname === "/settings" ? "text-accent" : "text-muted group-hover:text-ink-soft",
+                  )}
+                  strokeWidth={1.8}
+                  aria-hidden="true"
+                />
+                {!collapsed ? (isVi ? "C?i ??t" : "Settings") : null}
+              </Link>
+            </li>
+          </ul>
+        </div>
       </nav>
 
       <div className={cn("space-y-2 pb-3 pt-2", collapsed ? "px-2.5" : "px-3.5")}>
@@ -369,25 +370,34 @@ export function Sidebar({
               </span>
             </Link>
 
-            <div className="flex items-center justify-between rounded-xl border border-line bg-surface-2/60 px-3 py-1.5">
-              <span className="text-[11px] font-medium text-muted">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-2/60 px-3 py-1">
+              <span className="text-[12px] font-medium text-muted">
                 {isVi ? "Bảng màu" : "Theme"}
               </span>
-              <div className="flex items-center gap-1.5">
-                {QUICK_THEMES.map((t) => (
+              <div className="flex items-center gap-0.5">
+                {PRIMARY_THEME_PRESETS.map((t) => (
                   <button
                     key={t.id}
                     type="button"
-                    onClick={() => applyQuickTheme(t)}
-                    title={t.label}
-                    aria-label={t.label}
+                    onClick={() => applyQuickTheme(t.id)}
+                    title={isVi ? t.label : t.labelEn}
+                    aria-label={isVi ? t.label : t.labelEn}
+                    aria-pressed={activePreset === t.id}
                     className={cn(
-                      "size-3.5 rounded-full border border-white/40 transition-transform hover:scale-125",
-                      activePreset === t.id && "ring-2 ring-accent ring-offset-1 ring-offset-surface",
+                      "flex size-7 items-center justify-center rounded-full transition-colors hover:bg-surface pointer-coarse:size-9",
+                      activePreset === t.id && "bg-accent-soft ring-1 ring-accent/60",
                     )}
-                    style={{ backgroundColor: t.dot }}
-                  />
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="size-3.5 rounded-full border border-white/40"
+                      style={{ backgroundColor: t.accent }}
+                    />
+                  </button>
                 ))}
+                <span className="ml-1 text-[11px] text-muted" aria-hidden="true">
+                  +{THEME_PRESETS.length - PRIMARY_THEME_PRESETS.length}
+                </span>
               </div>
             </div>
           </>
@@ -424,7 +434,7 @@ export function Sidebar({
                   {authEmail ?? (isVi ? "Không gian cục bộ" : "Local workspace")}
                 </p>
                 {equippedTitle || equippedBadge ? (
-                  <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[10.5px]">
+                  <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[11px]">
                     {equippedBadge ? (
                       <span
                         role="img"
@@ -467,7 +477,7 @@ export function Sidebar({
               title={isVi ? "Chế độ Cửa sổ Thu gọn" : "Compact Side-Window mode"}
               aria-label={isVi ? "Chế độ Cửa sổ Thu gọn" : "Compact Side-Window mode"}
               className={cn(
-                "flex size-8 items-center justify-center rounded-lg transition-colors",
+                "flex size-8 items-center justify-center rounded-lg transition-colors pointer-coarse:size-11",
                 compactWin
                   ? "bg-accent-soft text-accent"
                   : "text-muted hover:bg-surface-2 hover:text-ink",
@@ -482,7 +492,7 @@ export function Sidebar({
                   type="submit"
                   title={isVi ? "Đăng xuất" : "Sign out"}
                   aria-label={isVi ? "Đăng xuất" : "Sign out"}
-                  className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+                  className="flex size-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-2 hover:text-ink pointer-coarse:size-11"
                 >
                   <LogOut className="size-4" />
                 </button>

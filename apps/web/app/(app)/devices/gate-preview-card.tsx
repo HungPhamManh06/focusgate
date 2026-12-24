@@ -168,7 +168,7 @@ export function GatePreviewCard({ rules }: { rules: BlockRuleRecord[] }) {
             <span className="flex size-11 items-center justify-center rounded-2xl border border-accent/40 bg-accent/20 text-accent">
               <Lock className="size-5" />
             </span>
-            <p className="mt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-rose-300/80">
+            <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-rose-300/80">
               FOCUSGATE ·{" "}
               {previewPlatform === "android"
                 ? isVi

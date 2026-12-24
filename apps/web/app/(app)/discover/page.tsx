@@ -211,7 +211,7 @@ export default async function DiscoverPage() {
                   >
                     <Icon className="size-5" strokeWidth={1.8} />
                   </span>
-                  <span className="rounded-full border border-line bg-surface-2/70 px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                  <span className="rounded-full border border-line bg-surface-2/70 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
                     {card.tag}
                   </span>
                 </div>

@@ -8,8 +8,8 @@ export default function manifest(): MetadataRoute.Manifest {
       "FocusGate turns focused work into earned entertainment time. Plan the day, protect your attention, and unlock what you actually want to do.",
     start_url: "/",
     display: "standalone",
-    background_color: "#FAF7F5",
-    theme_color: "#B91C1C",
+    background_color: "#f4efee",
+    theme_color: "#b91c1c",
     icons: [
       {
         src: "/icon.svg",

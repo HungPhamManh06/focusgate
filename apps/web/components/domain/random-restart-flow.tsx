@@ -565,7 +565,7 @@ export function RandomRestartFlow({
               </span>
             </div>
 
-            <p className="mt-3 text-[10.5px] font-bold uppercase tracking-[0.18em] text-violet-300">
+            <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.18em] text-violet-300">
               Random Restart · Spin Your Motivation
             </p>
             <h3 className="mt-1 text-[18px] font-extrabold leading-snug text-white">
@@ -616,7 +616,7 @@ export function RandomRestartFlow({
                 : `${totalChallenges} challenges · 5 categories · ${session.completedToday} completed today`}
             </p>
             {storageWarning ? (
-              <p className="mt-1 text-[10.5px] text-amber-200/80">
+              <p className="mt-1 text-[11px] text-amber-200/80">
                 {isVi
                   ? "Trình duyệt không cho lưu tiến độ; phiên này chỉ giữ trong lúc mở."
                   : "This browser cannot save progress; this session is kept only while open."}
@@ -685,14 +685,14 @@ export function RandomRestartFlow({
           <div className="flex flex-wrap items-start justify-between gap-2">
             <span
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider",
+                "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider",
                 style.chip,
               )}
             >
               <span className={cn("size-1.5 rounded-full", style.dot)} aria-hidden />
               {categoryName}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10.5px] font-semibold text-white/70">
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-semibold text-white/70">
               <Clock className="size-3" />
               {durationLabel(challenge.durationSeconds, isVi)}
             </span>
@@ -709,7 +709,7 @@ export function RandomRestartFlow({
               <Sparkles className="size-3" />
               {isVi ? `+${xpPreview.xp} XP khi hoàn thành` : `+${xpPreview.xp} XP on completion`}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10.5px] font-medium text-white/60">
+            <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/60">
               {challenge.difficulty === "light"
                 ? isVi
                   ? "Nhẹ nhàng"
@@ -742,7 +742,7 @@ export function RandomRestartFlow({
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
-              <p className="mt-1.5 text-[10.5px] leading-relaxed text-white/50">
+              <p className="mt-1.5 text-[11px] leading-relaxed text-white/50">
                 {isVi
                   ? "Không áp lực: bạn có thể hoàn thành sớm, bỏ qua hoặc thoát bất cứ lúc nào."
                   : "No pressure: finish early, skip, or exit at any time."}
@@ -758,7 +758,7 @@ export function RandomRestartFlow({
           <ol className="mt-2.5 space-y-2">
             {instructions.map((step, index) => (
               <li key={index} className="flex items-start gap-2.5 text-[12.5px] leading-relaxed text-white/80">
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-violet-400/30 bg-violet-500/15 text-[10.5px] font-bold text-violet-200">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-violet-400/30 bg-violet-500/15 text-[11px] font-bold text-violet-200">
                   {index + 1}
                 </span>
                 <span>{step}</span>
@@ -976,7 +976,7 @@ export function RandomRestartFlow({
             {isVi ? "Thoát tạm" : "Exit for now"}
           </button>
         </div>
-        <p className="text-center text-[10.5px] leading-relaxed text-white/45">
+        <p className="text-center text-[11px] leading-relaxed text-white/45">
           {isVi
             ? "Tiến độ được giữ lại nếu bạn thoát tạm. Không có XP hay Xu nào được cộng khi chỉ quay thử thách."
             : "Progress is kept if you exit for now. No XP or coins are awarded just for spinning."}
@@ -992,7 +992,7 @@ export function RandomRestartFlow({
         <span className="fg-animate-check mx-auto flex size-14 items-center justify-center rounded-full border border-emerald-300/40 bg-emerald-500/20 text-emerald-200">
           <CheckCircle2 className="size-7" />
         </span>
-        <p className="mt-2.5 text-[10.5px] font-bold uppercase tracking-[0.18em] text-emerald-300">
+        <p className="mt-2.5 text-[11px] font-bold uppercase tracking-[0.18em] text-emerald-300">
           {isVi ? "Hoàn thành thử thách" : "Mission completed"}
         </p>
         <h3 className="mt-1 text-[20px] font-extrabold leading-tight text-white">
@@ -1030,12 +1030,12 @@ export function RandomRestartFlow({
                       : "0 LIFE RANK XP"}
           </span>
           {xpAward && !xpAward.pending && xpAward.xp > 0 ? (
-            <span className="text-[10.5px] text-white/50">
+            <span className="text-[11px] text-white/50">
               {isVi ? "· đã cộng vào Cá nhân" : "· added to Personal"}
             </span>
           ) : null}
         </div>
-        <p className="mt-1 text-[10.5px] leading-relaxed text-white/45">
+        <p className="mt-1 text-[11px] leading-relaxed text-white/45">
           {isVi
             ? "XP được máy chủ xác thực khi bạn hoàn thành thử thách, mỗi thử thách tối đa một lần mỗi ngày và không giới hạn XP/ngày."
             : "The server verifies XP when you complete the challenge: once per challenge per day, with unlimited daily XP."}
@@ -1077,11 +1077,11 @@ export function RandomRestartFlow({
                     />
                     <span className="min-w-0 flex-1 truncate font-medium">{task.title}</span>
                     {task.status === "in_progress" ? (
-                      <span className="shrink-0 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[9.5px] font-bold uppercase text-emerald-200">
+                      <span className="shrink-0 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold uppercase text-emerald-200">
                         {isVi ? "Đang làm" : "Active"}
                       </span>
                     ) : task.inTodayPlan ? (
-                      <span className="shrink-0 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 text-[9.5px] font-semibold text-cyan-100">
+                      <span className="shrink-0 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-semibold text-cyan-100">
                         {isVi ? "Hôm nay" : "Today"}
                       </span>
                     ) : null}
@@ -1135,8 +1135,9 @@ export function RandomRestartFlow({
             </button>
           </div>
         ) : (
-          <p className="mt-3 rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 text-[11.5px] font-semibold text-emerald-200">
-            🔥 {isVi ? "Buff Nước Rút đang bật cho lần quay lại này." : "Water Sprint buff is active for your return."}
+          <p className="mt-3 flex items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-500/10 px-3 py-2 text-[11.5px] font-semibold text-emerald-200">
+            <Zap className="size-3.5 shrink-0" aria-hidden="true" />
+            {isVi ? "Buff Nước Rút đang bật cho lần quay lại này." : "Water Sprint buff is active for your return."}
           </p>
         )}
 
@@ -1168,7 +1169,7 @@ export function RandomRestartFlow({
                 <span className="block text-[12.5px] font-extrabold leading-tight">
                   {isVi ? "Bắt đầu 1 phút" : "Start 1-Minute Launch"}
                 </span>
-                <span className="mt-0.5 block text-[10.5px] font-medium text-white/80">
+                <span className="mt-0.5 block text-[11px] font-medium text-white/80">
                   {isVi ? "Chỉ 1 phút thôi!" : "Just 1 minute!"}
                 </span>
               </span>
@@ -1183,7 +1184,7 @@ export function RandomRestartFlow({
                 <span className="block text-[12.5px] font-extrabold leading-tight">
                   {isVi ? "Bắt đầu 5 phút" : "Start 5-Minute Momentum"}
                 </span>
-                <span className="mt-0.5 block text-[10.5px] font-medium text-white/65">
+                <span className="mt-0.5 block text-[11px] font-medium text-white/65">
                   {isVi ? "Tiếp đà nhẹ nhàng" : "One optional next step"}
                 </span>
               </span>
@@ -1205,7 +1206,7 @@ export function RandomRestartFlow({
               {isVi ? "Kết thúc phục hồi" : "Finish Recovery"}
             </button>
           </div>
-          <p className="mt-2.5 text-[10.5px] leading-relaxed text-white/45">
+          <p className="mt-2.5 text-[11px] leading-relaxed text-white/45">
             {selectedTask
               ? isVi
                 ? `Việc được giữ: ${selectedTask.title}.`

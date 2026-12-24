@@ -4,6 +4,7 @@ import {
   Briefcase,
   HeartPulse,
   Languages,
+  Star,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -68,12 +69,13 @@ export function RankDomainGrid({
                     <p className="flex items-center gap-1.5 truncate text-[13px] font-semibold">
                       <span className="truncate">{rankDomainLabel(domain.domain, isVi)}</span>
                       {isTop ? (
-                        <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-px text-[9.5px] font-semibold text-amber-500">
-                          ★ Top
+                        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500/15 px-1.5 py-px text-[11px] font-semibold text-amber-500">
+                          <Star className="size-3 fill-current" aria-hidden="true" />
+                          Top
                         </span>
                       ) : null}
                     </p>
-                    <p className="mt-0.5 text-[10.5px] text-muted tabular-nums">
+                    <p className="mt-0.5 text-[11px] text-muted tabular-nums">
                       {hasXp
                         ? isVi
                           ? `${domain.eventCount} sự kiện · ${domain.sharePercent}% tổng XP`
@@ -86,7 +88,7 @@ export function RankDomainGrid({
                 </div>
                 <span
                   className={cn(
-                    "inline-flex shrink-0 items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-1.5 text-[10px] font-medium",
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-full border py-0.5 pr-2.5 pl-1.5 text-[11px] font-medium",
                     visual.border,
                     visual.soft,
                     visual.text,
@@ -103,7 +105,7 @@ export function RankDomainGrid({
                 <p className="font-display text-[26px] leading-none tabular-nums">
                   {domain.xp.toLocaleString(isVi ? "vi-VN" : "en-US")}
                 </p>
-                <span className="text-[10px] text-muted">XP</span>
+                <span className="text-[11px] text-muted">XP</span>
               </div>
 
               <div className="mt-3">
@@ -119,7 +121,7 @@ export function RankDomainGrid({
                 ) : (
                   <div>
                     <Progress value={0} tone="ink" label={isVi ? "Chưa có tiến độ" : "No progress yet"} className="h-2 opacity-60" />
-                    <p className="mt-1.5 text-[10.5px] text-muted">
+                    <p className="mt-1.5 text-[11px] text-muted">
                       {isVi
                         ? "Hoàn thành một nhiệm vụ thuộc lĩnh vực này để mở tiến độ."
                         : "Finish a task in this area to open its progress."}

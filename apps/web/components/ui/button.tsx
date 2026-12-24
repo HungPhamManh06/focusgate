@@ -16,10 +16,10 @@ export const buttonVariants = cva(
         "danger-solid": "bg-danger text-white hover:opacity-90 active:scale-[0.98]",
       },
       size: {
-        sm: "h-9 px-3.5 text-[13px]",
-        md: "h-10 px-4 text-sm",
+        sm: "h-9 px-3.5 text-[13px] pointer-coarse:h-11",
+        md: "h-10 px-4 text-sm pointer-coarse:h-11",
         lg: "h-12 px-6 text-[15px]",
-        icon: "h-9 w-9",
+        icon: "h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11",
       },
     },
     defaultVariants: { variant: "primary", size: "md" },

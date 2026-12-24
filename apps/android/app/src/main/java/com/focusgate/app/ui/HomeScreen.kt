@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -36,9 +37,13 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -54,6 +59,8 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.ui.geometry.Offset
@@ -87,6 +94,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -205,6 +213,7 @@ fun HomeScreen(
     var tab by remember { mutableStateOf(AppTab.RESTRICT) }
     var appCategory by remember { mutableStateOf("all") }
     var showSanctuaryFullscreen by remember { mutableStateOf(false) }
+    var showTopMenu by remember { mutableStateOf(false) }
     var showQuickStatsSheet by remember { mutableStateOf(false) }
     var showSoundscapeSheet by remember { mutableStateOf(false) }
     var showScratchpadSheet by remember { mutableStateOf(openScratchpadOnLaunch) }
@@ -814,6 +823,7 @@ fun HomeScreen(
                     tr("Add new task", "Thêm nhiệm vụ mới"),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() },
                 )
                 OutlinedTextField(
                     value = newTaskTitle,
@@ -1356,65 +1366,69 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(end = 10.dp),
-                    ) {
-                        val chipBg = MaterialTheme.colorScheme.surfaceContainerHigh
-                        val chipBorder = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f))
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = chipBg,
-                            border = chipBorder,
+                    Box(modifier = Modifier.padding(end = 4.dp)) {
+                        IconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showQuickStatsSheet = true
+                                showTopMenu = true
                             },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .semantics {
+                                    contentDescription = tr("More options", "Tùy chọn khác")
+                                },
                         ) {
-                            Text(
-                                text = tr("Stats", "Số liệu"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
                             )
                         }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = chipBg,
-                            border = chipBorder,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showThemePickerSheet = true
-                            },
+                        DropdownMenu(
+                            expanded = showTopMenu,
+                            onDismissRequest = { showTopMenu = false },
                         ) {
-                            Text(
-                                text = tr("Theme", "Màu"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        tr("Stats", "Số liệu"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                },
+                                onClick = {
+                                    showTopMenu = false
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showQuickStatsSheet = true
+                                },
                             )
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = chipBg,
-                            border = chipBorder,
-                            onClick = onOpenSetup,
-                        ) {
-                            Text(
-                                text = tr("Setup", "Cài đặt"),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        tr("Theme", "Màu"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                },
+                                onClick = {
+                                    showTopMenu = false
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showThemePickerSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        tr("Setup", "Cài đặt"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                                onClick = {
+                                    showTopMenu = false
+                                    onOpenSetup()
+                                },
                             )
                         }
                     }
@@ -5258,6 +5272,7 @@ fun HomeScreen(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(28.dp))
                                 .background(bubbleFill)
                                 .border(0.8.dp, bubbleBorder, RoundedCornerShape(28.dp))
@@ -5276,7 +5291,7 @@ fun HomeScreen(
                                 }
                                 .padding(vertical = 7.dp, horizontal = 4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                         ) {
                             Box(contentAlignment = Alignment.TopEnd) {
                                 Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)) {

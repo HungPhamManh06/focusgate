@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, ReceiptText } from "lucide-react";
+import { Check, Download, ReceiptText } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -394,8 +394,9 @@ export function DailyReceiptCard({
                 )}
               >
                 <p className="font-semibold tabular-nums">{d.date.slice(5)}</p>
-                <p className="mt-0.5 tabular-nums opacity-80">
-                  {formatMinutes(d.focusMinutes)} · {d.tasksCompleted}✓
+                <p className="mt-0.5 inline-flex items-center gap-0.5 tabular-nums opacity-80">
+                  {formatMinutes(d.focusMinutes)} · {d.tasksCompleted}
+                  <Check className="size-3" aria-hidden="true" />
                 </p>
               </button>
             ))}

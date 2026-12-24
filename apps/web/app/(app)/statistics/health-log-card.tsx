@@ -329,7 +329,7 @@ export function HealthLogCard({
                     type="button"
                     onClick={() => setChartMetric(m.id)}
                     className={cn(
-                      "rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                      "rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors",
                       chartMetric === m.id
                         ? "border-accent bg-accent text-accent-ink"
                         : "border-line bg-surface text-muted hover:text-ink",
@@ -383,7 +383,7 @@ export function HealthLogCard({
             </p>
             <table className="w-full min-w-[520px] text-left text-[11.5px]">
               <thead>
-                <tr className="border-b border-line text-[10px] uppercase tracking-[0.08em] text-muted">
+                <tr className="border-b border-line text-[11px] uppercase tracking-[0.08em] text-muted">
                   <th className="py-2 pr-3 font-medium">{isVi ? "Kỳ" : "Period"}</th>
                   <th className="py-2 pr-3 text-right font-medium">{isVi ? "Số ngày" : "Days"}</th>
                   <th className="py-2 pr-3 text-right font-medium">{isVi ? "TB Bước" : "Avg Steps"}</th>
@@ -423,7 +423,7 @@ export function HealthLogCard({
             </p>
             <table className="w-full min-w-[480px] text-left text-[11.5px]">
               <thead>
-                <tr className="border-b border-line text-[10px] uppercase tracking-[0.08em] text-muted">
+                <tr className="border-b border-line text-[11px] uppercase tracking-[0.08em] text-muted">
                   <th className="py-2 pr-3 font-medium">{isVi ? "Ngày" : "Date"}</th>
                   <th className="py-2 pr-3 text-right font-medium">{isVi ? "Bước chân" : "Steps"}</th>
                   <th className="py-2 pr-3 text-right font-medium">{isVi ? "Calo" : "Calories"}</th>

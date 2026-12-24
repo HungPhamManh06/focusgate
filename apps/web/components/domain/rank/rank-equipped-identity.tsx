@@ -51,7 +51,7 @@ export function RankEquippedIdentity({
           >
             {title ? (isVi && title.titleVi ? title.titleVi : title.title) : isVi ? "Chưa có danh hiệu" : "No title equipped"}
           </p>
-          <p className="mt-0.5 truncate text-[10.5px] text-muted">
+          <p className="mt-0.5 truncate text-[11px] text-muted">
             {badge
               ? `${rankUnlockTypeLabel(badge.type, isVi)} · ${rankUnlockRarityLabel(badge.rarity, isVi)}`
               : isVi

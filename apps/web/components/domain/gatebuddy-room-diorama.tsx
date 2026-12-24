@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Bot,
   CloudRain,
   Dumbbell,
   Maximize2,
@@ -1913,8 +1914,8 @@ export function GateBuddyRoomDiorama({
         showSpeech(
           label ??
             (isViRef.current
-              ? "💪 Đang nâng tạ cùng bạn! +STR cực cháy!"
-              : "💪 Lifting together! +STR boost!"),
+              ? "Đang nâng tạ cùng bạn! +STR cực cháy!"
+              : "Lifting together! +STR boost!"),
         );
       } else {
         buddyState.celebrateFlash = 1.0;
@@ -1923,8 +1924,8 @@ export function GateBuddyRoomDiorama({
         showSpeech(
           label ??
             (isViRef.current
-              ? "🎆 Tuyệt vời! Pháo hoa chúc mừng xong việc!"
-              : "🎆 Awesome! Celebration fireworks!"),
+              ? "Tuyệt vời! Pháo hoa chúc mừng xong việc!"
+              : "Awesome! Celebration fireworks!"),
         );
       }
     };
@@ -1938,15 +1939,15 @@ export function GateBuddyRoomDiorama({
         triggerRoomReaction(
           "workout",
           isViRef.current
-            ? `💪 +${detail.statDelta} STR · Boss -${detail.bossDamage} HP!`
-            : `💪 +${detail.statDelta} STR · Boss -${detail.bossDamage} HP!`,
+            ? `+${detail.statDelta} STR · Boss -${detail.bossDamage} HP!`
+            : `+${detail.statDelta} STR · Boss -${detail.bossDamage} HP!`,
         );
       } else {
         triggerRoomReaction(
           "celebrate",
           isViRef.current
-            ? `🎆 +${detail.statDelta} ${statLabel} · Boss -${detail.bossDamage} HP${detail.isCrit ? " (CRIT!)" : ""}`
-            : `🎆 +${detail.statDelta} ${statLabel} · Boss -${detail.bossDamage} HP${detail.isCrit ? " (CRIT!)" : ""}`,
+            ? `+${detail.statDelta} ${statLabel} · Boss -${detail.bossDamage} HP${detail.isCrit ? " (CRIT!)" : ""}`
+            : `+${detail.statDelta} ${statLabel} · Boss -${detail.bossDamage} HP${detail.isCrit ? " (CRIT!)" : ""}`,
         );
       }
     };
@@ -2031,16 +2032,16 @@ export function GateBuddyRoomDiorama({
         const msgs = isViRef.current
           ? isEvening
             ? [
-                "Chốt nốt 1 việc nhỏ 2 phút thôi, rồi tối nay quẩy thoải mái không áy náy! 🔥",
-                "Đêm rồi nhưng bật Nước Rút ×1.5 lên là xong trong chớp mắt! ✨",
-                "Hehe! Bật nhạc Lofi rồi làm nốt với mình nha 🎧",
+                "Chốt nốt 1 việc nhỏ 2 phút thôi, rồi tối nay quẩy thoải mái không áy náy!",
+                "Đêm rồi nhưng bật Nước Rút ×1.5 lên là xong trong chớp mắt!",
+                "Hehe! Bật nhạc Lofi rồi làm nốt với mình nha",
               ]
-            : ["Hehe! Cố lên nhé, xong việc rồi đi tập tạ!", "Mình đang canh góc học 2 màn hình cho bạn đây!", "Chạm vào sàn để gọi mình đi dạo nha ✨"]
+            : ["Hehe! Cố lên nhé, xong việc rồi đi tập tạ!", "Mình đang canh góc học 2 màn hình cho bạn đây!", "Chạm vào sàn để gọi mình đi dạo nha"]
           : isEvening
             ? [
-                "Just 1 tiny 2-min step, then guilt-free night time! 🔥",
-                "Evening Clutch ×1.5 is ready — let's finish strong! ✨",
-                "Turn on Lofi beats and crush the last task with me 🎧",
+                "Just 1 tiny 2-min step, then guilt-free night time!",
+                "Evening Clutch ×1.5 is ready — let's finish strong!",
+                "Turn on Lofi beats and crush the last task with me",
               ]
             : ["Hehe! Let's crush today's goals!", "Guarding your dual-screen desk!", "Click the floor to walk with me ✨"];
         const picked = msgs[Math.floor(Math.random() * msgs.length)];
@@ -2061,7 +2062,7 @@ export function GateBuddyRoomDiorama({
         buddyState.waitTimer = 5.5;
         buddyState.rippleLife = 1.0;
         rippleRing.position.set(wx, 0.035, wz);
-        showSpeech(isViRef.current ? "Đang chạy tới ngay! 🤖" : "On my way! 🤖");
+        showSpeech(isViRef.current ? "Đang chạy tới ngay!" : "On my way!");
       }
     };
 
@@ -2469,43 +2470,54 @@ export function GateBuddyRoomDiorama({
               isAwakened ? "animate-pulse bg-emerald-400" : "bg-amber-400/80",
             )}
           />
-          <span>
+          <span className="inline-flex items-center gap-1.5">
+            {!isAwakened ? <MoonStar className="size-3 text-amber-300" aria-hidden="true" /> : null}
             {isAwakened
               ? isVi
                 ? "Phòng 3D · Kéo xoay · Ctrl+Cuộn để thu phóng"
                 : "3D Room · Drag orbit · Ctrl+Scroll to zoom"
               : isVi
-                ? "🌙 Chờ đánh thức · Xong 1 việc nhỏ để thắp sáng phòng!"
-                : "🌙 Sleepy Mode · Finish 1 task to light up the room!"}
+                ? "Chờ đánh thức · Xong 1 việc nhỏ để thắp sáng phòng!"
+                : "Sleepy Mode · Finish 1 task to light up the room!"}
           </span>
         </div>
         {musicTrack ? (
           <div className="flex items-center gap-1 rounded-full border border-pink-400/40 bg-[#180d29]/88 py-1 pr-1.5 pl-2.5 text-[11px] font-semibold text-pink-100 shadow-lg backdrop-blur-md">
-            <Music className={cn("size-3 text-pink-400", musicIsPlaying && "animate-pulse")} />
+            <Music
+              className={cn("size-3 text-pink-400", musicIsPlaying && "animate-pulse")}
+              aria-hidden="true"
+            />
             <span className="max-w-[140px] truncate sm:max-w-[190px]">{musicTrack.title}</span>
             <button
               type="button"
               onClick={playPrevMusic}
               title={isVi ? "Bài trước" : "Previous"}
+              aria-label={isVi ? "Bài trước" : "Previous"}
               className="rounded-full p-1 text-white/75 hover:bg-white/10 hover:text-white"
             >
-              <SkipBack className="size-3" />
+              <SkipBack className="size-3" aria-hidden="true" />
             </button>
             <button
               type="button"
               onClick={toggleMusicPlayPause}
               title={musicIsPlaying ? (isVi ? "Tạm dừng" : "Pause") : isVi ? "Tiếp tục" : "Play"}
+              aria-label={musicIsPlaying ? (isVi ? "Tạm dừng" : "Pause") : isVi ? "Tiếp tục" : "Play"}
               className="flex size-6 items-center justify-center rounded-full bg-pink-500 text-white hover:bg-pink-400 active:scale-90"
             >
-              {musicIsPlaying ? <Pause className="size-3 fill-current" /> : <Play className="size-3 fill-current" />}
+              {musicIsPlaying ? (
+                <Pause className="size-3 fill-current" aria-hidden="true" />
+              ) : (
+                <Play className="size-3 fill-current" aria-hidden="true" />
+              )}
             </button>
             <button
               type="button"
               onClick={playNextMusic}
               title={isVi ? "Bài tiếp" : "Next"}
+              aria-label={isVi ? "Bài tiếp" : "Next"}
               className="rounded-full p-1 text-white/75 hover:bg-white/10 hover:text-white"
             >
-              <SkipForward className="size-3" />
+              <SkipForward className="size-3" aria-hidden="true" />
             </button>
           </div>
         ) : null}
@@ -2576,8 +2588,9 @@ export function GateBuddyRoomDiorama({
 
       {/* Interactive GateBuddy Speech Bubble */}
       {speech && (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-cyan-300/35 bg-[#0b132b]/90 px-3.5 py-1.5 text-[11.5px] font-medium text-cyan-50 shadow-lg backdrop-blur-md">
-          🤖 {speech}
+        <div className="pointer-events-none absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-cyan-300/35 bg-[#0b132b]/90 px-3.5 py-1.5 text-[11.5px] font-medium text-cyan-50 shadow-lg backdrop-blur-md">
+          <Bot className="size-3.5 shrink-0 text-cyan-300" aria-hidden="true" />
+          <span>{speech}</span>
         </div>
       )}
 

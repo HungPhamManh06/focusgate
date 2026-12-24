@@ -65,7 +65,7 @@ export function RankCosmeticPicker({
           <fieldset key={slot} className="min-w-0" aria-busy={busy}>
             <legend className="text-[12px] font-semibold">
               {isVi ? vi : en}{" "}
-              <span className="font-mono text-[10.5px] font-normal tabular-nums text-muted">
+              <span className="font-mono text-[11px] font-normal tabular-nums text-muted">
                 ({items.length})
               </span>
             </legend>
@@ -113,7 +113,7 @@ export function RankCosmeticPicker({
               })}
 
               {busy ? (
-                <span className="inline-flex items-center gap-1 px-1 text-[10.5px] text-muted">
+                <span className="inline-flex items-center gap-1 px-1 text-[11px] text-muted">
                   <Loader2 className="size-3.5 animate-spin" aria-hidden />
                   {isVi ? "Đang lưu…" : "Saving…"}
                 </span>
@@ -123,7 +123,7 @@ export function RankCosmeticPicker({
             {/* An empty slot is a real state, not an error: say why the buttons
                 are disabled instead of leaving a lone greyed-out "None". */}
             {items.length === 0 ? (
-              <p className="mt-2 text-[10.5px] leading-relaxed text-muted">
+              <p className="mt-2 text-[11px] leading-relaxed text-muted">
                 {isVi
                   ? "Chưa sở hữu vật phẩm nào cho ô này. Mở thành tựu để nhận."
                   : "Nothing owned for this slot yet. Unlock achievements to earn one."}

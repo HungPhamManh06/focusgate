@@ -95,7 +95,7 @@ export function DayTimelineRibbon({
           <div className="flex items-center gap-2">
             <span className="flex items-center gap-1.5 font-semibold text-ink">
               <Clock3 className="size-3.5 text-accent" />
-              {isVi ? "Nhịp độ hôm nay (08:00 → 22:00)" : "Today's Rhythm (08:00 → 22:00)"}
+              {isVi ? "Nhịp độ hôm nay (08:00–22:00)" : "Today's Rhythm (08:00–22:00)"}
             </span>
             {scheduledItems.length > 0 ? (
               <span className="rounded-full border border-accent/25 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold tabular-nums text-accent">
@@ -164,7 +164,7 @@ export function DayTimelineRibbon({
             return (
               <div
                 key={evt.uid}
-                title={`📅 ${evt.summary} (${evt.startHhMm}–${evt.endHhMm})`}
+                title={`${evt.summary} (${evt.startHhMm}–${evt.endHhMm})`}
                 className="absolute top-0 h-full rounded-sm bg-ink/25"
                 style={{ left: `${left}%`, width: `${Math.max(2, right - left)}%` }}
               />

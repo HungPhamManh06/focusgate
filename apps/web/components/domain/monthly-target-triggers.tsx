@@ -192,7 +192,7 @@ export function MonthlyTargetAndTriggers({
                     <div className="h-full rounded-full bg-accent" style={{ width: `${share}%` }} />
                   </div>
                   {meta ? (
-                    <p className="text-[10.5px] text-muted">{isVi ? meta.tipVi : meta.tipEn}</p>
+                    <p className="text-[11px] text-muted">{isVi ? meta.tipVi : meta.tipEn}</p>
                   ) : null}
                 </div>
               );

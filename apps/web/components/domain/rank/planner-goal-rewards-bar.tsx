@@ -45,10 +45,10 @@ export function PlannerGoalRewardsBar({
               <Sparkles className="size-3.5 text-accent" aria-hidden />
               {isVi ? "Phần thưởng kế hoạch hôm nay" : "Today's rank rewards"}
             </span>
-            <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-muted tabular-nums">
+            <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted tabular-nums">
               {isVi ? "Nhiệm vụ ngày" : "Daily quests"} {dailyDone}/{dailyTotal}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-ink-soft tabular-nums">
+            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-soft tabular-nums">
               <Flame className="size-3 text-accent" aria-hidden />
               {isUnlimitedCap
                 ? isVi
@@ -76,7 +76,7 @@ export function PlannerGoalRewardsBar({
                     ({rankDomainLabel(spotlightQuest.domain, isVi)})
                   </span>
                 </span>
-                <span className="shrink-0 text-[10.5px] font-medium tabular-nums text-accent">
+                <span className="shrink-0 text-[11px] font-medium tabular-nums text-accent">
                   {spotlightQuest.progress}/{spotlightQuest.target}{" "}
                   {rankMetricUnit(spotlightQuest.metric, isVi)} ({spotlightPct}%) · +{spotlightQuest.xpReward} XP
                 </span>

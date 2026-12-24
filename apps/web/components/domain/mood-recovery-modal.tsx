@@ -149,40 +149,40 @@ const MANUAL_TABS: Array<{
   {
     id: "micro",
     icon: Timer,
-    vi: "✨ 1 Phút",
-    en: "✨ 1-Min",
+    vi: "1 Phút",
+    en: "1-Min",
     shortVi: "1 Phút",
     shortEn: "1-Min Launch",
   },
   {
     id: "ignite",
     icon: Zap,
-    vi: "⚡ Bơm Mood 60s",
-    en: "⚡ 60s Ignite",
+    vi: "Bơm Mood 60s",
+    en: "60s Ignite",
     shortVi: "Bơm Mood 60s",
     shortEn: "60s Mood Boost",
   },
   {
     id: "roulette",
     icon: Dices,
-    vi: "🎰 Vòng Quay",
-    en: "🎰 Roulette",
+    vi: "Vòng Quay",
+    en: "Roulette",
     shortVi: "Vòng Quay",
     shortEn: "Roulette",
   },
   {
     id: "slicer",
     icon: Scissors,
-    vi: "✂️ Chia 2 Phút",
-    en: "✂️ 2m Slicer",
+    vi: "Chia 2 Phút",
+    en: "2m Slicer",
     shortVi: "Chia 2 Phút",
     shortEn: "2m Slicer",
   },
   {
     id: "reward",
     icon: Gift,
-    vi: "🎁 Thưởng & Mini-Win",
-    en: "🎁 Reward & 10m",
+    vi: "Thưởng & Mini-Win",
+    en: "Reward & 10m",
     shortVi: "Thưởng & Mini-Win",
     shortEn: "Reward & Mini-Win",
   },
@@ -602,8 +602,8 @@ export function MoodRecoveryModal({
       toast.push(
         "success",
         isVi
-          ? `${preset.emoji} Đã bật không gian "${preset.nameVi}" cho Phòng 3D & Loa nhạc!`
-          : `${preset.emoji} Activated "${preset.nameEn}" for 3D Room & Speaker!`,
+          ? `Đã bật không gian "${preset.nameVi}" cho Phòng 3D & Loa nhạc!`
+          : `Activated "${preset.nameEn}" for 3D Room & Speaker!`,
       );
     } catch {
       toast.push(
@@ -622,8 +622,8 @@ export function MoodRecoveryModal({
       toast.push(
         "success",
         isVi
-          ? "🔥 Đã bật Buff Nước Rút (×1.5 Xu & +15% CRIT) — phiên tập trung hiện tại vẫn đang chạy!"
-          : "🔥 Evening Clutch Buff active (×1.5 Coins & +15% CRIT) — your current focus session is still running!",
+          ? "Đã bật Buff Nước Rút (×1.5 Xu & +15% CRIT) — phiên tập trung hiện tại vẫn đang chạy!"
+          : "Evening Clutch Buff active (×1.5 Coins & +15% CRIT) — your current focus session is still running!",
       );
       return;
     }
@@ -775,22 +775,22 @@ export function MoodRecoveryModal({
         toast.push(
           "success",
           isVi
-            ? "✨ Đã bắt đầu 1 phút — chỉ cần bắt đầu thôi!"
-            : "✨ 1 minute started — you only need to begin!",
+            ? "Đã bắt đầu 1 phút — chỉ cần bắt đầu thôi!"
+            : "1 minute started — you only need to begin!",
         );
       } else if (options.sessionType === "momentum_focus_5m") {
         toast.push(
           "success",
           isVi
-            ? `🔥 Đã bắt đầu phiên tiếp đà ${options.plannedMinutes} phút!`
-            : `🔥 ${options.plannedMinutes}-minute momentum session started!`,
+            ? `Đã bắt đầu phiên tiếp đà ${options.plannedMinutes} phút!`
+            : `${options.plannedMinutes}-minute momentum session started!`,
         );
       } else {
         toast.push(
           "success",
           isVi
-            ? "⏱ Đã bắt đầu phiên tập trung 2 phút — thời gian thực làm việc sẽ được tính vào hôm nay!"
-            : "⏱ 2-minute focus session started — active work time counts toward today!",
+            ? "Đã bắt đầu phiên tập trung 2 phút — thời gian thực làm việc sẽ được tính vào hôm nay!"
+            : "2-minute focus session started — active work time counts toward today!",
         );
       }
     } catch {
@@ -1010,11 +1010,11 @@ export function MoodRecoveryModal({
           "success",
           auto
             ? isVi
-              ? `🔥 Đã vượt qua 2 phút khởi động! Đã ghi ${activeSeconds}s vào thời gian tập trung hôm nay.`
-              : `🔥 Passed the 2-minute barrier! Recorded ${activeSeconds}s toward today's focus time.`
+              ? `Đã vượt qua 2 phút khởi động! Đã ghi ${activeSeconds}s vào thời gian tập trung hôm nay.`
+              : `Passed the 2-minute barrier! Recorded ${activeSeconds}s toward today's focus time.`
             : isVi
-              ? `⏱ Đã dừng phiên — ghi ${activeSeconds}s thực tế vào thời gian tập trung hôm nay.`
-              : `⏱ Session stopped — recorded ${activeSeconds}s of active time toward today.`,
+              ? `Đã dừng phiên — ghi ${activeSeconds}s thực tế vào thời gian tập trung hôm nay.`
+              : `Session stopped — recorded ${activeSeconds}s of active time toward today.`,
         );
         return;
       }
@@ -1058,8 +1058,8 @@ export function MoodRecoveryModal({
       toast.push(
         "success",
         isVi
-          ? `✨ Đã ghi ${formatFocusDuration(activeSeconds)} (${activeSeconds}s) vào thời gian tập trung hôm nay.`
-          : `✨ Recorded ${formatFocusDuration(activeSeconds)} (${activeSeconds}s) toward today's focus time.`,
+          ? `Đã ghi ${formatFocusDuration(activeSeconds)} (${activeSeconds}s) vào thời gian tập trung hôm nay.`
+          : `Recorded ${formatFocusDuration(activeSeconds)} (${activeSeconds}s) toward today's focus time.`,
       );
     } catch {
       reportShortFocusError(
@@ -1236,8 +1236,8 @@ export function MoodRecoveryModal({
       toast.push(
         "success",
         isVi
-          ? "✨ Xong 1 bước nhỏ 2 phút! +5 🪙 lấy đà cực tốt!"
-          : "✨ 2-min micro-step done! +5 🪙 momentum!",
+          ? "Xong 1 bước nhỏ 2 phút! +5 xu lấy đà cực tốt!"
+          : "2-min micro-step done! +5 coins momentum!",
       );
       void claimActivityCoinsOnServer({
         reason: "micro_step",
@@ -1257,8 +1257,8 @@ export function MoodRecoveryModal({
     toast.push(
       "success",
       isVi
-        ? `🎁 Đã khoá phần thưởng tối nay: "${clean}"!`
-        : `🎁 Locked tonight's reward: "${clean}"!`,
+        ? `Đã khoá phần thưởng tối nay: "${clean}"!`
+        : `Locked tonight's reward: "${clean}"!`,
     );
   }
 
@@ -1356,7 +1356,7 @@ export function MoodRecoveryModal({
         </button>
 
         <div className="pr-11">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/35 bg-violet-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-violet-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/35 bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.12em] text-violet-300">
             <Flame className="size-3" />
             Mood Recovery 2.0
           </span>
@@ -1384,7 +1384,7 @@ export function MoodRecoveryModal({
               className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-violet-400/40 bg-violet-500/15 px-3.5 py-2 text-[11.5px] font-bold text-violet-200 transition-colors hover:bg-violet-500/25"
             >
               <Sparkles className="size-3.5" />
-              {isVi ? "← SPIN & RESTART" : "← SPIN & RESTART"}
+              {isVi ? "SPIN & RESTART" : "SPIN & RESTART"}
             </button>
             {MANUAL_TABS.map((item) => {
               const active = tab === item.id;
@@ -1448,7 +1448,7 @@ export function MoodRecoveryModal({
             </button>
 
             <div className="mt-3 rounded-2xl border border-line bg-surface-2/50 p-3">
-              <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
+              <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
                 {isVi ? "Hoặc tự chọn công cụ Bơm Mood:" : "Or pick a Mood Boost tool:"}
               </p>
               <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
@@ -1612,11 +1612,11 @@ export function MoodRecoveryModal({
                     {activeQuickFocus
                       ? activeQuickFocus.status === "paused"
                         ? isVi
-                          ? "⏸ Phiên 2 phút đang tạm dừng — thời gian tạm dừng không được tính."
-                          : "⏸ Your 2-minute session is paused — paused time is not counted."
+                          ? "Phiên 2 phút đang tạm dừng — thời gian tạm dừng không được tính."
+                          : "Your 2-minute session is paused — paused time is not counted."
                         : isVi
-                          ? `⏱ Đang chạy phiên 2 phút: còn ${String(Math.floor(momentumSecLeft / 60)).padStart(2, "0")}:${String(momentumSecLeft % 60).padStart(2, "0")} — thời gian làm việc thực được tính vào hôm nay.`
-                          : `⏱ Tracked 2-minute session running: ${String(Math.floor(momentumSecLeft / 60)).padStart(2, "0")}:${String(momentumSecLeft % 60).padStart(2, "0")} left — active time counts toward today.`
+                          ? `Đang chạy phiên 2 phút: còn ${String(Math.floor(momentumSecLeft / 60)).padStart(2, "0")}:${String(momentumSecLeft % 60).padStart(2, "0")} — thời gian làm việc thực được tính vào hôm nay.`
+                          : `Tracked 2-minute session running: ${String(Math.floor(momentumSecLeft / 60)).padStart(2, "0")}:${String(momentumSecLeft % 60).padStart(2, "0")} left — active time counts toward today.`
                       : isVi
                         ? "Bắt đầu phiên 2 phút để tính thời gian làm việc thực tế vào tổng hôm nay."
                         : "Start a tracked 2-minute session so actual work time counts toward today."}
@@ -1678,9 +1678,9 @@ export function MoodRecoveryModal({
               </p>
               <p className="mt-2 min-h-[28px] text-[17px] font-extrabold text-ink">
                 {spinning
-                  ? `🎰 ${spinPreviewTitle ?? "..."}`
+                  ? spinPreviewTitle ?? "..."
                   : state.rouletteTaskTitle
-                    ? `🎯 ${state.rouletteTaskTitle}`
+                    ? state.rouletteTaskTitle
                     : isVi
                       ? "Bấm nút bên dưới để quay 1 việc + 1 Kèo Thưởng!"
                       : "Hit spin to pick 1 task + a surprise bonus buff!"}
@@ -1705,8 +1705,8 @@ export function MoodRecoveryModal({
                       ? "Đang quay..."
                       : "Spinning..."
                     : isVi
-                      ? "🎰 Quay chọn việc"
-                      : "🎰 Spin Task"}
+                      ? "Quay chọn việc"
+                      : "Spin Task"}
                 </button>
                 {state.rouletteTaskId ? (
                   <Link
@@ -1775,8 +1775,8 @@ export function MoodRecoveryModal({
                         <span>{step.text}</span>
                       </span>
                       {!step.done ? (
-                        <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">
-                          +5 🪙
+                        <span className="shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300">
+                          {isVi ? "+5 xu" : "+5 coins"}
                         </span>
                       ) : null}
                     </button>
@@ -1821,8 +1821,8 @@ export function MoodRecoveryModal({
             <div className="space-y-2 rounded-2xl border border-line bg-surface-2/60 p-3.5">
               <p className="text-[12.5px] font-bold text-ink">
                 {isVi
-                  ? "🎁 Khế Ước Phần Thưởng Tối Nay (Xong nốt là Chill ngay!)"
-                  : "🎁 Guilt-Free Night Reward Lock-In"}
+                  ? "Khế Ước Phần Thưởng Tối Nay (Xong nốt là Chill ngay!)"
+                  : "Guilt-Free Night Reward Lock-In"}
               </p>
               <div className="grid gap-2 sm:grid-cols-2">
                 {NIGHT_REWARD_PRESETS.map((rewardPreset) => {
@@ -1865,7 +1865,7 @@ export function MoodRecoveryModal({
                 <button
                   type="button"
                   disabled={!customReward.trim()}
-                  onClick={() => pickNightReward(`🎁 ${customReward.trim()}`)}
+                  onClick={() => pickNightReward(customReward.trim())}
                   className="min-h-11 rounded-xl bg-accent px-3 py-1.5 text-[11.5px] font-bold text-accent-ink disabled:opacity-50"
                 >
                   {isVi ? "Khoá thưởng" : "Lock in"}
@@ -1908,10 +1908,10 @@ export function MoodRecoveryModal({
         ) : null}
 
         {isEveningHour && tab !== "restart" ? (
-          <p className="mt-3 text-center text-[10.5px] text-muted">
+          <p className="mt-3 text-center text-[11px] text-muted">
             {isVi
-              ? "🌙 Đang là buổi tối — Bơm Mood giúp bạn chốt gọn phần việc còn lại."
-              : "🌙 Evening mode — use Mood Boost to close out the day cleanly."}
+              ? "Đang là buổi tối — Bơm Mood giúp bạn chốt gọn phần việc còn lại."
+              : "Evening mode — use Mood Boost to close out the day cleanly."}
           </p>
         ) : null}
       </div>

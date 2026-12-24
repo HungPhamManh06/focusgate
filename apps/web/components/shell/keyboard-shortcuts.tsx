@@ -48,7 +48,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 function Keycap({ children }: { children: string }) {
   return (
-    <kbd className="inline-flex min-w-[24px] items-center justify-center rounded-md border border-line border-b-2 bg-surface-2 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold uppercase text-ink shadow-xs">
+    <kbd className="inline-flex min-w-[24px] items-center justify-center rounded-md border border-line border-b-2 bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-ink shadow-xs">
       {children}
     </kbd>
   );
@@ -143,7 +143,7 @@ export function KeyboardShortcuts() {
             }}
             className="inline-flex items-center gap-1 rounded-lg border border-line/70 bg-surface-2/70 px-1.5 py-0.5 text-[11px] text-ink-soft transition-colors hover:border-accent/40 hover:text-ink"
           >
-            <kbd className="font-mono text-[10px] font-bold uppercase text-accent">
+            <kbd className="font-mono text-[11px] font-bold uppercase text-accent">
               {route.key}
             </kbd>
             <span>{isVi ? route.labelVi : route.label}</span>
@@ -196,7 +196,7 @@ export function KeyboardShortcuts() {
 
         <div className="grid gap-5 p-5 sm:grid-cols-2">
           <div>
-            <p className="mb-2.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">
+            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
               {isVi ? "Điều hướng (G + phím)" : "Navigation (G then key)"}
             </p>
             <ul className="space-y-2 text-[12.5px]">
@@ -213,7 +213,7 @@ export function KeyboardShortcuts() {
           </div>
 
           <div>
-            <p className="mb-2.5 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">
+            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
               {isVi ? "Tập trung & Hệ thống" : "Focus & System"}
             </p>
             <ul className="space-y-2.5 text-[12.5px]">

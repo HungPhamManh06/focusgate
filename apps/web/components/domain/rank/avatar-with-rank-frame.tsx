@@ -36,21 +36,21 @@ const SIZE_MAP = {
     ring: "size-8 p-[2px]",
     text: "text-[11px]",
     crest: "w-[46px] h-[46px] -bottom-[11px]",
-    tag: "text-[8px] -bottom-2 px-1",
+    tag: "text-[11px] -bottom-2.5 px-1.5",
   },
   md: {
     wrapper: "size-14",
     ring: "size-11 p-[2.5px]",
     text: "text-[14px]",
     crest: "w-[64px] h-[64px] -bottom-[15px]",
-    tag: "text-[9px] -bottom-2.5 px-1.5",
+    tag: "text-[11px] -bottom-2.5 px-1.5",
   },
   lg: {
     wrapper: "size-24",
     ring: "size-[74px] p-[3.5px]",
     text: "text-[22px]",
     crest: "w-[106px] h-[106px] -bottom-[24px]",
-    tag: "text-[9.5px] -bottom-3 px-2",
+    tag: "text-[11px] -bottom-3 px-2",
   },
 } as const;
 

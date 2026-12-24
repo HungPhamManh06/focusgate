@@ -34,8 +34,8 @@ Next.js 15 (App Router) + React 19 + TypeScript + Tailwind CSS v4.
 ## 3. Verification Commands
 
 ```bash
-npm run db:verify                 # Runs every migration + 387 PGlite security/integrity checks
-npm run test                      # Runs Node.js unit test suites in apps/web/tests/*.test.ts (467 tests)
+npm run db:verify                 # Runs every migration + 389 PGlite security/integrity checks
+npm run test                      # Runs Node.js unit test suites in apps/web/tests/*.test.ts (481 tests)
 npm run verify:all                # lint + typecheck + test + db:verify
 npm run typecheck                 # Runs tsc --noEmit across all workspaces
 npm run web:build                 # Builds production Next.js bundle
@@ -288,15 +288,55 @@ Three private reflection features live under `/discover`; see
   `lib/actions/discover.ts`. Missing-schema errors are normalized by
   `lib/data/discover-errors.ts`, so `/discover/letters` and `/discover/jar`
   render `DiscoverSyncPending` until migrations `0047`/`0048` are deployed.
-- Entry points besides the hub: sidebar and mobile nav, mobile top-bar compass,
-  command palette routes/quick actions, `G` then `X` shortcut, sticky header
-  titles, Statistics "View Replay" button, and Chill Lounge "Open Victory Jar"
-  button.
+- Entry points besides the hub: sidebar and mobile dock (Discover slot), mobile
+  More sheet, command palette routes/quick actions, `G` then `X` shortcut,
+  sticky header titles, Statistics "View Replay" button, and Chill Lounge "Open
+  Victory Jar" button.
 - Copy is bilingual via `getV2Settings().language`; empty, loading
   (`app/(app)/discover/loading.tsx`), error and sync-pending states are explicit.
   No coins, XP, grants, public profiles or leaderboards are added.
 
-## 9. Local verification notes
+## 9. UI shell, themes and accessibility
+
+See [docs/DESIGN_SYSTEM.md](DESIGN_SYSTEM.md) for the full token/component
+contract. Implementation notes for this web app:
+
+- **Theme catalog** (`apps/web/lib/theme-presets.ts`) exposes 8 presets: 3
+  curated core themes (Crimson, Espresso, Nordic) and 5 experimental glass/OLED
+  themes (Obsidian, Matcha, Wellness, Velvet, Smarthome). `ThemeToggle`, sidebar
+  quick dots and the mobile More sheet all read/apply through
+  `getThemePreset` / `applyThemePreset`, which sync `focusgate-preset`,
+  `focusgate-theme`, `.dark`, `data-preset` and the `focusgate:preset-change`
+  event.
+- **Navigation** (`components/shell/nav-items.ts`): grouped desktop sidebar
+  (Workspace / Rewards & stats / Discover + System); mobile bottom dock with
+  four primary destinations (Today, Tasks, Focus, Discover) plus **More**, which
+  opens a `DialogShell` bottom sheet containing Planner, Wallet, Rank, Chill
+  Lounge, Statistics, Devices, Settings and the theme picker. The mobile top bar
+  is reduced to logo, quick command trigger and avatar/rank link.
+- **Compact (Zen) view**: `ZenViewToggle` (Dashboard header, `Shift+Z`) hides
+  `[data-zen-hide="true"]` sections via `:root[data-zen-mode="true"]` CSS.
+  Secondary dashboard widgets (Guard/Accountability, GameLoopHub, Rank pulse,
+  GateBuddy sanctuary, Day Pulse tabs and the activity/coach row) are marked;
+  the primary mission, wallet/next move and dashboard actions remain.
+- **Overlays**: `components/ui/dialog-shell.tsx` provides portal rendering,
+  `role="dialog"`/`aria-modal`, focus trap + restore, Escape/backdrop dismiss and
+  scroll lock. Onboarding tour, evening wrap-up, session debrief, loot crate,
+  task inspector, activity bell, AI assistant and brain-dump drawers use it or
+  its `useDialogA11y` hook.
+- **Readability & touch**: metadata type floor is 11 px (`label-xs` 12 px);
+  mobile inputs are 16 px to prevent iOS zoom; coarse pointers get ≥ 44 px hit
+  targets, reduced backdrop blur and `touch-action: manipulation`;
+  `prefers-reduced-transparency` removes blur; safe-area insets are respected.
+- **Emoji cleanup**: UI chrome uses Lucide icons with `aria-hidden` (or
+  `aria-label` when icon-only); domain copy no longer prefixes status symbols as
+  decoration. User-entered reward emoji remains data.
+- `apps/web/tests/ui-design-system.test.ts` guards preset contrast (≥ 4.5:1 for
+  every preset and custom accent), label floor and mobile nav composition.
+- `apps/web/app/manifest.ts` PWA colors match the default canvas/accent
+  (`#f4efee` / `#b91c1c`).
+
+## 10. Local verification notes
 
 - `npm run db:verify` applies all 48 migrations to PGlite, including 0024
   (quests, contributions, bosses), 0025 (season-aware assignment), 0026

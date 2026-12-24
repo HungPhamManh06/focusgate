@@ -1,9 +1,30 @@
 "use client";
 
+import {
+  BarChart3,
+  Check,
+  Compass,
+  Heart,
+  Laptop,
+  ListChecks,
+  Lock,
+  LockOpen,
+  Maximize2,
+  Mic,
+  Minimize2,
+  Play,
+  Plus,
+  Sparkles,
+  Timer,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AiRobotAvatar, InteractiveGateBuddy, type RobotMood } from "@/components/ui/ai-robot-avatar";
 import { useLocale } from "@/components/i18n/language-provider";
+import { useDialogA11y } from "@/components/ui/dialog-shell";
 import { executeWebAiCommands } from "@/lib/client/ai-web-executor";
 import {
   isAffirmativeConfirmation,
@@ -186,7 +207,7 @@ export function AiAssistantDrawer() {
       const detail = (event as CustomEvent<{ ok?: boolean; message?: string }>).detail;
       if (!detail?.message) return;
       setVoiceIsError(!detail.ok);
-      setVoiceStatus(`${detail.ok ? "💻 PC:" : "⚠️ PC:"} ${detail.message}`);
+      setVoiceStatus(`${detail.ok ? "PC:" : "PC warning:"} ${detail.message}`);
     };
     const onOpenAi = () => {
       setOpen(true);
@@ -418,6 +439,15 @@ export function AiAssistantDrawer() {
     [clearVoiceTimers, sendMessage],
   );
 
+  const dialogRef = useDialogA11y<HTMLElement>({
+    open,
+    onClose: () => {
+      stopListening(false);
+      setOpen(false);
+    },
+    initialFocusRef: inputRef,
+  });
+
   const startMediaRecorderFallback = useCallback(async () => {
     if (
       typeof window === "undefined" ||
@@ -493,7 +523,7 @@ export function AiAssistantDrawer() {
             setVoiceIsError(false);
             void sendMessage(text, true);
           } else {
-            setVoiceStatus(isVi ? "Chưa nghe rõ lệnh. Bấm 🎙️ để nói lại." : "Could not hear clearly. Tap 🎙️ to retry.");
+            setVoiceStatus(isVi ? "Chưa nghe rõ lệnh. Bấm nút micro để nói lại." : "Could not hear clearly. Tap the mic button to retry.");
           }
         } catch {
           setVoiceIsError(true);
@@ -506,8 +536,8 @@ export function AiAssistantDrawer() {
       setVoiceIsError(false);
       setVoiceStatus(
         isVi
-          ? "Đang ghi âm (chế độ dự phòng)... Nói xong bấm 🎙️ để gửi!"
-          : "Recording (fallback mode)... Tap 🎙️ again when finished!",
+          ? "Đang ghi âm (chế độ dự phòng)... Nói xong bấm nút micro để gửi!"
+          : "Recording (fallback mode)... Tap the mic button again when finished!",
       );
     } catch {
       setVoiceIsError(true);
@@ -533,8 +563,8 @@ export function AiAssistantDrawer() {
           setVoiceIsError(false);
           setVoiceStatus(
             isVi
-              ? "Đang lắng nghe... Hãy nói lệnh (tự gửi sau 2s im lặng hoặc bấm 🎙️ để gửi ngay)"
-              : "Listening... Speak your command (auto-sends after 2s pause or tap 🎙️)",
+              ? "Đang lắng nghe... Hãy nói lệnh (tự gửi sau 2s im lặng hoặc bấm nút micro để gửi ngay)"
+              : "Listening... Speak your command (auto-sends after 2s pause or tap the mic)",
           );
           if (idleTimeoutRef.current !== null) window.clearTimeout(idleTimeoutRef.current);
           idleTimeoutRef.current = window.setTimeout(() => {
@@ -542,7 +572,7 @@ export function AiAssistantDrawer() {
               stopListening(false);
               setVoiceIsError(false);
               setVoiceStatus(
-                isVi ? "Chưa nghe thấy giọng nói. Bấm 🎙️ để thử lại." : "No speech detected. Tap 🎙️ to retry.",
+                isVi ? "Chưa nghe thấy giọng nói. Bấm nút micro để thử lại." : "No speech detected. Tap the mic button to retry.",
               );
             }
           }, 15_000);
@@ -723,8 +753,8 @@ export function AiAssistantDrawer() {
         setVoiceIsError(true);
         setVoiceStatus(
           isVi
-            ? "Chưa có quyền Micro. Hãy cho phép Micro rồi bấm 🎙️ lại."
-            : "Microphone permission is required. Please allow mic access and tap 🎙️ again.",
+            ? "Chưa có quyền Micro. Hãy cho phép Micro rồi bấm nút micro lại."
+            : "Microphone permission is required. Please allow mic access and tap the mic button again.",
         );
         return;
       }
@@ -745,14 +775,11 @@ export function AiAssistantDrawer() {
           setOpen((prev) => !prev);
           window.setTimeout(() => inputRef.current?.focus(), 80);
         }
-      } else if (event.key === "Escape" && open) {
-        stopListening(false);
-        setOpen(false);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open, startListening, stopListening]);
+  }, [startListening]);
 
   useEffect(() => {
     return () => {
@@ -860,60 +887,60 @@ export function AiAssistantDrawer() {
     if (pathname.startsWith("/planner")) {
       return isVi
         ? [
-            { icon: "⚖️", label: "Hôm nay còn gì?", prompt: "Hôm nay còn gì?" },
-            { icon: "🧭", label: "Làm gì tiếp?", prompt: "Làm gì tiếp theo?" },
-            { icon: "⏱️", label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
-            { icon: "➕", label: "Thêm việc mới", prompt: "Thêm nhiệm vụ Đọc tài liệu 25 phút" },
+            { Icon: ListChecks, label: "Hôm nay còn gì?", prompt: "Hôm nay còn gì?" },
+            { Icon: Compass, label: "Làm gì tiếp?", prompt: "Làm gì tiếp theo?" },
+            { Icon: Timer, label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
+            { Icon: Plus, label: "Thêm việc mới", prompt: "Thêm nhiệm vụ Đọc tài liệu 25 phút" },
           ]
         : [
-            { icon: "⚖️", label: "Today's plan", prompt: "Today's status" },
-            { icon: "🧭", label: "What's next?", prompt: "What's next?" },
-            { icon: "⏱️", label: "Focus 25m", prompt: "Start focus 25 minutes" },
-            { icon: "➕", label: "Add task", prompt: "Add task Review notes 25m" },
+            { Icon: ListChecks, label: "Today's plan", prompt: "Today's status" },
+            { Icon: Compass, label: "What's next?", prompt: "What's next?" },
+            { Icon: Timer, label: "Focus 25m", prompt: "Start focus 25 minutes" },
+            { Icon: Plus, label: "Add task", prompt: "Add task Review notes 25m" },
           ];
     }
     if (pathname.startsWith("/statistics")) {
       return isVi
         ? [
-            { icon: "📊", label: "Tổng kết hôm nay", prompt: "Hôm nay còn gì?" },
-            { icon: "⏱️", label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
-            { icon: "🧭", label: "Việc ưu tiên nhất", prompt: "Làm gì tiếp theo?" },
-            { icon: "🔓", label: "Mở khóa 10p", prompt: "Mở khóa 10 phút giải trí" },
+            { Icon: BarChart3, label: "Tổng kết hôm nay", prompt: "Hôm nay còn gì?" },
+            { Icon: Timer, label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
+            { Icon: Compass, label: "Việc ưu tiên nhất", prompt: "Làm gì tiếp theo?" },
+            { Icon: LockOpen, label: "Mở khóa 10p", prompt: "Mở khóa 10 phút giải trí" },
           ]
         : [
-            { icon: "📊", label: "Today's summary", prompt: "Today's status" },
-            { icon: "⏱️", label: "Focus 25m", prompt: "Start focus 25 minutes" },
-            { icon: "🧭", label: "Top priority", prompt: "What's next?" },
-            { icon: "🔓", label: "Unlock 10m", prompt: "Unlock 10 minutes pass" },
+            { Icon: BarChart3, label: "Today's summary", prompt: "Today's status" },
+            { Icon: Timer, label: "Focus 25m", prompt: "Start focus 25 minutes" },
+            { Icon: Compass, label: "Top priority", prompt: "What's next?" },
+            { Icon: LockOpen, label: "Unlock 10m", prompt: "Unlock 10 minutes pass" },
           ];
     }
     if (pathname.startsWith("/devices")) {
       return isVi
         ? [
-            { icon: "💻", label: "Mở YouTube Học", prompt: "Mở chrome và mở youtube" },
-            { icon: "🔓", label: "Mở khóa 10p", prompt: "Mở khóa 10 phút giải trí" },
-            { icon: "⏱️", label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
-            { icon: "✨", label: "Hôm nay còn gì?", prompt: "Hôm nay còn gì?" },
+            { Icon: Laptop, label: "Mở YouTube Học", prompt: "Mở chrome và mở youtube" },
+            { Icon: LockOpen, label: "Mở khóa 10p", prompt: "Mở khóa 10 phút giải trí" },
+            { Icon: Timer, label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
+            { Icon: Sparkles, label: "Hôm nay còn gì?", prompt: "Hôm nay còn gì?" },
           ]
         : [
-            { icon: "💻", label: "Open Chrome", prompt: "Open chrome" },
-            { icon: "🔓", label: "Unlock 10m", prompt: "Unlock 10 minutes pass" },
-            { icon: "⏱️", label: "Focus 25m", prompt: "Start focus 25 minutes" },
-            { icon: "✨", label: "Today's status", prompt: "Today's status" },
+            { Icon: Laptop, label: "Open Chrome", prompt: "Open chrome" },
+            { Icon: LockOpen, label: "Unlock 10m", prompt: "Unlock 10 minutes pass" },
+            { Icon: Timer, label: "Focus 25m", prompt: "Start focus 25 minutes" },
+            { Icon: Sparkles, label: "Today's status", prompt: "Today's status" },
           ];
     }
     return isVi
       ? [
-          { icon: "✨", label: "Hôm nay còn gì?", prompt: "Hôm nay còn gì?" },
-          { icon: "⏱️", label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
-          { icon: "🧭", label: "Làm gì tiếp?", prompt: "Làm gì tiếp theo?" },
-          { icon: "🔓", label: "Mở khóa 10p", prompt: "Mở khóa 10 phút giải trí" },
+          { Icon: Sparkles, label: "Hôm nay còn gì?", prompt: "Hôm nay còn gì?" },
+          { Icon: Timer, label: "Tập trung 25p", prompt: "Bắt đầu tập trung 25 phút" },
+          { Icon: Compass, label: "Làm gì tiếp?", prompt: "Làm gì tiếp theo?" },
+          { Icon: LockOpen, label: "Mở khóa 10p", prompt: "Mở khóa 10 phút giải trí" },
         ]
       : [
-          { icon: "✨", label: "Today's status", prompt: "Today's status" },
-          { icon: "⏱️", label: "Focus 25m", prompt: "Start focus 25 minutes" },
-          { icon: "🧭", label: "What's next?", prompt: "What's next?" },
-          { icon: "🔓", label: "Unlock 10m", prompt: "Unlock 10 minutes pass" },
+          { Icon: Sparkles, label: "Today's status", prompt: "Today's status" },
+          { Icon: Timer, label: "Focus 25m", prompt: "Start focus 25 minutes" },
+          { Icon: Compass, label: "What's next?", prompt: "What's next?" },
+          { Icon: LockOpen, label: "Unlock 10m", prompt: "Unlock 10 minutes pass" },
         ];
   })();
 
@@ -977,9 +1004,9 @@ export function AiAssistantDrawer() {
               type="button"
               onClick={() => setProactiveGreeting(null)}
               aria-label="Dismiss GateBot greeting"
-              className="shrink-0 text-[10.5px] text-muted hover:text-ink"
+              className="shrink-0 text-[11px] text-muted hover:text-ink"
             >
-              ✕
+              <X className="size-3.5" aria-hidden="true" />
             </button>
           </div>
         )}
@@ -1016,7 +1043,7 @@ export function AiAssistantDrawer() {
               <span className="text-[12px] font-semibold leading-none tracking-tight text-ink">
                 {listening ? (isVi ? "Đang nghe..." : "Listening...") : "GateBuddy"}
               </span>
-              <span className="mt-0.5 hidden items-center gap-1 text-[9.5px] font-medium text-muted sm:flex">
+              <span className="mt-0.5 hidden items-center gap-1 text-[11px] font-medium text-muted sm:flex">
                 <span
                   className={`size-1.5 rounded-full ${
                     listening
@@ -1035,8 +1062,8 @@ export function AiAssistantDrawer() {
             onClick={() => {
               setFabPetted(true);
               const cheers = isVi
-                ? ["Hihi nhột quá! Cố lên nhé 💚", "Xoa đầu nạp năng lượng nè ✨", "Đang cổ vũ bạn hết mình! 🏋️"]
-                : ["Hehe that tickles! 💚", "Head-pat energy boost ✨", "Cheering you on! 🏋️"];
+                ? ["Hihi nhột quá! Cố lên nhé!", "Xoa đầu nạp năng lượng nè!", "Đang cổ vũ bạn hết mình!"]
+                : ["Hehe that tickles!", "Head-pat energy boost!", "Cheering you on!"];
               setProactiveGreeting(cheers[Math.floor(Math.random() * cheers.length)] ?? cheers[0]!);
               window.setTimeout(() => setFabPetted(false), 750);
               window.setTimeout(() => setProactiveGreeting(null), 3200);
@@ -1045,7 +1072,7 @@ export function AiAssistantDrawer() {
             aria-label={isVi ? "Xoa đầu GateBuddy" : "Pet GateBuddy"}
             className="flex size-8 items-center justify-center rounded-full border border-line bg-surface/94 text-[13px] text-rose-400 shadow-lift backdrop-blur-md transition-transform hover:scale-110 hover:border-rose-400/50 active:scale-95"
           >
-            ♥
+            <Heart className="size-4" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -1063,12 +1090,16 @@ export function AiAssistantDrawer() {
       )}
       {open && (
         <section
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
           aria-label="FocusGate GateBot AI Companion"
-          className={
+          tabIndex={-1}
+          className={`outline-none ${
             spotlightMode
               ? "fixed left-1/2 top-1/2 z-50 flex h-[min(82vh,580px)] w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[24px] border border-line bg-surface/96 shadow-2xl backdrop-blur-xl"
               : "fixed bottom-24 right-4 z-50 flex h-[min(78vh,530px)] w-[min(92vw,405px)] flex-col overflow-hidden rounded-[24px] border border-line bg-surface/96 shadow-2xl backdrop-blur-xl lg:bottom-20 lg:right-6"
-          }
+          }`}
         >
           {/* Friendly Robot Header */}
           <div className="relative flex items-center justify-between border-b border-line bg-gradient-to-r from-surface-2/90 via-surface-2/70 to-accent-soft/30 px-4 py-3">
@@ -1079,11 +1110,11 @@ export function AiAssistantDrawer() {
               <div>
                 <div className="flex items-center gap-1.5">
                   <p className="text-[13.5px] font-semibold leading-tight text-ink">GateBot</p>
-                  <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[9.5px] font-semibold text-accent">
+                  <span className="rounded-full bg-accent-soft px-1.5 py-0.5 text-[11px] font-semibold text-accent">
                     AI
                   </span>
                 </div>
-                <p className="mt-0.5 flex items-center gap-1.5 text-[10.5px] font-medium text-muted">
+                <p className="mt-0.5 flex items-center gap-1.5 text-[11px] font-medium text-muted">
                   <span
                     className={`size-1.5 rounded-full ${
                       listening
@@ -1123,15 +1154,15 @@ export function AiAssistantDrawer() {
                       : "Center Spotlight mode"
                 }
                 aria-label="Toggle Spotlight mode"
-                className="rounded-lg border border-line bg-surface px-2 py-1 text-[10.5px] font-semibold text-ink-soft hover:border-accent/50 hover:text-ink"
+                className="rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-ink-soft hover:border-accent/50 hover:text-ink"
               >
-                {spotlightMode ? "⤡" : "⤢"}
+                {spotlightMode ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
               </button>
               <button
                 type="button"
                 onClick={toggleVoiceLang}
                 title={isVi ? "Đổi ngôn ngữ giọng nói (VI/EN)" : "Switch voice language (VI/EN)"}
-                className="rounded-lg border border-line bg-surface px-2 py-1 text-[10.5px] font-semibold text-ink-soft hover:border-accent/50 hover:text-ink"
+                className="rounded-lg border border-line bg-surface px-2 py-1 text-[11px] font-semibold text-ink-soft hover:border-accent/50 hover:text-ink"
               >
                 {voiceLang === "vi-VN" ? "VI" : "EN"}
               </button>
@@ -1154,7 +1185,7 @@ export function AiAssistantDrawer() {
                     : "border-line bg-surface text-muted hover:text-ink"
                 }`}
               >
-                {ttsEnabled ? "🔊" : "🔇"}
+                {ttsEnabled ? <Volume2 className="size-3.5" aria-hidden="true" /> : <VolumeX className="size-3.5" aria-hidden="true" />}
               </button>
               <button
                 type="button"
@@ -1165,7 +1196,7 @@ export function AiAssistantDrawer() {
                 aria-label="Close AI assistant"
                 className="rounded-lg px-2 py-1 text-[13px] text-muted hover:bg-surface hover:text-ink"
               >
-                ✕
+                <X className="size-4" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -1197,33 +1228,38 @@ export function AiAssistantDrawer() {
                     }`}
                   >
                     {msg.viaVoice && (
-                      <span className="mr-1.5 inline-block text-[10px] opacity-85">🎙️</span>
+                      <Mic className="mr-1 inline-block size-3 align-middle opacity-85" aria-hidden="true" />
                     )}
                     {msg.text}
                   </div>
                 </div>
                 {msg.actionLabel && (
                   <span
-                    className={`mt-1 ml-8 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-medium ${
+                    className={`mt-1 ml-8 inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                       msg.actionExecuted
                         ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
                         : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
                     }`}
                   >
-                    {msg.actionExecuted ? "✓" : "•"} {msg.actionLabel}
+                    {msg.actionExecuted ? <Check className="size-3 shrink-0" aria-hidden="true" /> : <span aria-hidden="true">•</span>} {msg.actionLabel}
                   </span>
                 )}
                 {msg.summaryCard && (
                   <div className="mt-1.5 ml-8 w-[84%] rounded-2xl border border-line bg-surface p-3 shadow-sm">
                     <div className="flex items-center justify-between text-[11px] font-medium text-ink-soft">
-                      <span>
+                      <span className="inline-flex items-center gap-1.5">
+                        {msg.summaryCard.unlocked ? (
+                          <LockOpen className="size-3.5 text-success" aria-hidden="true" />
+                        ) : (
+                          <Lock className="size-3.5 text-muted" aria-hidden="true" />
+                        )}
                         {msg.summaryCard.unlocked
                           ? isVi
-                            ? "🔓 Cổng đã mở"
-                            : "🔓 Gate unlocked"
+                            ? "Cổng đã mở"
+                            : "Gate unlocked"
                           : isVi
-                            ? `🔒 Còn ${msg.summaryCard.mustRemaining} việc Bắt buộc`
-                            : `🔒 ${msg.summaryCard.mustRemaining} Must-do left`}
+                            ? `Còn ${msg.summaryCard.mustRemaining} việc Bắt buộc`
+                            : `${msg.summaryCard.mustRemaining} Must-do left`}
                       </span>
                       <span className="font-semibold text-accent tabular-nums">
                         {msg.summaryCard.walletMinutes}p
@@ -1251,9 +1287,9 @@ export function AiAssistantDrawer() {
                         type="button"
                         disabled={busy}
                         onClick={() => void sendMessage(isVi ? "Mở phần tập trung và chạy 25 phút" : "Open focus and run 25m")}
-                        className="shrink-0 rounded-full bg-accent/15 px-2.5 py-1 text-[10.5px] font-semibold text-accent transition hover:bg-accent hover:text-accent-ink"
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-accent/15 px-2.5 py-1 text-[11px] font-semibold text-accent transition hover:bg-accent hover:text-accent-ink"
                       >
-                        ▶ {isVi ? "Focus 25p" : "Focus 25m"}
+                        <Play className="size-2.5 fill-current" aria-hidden="true" /> {isVi ? "Focus 25p" : "Focus 25m"}
                       </button>
                     </div>
                   </div>
@@ -1270,7 +1306,8 @@ export function AiAssistantDrawer() {
                     }
                     className="mt-1.5 ml-8 inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[11.5px] font-semibold text-accent-ink shadow-sm transition hover:brightness-110 disabled:opacity-50"
                   >
-                    🔓 {msg.pendingConfirmation.buttonLabel}
+                    <LockOpen className="size-3.5" aria-hidden="true" />
+                    {msg.pendingConfirmation.buttonLabel}
                   </button>
                 )}
               </div>
@@ -1296,7 +1333,7 @@ export function AiAssistantDrawer() {
                 onClick={() => void sendMessage(chip.prompt)}
                 className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-soft transition hover:border-accent/50 hover:bg-accent-soft/40 hover:text-ink disabled:opacity-50"
               >
-                <span aria-hidden="true">{chip.icon}</span>
+                <chip.Icon className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>{chip.label}</span>
               </button>
             ))}
@@ -1320,7 +1357,7 @@ export function AiAssistantDrawer() {
                   <span className="w-0.5 animate-pulse rounded-full bg-accent" style={{ height: "50%", animationDelay: "480ms" }} />
                 </span>
               ) : (
-                <span>🎙️</span>
+                <Mic className="size-3.5 shrink-0" aria-hidden="true" />
               )}
               <span className="min-w-0 flex-1">{voiceStatus}</span>
             </div>
@@ -1391,8 +1428,8 @@ export function AiAssistantDrawer() {
                     ? "Hãy nói lệnh của bạn..."
                     : "Speak your command..."
                   : isVi
-                    ? "Nhắn hoặc bấm 🎙️ để nói lệnh..."
-                    : "Message or tap 🎙️ to speak..."
+                    ? "Nhắn hoặc bấm nút micro để nói lệnh..."
+                    : "Message or tap the mic to speak..."
               }
               disabled={busy}
               className="min-w-0 flex-1 rounded-xl border border-line bg-surface-2 px-3 py-2 text-[12.5px] text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"

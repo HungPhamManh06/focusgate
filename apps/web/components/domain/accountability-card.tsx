@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, HandHeart, Lock, LockOpen, Timer, UserPlus, Users } from "lucide-react";
+import { AlertTriangle, Copy, HandHeart, Lock, LockOpen, Timer, UserPlus, Users } from "lucide-react";
 import { useState, useTransition } from "react";
 import {
   acceptPartnerInviteAction,
@@ -55,8 +55,8 @@ export function AccountabilityCard({
   const handleCheer = (partnerUserId: string) => {
     startTransition(async () => {
       const msg = isVi
-        ? "Cụng ly! Giữ vững nhịp tập trung nhé 🔥"
-        : "Cheers! Keep your gate locked & stay strong 🔥";
+        ? "Cụng ly! Giữ vững nhịp tập trung nhé"
+        : "Cheers! Keep your gate locked & stay strong";
       const res = await sendPartnerCheerAction(partnerUserId, msg);
       if (res.error) toast.push("error", res.error);
       else toast.push("success", isVi ? "Đã gửi lời cổ vũ!" : "Cheer sent!");
@@ -133,9 +133,14 @@ export function AccountabilityCard({
                           : "italic text-accent"
                       }`}
                     >
-                      {p.lastCheer.message.startsWith("⚠️")
-                        ? p.lastCheer.message
-                        : `“${p.lastCheer.message}”`}
+                      {p.lastCheer.message.startsWith("⚠️") ? (
+                        <span className="inline-flex items-start gap-1">
+                          <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+                          <span>{p.lastCheer.message.replace(/^⚠️\s*/, "")}</span>
+                        </span>
+                      ) : (
+                        `“${p.lastCheer.message}”`
+                      )}
                     </p>
                   )}
                 </div>

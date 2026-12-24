@@ -186,7 +186,7 @@ export function AnalyticsStudioCharts({
                       y={ly + dy}
                       textAnchor={anchor}
                       dominantBaseline="middle"
-                      className="fill-current text-[9.5px] font-medium text-muted"
+                      className="fill-current text-[11px] font-medium text-muted"
                     >
                       {a.label}
                     </text>
@@ -256,7 +256,7 @@ export function AnalyticsStudioCharts({
                       <span className="font-display text-[22px] leading-none text-ink">
                         {activeSlice.pct}%
                       </span>
-                      <span className="mt-1 max-w-[85px] truncate text-[10.5px] text-muted">
+                      <span className="mt-1 max-w-[85px] truncate text-[11px] text-muted">
                         {activeSlice.category === "free_focus"
                           ? isVi
                             ? "Tự do"

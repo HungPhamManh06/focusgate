@@ -67,8 +67,8 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
           toast.push(
             "success",
             isVi
-              ? "🌿 Xong phiên nghỉ phục hồi! +8 🪙 (tối đa 3 lần/ngày)"
-              : "🌿 Mindful break finished! +8 🪙 (up to 3x/day)",
+              ? "Xong phiên nghỉ phục hồi! +8 xu (tối đa 3 lần/ngày)"
+              : "Mindful break finished! +8 coins (up to 3x/day)",
           );
           const slot = Math.floor(Date.now() / 60_000);
           void claimActivityCoinsOnServer({
@@ -150,7 +150,7 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
                     type="button"
                     onClick={() => selectBreak(m)}
                     className={cn(
-                      "rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                      "rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
                       durationSec === m * 60
                         ? "border-success bg-success text-white"
                         : "border-line bg-surface-2/60 text-muted hover:text-ink",
@@ -223,7 +223,7 @@ export function ChillLoungeClient({ isVi }: { isVi: boolean }) {
               : "Break complete — mind refreshed and ready for your next focus sprint!"}
           </span>
           <Link href="/focus" className={buttonVariants({ variant: "primary", size: "sm" })}>
-            {isVi ? "Vào Phòng Tập Trung →" : "Enter Focus Room →"}
+            {isVi ? "Vào Phòng Tập Trung" : "Enter Focus Room"}
           </Link>
         </div>
       ) : null}

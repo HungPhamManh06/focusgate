@@ -250,15 +250,15 @@ export default async function FocusPage({
         <>
           <div className="mt-5 grid grid-cols-3 gap-2 rounded-2xl border border-line bg-surface p-2 sm:hidden">
             <div className="rounded-xl px-2.5 py-2">
-              <p className="text-[10px] font-medium text-muted">{isVi ? "Hôm nay" : "Today"}</p>
+              <p className="text-[11px] font-medium text-muted">{isVi ? "Hôm nay" : "Today"}</p>
               <p className="mt-0.5 text-[15px] font-bold text-ink tabular-nums">{formatFocusDuration(summary.seconds)}</p>
             </div>
             <div className="rounded-xl border-x border-line/70 px-2.5 py-2">
-              <p className="text-[10px] font-medium text-muted">{isVi ? "Hợp lệ" : "Valid"}</p>
+              <p className="text-[11px] font-medium text-muted">{isVi ? "Hợp lệ" : "Valid"}</p>
               <p className="mt-0.5 text-[15px] font-bold text-ink tabular-nums">{metrics.validRateValue}</p>
             </div>
             <div className="rounded-xl px-2.5 py-2">
-              <p className="text-[10px] font-medium text-muted">{isVi ? "Kế hoạch" : "Plan"}</p>
+              <p className="text-[11px] font-medium text-muted">{isVi ? "Kế hoạch" : "Plan"}</p>
               <p className="mt-0.5 truncate text-[13.5px] font-bold text-ink tabular-nums">
                 {isVi && metrics.planFocusLeftValue === "No plan"
                   ? "Chưa có"
@@ -541,7 +541,7 @@ export default async function FocusPage({
                       {plan.status === "active" &&
                       metrics.planFocusRequired > 0 &&
                       metrics.planFocusRemaining === 0 ? (
-                        <p className="mt-4 flex items-start gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-[10.5px] leading-relaxed text-success">
+                        <p className="mt-4 flex items-start gap-2 rounded-xl bg-success-soft px-3 py-2.5 text-[11px] leading-relaxed text-success">
                           <CheckCircle2 className="mt-0.5 size-3.5 shrink-0" />{" "}
                           {isVi
                             ? "Đã đạt mục tiêu tập trung. Hãy hoàn thành các việc Bắt buộc trong Kế hoạch để chốt ngày."

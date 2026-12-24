@@ -12,6 +12,7 @@ import { EMPTY_ACTION_STATE, type ActionState } from "@/lib/actions/types";
 import type { Task } from "@/lib/data/types";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Button } from "@/components/ui/button";
+import { DialogShell } from "@/components/ui/dialog-shell";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 
@@ -68,15 +69,6 @@ export function TaskInspectorDrawer({
   }
 
   useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
-
-  useEffect(() => {
     if (state.success) {
       toast.push("success", isVi ? "Đã cập nhật nhiệm vụ." : state.success);
       onClose();
@@ -94,19 +86,15 @@ export function TaskInspectorDrawer({
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
-      role="dialog"
-      aria-modal="true"
-      aria-label={isVi ? "Chi tiết nhiệm vụ" : "Task inspector"}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <DialogShell
+      onClose={onClose}
+      ariaLabel={isVi ? "Chi tiết nhiệm vụ" : "Task inspector"}
+      overlayClassName="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
+      className="fg-animate-in flex h-full w-full max-w-md flex-col border-l border-line bg-surface/95 shadow-2xl backdrop-blur-2xl"
     >
-      <div className="fg-animate-in flex h-full w-full max-w-md flex-col border-l border-line bg-surface/95 shadow-2xl backdrop-blur-2xl">
         <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
           <div className="min-w-0 flex-1">
-            <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-accent">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
               {isVi ? "Bảng chi tiết nhanh" : "Task Inspector"}
             </p>
             <h2 className="mt-0.5 text-[15px] font-semibold text-ink line-clamp-1">
@@ -247,7 +235,7 @@ export function TaskInspectorDrawer({
               </Select>
               <p
                 id="inspector-rank-domain-hint"
-                className="mt-1.5 text-[10.5px] leading-relaxed text-muted"
+                className="mt-1.5 text-[11px] leading-relaxed text-muted"
               >
                 {isVi
                   ? "Tự động: học tập → Kiến thức, công việc → Sự nghiệp, sức khỏe → Sức khỏe, còn lại → Cá nhân. XP đã cấp trước đó không thay đổi."
@@ -343,6 +331,16 @@ export function TaskInspectorDrawer({
                   <div key={sub.id} className="flex items-center gap-2 text-[12px]">
                     <button
                       type="button"
+                      aria-pressed={sub.done}
+                      aria-label={
+                        isVi
+                          ? sub.done
+                            ? "Đánh dấu chưa hoàn thành"
+                            : "Đánh dấu hoàn thành"
+                          : sub.done
+                            ? "Mark subtask incomplete"
+                            : "Mark subtask complete"
+                      }
                       onClick={() =>
                         saveSubtasks(
                           subtasks.map((s) => (s.id === sub.id ? { ...s, done: !s.done } : s)),
@@ -390,6 +388,7 @@ export function TaskInspectorDrawer({
                   type="button"
                   variant="outline"
                   size="sm"
+                  aria-label={isVi ? "Thêm bước nhỏ" : "Add subtask"}
                   onClick={() => {
                     const clean = newSubtask.trim();
                     if (!clean) return;
@@ -445,7 +444,6 @@ export function TaskInspectorDrawer({
             </div>
           </div>
         </form>
-      </div>
-    </div>
+    </DialogShell>
   );
 }

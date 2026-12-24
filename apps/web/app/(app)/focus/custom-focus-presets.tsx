@@ -145,7 +145,7 @@ export function CustomFocusPresetsCard() {
                 className="flex min-w-0 flex-1 items-center justify-between text-left"
               >
                 <span className="truncate font-medium text-ink hover:text-accent">{p.name}</span>
-                <span className="shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
+                <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
                   {p.minutes}m · {p.sound}
                 </span>
               </button>

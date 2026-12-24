@@ -35,7 +35,7 @@ export default function RootError({
           </button>
         </form>
       </div>
-      {error.digest ? <p className="mt-6 text-[10.5px] text-muted">Reference: {error.digest}</p> : null}
+      {error.digest ? <p className="mt-6 text-[11px] text-muted">Reference: {error.digest}</p> : null}
     </div>
   );
 }

@@ -403,12 +403,6 @@ export default async function DashboardPage() {
                 estimatedMinutes={nextMove?.task.estimatedMinutes}
               />
             </div>
-            <EveningClutchLauncher
-              todayIso={todayIso(workspace.profile.timezone)}
-              remainingTasks={clutchTasks}
-              source="dashboard"
-              tasksAvailable={!openTasksLoadFailed}
-            />
             <EveningWrapupTrigger
               focusMinutes={focus.minutes}
               completedCount={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length}
@@ -429,7 +423,7 @@ export default async function DashboardPage() {
             className="group flex items-center justify-between gap-2 rounded-xl px-3 py-2 transition-all hover:bg-surface-2/80"
           >
             <div>
-              <p className="flex items-center gap-1.5 whitespace-nowrap text-[10.5px] font-medium text-muted">
+              <p className="flex items-center gap-1.5 whitespace-nowrap text-[11px] font-medium text-muted">
                 <span className="flex size-4 items-center justify-center rounded-md bg-accent-soft text-accent">
                   <Timer className="size-2.5 shrink-0" />
                 </span>
@@ -480,7 +474,7 @@ export default async function DashboardPage() {
                     prevSum > 0 ? Math.round(((currSum - prevSum) / prevSum) * 100) : 100;
                   return (
                     <span
-                      className={`font-mono text-[9.5px] font-semibold tabular-nums ${
+                      className={`font-mono text-[11px] font-semibold tabular-nums ${
                         delta >= 0 ? "text-success" : "text-warning"
                       }`}
                     >
@@ -495,7 +489,7 @@ export default async function DashboardPage() {
             href="/tasks"
             className="rounded-xl border-x border-line/70 px-3 py-2 transition-colors hover:bg-surface-2/70"
           >
-            <p className="flex items-center gap-1 text-[10.5px] font-medium text-muted">
+            <p className="flex items-center gap-1 text-[11px] font-medium text-muted">
               <ListTodo className="size-3 text-accent" /> {isVi ? "Việc mở" : "Open"}
             </p>
             <p className="mt-0.5 text-[16px] font-bold text-ink tabular-nums">
@@ -507,7 +501,7 @@ export default async function DashboardPage() {
             className="flex min-w-0 items-center justify-between gap-1.5 rounded-xl px-2.5 py-2 transition-colors hover:bg-surface-2/70 sm:gap-2 sm:px-3"
           >
             <div className="min-w-0">
-              <p className="flex items-center gap-1 whitespace-nowrap text-[10.5px] font-medium text-muted">
+              <p className="flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-muted">
                 <Target className="size-3 shrink-0 text-accent" /> {isVi ? "Mở cổng" : "Gate"}
               </p>
               <p className="mt-0.5 truncate text-[14px] font-bold text-ink tabular-nums sm:text-[16px]">
@@ -580,8 +574,8 @@ export default async function DashboardPage() {
         </div>
       </section>
 
-      {/* 2. Guard Shield + Accountability Partner */}
-      <section className="mt-4 grid gap-4 lg:grid-cols-2">
+      {/* 2. Guard Shield + Accountability Partner (secondary — hidden in compact view) */}
+      <section className="mt-4 grid gap-4 lg:grid-cols-2" data-zen-hide="true">
         <GuardIntegrityCard overview={guardOverview} isVi={isVi} />
         <AccountabilityCard
           pendingInviteCode={partnerOverview.pendingInviteCode}
@@ -590,14 +584,16 @@ export default async function DashboardPage() {
       </section>
 
       {/* 2. Game Loop Hub (Daily Chest, Zero-Friction 5m Quick Play, Combo & Rested XP) */}
-      <GameLoopHub
-        todayIso={todayIso(workspace.profile.timezone)}
-        nextTaskId={nextMove?.task.id ?? null}
-        nextTaskTitle={nextMove?.task.title ?? null}
-      />
+      <div data-zen-hide="true">
+        <GameLoopHub
+          todayIso={todayIso(workspace.profile.timezone)}
+          nextTaskId={nextMove?.task.id ?? null}
+          nextTaskTitle={nextMove?.task.title ?? null}
+        />
+      </div>
 
       {/* 2b. Mood Recovery 2.0 — Random Restart entry card */}
-      <div className="mt-4" data-bento-id="mood-recovery">
+      <div className="mt-4" data-bento-id="mood-recovery" data-zen-hide="true">
         <EveningClutchLauncher
           variant="card"
           todayIso={todayIso(workspace.profile.timezone)}
@@ -607,85 +603,92 @@ export default async function DashboardPage() {
         />
       </div>
 
-      {/* 3. Above-the-Fold Hero Bento Stage — Living Gate Mission (~66%) + Wallet & Next Move (~34%) */}
-      {rankOverview ? (
-        <DashboardRankPulseCard
-          overview={rankOverview}
-          challenges={rankChallenges}
-          isVi={isVi}
+      {/* 3. Rank pulse + onboarding nudge (secondary — hidden in compact view) */}
+      <div data-zen-hide="true">
+        {rankOverview ? (
+          <DashboardRankPulseCard
+            overview={rankOverview}
+            challenges={rankChallenges}
+            isVi={isVi}
+          />
+        ) : null}
+        <GettingStartedStrip
+          hasTasks={counts ? counts.total > 0 : false}
+          tasksAvailable={!countsLoadFailed}
+          hasPlan={Boolean(plan)}
+          hasSessions={sessions.length > 0 || focus.seconds > 0}
         />
-      ) : null}
-      <GettingStartedStrip
-        hasTasks={counts ? counts.total > 0 : false}
-        tasksAvailable={!countsLoadFailed}
-        hasPlan={Boolean(plan)}
-        hasSessions={sessions.length > 0 || focus.seconds > 0}
-      />
-      {!plan ? (
-        <div data-bento-id="ritual">
-          <MorningRitualBanner suggestedTasks={upcomingRaw} />
-        </div>
-      ) : null}
+        {!plan ? (
+          <div data-bento-id="ritual" className="mt-4">
+            <MorningRitualBanner suggestedTasks={upcomingRaw} />
+          </div>
+        ) : null}
+      </div>
 
       {/* Living GateBuddy Evolution & Customizable Sanctuary Room */}
-      <GateBuddySanctuaryRoom
-        todayIso={todayIso(workspace.profile.timezone)}
-        completedToday={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length}
-        focusStatus={activeSessionState.status}
-        focusSessionStatus={activeSessionState.status === "loaded" ? activeSessionState.session.status : null}
-      />
+      <div data-zen-hide="true">
+        <GateBuddySanctuaryRoom
+          todayIso={todayIso(workspace.profile.timezone)}
+          completedToday={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length}
+          focusStatus={activeSessionState.status}
+          focusSessionStatus={activeSessionState.status === "loaded" ? activeSessionState.session.status : null}
+        />
+      </div>
 
       {/* 3. Unified Tabbed Day Pulse Bento (Timeline · Focus Footprint · 7-Day Peek · Wins & Energy) */}
-      <DayPulseTabs
-        locale={locale}
-        timelineSlot={
-          <div data-bento-id="timeline">
-            <DayTimelineRibbon
-              schedules={schedules}
-              busyEvents={busyEvents}
-              activeSession={activeSession}
-              activeSessionStatus={activeSessionState.status}
-              locale={locale}
-            />
-          </div>
-        }
-        footprintSlot={
-          <FocusFootprintBar
-            sessions={sessions.map((s) => ({
-              id: s.id,
-              startedAt: s.startedAt,
-              creditedMinutes: s.creditedMinutes,
-              isValid: s.isValid,
-              taskTitle: s.taskTitle,
-            }))}
-            totalMinutes={focus.minutes}
-          />
-        }
-        weeklySlot={
-          weeklyStats ? (
-            <div data-bento-id="weekly">
-              <WeeklyPeekStrip days={weeklyStats.days} locale={locale} />
-            </div>
-          ) : null
-        }
-        energySlot={
-          <div className="space-y-3">
-            <div data-bento-id="wins">
-              <TodaysWinsStrip
-                completedTitles={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).map((t) => t.title)}
+      <div data-zen-hide="true">
+        <DayPulseTabs
+          locale={locale}
+          timelineSlot={
+            <div data-bento-id="timeline">
+              <DayTimelineRibbon
+                schedules={schedules}
+                busyEvents={busyEvents}
+                activeSession={activeSession}
+                activeSessionStatus={activeSessionState.status}
                 locale={locale}
               />
             </div>
-            <EnergyCheckinPill />
-            <MottoCarouselStrip />
-          </div>
-        }
-      />
+          }
+          footprintSlot={
+            <FocusFootprintBar
+              sessions={sessions.map((s) => ({
+                id: s.id,
+                startedAt: s.startedAt,
+                creditedMinutes: s.creditedMinutes,
+                isValid: s.isValid,
+                taskTitle: s.taskTitle,
+              }))}
+              totalMinutes={focus.minutes}
+            />
+          }
+          weeklySlot={
+            weeklyStats ? (
+              <div data-bento-id="weekly">
+                <WeeklyPeekStrip days={weeklyStats.days} locale={locale} />
+              </div>
+            ) : null
+          }
+          energySlot={
+            <div className="space-y-3">
+              <div data-bento-id="wins">
+                <TodaysWinsStrip
+                  completedTitles={(plan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).map((t) => t.title)}
+                  locale={locale}
+                />
+              </div>
+              <EnergyCheckinPill />
+              <MottoCarouselStrip />
+            </div>
+          }
+        />
+      </div>
 
       {/* 4. Compact 2-Column Bottom Row — Tabbed Activity (Due Soon / Sessions) + AI Focus Coach */}
       <section
         className="mt-5 grid gap-5 lg:grid-cols-2 lg:items-start"
         aria-label={isVi ? "Hoạt động và trợ lý tập trung" : "Activity and focus coach"}
+        data-zen-hide="true"
       >
         {sessionsLoadFailed || upcomingLoadFailed || stalledLoadFailed ? (
           <div className="lg:col-span-2 rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-[12.5px] text-ink-soft">

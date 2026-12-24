@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, Plus, ShieldAlert, Trash2 } from "lucide-react";
+import { Loader2, Plus, ShieldAlert, ShieldCheck, Trash2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import {
   createBlockRuleAction,
@@ -113,8 +113,9 @@ export function BlockRulesCard({
             if (enabledBlocks === 0) return null;
             const estHoursWeek = Math.min(28, Math.round((enabledBlocks * 35 * 7) / 60 * 10) / 10);
             return (
-              <span className="rounded-full border border-success/30 bg-success-soft/60 px-2.5 py-0.5 text-[10.5px] font-semibold text-success tabular-nums">
-                🛡️ {isVi ? `Bảo vệ ~${estHoursWeek}h sâu/tuần` : `~${estHoursWeek}h/wk protected`}
+              <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft/60 px-2.5 py-0.5 text-[11px] font-semibold text-success tabular-nums">
+                <ShieldCheck className="size-3" aria-hidden="true" />
+                {isVi ? `Bảo vệ ~${estHoursWeek}h sâu/tuần` : `~${estHoursWeek}h/wk protected`}
               </span>
             );
           })()}
@@ -182,8 +183,8 @@ export function BlockRulesCard({
               disabled={pending}
               placeholder={
                 isVi
-                  ? "Chặn nhanh tên miền (vd: shopee.vn, reddit.com) → Enter"
-                  : "Quick-block domain (e.g. reddit.com, x.com) → Enter"
+                  ? "Chặn nhanh tên miền (vd: shopee.vn, reddit.com) · Enter"
+                  : "Quick-block domain (e.g. reddit.com, x.com) · Enter"
               }
               className="h-9 text-[12px]"
             />

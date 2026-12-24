@@ -1,15 +1,23 @@
 "use client";
 
 import {
+  CalendarClock,
   Check,
   CheckSquare,
+  ChevronDown,
+  ChevronRight,
   Columns3,
+  Flame,
+  Gift,
   GripVertical,
   List,
+  Play,
   Plus,
   Square,
+  Timer,
   Trash2,
   X,
+  Zap,
 } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { addSuggestedTaskToTodayPlanAction } from "@/lib/actions/planner";
@@ -252,17 +260,21 @@ export function TasksWorkspaceClient({
     <div>
       {urgentOrOverdue.length > 0 ? (
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-danger/30 bg-danger-soft/45 px-4 py-2.5 text-[12px]">
-          <span className="font-semibold text-danger">
-            {isVi
-              ? `🔥 ${urgentOrOverdue.length} việc khẩn cấp / quá hạn cần xử lý ngay:`
-              : `🔥 ${urgentOrOverdue.length} urgent or overdue tasks need attention:`}{" "}
+          <span className="inline-flex flex-wrap items-center gap-1 font-semibold text-danger">
+            <Flame className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {isVi
+                ? `${urgentOrOverdue.length} việc khẩn cấp / quá hạn cần xử lý ngay:`
+                : `${urgentOrOverdue.length} urgent or overdue tasks need attention:`}
+            </span>
             <span className="font-normal text-ink">{urgentOrOverdue[0]?.title}</span>
           </span>
           <a
             href={`/focus?taskId=${urgentOrOverdue[0]?.id ?? ""}`}
-            className="rounded-full bg-danger px-3 py-1 text-[11px] font-semibold text-white hover:opacity-95"
+            className="inline-flex items-center gap-1 rounded-full bg-danger px-3 py-1 text-[11px] font-semibold text-white hover:opacity-95"
           >
-            ▶ {isVi ? "Vào Focus ngay" : "Focus now"}
+            <Play className="size-3 fill-current" aria-hidden="true" />
+            {isVi ? "Vào Focus ngay" : "Focus now"}
           </a>
         </div>
       ) : null}
@@ -313,10 +325,14 @@ export function TasksWorkspaceClient({
               : "border-line bg-surface text-ink-soft hover:border-accent/30 hover:text-ink",
           )}
         >
-          <span>{showExtras ? "▾" : "▸"}</span>
+          {showExtras ? (
+            <ChevronDown className="size-3.5" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="size-3.5" aria-hidden="true" />
+          )}
           <span>{isVi ? "Mẫu, Thói quen & Lọc nâng cao" : "Templates, Habits & Filters"}</span>
           {activeExtraFilterCount > 0 ? (
-            <span className="rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-bold text-accent-ink tabular-nums">
+            <span className="rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-bold text-accent-ink tabular-nums">
               {activeExtraFilterCount}
             </span>
           ) : null}
@@ -430,8 +446,9 @@ export function TasksWorkspaceClient({
             </div>
             <div className="flex items-center gap-3">
               {completedCount > 0 ? (
-                <span className="hidden rounded-full border border-success/30 bg-success-soft/60 px-2.5 py-0.5 text-[10.5px] font-semibold text-success tabular-nums sm:inline-flex">
-                  ✓ {completedCount} {isVi ? "đã xong" : "done"} · {completedMinutesTotal}m
+                <span className="hidden items-center gap-1 rounded-full border border-success/30 bg-success-soft/60 px-2.5 py-0.5 text-[11px] font-semibold text-success tabular-nums sm:inline-flex">
+                  <Check className="size-3" aria-hidden="true" />
+                  {completedCount} {isVi ? "đã xong" : "done"} · {completedMinutesTotal}m
                 </span>
               ) : null}
               <span className={cn("font-medium tabular-nums", overBudget ? "text-warning" : "text-muted")}>
@@ -483,13 +500,14 @@ export function TasksWorkspaceClient({
                 type="button"
                 onClick={() => setDurationFilter((prev) => (prev === d.id ? "all" : d.id))}
                 className={cn(
-                  "rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-medium transition-colors tabular-nums",
+                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-medium transition-colors tabular-nums",
                   durationFilter === d.id
                     ? "border-accent bg-accent-soft text-accent"
                     : "border-line bg-surface text-muted hover:text-ink",
                 )}
               >
-                ⏱ {d.label}
+                <Timer className="size-3" aria-hidden="true" />
+                {d.label}
               </button>
             ))}
           </div>
@@ -581,7 +599,7 @@ export function TasksWorkspaceClient({
                         <button
                           type="button"
                           onClick={() => toggleSelect(task.id)}
-                          aria-label={`Select ${task.title}`}
+                          aria-label={isVi ? `Chọn ${task.title}` : `Select ${task.title}`}
                           className="flex items-center justify-center border-b border-r border-line px-3 text-muted hover:bg-surface-2 hover:text-accent"
                         >
                           {selectedIds.has(task.id) ? (
@@ -612,29 +630,38 @@ export function TasksWorkspaceClient({
             [
               {
                 id: "q1",
-                title: isVi ? "🔥 Làm ngay (Khẩn & Quan trọng)" : "🔥 Do First (Urgent & Important)",
+                title: isVi ? "Làm ngay (Khẩn & Quan trọng)" : "Do First (Urgent & Important)",
+                icon: Flame,
                 items: sortedTasks.filter((t) => t.kind === "must_do" && (t.priority === "urgent" || t.priority === "high")),
               },
               {
                 id: "q2",
-                title: isVi ? "📅 Lên lịch (Quan trọng)" : "📅 Schedule (Important)",
+                title: isVi ? "Lên lịch (Quan trọng)" : "Schedule (Important)",
+                icon: CalendarClock,
                 items: sortedTasks.filter((t) => t.kind === "must_do" && t.priority !== "urgent" && t.priority !== "high"),
               },
               {
                 id: "q3",
-                title: isVi ? "⚡ Làm nhanh (Nên làm)" : "⚡ Quick Wins (Should-do)",
+                title: isVi ? "Làm nhanh (Nên làm)" : "Quick Wins (Should-do)",
+                icon: Zap,
                 items: sortedTasks.filter((t) => t.kind === "should_do"),
               },
               {
                 id: "q4",
-                title: isVi ? "🎁 Để sau / Thưởng (Tùy chọn)" : "🎁 Bonus / Later",
+                title: isVi ? "Để sau / Thưởng (Tùy chọn)" : "Bonus / Later",
+                icon: Gift,
                 items: sortedTasks.filter((t) => t.kind === "bonus"),
               },
             ] as const
-          ).map((quad) => (
+          ).map((quad) => {
+            const QuadIcon = quad.icon;
+            return (
             <div key={quad.id} className="rounded-2xl border border-line bg-surface p-4">
               <div className="mb-2.5 flex items-center justify-between">
-                <h3 className="text-[12.5px] font-semibold text-ink">{quad.title}</h3>
+                <h3 className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
+                  <QuadIcon className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
+                  {quad.title}
+                </h3>
                 <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">
                   {quad.items.length}
                 </span>
@@ -661,7 +688,8 @@ export function TasksWorkspaceClient({
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-3">
@@ -703,6 +731,7 @@ export function TasksWorkspaceClient({
                               <button
                                 type="button"
                                 onClick={() => toggleSelect(task.id)}
+                                aria-label={isVi ? `Chọn ${task.title}` : `Select ${task.title}`}
                                 className="mt-0.5 text-muted hover:text-accent"
                               >
                                 {isSelected ? (

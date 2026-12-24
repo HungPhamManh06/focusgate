@@ -291,7 +291,7 @@ npm install
 npm run db:verify
 ```
 
-Verification result on this workspace: **387/387 checks passed** — every migration
+Verification result on this workspace: **389/389 checks passed** — every migration
 applies in order, profile/auth bootstrap, RLS isolation, cross-account denial,
 RPC-only plan and focus writes, server-derived focus time, one-open-session rule,
 completed-plan reward gating, grant/consume idempotency, key-conflict detection,

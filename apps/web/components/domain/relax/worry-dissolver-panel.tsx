@@ -298,8 +298,8 @@ export function WorryDissolverPanel({ isVi }: { isVi: boolean }) {
               {calmMessage ? (
                 <p className="mt-2.5 text-center text-[12.5px] font-medium text-amber-300">
                   {isVi
-                    ? "✨ Nỗi lo đã hóa tro tàn và tan vào gió nhẹ. Hít thở sâu nhé!"
-                    : "✨ Released into warm ash and light. Take a calm breath."}
+                    ? "Nỗi lo đã hóa tro tàn và tan vào gió nhẹ. Hít thở sâu nhé!"
+                    : "Released into warm ash and light. Take a calm breath."}
                 </p>
               ) : null}
             </div>
@@ -315,10 +315,11 @@ export function WorryDissolverPanel({ isVi }: { isVi: boolean }) {
 
             <div className="flex items-center gap-2.5">
               {releasedCount > 0 ? (
-                <span className="text-[11px] font-medium text-amber-300">
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-300">
+                  <Flame className="size-3.5" aria-hidden="true" />
                   {isVi
-                    ? `🔥 Đã đốt ${releasedCount} nỗi lo`
-                    : `🔥 Burned ${releasedCount} ${releasedCount === 1 ? "note" : "notes"}`}
+                    ? `Đã đốt ${releasedCount} nỗi lo`
+                    : `Burned ${releasedCount} ${releasedCount === 1 ? "note" : "notes"}`}
                 </span>
               ) : null}
               <Button

@@ -93,7 +93,7 @@ export function DashboardBentoCustomizer() {
         <SlidersHorizontal className="size-3.5" />
         {isVi ? "Tùy chỉnh bố cục" : "Customize layout"}
         {hidden.length > 0 ? (
-          <span className="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-accent">
+          <span className="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-accent">
             -{hidden.length}
           </span>
         ) : null}
@@ -110,7 +110,7 @@ export function DashboardBentoCustomizer() {
                 <button
                   type="button"
                   onClick={resetAll}
-                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] font-medium text-accent hover:bg-accent-soft"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-accent hover:bg-accent-soft"
                   title={isVi ? "Hiện lại tất cả" : "Show all"}
                 >
                   <RotateCcw className="size-2.5" />
@@ -140,7 +140,7 @@ export function DashboardBentoCustomizer() {
                   <span className="text-ink-soft">{isVi ? b.labelVi : b.labelEn}</span>
                   <span
                     className={cn(
-                      "rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                      "rounded-full px-2 py-0.5 text-[11px] font-semibold",
                       visible
                         ? "bg-accent-soft text-accent"
                         : "bg-surface-2 text-muted",

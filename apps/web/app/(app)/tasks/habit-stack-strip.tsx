@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, Circle, Repeat } from "lucide-react";
+import { ArrowRight, CheckCircle2, Circle, Repeat } from "lucide-react";
 import { useState, useTransition } from "react";
 import { completeTaskAction, reopenTaskAction } from "@/lib/actions/tasks";
 import type { Task } from "@/lib/data/types";
@@ -37,8 +37,8 @@ export function HabitStackStrip({ habits }: { habits: Task[] }) {
       } else if (nextDone) {
         const finalHabit = doneCount + 1 === habits.length;
         const celebration = isVi
-          ? "🎉 Hoàn thành trọn chuỗi thói quen hôm nay!"
-          : "🎉 Completed today's entire habit stack!";
+          ? "Hoàn thành trọn chuỗi thói quen hôm nay!"
+          : "Completed today's entire habit stack!";
         // The completion message carries the LIFE RANK outcome (or says it was
         // outside today's plan), so a habit never looks like it paid XP when it
         // did not.
@@ -58,7 +58,7 @@ export function HabitStackStrip({ habits }: { habits: Task[] }) {
           <span className="text-[12px] font-semibold text-ink">
             {isVi ? "Chuỗi thói quen hôm nay (Habit Stack)" : "Today's Habit Stack"}
           </span>
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-muted tabular-nums">
+          <span className="rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[11px] font-semibold text-muted tabular-nums">
             {doneCount}/{habits.length}
           </span>
         </div>
@@ -100,9 +100,7 @@ export function HabitStackStrip({ habits }: { habits: Task[] }) {
                 <span className="max-w-[180px] truncate">{habit.title}</span>
               </button>
               {index < habits.length - 1 ? (
-                <span className="text-[10px] text-muted/60" aria-hidden>
-                  →
-                </span>
+                <ArrowRight className="size-3 text-muted/60" aria-hidden="true" />
               ) : null}
             </div>
           );

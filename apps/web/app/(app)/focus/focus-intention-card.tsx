@@ -47,7 +47,7 @@ export function FocusIntentionCard() {
         </label>
         <div className="flex items-center gap-2">
           {intention.trim() ? (
-            <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-accent">
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-accent">
               <Sparkles className="size-3" />
               {isVi ? "Ghim dưới đồng hồ" : "Pinned under timer"}
             </span>
@@ -55,7 +55,7 @@ export function FocusIntentionCard() {
           <button
             type="button"
             onClick={() => setWarmupLeft(warmupLeft !== null && warmupLeft > 0 ? null : 10)}
-            className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-surface px-2.5 py-0.5 text-[10.5px] font-semibold text-accent hover:bg-accent hover:text-accent-ink"
+            className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-accent hover:bg-accent hover:text-accent-ink"
           >
             <Wind className="size-3" />
             {warmupLeft !== null && warmupLeft > 0
@@ -64,8 +64,8 @@ export function FocusIntentionCard() {
                 : `Breathe… ${warmupLeft}s`
               : warmupLeft === 0
                 ? isVi
-                  ? "✓ Sẵn sàng!"
-                  : "✓ Ready!"
+                  ? "Sẵn sàng!"
+                  : "Ready!"
                 : isVi
                   ? "Chuẩn bị 10s"
                   : "10s Warm-Up"}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Flame, Moon, Sun, Wind } from "lucide-react";
+import { ArrowRight, Flame, Moon, Sun, Timer, Wind, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
@@ -103,13 +103,13 @@ export function EnergyCheckinPill() {
           toast.push(
             "success",
             isVi
-              ? `⚡ Điểm danh năng lượng đầu ngày thành công! +${coinResult.coinsEarned} 🪙`
-              : `⚡ Daily energy check-in complete! +${coinResult.coinsEarned} 🪙`,
+              ? `Điểm danh năng lượng đầu ngày thành công! +${coinResult.coinsEarned} xu`
+              : `Daily energy check-in complete! +${coinResult.coinsEarned} coins`,
           );
         } else {
           toast.push(
             "success",
-            isVi ? "⚡ Điểm danh năng lượng đầu ngày thành công!" : "⚡ Daily energy check-in complete!",
+            isVi ? "Điểm danh năng lượng đầu ngày thành công!" : "Daily energy check-in complete!",
           );
         }
       } else if (isFirstCheckinToday) {
@@ -177,7 +177,7 @@ export function EnergyCheckinPill() {
         <div className="flex items-center gap-3">
           {history.length >= 2 ? (
             <div className="inline-flex items-center gap-1.5">
-              <span className="text-[10px] font-medium text-muted tabular-nums">7d</span>
+              <span className="text-[11px] font-medium text-muted tabular-nums">7d</span>
               <svg
                 width="56"
                 height="18"
@@ -214,17 +214,22 @@ export function EnergyCheckinPill() {
                 }
                 className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-[11px] font-semibold text-accent-ink transition-opacity hover:opacity-95"
               >
-                {energy === "high"
-                  ? isVi
-                    ? "⚡ Deep Work 50p →"
-                    : "⚡ Deep Work 50m →"
-                  : energy === "medium"
-                    ? isVi
-                      ? "⏱ Pomodoro 25p →"
-                      : "⏱ Pomodoro 25m →"
-                    : isVi
-                      ? "Sprint 15p →"
-                      : "15m Sprint →"}
+                {energy === "high" ? (
+                  <>
+                    <Zap className="size-3" aria-hidden="true" />
+                    {isVi ? "Deep Work 50p" : "Deep Work 50m"}
+                  </>
+                ) : energy === "medium" ? (
+                  <>
+                    <Timer className="size-3" aria-hidden="true" />
+                    {isVi ? "Pomodoro 25p" : "Pomodoro 25m"}
+                  </>
+                ) : isVi ? (
+                  "Sprint 15p"
+                ) : (
+                  "15m Sprint"
+                )}
+                <ArrowRight className="size-3" aria-hidden="true" />
               </Link>
               {energy === "low" ? (
                 <Link

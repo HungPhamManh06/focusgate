@@ -1,6 +1,29 @@
 "use client";
 
-import { Check, Gift, Lock, Sparkles, Trophy } from "lucide-react";
+import {
+  BookOpen,
+  Bot,
+  Brain,
+  Building2,
+  Check,
+  Crown,
+  Dices,
+  Dumbbell,
+  Gem,
+  Gift,
+  Globe,
+  Home,
+  Lamp,
+  Lock,
+  Package,
+  ScrollText,
+  Sparkles,
+  Swords,
+  Sunrise,
+  Trophy,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import {
   getHunterTitle,
   getStatLevel,
@@ -24,6 +47,25 @@ const STAT_META: Record<RpgStatKey, { label: string; nameVi: string; nameEn: str
   str: { label: "STR", nameVi: "Thể chất", nameEn: "Strength", color: "#f97316" },
   wis: { label: "WIS", nameVi: "Kỷ luật", nameEn: "Discipline", color: "#34d399" },
   cre: { label: "CRE", nameVi: "Sáng tạo", nameEn: "Creativity", color: "#c084fc" },
+};
+
+const SKILL_NODE_ICONS: Record<SkillNodeSpec["id"], LucideIcon> = {
+  crit_mastery: Zap,
+  lucky_hands: Dices,
+  boss_slayer: Swords,
+  morning_rush: Sunrise,
+  deep_mind: Brain,
+  bounty_hunter: ScrollText,
+  theme_cyberpunk: Building2,
+  theme_kyoto: Lamp,
+  drone_ally: Bot,
+};
+
+const RELIC_ICONS: Record<string, LucideIcon> = {
+  holo_globe: Globe,
+  katana_stand: Swords,
+  floating_crystal: Gem,
+  gold_dumbbell: Dumbbell,
 };
 
 export function SoloLevelingStatsPanel({
@@ -60,8 +102,9 @@ export function SoloLevelingStatsPanel({
     <div className="grid gap-4 rounded-2xl border border-line/80 bg-surface-2/45 p-4 md:grid-cols-[200px_minmax(0,1fr)]">
       {/* 4-Axis SVG Radar */}
       <div className="flex flex-col items-center justify-center rounded-xl border border-line/60 bg-surface/70 p-3">
-        <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/60 px-2.5 py-0.5 text-[10.5px] font-bold text-accent">
-          {hunter.badge} {isVi ? hunter.titleVi : hunter.titleEn}
+        <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/60 px-2.5 py-0.5 text-[11px] font-bold text-accent">
+          <Trophy className="size-3.5 text-amber-400" aria-hidden="true" />
+          {isVi ? hunter.titleVi : hunter.titleEn}
         </span>
         <svg viewBox="0 0 180 180" className="mt-2 h-40 w-40">
           {[0.33, 0.66, 1].map((ring) => (
@@ -91,7 +134,7 @@ export function SoloLevelingStatsPanel({
               x={ax.lx}
               y={ax.ly}
               textAnchor="middle"
-              className="fill-ink text-[10px] font-bold"
+              className="fill-ink text-[11px] font-bold"
             >
               {STAT_META[ax.key].label}
             </text>
@@ -122,7 +165,7 @@ export function SoloLevelingStatsPanel({
                     style={{ width: `${lvl.pct}%`, backgroundColor: meta.color }}
                   />
                 </div>
-                <p className="mt-1 font-mono text-[10px] text-muted tabular-nums">
+                <p className="mt-1 font-mono text-[11px] text-muted tabular-nums">
                   {state.stats[k]} XP · {lvl.currentXp}/{lvl.nextLevelXp}
                 </p>
               </div>
@@ -132,13 +175,13 @@ export function SoloLevelingStatsPanel({
 
         {state.recentStatLogs.length > 0 ? (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10.5px] font-medium text-muted">
+            <span className="text-[11px] font-medium text-muted">
               {isVi ? "Gần nhất:" : "Recent:"}
             </span>
             {state.recentStatLogs.slice(0, 4).map((log, i) => (
               <span
                 key={`${log.atMs}-${i}`}
-                className="inline-flex items-center gap-1 rounded-full border border-line/70 bg-surface/80 px-2 py-0.5 text-[10.5px] font-medium text-ink-soft"
+                className="inline-flex items-center gap-1 rounded-full border border-line/70 bg-surface/80 px-2 py-0.5 text-[11px] font-medium text-ink-soft"
               >
                 <span className="font-bold" style={{ color: STAT_META[log.stat].color }}>
                   +{log.delta} {STAT_META[log.stat].label}
@@ -169,10 +212,10 @@ export function SkillTreePanel({
   onStateChange: (next: GameLoopState) => void;
 }) {
   const toast = useToast();
-  const branches: Array<{ id: SkillBranchId; titleVi: string; titleEn: string; emoji: string }> = [
-    { id: "discipline", titleVi: "Nhánh Kỷ Luật", titleEn: "Discipline", emoji: "⚔️" },
-    { id: "scholar", titleVi: "Nhánh Học Giả", titleEn: "Scholar", emoji: "📚" },
-    { id: "architect", titleVi: "Kiến Trúc Sư 3D", titleEn: "3D Architect", emoji: "🏠" },
+  const branches: Array<{ id: SkillBranchId; titleVi: string; titleEn: string; icon: LucideIcon }> = [
+    { id: "discipline", titleVi: "Nhánh Kỷ Luật", titleEn: "Discipline", icon: Swords },
+    { id: "scholar", titleVi: "Nhánh Học Giả", titleEn: "Scholar", icon: BookOpen },
+    { id: "architect", titleVi: "Kiến Trúc Sư 3D", titleEn: "3D Architect", icon: Home },
   ];
 
   function handleUnlock(node: SkillNodeSpec) {
@@ -184,8 +227,8 @@ export function SkillTreePanel({
       toast.push(
         "success",
         isVi
-          ? `🌳 Đã mở kỹ năng "${node.nameVi}"!`
-          : `🌳 Unlocked skill "${node.nameEn}"!`,
+          ? `Đã mở kỹ năng "${node.nameVi}"!`
+          : `Unlocked skill "${node.nameEn}"!`,
       );
     } else if (res.status === "insufficient") {
       toast.push(
@@ -218,14 +261,17 @@ export function SkillTreePanel({
 
       <div className="grid gap-3 md:grid-cols-3">
         {branches.map((br) => {
+          const BranchIcon = br.icon;
           const nodes = SKILL_TREE_NODES.filter((n) => n.branch === br.id);
           return (
             <div key={br.id} className="space-y-2 rounded-xl border border-line/70 bg-surface/75 p-3">
-              <p className="text-[12px] font-bold text-ink">
-                {br.emoji} {isVi ? br.titleVi : br.titleEn}
+              <p className="flex items-center gap-1.5 text-[12px] font-bold text-ink">
+                <BranchIcon className="size-3.5 text-accent" aria-hidden="true" />
+                {isVi ? br.titleVi : br.titleEn}
               </p>
               <div className="space-y-2">
                 {nodes.map((node) => {
+                  const NodeIcon = SKILL_NODE_ICONS[node.id];
                   const unlocked = state.unlockedSkills.includes(node.id);
                   const prereqMet = !node.requires || state.unlockedSkills.includes(node.requires);
                   const canAfford = state.skillPoints >= node.costSp;
@@ -244,22 +290,23 @@ export function SkillTreePanel({
                       )}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[12px] font-semibold text-ink">
-                          {node.emoji} {isVi ? node.nameVi : node.nameEn}
+                        <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink">
+                          <NodeIcon className="size-3.5 text-accent" aria-hidden="true" />
+                          {isVi ? node.nameVi : node.nameEn}
                         </span>
                         {unlocked ? (
-                          <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-success">
-                            <Check className="size-3" /> {isVi ? "Đã học" : "Active"}
+                          <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-success">
+                            <Check className="size-3" aria-hidden="true" /> {isVi ? "Đã học" : "Active"}
                           </span>
                         ) : !prereqMet ? (
-                          <Lock className="size-3 text-muted" />
+                          <Lock className="size-3 text-muted" aria-hidden="true" />
                         ) : (
-                          <span className="rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-amber-300">
+                          <span className="rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-300">
                             {node.costSp} SP
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-[10.5px] leading-snug text-muted">
+                      <p className="mt-1 text-[11px] leading-snug text-muted">
                         {isVi ? node.descVi : node.descEn}
                       </p>
                     </button>
@@ -290,7 +337,7 @@ export function LootVaultPanel({
       {/* Unopened Crates + Boss Trophies Counter */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Gift className="size-4 text-accent" />
+          <Gift className="size-4 text-accent" aria-hidden="true" />
           <span className="text-[12.5px] font-bold text-ink">
             {isVi
               ? `Hòm Chiến Lợi Phẩm (${state.unopenedCrates.length})`
@@ -298,33 +345,43 @@ export function LootVaultPanel({
           </span>
         </div>
         <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-semibold text-ink-soft">
-          <Trophy className="size-3 text-amber-400" />
+          <Trophy className="size-3 text-amber-400" aria-hidden="true" />
           {isVi ? `Boss đã hạ: ${state.bossesDefeated}` : `Bosses Defeated: ${state.bossesDefeated}`}
         </span>
       </div>
 
       {state.unopenedCrates.length > 0 ? (
         <div className="flex flex-wrap gap-2">
-          {state.unopenedCrates.map((crate) => (
-            <button
-              key={crate.id}
-              type="button"
-              onClick={() => onOpenCrate(crate)}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-all hover:scale-[1.02] active:scale-95",
-                crate.rarity === "legendary"
-                  ? "border-amber-400/70 bg-amber-500/15 text-amber-200"
-                  : crate.rarity === "epic"
-                    ? "border-purple-400/70 bg-purple-500/15 text-purple-200"
-                    : crate.rarity === "rare"
-                      ? "border-sky-400/60 bg-sky-500/15 text-sky-200"
-                      : "border-line bg-surface text-ink",
-              )}
-            >
-              <span>{crate.rarity === "legendary" ? "👑" : crate.rarity === "epic" ? "🔮" : crate.rarity === "rare" ? "💎" : "📦"}</span>
-              <span>{isVi ? "Mở Hòm" : "Open Crate"}</span>
-            </button>
-          ))}
+          {state.unopenedCrates.map((crate) => {
+            const CrateIcon =
+              crate.rarity === "legendary"
+                ? Crown
+                : crate.rarity === "epic"
+                  ? Sparkles
+                  : crate.rarity === "rare"
+                    ? Gem
+                    : Package;
+            return (
+              <button
+                key={crate.id}
+                type="button"
+                onClick={() => onOpenCrate(crate)}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-[12px] font-semibold transition-all hover:scale-[1.02] active:scale-95",
+                  crate.rarity === "legendary"
+                    ? "border-amber-400/70 bg-amber-500/15 text-amber-200"
+                    : crate.rarity === "epic"
+                      ? "border-purple-400/70 bg-purple-500/15 text-purple-200"
+                      : crate.rarity === "rare"
+                        ? "border-sky-400/60 bg-sky-500/15 text-sky-200"
+                        : "border-line bg-surface text-ink",
+                )}
+              >
+                <CrateIcon className="size-4" aria-hidden="true" />
+                <span>{isVi ? "Mở Hòm" : "Open Crate"}</span>
+              </button>
+            );
+          })}
         </div>
       ) : (
         <p className="text-[11.5px] text-muted">
@@ -336,15 +393,17 @@ export function LootVaultPanel({
 
       {/* 4 Exclusive Loot-Only 3D Relics Collection */}
       <div className="border-t border-line/60 pt-3">
-        <p className="mb-2 text-[11.5px] font-bold text-ink">
+        <p className="mb-2 flex items-center gap-1.5 text-[11.5px] font-bold text-ink">
+          <Sparkles className="size-3.5 text-accent" aria-hidden="true" />
           {isVi
-            ? `✨ Bộ Sưu Tập Relic 3D Độc Quyền (${state.ownedRelicIds.length}/${LOOT_EXCLUSIVE_RELICS.length})`
-            : `✨ Exclusive 3D Relics (${state.ownedRelicIds.length}/${LOOT_EXCLUSIVE_RELICS.length})`}
+            ? `Bộ Sưu Tập Relic 3D Độc Quyền (${state.ownedRelicIds.length}/${LOOT_EXCLUSIVE_RELICS.length})`
+            : `Exclusive 3D Relics (${state.ownedRelicIds.length}/${LOOT_EXCLUSIVE_RELICS.length})`}
         </p>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
           {LOOT_EXCLUSIVE_RELICS.map((relic) => {
             const owned = state.ownedRelicIds.includes(relic.id);
             const equipped = state.activeRelicIds.includes(relic.id);
+            const RelicIcon = owned ? (RELIC_ICONS[relic.id] ?? Sparkles) : Lock;
             return (
               <button
                 key={relic.id}
@@ -366,10 +425,14 @@ export function LootVaultPanel({
                 )}
               >
                 <div className="min-w-0">
-                  <p className="truncate text-[11.5px] font-semibold text-ink">
-                    {owned ? relic.emoji : "🔒"} {isVi ? relic.nameVi : relic.nameEn}
+                  <p className="flex items-center gap-1.5 truncate text-[11.5px] font-semibold text-ink">
+                    <RelicIcon
+                      className={cn("size-3.5 shrink-0", owned ? "text-accent" : "text-muted")}
+                      aria-hidden="true"
+                    />
+                    <span className="truncate">{isVi ? relic.nameVi : relic.nameEn}</span>
                   </p>
-                  <p className="text-[10px] text-muted">
+                  <p className="text-[11px] text-muted">
                     {owned
                       ? equipped
                         ? isVi

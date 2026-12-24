@@ -220,7 +220,7 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
             <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/70">
               {isVi ? "Ghi nhanh để không phân tâm" : "Distraction scratchpad"}
               {scratchText.length > 0 ? (
-                <span className="ml-2 font-mono text-[10px] font-normal text-white/45">
+                <span className="ml-2 font-mono text-[11px] font-normal text-white/45">
                   {scratchText.length}
                 </span>
               ) : null}
@@ -235,7 +235,7 @@ export function FocusSanctuaryTools({ darkSurface = true }: { darkSurface?: bool
                       setCopiedScratch(true);
                       window.setTimeout(() => setCopiedScratch(false), 1600);
                     }}
-                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                    className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-white/70 transition-colors hover:bg-white/10 hover:text-white"
                     title={isVi ? "Sao chép" : "Copy"}
                   >
                     {copiedScratch ? <Check className="size-3 text-emerald-300" /> : <Copy className="size-3" />}

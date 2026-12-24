@@ -258,8 +258,8 @@ export function GuidedResetPanel({ isVi }: { isVi: boolean }) {
           <p className="mt-2 text-[12px] text-ink-soft">
             {eyeDone
               ? isVi
-                ? "✨ Tuyệt vời! Đôi mắt của bạn đã được thư giãn."
-                : "✨ Nice! Your eyes are refreshed."
+                ? "Tuyệt vời! Đôi mắt của bạn đã được thư giãn."
+                : "Nice! Your eyes are refreshed."
               : eyeRunning
                 ? isVi
                   ? "Hãy rời mắt khỏi màn hình và nhìn ra xa…"

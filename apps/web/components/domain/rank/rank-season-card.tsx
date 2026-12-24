@@ -78,7 +78,7 @@ export function RankSeasonCard({
           <div>
             <p className="text-[13px] font-semibold">{seasonName}</p>
             {seasonXp > 0 && season.elapsedDays > 0 ? (
-              <p className="mt-0.5 text-[10.5px] tabular-nums text-muted">
+              <p className="mt-0.5 text-[11px] tabular-nums text-muted">
                 {isVi
                   ? `Nhịp trung bình ~${Math.round(seasonXp / Math.max(1, season.elapsedDays))} XP/ngày`
                   : `Avg pace ~${Math.round(seasonXp / Math.max(1, season.elapsedDays))} XP/day`}
@@ -87,7 +87,7 @@ export function RankSeasonCard({
           </div>
           <p className="font-display text-[26px] leading-none tabular-nums">
             {seasonXp.toLocaleString(isVi ? "vi-VN" : "en-US")}
-            <span className="ml-1 font-sans text-[10.5px] font-normal text-muted">
+            <span className="ml-1 font-sans text-[11px] font-normal text-muted">
               {isVi ? "XP mùa" : "season XP"}
             </span>
           </p>
@@ -129,7 +129,7 @@ export function RankSeasonCard({
           />
         </div>
 
-        <p className="mt-3 flex items-center gap-1.5 text-[10.5px] text-muted">
+        <p className="mt-3 flex items-center gap-1.5 text-[11px] text-muted">
           <Globe2 className="size-3 shrink-0" aria-hidden />
           {isVi
             ? `Múi giờ mùa: ${timezone} · mùa tính theo ngày lịch địa phương`

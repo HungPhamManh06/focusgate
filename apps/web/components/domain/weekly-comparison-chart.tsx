@@ -62,7 +62,7 @@ export function WeeklyComparisonChart({
         </span>
       </CardHeader>
       <CardContent className="pt-3">
-        <div className="mb-2 flex items-center justify-end gap-3 text-[10.5px] text-muted">
+        <div className="mb-2 flex items-center justify-end gap-3 text-[11px] text-muted">
           <span className="inline-flex items-center gap-1">
             <span className="size-2 rounded-xs bg-accent" />
             {isVi ? "7 ngày gần nhất" : "Current 7d"}
@@ -90,7 +90,7 @@ export function WeeklyComparisonChart({
                     style={{ height: `${curH}px` }}
                   />
                 </div>
-                <span className="text-[10px] font-medium text-muted tabular-nums">{p.label}</span>
+                <span className="text-[11px] font-medium text-muted tabular-nums">{p.label}</span>
               </div>
             );
           })}

@@ -107,7 +107,7 @@ export function TaskSearch({ initialQuery }: { initialQuery?: string }) {
       ) : (
         <kbd
           aria-hidden
-          className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted sm:inline-block"
+          className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted sm:inline-block"
         >
           /
         </kbd>

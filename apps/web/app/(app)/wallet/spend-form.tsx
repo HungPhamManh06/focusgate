@@ -101,7 +101,7 @@ export function SpendForm({ grants, timezone }: { grants: Grant[]; timezone: str
               onClick={() => setMinutes(maxMinutes)}
               aria-pressed={minutes === maxMinutes}
               className={cn(
-                "rounded-md border px-2 py-0.5 text-[10.5px] font-medium tabular-nums transition-colors",
+                "rounded-md border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors",
                 minutes === maxMinutes
                   ? "border-accent/40 bg-accent-soft text-accent"
                   : "border-line bg-surface-2/60 text-muted hover:text-ink",
@@ -154,7 +154,7 @@ export function SpendForm({ grants, timezone }: { grants: Grant[]; timezone: str
         </div>
       </div>
 
-      <p className="text-[10.5px] leading-relaxed text-muted">
+      <p className="text-[11px] leading-relaxed text-muted">
         {isVi
           ? `Tối đa ${formatMinutes(maxMinutes)} cho gói này. Khi dùng sẽ ghi nhận ngay và không thể hoàn tác.`
           : `Max ${formatMinutes(maxMinutes)} on this grant. Spending records a usage event and is final.`}

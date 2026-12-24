@@ -25,14 +25,14 @@ export function RankAchievementDetail({
 
   return (
     <details className="group mt-3 border-t border-line/70 pt-2">
-      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-md py-1 text-[10.5px] font-medium text-muted transition-colors hover:text-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-md py-1 text-[11px] font-medium text-muted transition-colors hover:text-ink-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
         {isVi ? "Chi tiết" : "Details"}
         <span aria-hidden className="transition-transform group-open:rotate-180">
           ⌄
         </span>
       </summary>
 
-      <dl className="mt-2 space-y-1.5 text-[10.5px] leading-relaxed">
+      <dl className="mt-2 space-y-1.5 text-[11px] leading-relaxed">
         <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
           <dt className="text-muted">{isVi ? "Điều kiện" : "Condition"}</dt>
           <dd className="text-right font-medium tabular-nums">

@@ -60,7 +60,7 @@ export function DisciplineHeatmapCard({
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 text-[10.5px] text-muted">
+        <div className="flex items-center gap-1.5 text-[11px] text-muted">
           <span>{isVi ? "Ít" : "Less"}</span>
           {[0, 15, 45, 90, 140].map((sample) => (
             <span
@@ -85,7 +85,7 @@ export function DisciplineHeatmapCard({
               title={tooltip}
               aria-label={tooltip}
               className={cn(
-                "group relative flex aspect-square flex-col items-center justify-center rounded-lg border text-[10px] font-medium transition-transform hover:scale-105",
+                "group relative flex aspect-square flex-col items-center justify-center rounded-lg border text-[11px] font-medium transition-transform hover:scale-105",
                 intensityClass(day.focusMinutes),
                 day.focusMinutes >= 60 ? "text-accent-ink font-semibold" : "text-muted",
                 isToday && "ring-2 ring-accent/60 ring-offset-1 ring-offset-surface",

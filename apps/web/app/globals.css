@@ -54,8 +54,12 @@
   --success-soft: #e2f3ec;
   --warning: #9a5b08;
   --warning-soft: #fbf0de;
-  --danger: #dc2626;
+  --danger: #b91c1c;
   --danger-soft: #fbe9e7;
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --type-caption: 12px;
   color-scheme: light;
 }
 
@@ -118,18 +122,18 @@
 /* FocusGate 2.0 Visual Presets */
 :root[data-preset="matcha"] {
   --canvas: #000000;
-  --surface: rgba(248, 251, 246, 0.78);
-  --surface-2: rgba(238, 245, 234, 0.68);
+  --surface: rgba(248, 251, 246, 0.92);
+  --surface-2: rgba(238, 245, 234, 0.86);
   --ink: #142017;
   --ink-soft: #263a2c;
-  --muted: #4b6151;
+  --muted: #365040;
   --line: rgba(20, 48, 28, 0.14);
-  --accent: #2d6a4f;
+  --accent: #245a42;
   --accent-strong: #1b4332;
-  --accent-soft: rgba(45, 106, 79, 0.16);
+  --accent-soft: rgba(36, 90, 66, 0.16);
   --accent-ink: #ffffff;
-  --success: #15803d;
-  --success-soft: rgba(21, 128, 61, 0.15);
+  --success: #0b5a29;
+  --success-soft: rgba(11, 90, 41, 0.15);
   --shadow-card: 0 1px 0 rgb(255 255 255 / 0.65) inset, 0 14px 36px -18px rgb(15 28 20 / 0.28);
   --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.8) inset, 0 22px 50px -20px rgb(15 28 20 / 0.36);
   color-scheme: light;
@@ -174,10 +178,10 @@
   --surface-2: #eaf0f7;
   --ink: #0f172a;
   --ink-soft: #334155;
-  --muted: #64748b;
+  --muted: #475569;
   --line: #dce5f0;
-  --accent: #2563eb;
-  --accent-strong: #1d4ed8;
+  --accent: #1d4ed8;
+  --accent-strong: #1e40af;
   --accent-soft: #e0edff;
   --accent-ink: #ffffff;
   --success: #0f766e;
@@ -229,9 +233,9 @@
   --muted: #b3b9d8;
   --line: rgba(195, 195, 205, 0.24);
   --accent: #8b8dff;
-  --accent-strong: #6366f1;
+  --accent-strong: #7b7dfc;
   --accent-soft: rgba(139, 141, 255, 0.22);
-  --accent-ink: #ffffff;
+  --accent-ink: #0b0c20;
   --success: #4ade80;
   --success-soft: rgba(74, 222, 128, 0.16);
   --danger: #fb7185;
@@ -357,6 +361,7 @@
 
   html {
     -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
   }
 
@@ -368,11 +373,12 @@
     font-family: var(--font-sans);
     font-feature-settings: "cv11", "ss01";
     font-variant-numeric: tabular-nums;
+    line-height: 1.5;
   }
 
   ::selection {
     background: var(--accent);
-    color: #fff;
+    color: var(--accent-ink);
   }
 
   button,
@@ -402,9 +408,9 @@
 }
 
 @utility label-xs {
-  font-size: 11.5px;
-  line-height: 1.25;
-  letter-spacing: 0.14em;
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   font-weight: 600;
 }
@@ -546,17 +552,17 @@
 }
 
 /* FocusGate 3.1: Custom Accent & Corner Style */
-:root[data-accent="ruby"] { --accent: #b91c1c; --accent-soft: rgba(185, 28, 28, 0.12); }
-:root[data-accent="emerald"] { --accent: #0d7a58; --accent-soft: rgba(13, 122, 88, 0.13); }
-:root[data-accent="sapphire"] { --accent: #2563eb; --accent-soft: rgba(37, 99, 235, 0.12); }
-:root[data-accent="amethyst"] { --accent: #7c3aed; --accent-soft: rgba(124, 58, 237, 0.13); }
-:root[data-accent="amber"] { --accent: #d97706; --accent-soft: rgba(217, 119, 6, 0.14); }
+:root[data-accent="ruby"] { --accent: #b91c1c; --accent-strong: #991b1b; --accent-soft: rgba(185, 28, 28, 0.12); }
+:root[data-accent="emerald"] { --accent: #0d7a58; --accent-strong: #0a6246; --accent-soft: rgba(13, 122, 88, 0.13); }
+:root[data-accent="sapphire"] { --accent: #2563eb; --accent-strong: #1d4ed8; --accent-soft: rgba(37, 99, 235, 0.12); }
+:root[data-accent="amethyst"] { --accent: #7c3aed; --accent-strong: #6d28d9; --accent-soft: rgba(124, 58, 237, 0.13); }
+:root[data-accent="amber"] { --accent: #b45309; --accent-strong: #92400e; --accent-soft: rgba(180, 83, 9, 0.14); }
 
-:root.dark[data-accent="ruby"] { --accent: #f87171; --accent-soft: rgba(248, 113, 113, 0.16); }
-:root.dark[data-accent="emerald"] { --accent: #34d399; --accent-soft: rgba(52, 211, 153, 0.16); }
-:root.dark[data-accent="sapphire"] { --accent: #60a5fa; --accent-soft: rgba(96, 165, 250, 0.16); }
-:root.dark[data-accent="amethyst"] { --accent: #a78bfa; --accent-soft: rgba(167, 139, 250, 0.16); }
-:root.dark[data-accent="amber"] { --accent: #fbbf24; --accent-soft: rgba(251, 191, 36, 0.16); }
+:root.dark[data-accent="ruby"] { --accent: #f87171; --accent-strong: #ef4444; --accent-soft: rgba(248, 113, 113, 0.16); }
+:root.dark[data-accent="emerald"] { --accent: #34d399; --accent-strong: #10b981; --accent-soft: rgba(52, 211, 153, 0.16); }
+:root.dark[data-accent="sapphire"] { --accent: #60a5fa; --accent-strong: #3b82f6; --accent-soft: rgba(96, 165, 250, 0.16); }
+:root.dark[data-accent="amethyst"] { --accent: #a78bfa; --accent-strong: #8b5cf6; --accent-soft: rgba(167, 139, 250, 0.16); }
+:root.dark[data-accent="amber"] { --accent: #fbbf24; --accent-strong: #f59e0b; --accent-soft: rgba(251, 191, 36, 0.16); }
 
 :root[data-radius="sharp"] .rounded-3xl { border-radius: 0.75rem; }
 :root[data-radius="sharp"] .rounded-2xl { border-radius: 0.5rem; }
@@ -648,9 +654,9 @@
   --muted: #988f9c;
   --line: rgba(255, 255, 255, 0.08);
   --accent: #f43f5e;
-  --accent-strong: #e11d48;
+  --accent-strong: #fb7185;
   --accent-soft: rgba(244, 63, 94, 0.16);
-  --accent-ink: #ffffff;
+  --accent-ink: #1f070a;
   color-scheme: dark;
 }
 
@@ -1262,6 +1268,52 @@ html {
   .fg-jar-shake,
   .fg-note-pop {
     animation: none !important;
+  }
+}
+
+/* Mobile / low-power ergonomics: 16px form fields prevent iOS focus zoom. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+
+/* Coarse pointers get lighter blur work and comfortable hit areas. */
+@media (pointer: coarse) {
+  button,
+  [role="button"],
+  summary {
+    touch-action: manipulation;
+  }
+
+  :root[data-preset] .surface-card,
+  :root[data-preset] [data-slot="card"],
+  :root[data-preset] [role="dialog"],
+  :root[data-preset] aside,
+  :root[data-preset] header,
+  :root[data-preset] nav,
+  :root.dark:not([data-preset]) .surface-card,
+  :root.dark:not([data-preset]) [data-slot="card"],
+  :root.dark:not([data-preset]) [role="dialog"],
+  :root.dark:not([data-preset]) aside,
+  :root.dark:not([data-preset]) header,
+  :root.dark:not([data-preset]) nav {
+    backdrop-filter: blur(12px) saturate(130%);
+    -webkit-backdrop-filter: blur(12px) saturate(130%);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root .surface-card,
+  :root [data-slot="card"],
+  :root [role="dialog"],
+  :root aside,
+  :root header,
+  :root nav {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
   }
 }
 

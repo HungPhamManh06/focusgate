@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, Flame, Sun } from "lucide-react";
+import { Activity, Check, Flame, Sun } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatMinutes } from "@/lib/data/format";
@@ -120,7 +120,7 @@ export function CircadianFocusHeatmap({
           )}
         </CardHeader>
         <CardContent className="pt-3">
-          <div className="grid grid-cols-[34px_repeat(6,minmax(0,1fr))] items-center gap-1.5 text-[10px]">
+          <div className="grid grid-cols-[34px_repeat(6,minmax(0,1fr))] items-center gap-1.5 text-[11px]">
             <span />
             {(isVi ? SLOTS_VI : SLOTS_EN).map((slot) => (
               <span key={slot} className="truncate text-center font-medium text-muted">
@@ -172,7 +172,7 @@ export function CircadianFocusHeatmap({
               </div>
             ))}
           </div>
-          <div className="mt-3 flex items-center justify-end gap-1.5 text-[10px] text-muted">
+          <div className="mt-3 flex items-center justify-end gap-1.5 text-[11px] text-muted">
             <span>{isVi ? "Ít" : "Less"}</span>
             {["bg-surface-2", "bg-accent/20", "bg-accent/45", "bg-accent/75", "bg-accent"].map(
               (swatch) => (
@@ -206,7 +206,11 @@ export function CircadianFocusHeatmap({
           </div>
           {hovered ? (
             <span className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[11px] font-semibold text-ink tabular-nums">
-              {hovered.date.slice(5)} · {formatMinutes(hovered.focusMinutes)} · {hovered.tasksCompleted}✓
+              {hovered.date.slice(5)} · {formatMinutes(hovered.focusMinutes)} ·{" "}
+              <span className="inline-flex items-center gap-0.5">
+                {hovered.tasksCompleted}
+                <Check className="size-3" aria-hidden="true" />
+              </span>
             </span>
           ) : null}
         </CardHeader>
@@ -254,7 +258,7 @@ export function CircadianFocusHeatmap({
                   </g>
                 ))}
               </svg>
-              <div className="mt-1 flex items-center justify-between px-2 text-[10px] text-muted tabular-nums">
+              <div className="mt-1 flex items-center justify-between px-2 text-[11px] text-muted tabular-nums">
                 <span>{flowPoints.coords[0]?.date.slice(5)}</span>
                 <span>{flowPoints.coords[Math.floor(flowPoints.coords.length / 2)]?.date.slice(5)}</span>
                 <span>{flowPoints.coords[flowPoints.coords.length - 1]?.date.slice(5)}</span>

@@ -106,8 +106,9 @@ export function KalimbaPanel({ isVi }: { isVi: boolean }) {
             </button>
           ))}
           {notesPlayed > 0 ? (
-            <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 font-mono text-[10.5px] text-muted tabular-nums">
-              ♪ {notesPlayed}
+            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 font-mono text-[11px] text-muted tabular-nums">
+              <Music className="size-3" aria-hidden="true" />
+              {notesPlayed}
             </span>
           ) : null}
           <Button
@@ -195,7 +196,7 @@ export function KalimbaPanel({ isVi }: { isVi: boolean }) {
                   )}
                 >
                   <span className="font-mono text-[11px] font-bold">{note.label}</span>
-                  <span className="mt-1 rounded-md bg-black/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+                  <span className="mt-1 rounded-md bg-black/15 px-1.5 py-0.5 font-mono text-[11px] font-semibold">
                     {note.key}
                   </span>
                 </button>

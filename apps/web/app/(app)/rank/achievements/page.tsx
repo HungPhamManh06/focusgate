@@ -64,19 +64,19 @@ export default async function RankAchievementsPage() {
             {overview.unlockedCount}
             <span className="text-[15px] text-muted"> / {overview.totalCount}</span>
           </p>
-          <p className="mt-1 text-[10.5px] text-muted">{overview.completionPercent}%</p>
+          <p className="mt-1 text-[11px] text-muted">{overview.completionPercent}%</p>
         </div>
         <div className="surface-card p-4">
           <p className="label-xs text-muted">{isVi ? "Huy hiệu" : "Badges"}</p>
           <p className="mt-1 font-display text-[28px] leading-none tabular-nums">{badgeCount}</p>
-          <p className="mt-1 text-[10.5px] text-muted">
+          <p className="mt-1 text-[11px] text-muted">
             {isVi ? "đã sở hữu" : "owned"}
           </p>
         </div>
         <div className="surface-card p-4">
           <p className="label-xs text-muted">{isVi ? "Danh hiệu" : "Titles"}</p>
           <p className="mt-1 font-display text-[28px] leading-none tabular-nums">{titleCount}</p>
-          <p className="mt-1 text-[10.5px] text-muted">
+          <p className="mt-1 text-[11px] text-muted">
             {isVi ? "đã sở hữu" : "owned"}
           </p>
         </div>
@@ -104,7 +104,7 @@ export default async function RankAchievementsPage() {
             <h2 className="font-display text-[17px] leading-tight">
               {isVi ? "Đang đeo" : "Equip"}
             </h2>
-            <p className="mt-1 text-[10.5px] leading-relaxed text-muted">
+            <p className="mt-1 text-[11px] leading-relaxed text-muted">
               {isVi
                 ? "Chỉ đeo được vật phẩm bạn đã sở hữu. Mỗi ô một vật phẩm."
                 : "Only cosmetics you own can be equipped, one per slot."}

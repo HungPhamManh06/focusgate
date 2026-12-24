@@ -93,8 +93,8 @@ function buildRankFocusHint(
   }
   if (!linkedTask) {
     return isVi
-      ? `XP Rank của phiên: +${xp} XP → Cá nhân (không giới hạn XP/ngày).`
-      : `LIFE RANK value: +${xp} XP → Personal (unlimited daily XP).`;
+      ? `XP Rank của phiên: +${xp} XP · Cá nhân (không giới hạn XP/ngày).`
+      : `LIFE RANK value: +${xp} XP · Personal (unlimited daily XP).`;
   }
   return isVi
     ? `XP Rank của phiên: +${xp} XP (không giới hạn XP/ngày).`
@@ -382,9 +382,8 @@ export function FocusTimer({
   // Dynamic Browser Tab Title synced with live Focus Clock
   useEffect(() => {
     const prevTitle = document.title;
-    const prefix = optimisticSession.status === "paused" ? "⏸ " : "● ";
     const label = session.taskTitle || (isVi ? "Đang tập trung" : "Focusing");
-    document.title = `${prefix}${timerState.clockDisplay} · ${label} | FocusGate`;
+    document.title = `${timerState.clockDisplay} · ${label} | FocusGate`;
     return () => {
       document.title = prevTitle;
     };
@@ -650,18 +649,18 @@ export function FocusTimer({
       pauseBtn.type = "button";
       pauseBtn.textContent = timerState.isPaused
         ? isVi
-          ? "▶ Tiếp tục"
-          : "▶ Resume"
+          ? "Tiếp tục"
+          : "Resume"
         : isVi
-          ? "⏸ Tạm dừng"
-          : "⏸ Pause";
+          ? "Tạm dừng"
+          : "Pause";
       pauseBtn.style.cssText =
         "flex:1;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;padding:5px 10px;font-size:11.5px;font-weight:600;cursor:pointer;";
       pauseBtn.onclick = () => togglePauseResumeRef.current();
 
       const doneBtn = doc.createElement("button");
       doneBtn.type = "button";
-      doneBtn.textContent = isVi ? "✓ Kết thúc" : "✓ Finish";
+      doneBtn.textContent = isVi ? "Kết thúc" : "Finish";
       doneBtn.style.cssText = `flex:1;border-radius:999px;border:none;background:${accentHex};color:#08120c;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;`;
       doneBtn.onclick = () => {
         window.focus();
@@ -695,11 +694,11 @@ export function FocusTimer({
     dom.barEl.style.width = `${Math.min(100, Math.round(timerState.ringProgress))}%`;
     dom.pauseBtn.textContent = timerState.isPaused
       ? isVi
-        ? "▶ Tiếp tục"
-        : "▶ Resume"
+        ? "Tiếp tục"
+        : "Resume"
       : isVi
-        ? "⏸ Tạm dừng"
-        : "⏸ Pause";
+        ? "Tạm dừng"
+        : "Pause";
   }, [timerState.clockDisplay, timerState.ringProgress, timerState.isPaused, isVi]);
 
   useEffect(() => {
@@ -979,14 +978,16 @@ export function FocusTimer({
             </p>
             {timerState.meetsMinimumThreshold ? (
               <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-success/35 bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success">
-                ✓ {isVi ? "Đã đạt ngưỡng phiên hợp lệ" : "Verified threshold reached"}
+                <Check className="size-3" aria-hidden="true" />
+                {isVi ? "Đã đạt ngưỡng phiên hợp lệ" : "Verified threshold reached"}
               </span>
             ) : null}
             {session.mode !== "open_ended" &&
             session.plannedMinutes * 60 - timerState.elapsedSeconds > 0 &&
             session.plannedMinutes * 60 - timerState.elapsedSeconds <= 300 ? (
               <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-warning/40 bg-warning-soft px-2.5 py-0.5 text-[11px] font-semibold text-warning">
-                ⏳ {isVi ? "Còn dưới 5 phút — chuẩn bị gói gọn" : "Under 5m left — wrap up cleanly"}
+                <Clock3 className="size-3" aria-hidden="true" />
+                {isVi ? "Còn dưới 5 phút — chuẩn bị gói gọn" : "Under 5m left — wrap up cleanly"}
               </span>
             ) : null}
           </div>
@@ -1063,7 +1064,7 @@ export function FocusTimer({
                 <span
                   key={m}
                   className={cn(
-                    "rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums transition-colors",
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums transition-colors",
                     reached
                       ? "border-success/40 bg-success-soft text-success"
                       : zenMode
@@ -1071,7 +1072,14 @@ export function FocusTimer({
                         : "border-line bg-surface-2 text-muted",
                   )}
                 >
-                  {reached ? `✓ ${m}m` : `${m}m`}
+                  {reached ? (
+                    <>
+                      <Check className="size-3" aria-hidden="true" />
+                      {m}m
+                    </>
+                  ) : (
+                    `${m}m`
+                  )}
                 </span>
               );
             })}
@@ -1089,7 +1097,7 @@ export function FocusTimer({
                   );
                 }}
                 className={cn(
-                  "rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors",
+                  "rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold transition-colors",
                   zenMode
                     ? "border-white/25 bg-white/10 text-white hover:bg-white/20"
                     : "border-accent/35 bg-accent-soft/70 text-accent hover:bg-accent hover:text-accent-ink",
@@ -1179,7 +1187,7 @@ export function FocusTimer({
                     <button
                       type="button"
                       onClick={disableFocusNudges}
-                      className="min-h-9 rounded-lg px-2.5 py-1.5 text-[10.5px] text-muted underline-offset-2 hover:text-ink hover:underline"
+                      className="min-h-9 rounded-lg px-2.5 py-1.5 text-[11px] text-muted underline-offset-2 hover:text-ink hover:underline"
                     >
                       {isVi ? "Tắt gợi ý" : "Turn off suggestions"}
                     </button>
@@ -1479,7 +1487,7 @@ export function FocusTimer({
                   {isVi ? `Hàng đợi (${queueItems.length})` : `Queue (${queueItems.length})`}
                 </button>
               </div>
-              <span className="text-[10.5px] text-muted">
+              <span className="text-[11px] text-muted">
                 {isVi ? "Split-View đang bật" : "Split-View active"}
               </span>
             </div>
@@ -1516,7 +1524,7 @@ export function FocusTimer({
                     )}
                   >
                     <span className="truncate font-medium">{item.title}</span>
-                    <span className="shrink-0 font-mono text-[10.5px] opacity-75 tabular-nums">
+                    <span className="shrink-0 font-mono text-[11px] opacity-75 tabular-nums">
                       {item.requiredMinutes > 0 ? `${item.requiredMinutes}m` : "—"}
                     </span>
                   </li>

@@ -390,7 +390,7 @@ export function MiniGamesPanel({ isVi }: { isVi: boolean }) {
                   <ArrowRight className="size-4" />
                 </Button>
               </div>
-              <p className="mt-1 text-[10.5px] text-muted">
+              <p className="mt-1 text-[11px] text-muted">
                 {isVi ? "Hỗ trợ phím mũi tên hoặc W A S D" : "Supports Arrow keys or W A S D"}
               </p>
             </div>
@@ -442,8 +442,8 @@ export function MiniGamesPanel({ isVi }: { isVi: boolean }) {
             {allMatched ? (
               <p className="mt-3 text-center text-[12.5px] font-semibold text-success">
                 {isVi
-                  ? `✨ Hoàn thành sau ${moves} lượt lật!`
-                  : `✨ All 8 pairs matched in ${moves} moves!`}
+                  ? `Hoàn thành sau ${moves} lượt lật!`
+                  : `All 8 pairs matched in ${moves} moves!`}
               </p>
             ) : null}
           </div>
@@ -455,8 +455,9 @@ export function MiniGamesPanel({ isVi }: { isVi: boolean }) {
                   ? "Chạm vào những chú đom đóm phát sáng để tạo giai điệu ngũ cung êm dịu."
                   : "Tap glowing fireflies to chime soft pentatonic notes."}
               </p>
-              <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-accent tabular-nums">
-                ✨ {caughtCount}
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-surface-2 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-accent tabular-nums">
+                <Sparkles className="size-3" aria-hidden="true" />
+                {caughtCount}
               </span>
             </div>
             <canvas

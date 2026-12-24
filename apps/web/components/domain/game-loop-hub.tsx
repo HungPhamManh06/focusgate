@@ -1,7 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { Clock, Flame, Gift, Play, Shield, Sparkles, Swords, Zap } from "lucide-react";
+import {
+  Check,
+  Clock,
+  Coins,
+  Crown,
+  Flame,
+  Gem,
+  Gift,
+  Leaf,
+  Play,
+  Shield,
+  Skull,
+  Sparkles,
+  Swords,
+  Trophy,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   canClaimDailyChest,
@@ -29,6 +46,20 @@ import { useLocale } from "@/components/i18n/language-provider";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { LootCrateModal } from "./loot-crate-modal";
+
+const CHEST_SLOT_ICONS: Record<number, LucideIcon> = {
+  1: Gift,
+  2: Coins,
+  3: Shield,
+  4: Zap,
+  5: Gem,
+  6: Sparkles,
+  7: Crown,
+};
+
+function stripEmoji(text: string): string {
+  return text.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\uFE0F]/gu, "").trim();
+}
 
 export function GameLoopHub({
   todayIso,
@@ -108,8 +139,8 @@ export function GameLoopHub({
         toast.push(
           "success",
           isVi
-            ? `🎁 Đã mở Rương Ngày ${result.reward.day}: ${result.reward.bonusTagVi}!`
-            : `🎁 Opened Day ${result.reward.day} Chest: ${result.reward.bonusTagEn}!`,
+            ? `Đã mở Rương Ngày ${result.reward.day}: ${stripEmoji(result.reward.bonusTagVi)}!`
+            : `Opened Day ${result.reward.day} Chest: ${stripEmoji(result.reward.bonusTagEn)}!`,
         );
         void claimActivityCoinsOnServer({
           reason: "daily_chest",
@@ -140,8 +171,8 @@ export function GameLoopHub({
       {state.restedBuffActive && state.restedDismissedIso !== todayIso ? (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-success/35 bg-gradient-to-r from-success-soft/75 via-surface/90 to-accent-soft/55 px-4 py-3 backdrop-blur-md">
           <div className="flex items-center gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-success/15 text-[18px]">
-              🌿
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-success/15 text-success">
+              <Leaf className="size-4" aria-hidden="true" />
             </span>
             <div>
               <p className="text-[13px] font-semibold text-ink">
@@ -193,7 +224,7 @@ export function GameLoopHub({
                     : "Ready for Combo"}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface/90 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink tabular-nums">
-                🪙 {state.coins}
+                <Coins className="size-3.5" aria-hidden="true" /> {state.coins}
               </span>
               {state.streakShields > 0 ? (
                 <span
@@ -205,8 +236,8 @@ export function GameLoopHub({
               ) : null}
             </div>
             {state.restedBuffActive ? (
-              <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-bold text-success">
-                ⚡ ×1.5 Rested
+              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-bold text-success">
+                <Zap className="size-3" aria-hidden="true" /> ×1.5 Rested
               </span>
             ) : null}
           </div>
@@ -272,16 +303,17 @@ export function GameLoopHub({
               >
                 <Sparkles className="size-3.5" />
                 {isVi
-                  ? `Mở Rương Ngày ${currentDayReward.day} (${currentDayReward.emoji})`
-                  : `Claim Day ${currentDayReward.day} (${currentDayReward.emoji})`}
+                  ? `Mở Rương Ngày ${currentDayReward.day}`
+                  : `Claim Day ${currentDayReward.day}`}
               </button>
             ) : (
-              <span className="rounded-full border border-success/30 bg-success-soft/50 px-2.5 py-0.5 text-[11px] font-semibold text-success">
+              <span className="inline-flex items-center gap-1 rounded-full border border-success/30 bg-success-soft/50 px-2.5 py-0.5 text-[11px] font-semibold text-success">
+                <Check className="size-3" aria-hidden="true" />
                 {recentReward
-                  ? `✓ ${isVi ? recentReward.bonusTagVi : recentReward.bonusTagEn}`
+                  ? stripEmoji(isVi ? recentReward.bonusTagVi : recentReward.bonusTagEn)
                   : isVi
-                    ? "✓ Đã nhận rương hôm nay"
-                    : "✓ Today's chest claimed"}
+                    ? "Đã nhận rương hôm nay"
+                    : "Today's chest claimed"}
               </span>
             )}
           </div>
@@ -295,10 +327,11 @@ export function GameLoopHub({
                   : state.chestDay - 1;
               const isPast = chestReady ? slot.day < state.chestDay : slot.day <= currentSlot;
               const isTodayTarget = chestReady && slot.day === state.chestDay;
+              const SlotIcon = CHEST_SLOT_ICONS[slot.day] ?? Gift;
               return (
                 <div
                   key={slot.day}
-                  title={isVi ? `Ngày ${slot.day}: ${slot.bonusTagVi}` : `Day ${slot.day}: ${slot.bonusTagEn}`}
+                  title={isVi ? `Ngày ${slot.day}: ${stripEmoji(slot.bonusTagVi)}` : `Day ${slot.day}: ${stripEmoji(slot.bonusTagEn)}`}
                   className={cn(
                     "flex flex-col items-center rounded-xl border px-1 py-1.5 text-center transition-all",
                     isTodayTarget
@@ -308,7 +341,7 @@ export function GameLoopHub({
                         : "border-line/70 bg-surface-2/40 opacity-65",
                   )}
                 >
-                  <span className="text-[14px] leading-none">{slot.emoji}</span>
+                  <SlotIcon className="size-3.5 leading-none text-accent" aria-hidden="true" />
                   <span className="mt-1 font-mono text-[11px] font-semibold text-muted tabular-nums">
                     {isVi ? `N${slot.day}` : `D${slot.day}`}
                   </span>
@@ -341,27 +374,44 @@ export function GameLoopHub({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-xl">{bossSpec.emoji}</span>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-400">
+                    <Skull className="size-5" aria-hidden="true" />
+                  </span>
                   <div>
                     <p className="flex items-center gap-1.5 text-[12.5px] font-bold text-ink">
-                      <Swords className="size-3.5 text-rose-400" />
+                      <Swords className="size-3.5 text-rose-400" aria-hidden="true" />
                       {isVi ? bossSpec.nameVi : bossSpec.nameEn}
                     </p>
-                    <p className="text-[11px] text-muted">
-                      {state.dailyBoss.defeated
-                        ? isVi
-                          ? "🏆 ĐÃ HẠ GỤC BOSS HÔM NAY! (+1 Hòm Sử Thi & +1 SP)"
-                          : "🏆 DAILY BOSS DEFEATED! (+1 Epic Crate & +1 SP)"
-                        : isVi
-                          ? `${bossSpec.titleVi} · Tick Must-do để tung Chiêu Cuối!`
-                          : `${bossSpec.titleEn} · Complete Must-dos for Ultimate Strikes!`}
+                    <p className="flex items-start gap-1 text-[11px] text-muted">
+                      {state.dailyBoss.defeated ? (
+                        <>
+                          <Trophy className="mt-0.5 size-3 shrink-0 text-amber-400" aria-hidden="true" />
+                          <span>
+                            {isVi
+                              ? "ĐÃ HẠ GỤC BOSS HÔM NAY! (+1 Hòm Sử Thi & +1 SP)"
+                              : "DAILY BOSS DEFEATED! (+1 Epic Crate & +1 SP)"}
+                          </span>
+                        </>
+                      ) : (
+                        <span>
+                          {isVi
+                            ? `${bossSpec.titleVi} · Tick Must-do để tung Chiêu Cuối!`
+                            : `${bossSpec.titleEn} · Complete Must-dos for Ultimate Strikes!`}
+                        </span>
+                      )}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
                   {bossHitPopup ? (
-                    <span className="fg-animate-in rounded-full bg-rose-500/20 px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-rose-300">
-                      -{bossHitPopup.dmg} HP{bossHitPopup.ult ? " · ULT!" : ""}{bossHitPopup.crit ? " ⚡CRIT" : ""}
+                    <span className="fg-animate-in inline-flex items-center gap-1 rounded-full bg-rose-500/20 px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-rose-300">
+                      -{bossHitPopup.dmg} HP{bossHitPopup.ult ? " · ULT!" : ""}
+                      {bossHitPopup.crit ? (
+                        <span className="inline-flex items-center gap-0.5">
+                          <Zap className="size-2.5" aria-hidden="true" />
+                          CRIT
+                        </span>
+                      ) : null}
                     </span>
                   ) : null}
                   <span className="font-mono text-[11.5px] font-bold text-ink tabular-nums">
@@ -406,14 +456,28 @@ export function GameLoopHub({
                     </span>
                   ) : null}
                 </p>
-                <p className="mt-0.5 truncate text-[12px] font-semibold text-ink">
-                  {b.completed
-                    ? isVi
-                      ? `✅ Đã săn xong hợp đồng hôm nay! (+${b.rewardCoins} 🪙)`
-                      : `✅ Today's Flash Bounty cleared! (+${b.rewardCoins} 🪙)`
-                    : isVi
-                      ? `${b.titleVi} (+${b.rewardCoins} 🪙 + Hòm)`
-                      : `${b.titleEn} (+${b.rewardCoins} 🪙 + Crate)`}
+                <p className="mt-0.5 flex flex-wrap items-center gap-1 text-[12px] font-semibold text-ink">
+                  {b.completed ? (
+                    <>
+                      <Check className="size-3.5 shrink-0 text-success" aria-hidden="true" />
+                      <span>
+                        {isVi
+                          ? "Đã săn xong hợp đồng hôm nay!"
+                          : "Today's Flash Bounty cleared!"}
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 text-amber-400">
+                        <Coins className="size-3" aria-hidden="true" />+{b.rewardCoins}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span>{isVi ? b.titleVi : b.titleEn}</span>
+                      <span className="inline-flex items-center gap-0.5 text-amber-400">
+                        <Coins className="size-3" aria-hidden="true" />+{b.rewardCoins}
+                      </span>
+                      <span>{isVi ? "+ Hòm" : "+ Crate"}</span>
+                    </>
+                  )}
                 </p>
               </div>
             );
@@ -431,8 +495,8 @@ export function GameLoopHub({
                   toast.push(
                     "success",
                     isVi
-                      ? "⚡ Đã nhận Hợp Đồng Chớp Nhoáng! Hoàn thành task kịp giờ để nhận thưởng đậm!"
-                      : "⚡ Flash Bounty accepted! Finish your task before time runs out!",
+                      ? "Đã nhận Hợp Đồng Chớp Nhoáng! Hoàn thành task kịp giờ để nhận thưởng đậm!"
+                      : "Flash Bounty accepted! Finish your task before time runs out!",
                   );
                 }}
                 className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-slate-950 transition-all hover:bg-amber-400 active:scale-95"
@@ -460,8 +524,9 @@ export function GameLoopHub({
 
       {/* Multi-Source Coin Earn Guide (Synced across Web & Mobile) */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line/70 bg-surface-2/50 px-3.5 py-2 text-[11px] text-ink-soft">
-        <span className="font-semibold text-ink">
-          {isVi ? "🪙 Cách kiếm thêm Xu (đồng bộ Web & Mobile):" : "🪙 Ways to earn Coins (synced Web & Mobile):"}
+        <span className="inline-flex items-center gap-1 font-semibold text-ink">
+          <Coins className="size-3.5" aria-hidden="true" />
+          {isVi ? "Cách kiếm thêm Xu (đồng bộ Web & Mobile):" : "Ways to earn Coins (synced Web & Mobile):"}
         </span>
         <span className="text-muted">
           {isVi

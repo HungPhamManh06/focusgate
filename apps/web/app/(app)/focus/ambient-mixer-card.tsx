@@ -7,10 +7,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 type LayerId = "rain" | "brown" | "fireplace";
 
-const LAYERS: Array<{ id: LayerId; labelEn: string; labelVi: string; emoji: string }> = [
-  { id: "rain", labelEn: "Soft Rain", labelVi: "Tiếng mưa", emoji: "🌧️" },
-  { id: "brown", labelEn: "Brown Noise", labelVi: "Ồn nâu sâu", emoji: "🌊" },
-  { id: "fireplace", labelEn: "Fireplace", labelVi: "Lò sưởi ấm", emoji: "🔥" },
+const LAYERS: Array<{ id: LayerId; labelEn: string; labelVi: string }> = [
+  { id: "rain", labelEn: "Soft Rain", labelVi: "Tiếng mưa" },
+  { id: "brown", labelEn: "Brown Noise", labelVi: "Ồn nâu sâu" },
+  { id: "fireplace", labelEn: "Fireplace", labelVi: "Lò sưởi ấm" },
 ];
 
 export function AmbientMixerCard() {
@@ -139,7 +139,7 @@ export function AmbientMixerCard() {
           <button
             type="button"
             onClick={muteAll}
-            className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted hover:border-danger/40 hover:text-danger"
+            className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted hover:border-danger/40 hover:text-danger"
           >
             <VolumeX className="size-3" />
             {isVi ? "Tắt hết" : "Mute"}
@@ -155,9 +155,9 @@ export function AmbientMixerCard() {
             <div key={layer.id} className="space-y-1">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-medium text-ink-soft">
-                  {layer.emoji} {isVi ? layer.labelVi : layer.labelEn}
+                  {isVi ? layer.labelVi : layer.labelEn}
                 </span>
-                <span className="font-mono text-[10.5px] text-muted tabular-nums">{val}%</span>
+                <span className="font-mono text-[11px] text-muted tabular-nums">{val}%</span>
               </div>
               <input
                 type="range"

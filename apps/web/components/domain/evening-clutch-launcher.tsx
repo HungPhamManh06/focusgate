@@ -96,7 +96,7 @@ export function EveningClutchLauncher({
         <div className="relative flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 items-start gap-3">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-violet-300/30 bg-violet-500/20 text-violet-200">
-              <Sparkles className="size-5" />
+              <Sparkles className="size-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
               <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-violet-300">
@@ -122,7 +122,7 @@ export function EveningClutchLauncher({
               }}
               className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-500 to-cyan-500 px-4 py-2.5 text-[12.5px] font-extrabold text-white shadow-[0_8px_22px_-10px_rgba(139,92,246,.9)] transition-transform hover:scale-[1.02] active:scale-95 disabled:opacity-50"
             >
-              <Play className="size-3.5 fill-current" />
+              <Play className="size-3.5 fill-current" aria-hidden="true" />
               {isVi ? "Restart" : "Restart"}
             </button>
             <button
@@ -160,15 +160,15 @@ export function EveningClutchLauncher({
       )}
     >
       {buffActive ? (
-        <Flame className="size-3.5 animate-pulse text-amber-400" />
+        <Flame className="size-3.5 animate-pulse text-amber-400" aria-hidden="true" />
       ) : (
-        <Sparkles className="size-3.5 text-violet-400" />
+        <Sparkles className="size-3.5 text-violet-400" aria-hidden="true" />
       )}
       <span>
         {buffActive
           ? isVi
-            ? "🔥 Nước Rút ×1.5"
-            : "🔥 Clutch ×1.5"
+            ? "Nước Rút ×1.5"
+            : "Clutch ×1.5"
           : isVi
             ? "Đang mất mood?"
             : "Losing mood?"}

@@ -42,7 +42,7 @@ export function RankEventRow({
           </span>
           <span className="text-muted">{rankXpSourceLabel(event.source, isVi)}</span>
         </p>
-        <span className="shrink-0 rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
+        <span className="shrink-0 rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
           {rankDomainLabel(event.domain, isVi)}
         </span>
       </div>
@@ -51,7 +51,7 @@ export function RankEventRow({
           {event.note}
         </p>
       ) : null}
-      <p className="mt-1 text-[10.5px] text-muted tabular-nums">
+      <p className="mt-1 text-[11px] text-muted tabular-nums">
         {formatDate(
           event.occurredAt,
           { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },

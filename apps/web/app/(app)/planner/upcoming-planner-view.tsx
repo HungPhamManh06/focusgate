@@ -199,7 +199,7 @@ export function UpcomingPlannerView({
               <KindBadge kind={task.kind} locale={locale} />
               <span className="tabular-nums">{task.estimatedMinutes}m</span>
               {alreadyInGate && isTodayDue ? (
-                <span className="rounded-full bg-success-soft px-2 py-0.5 text-[10px] font-semibold text-success">
+                <span className="rounded-full bg-success-soft px-2 py-0.5 text-[11px] font-semibold text-success">
                   {isVi ? "Trong Cổng hôm nay" : "In Today's Gate"}
                 </span>
               ) : null}
@@ -236,7 +236,7 @@ export function UpcomingPlannerView({
 
           {isMenuOpen ? (
             <div className="absolute right-0 top-9 z-40 w-52 rounded-2xl border border-line bg-surface p-2 shadow-lift">
-              <p className="px-2 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">
+              <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
                 {isVi ? "Chọn ngày nhanh" : "Quick schedule"}
               </p>
               <div className="space-y-1">
@@ -257,7 +257,7 @@ export function UpcomingPlannerView({
                       )}
                       {isVi ? opt.labelVi : opt.labelEn}
                     </span>
-                    <span className="font-mono text-[10.5px] text-muted">
+                    <span className="font-mono text-[11px] text-muted">
                       {opt.dateIso.slice(8, 10)}/{opt.dateIso.slice(5, 7)}
                     </span>
                   </button>
@@ -346,7 +346,7 @@ export function UpcomingPlannerView({
                         : "border-line/80 bg-surface-2/50 text-ink-soft hover:border-accent/40 hover:bg-surface",
                   )}
                 >
-                  <span className={cn("text-[10px] font-medium", active ? "text-white/85" : "text-muted")}>
+                  <span className={cn("text-[11px] font-medium", active ? "text-white/85" : "text-muted")}>
                     {dowLabel}
                   </span>
                   <span className="mt-0.5 text-[14px] font-bold tabular-nums">{dayNum}</span>
@@ -441,7 +441,7 @@ export function UpcomingPlannerView({
                     {formatDayHeading(day.dateIso, day.isToday, day.isTomorrow, isVi)}
                   </h3>
                   {day.tasks.length > 0 ? (
-                    <span className="rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-muted tabular-nums">
+                    <span className="rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[11px] font-semibold text-muted tabular-nums">
                       {day.tasks.length}
                     </span>
                   ) : null}

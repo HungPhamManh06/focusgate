@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Circle,
   Flame,
+  Leaf,
   Lock,
   LockKeyhole,
   Sparkles,
@@ -90,9 +91,9 @@ export function DailyMissionCard({
       <GateUnlockConfetti active={isUnlockedDay} planKey={plan?.id ?? "today"} />
       {isUnlockedDay && (
         <div aria-hidden="true" className="pointer-events-none absolute right-5 top-4 z-10 flex gap-2">
-          <span className="fg-sparkle text-[12px] text-emerald-400" style={{ animationDelay: "0ms" }}>✦</span>
-          <span className="fg-sparkle text-[11px] text-amber-400" style={{ animationDelay: "500ms" }}>✦</span>
-          <span className="fg-sparkle text-[11px] text-emerald-300" style={{ animationDelay: "1100ms" }}>✦</span>
+          <Sparkles className="fg-sparkle size-3 text-emerald-400" style={{ animationDelay: "0ms" }} aria-hidden="true" />
+          <Sparkles className="fg-sparkle size-[11px] text-amber-400" style={{ animationDelay: "500ms" }} aria-hidden="true" />
+          <Sparkles className="fg-sparkle size-[11px] text-emerald-300" style={{ animationDelay: "1100ms" }} aria-hidden="true" />
         </div>
       )}
       <div>
@@ -125,7 +126,10 @@ export function DailyMissionCard({
                   href="/relax"
                   className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2.5 py-0.5 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink"
                 >
-                  <span>🌿 {isVi ? "Trạm xả hơi" : "Chill Lounge"}</span>
+                  <span className="inline-flex items-center gap-1">
+                    <Leaf className="size-3" aria-hidden="true" />
+                    {isVi ? "Trạm xả hơi" : "Chill Lounge"}
+                  </span>
                 </Link>
               ) : null}
             </div>

@@ -89,7 +89,7 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
             <h3 className="truncate text-[13px] font-semibold leading-tight">
               {rankChallengeTitle(quest.title, quest.titleVi, isVi)}
             </h3>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px]">
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="text-muted">{rankDomainLabel(quest.domain, isVi)}</span>
               <span
                 className={cn(
@@ -103,12 +103,12 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
           </div>
         </div>
         {completed ? (
-          <span className="flex shrink-0 items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-[9.5px] font-medium text-success">
+          <span className="flex shrink-0 items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
             <CheckCircle2 className="size-3" aria-hidden />
             {isVi ? "Xong" : "Done"}
           </span>
         ) : expired ? (
-          <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[9.5px] font-medium text-muted">
+          <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">
             {isVi ? "Hết hạn" : "Expired"}
           </span>
         ) : null}
@@ -129,7 +129,7 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
               / {quest.target.toLocaleString(isVi ? "vi-VN" : "en-US")} {unit}
             </span>
           </p>
-          <span className="text-[10.5px] tabular-nums text-muted">{percent}%</span>
+          <span className="text-[11px] tabular-nums text-muted">{percent}%</span>
         </div>
         <Progress
           value={percent}
@@ -146,7 +146,7 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
       <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-3">
         <span
           className={cn(
-            "rounded-full border px-2 py-0.5 text-[10px] font-medium tabular-nums",
+            "rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums",
             reward.tone === "reward"
               ? "border-success/40 bg-success/10 text-success"
               : reward.tone === "capped"
@@ -159,7 +159,7 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
         <div className="flex items-center gap-2">
           <span
             className={cn(
-              "inline-flex items-center gap-1 text-[10px] tabular-nums",
+              "inline-flex items-center gap-1 text-[11px] tabular-nums",
               urgent ? "font-semibold text-warning" : "text-muted",
             )}
           >
@@ -175,7 +175,7 @@ export function RankQuestCard({ quest, isVi }: { quest: RankQuest; isVi: boolean
           {!completed && !expired ? (
             <Link
               href={quest.metric === "tasks_completed" ? "/tasks" : "/focus"}
-              className="inline-flex items-center gap-0.5 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent transition-all hover:bg-accent hover:text-accent-ink active:scale-95"
+              className="inline-flex items-center gap-0.5 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent transition-all hover:bg-accent hover:text-accent-ink active:scale-95"
             >
               {isVi ? "Làm ngay" : "Go"}
               <ArrowUpRight className="size-2.5" aria-hidden />

@@ -145,7 +145,7 @@ export function RankSeasonRecapSection({
                         <p className={cn("font-display text-[20px] leading-tight", visual.text)}>
                           {rankText}
                         </p>
-                        <p className="mt-0.5 text-[10.5px] text-muted tabular-nums">
+                        <p className="mt-0.5 text-[11px] text-muted tabular-nums">
                           {season.seasonXp.toLocaleString(locale)} XP ·{" "}
                           {formatDate(
                             season.completedAt ?? season.endsAt,
@@ -164,19 +164,19 @@ export function RankSeasonRecapSection({
                       <p className="font-semibold text-ink tabular-nums">
                         {season.tasksCompleted.toLocaleString(locale)}
                       </p>
-                      <p className="text-[10px] text-muted">{isVi ? "Nhiệm vụ" : "Tasks"}</p>
+                      <p className="text-[11px] text-muted">{isVi ? "Nhiệm vụ" : "Tasks"}</p>
                     </div>
                     <div>
                       <p className="font-semibold text-ink tabular-nums">
                         {season.focusMinutes.toLocaleString(locale)}p
                       </p>
-                      <p className="text-[10px] text-muted">{isVi ? "Tập trung" : "Focus"}</p>
+                      <p className="text-[11px] text-muted">{isVi ? "Tập trung" : "Focus"}</p>
                     </div>
                     <div>
                       <p className="truncate font-semibold text-ink">
                         {season.topDomain ? rankDomainLabel(season.topDomain, isVi) : "—"}
                       </p>
-                      <p className="text-[10px] text-muted">{isVi ? "Mạnh nhất" : "Top domain"}</p>
+                      <p className="text-[11px] text-muted">{isVi ? "Mạnh nhất" : "Top domain"}</p>
                     </div>
                   </div>
 
@@ -240,7 +240,7 @@ export function RankSeasonRecapSection({
                   showSeasonTag
                 />
                 <div>
-                  <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-muted">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
                     <Lock className="size-2.5" aria-hidden />
                     {isVi
                       ? `Xem trước Tổng kết Mùa ${activeSeason.seasonNumber}`

@@ -44,7 +44,7 @@ export function DisciplineCurrencyCard({
 
       <div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-white/60">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-white/60">
             FOCUSGATE · {isVi ? "THẺ THỜI GIAN TỰ DO" : "DISCIPLINE CURRENCY"}
           </p>
           <p className="mt-2 font-display text-[42px] font-semibold leading-none tracking-tight tabular-nums sm:text-[48px]">
@@ -79,7 +79,7 @@ export function DisciplineCurrencyCard({
               }}
             />
           </div>
-          <div className="flex items-center justify-between gap-3 pt-0.5 text-[10px] uppercase tracking-[0.14em] text-white/50">
+          <div className="flex items-center justify-between gap-3 pt-0.5 text-[11px] uppercase tracking-[0.14em] text-white/50">
             <span className="min-w-0 truncate">{displayName}</span>
             <span className="shrink-0 whitespace-nowrap">{remainingPct}% {isVi ? "còn lại" : "left"}</span>
           </div>

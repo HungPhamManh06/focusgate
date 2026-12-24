@@ -102,7 +102,7 @@ export function FocusFootprintBar({
         ) : null}
       </div>
 
-      <div className="mt-1.5 flex items-center justify-between text-[10px] text-muted tabular-nums">
+      <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted tabular-nums">
         <span>06:00</span>
         <span>12:00</span>
         <span>18:00</span>

@@ -71,10 +71,10 @@ export function DistractionSleepCard({
                     hour === currentHour && "ring-2 ring-accent/70 ring-offset-1 ring-offset-surface",
                   )}
                 >
-                  <span className="font-mono text-[10px] font-semibold">
+                  <span className="font-mono text-[11px] font-semibold">
                     {String(hour).padStart(2, "0")}h
                   </span>
-                  <span className="text-[9.5px] opacity-85">{mins}m</span>
+                  <span className="text-[11px] opacity-85">{mins}m</span>
                 </div>
               );
             })}

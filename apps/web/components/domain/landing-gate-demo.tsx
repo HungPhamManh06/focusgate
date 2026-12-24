@@ -52,7 +52,7 @@ export function LandingGateDemo() {
               type="button"
               onClick={() => setPaletteIdx(idx)}
               className={cn(
-                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-all",
+                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-all",
                 paletteIdx === idx
                   ? "border-current opacity-100"
                   : "border-transparent opacity-60 hover:opacity-90",

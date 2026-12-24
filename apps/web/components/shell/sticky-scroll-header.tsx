@@ -54,7 +54,7 @@ export function StickyScrollHeader() {
           <span className="text-[12.5px] font-semibold text-ink">
             {isVi ? entry.vi : entry.en}
           </span>
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[10px] font-semibold text-muted tabular-nums">
+          <span className="rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[11px] font-semibold text-muted tabular-nums">
             {scrollPct}%
           </span>
           <button
@@ -75,7 +75,7 @@ export function StickyScrollHeader() {
           >
             <Search className="size-3.5 text-muted" />
             <span>{isVi ? "Lệnh nhanh" : "Command"}</span>
-            <kbd className="rounded bg-surface px-1 py-0.5 font-mono text-[9.5px] text-muted">
+            <kbd className="rounded bg-surface px-1 py-0.5 font-mono text-[11px] text-muted">
               Ctrl K
             </kbd>
           </button>

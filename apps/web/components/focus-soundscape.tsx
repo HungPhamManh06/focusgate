@@ -751,8 +751,8 @@ export function FocusSoundscape({
                     item.id === "off"
                       ? undefined
                       : isVi
-                        ? "Chuột phải để ghim yêu thích ★"
-                        : "Right-click to pin favorite ★"
+                        ? "Chuột phải để ghim yêu thích"
+                        : "Right-click to pin favorite"
                   }
                   className={cn(
                     "rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors",
@@ -761,7 +761,6 @@ export function FocusSoundscape({
                       : "border-line bg-surface text-muted hover:text-ink",
                   )}
                 >
-                  {isFav ? "★ " : ""}
                   {isVi ? item.labelVi : item.label}
                 </button>
               </div>
@@ -781,7 +780,7 @@ export function FocusSoundscape({
           )}
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[10.5px] font-medium uppercase tracking-[0.06em] text-muted">
+            <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
               {isVi ? "+ Lớp âm phụ:" : "+ Mix layer:"}
             </span>
             {(
@@ -797,7 +796,7 @@ export function FocusSoundscape({
                 type="button"
                 onClick={() => setLayer2(opt.id)}
                 className={cn(
-                  "rounded-md border px-2 py-0.5 text-[10.5px] font-medium transition-colors",
+                  "rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors",
                   layer2 === opt.id
                     ? "border-accent bg-accent/20 text-accent"
                     : darkSurface
@@ -821,7 +820,7 @@ export function FocusSoundscape({
                 aria-label={isVi ? "Âm lượng lớp phụ" : "Secondary layer volume"}
                 className="h-1 w-20 accent-[var(--accent)]"
               />
-              <span className="w-7 text-right text-[10.5px] tabular-nums text-muted">
+              <span className="w-7 text-right text-[11px] tabular-nums text-muted">
                 {Math.round(layer2Volume * 100)}%
               </span>
             </div>

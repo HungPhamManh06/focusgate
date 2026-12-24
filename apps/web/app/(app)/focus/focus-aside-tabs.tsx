@@ -61,7 +61,7 @@ export function FocusAsideTabs({
               {item.badge && item.badge > 0 ? (
                 <span
                   className={cn(
-                    "rounded-full px-1.5 py-0.25 font-mono text-[9.5px] font-bold tabular-nums",
+                    "rounded-full px-1.5 py-0.25 font-mono text-[11px] font-bold tabular-nums",
                     active ? "bg-canvas/20 text-canvas" : "bg-surface-2 text-muted",
                   )}
                 >

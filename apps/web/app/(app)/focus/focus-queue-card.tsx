@@ -92,7 +92,7 @@ export function FocusQueueCard() {
                 className="flex items-center justify-between gap-2 rounded-xl border border-line bg-surface-2/60 px-3 py-2 text-[12.5px]"
               >
                 <span className="flex min-w-0 items-center gap-2">
-                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[10.5px] font-bold text-accent">
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[11px] font-bold text-accent">
                     {idx + 1}
                   </span>
                   <span className="truncate font-medium text-ink">{item.label}</span>

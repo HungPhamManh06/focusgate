@@ -208,7 +208,7 @@ export function PlanTaskRow({
             onClick={() => setConfirmRemoveOpen(true)}
             disabled={pending}
             aria-label={`Remove ${task.title} from plan`}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger disabled:opacity-50"
+            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft pointer-coarse:size-11 hover:text-danger disabled:opacity-50"
           >
             {pending ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />}
           </button>
@@ -260,7 +260,16 @@ export function PlanTaskRow({
           >
             <ArrowRight className="size-3" />
             <span className="hidden sm:inline">
-              {movedToTomorrow ? (isVi ? "Đã hẹn mai" : "Tomorrow ✓") : isVi ? "Mai" : "Tmrw"}
+              {movedToTomorrow ? (
+                <span className="inline-flex items-center gap-1">
+                  {isVi ? "Đã hẹn mai" : "Tomorrow"}
+                  <Check className="size-3" aria-hidden="true" />
+                </span>
+              ) : isVi ? (
+                "Mai"
+              ) : (
+                "Tmrw"
+              )}
             </span>
           </button>
 
@@ -298,7 +307,7 @@ export function PlanTaskRow({
                     : `Needs ${formatMinutes(remainingFocus)} more focus`
               }
               aria-label={`Complete ${task.title}`}
-              className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-success-soft hover:text-success disabled:cursor-not-allowed disabled:opacity-35"
+              className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-success-soft pointer-coarse:size-11 hover:text-success disabled:cursor-not-allowed disabled:opacity-35"
             >
               {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-4" />}
             </button>
@@ -384,7 +393,7 @@ export function PlanTaskRow({
                 maxLength={300}
                 required
               />
-              <p className="mt-1 text-[10.5px] text-muted">
+              <p className="mt-1 text-[11px] text-muted">
                 {isVi
                   ? "Hãy trung thực — lý do này sẽ lưu vĩnh viễn trong Lịch sử cổng."
                   : "Keep it honest — this reason appears in your permanent Gate History."}

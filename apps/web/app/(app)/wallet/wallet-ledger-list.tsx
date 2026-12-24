@@ -88,7 +88,7 @@ export function WalletLedgerList({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-[12px] font-medium">{entry.reasonLabel}</p>
-                  <p className="mt-0.5 text-[10.5px] text-muted">
+                  <p className="mt-0.5 text-[11px] text-muted">
                     {entry.formattedDate}
                     {entry.note ? ` · ${entry.note}` : ""}
                   </p>

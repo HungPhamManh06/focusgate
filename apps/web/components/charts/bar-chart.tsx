@@ -70,7 +70,7 @@ export function BarChart({
   return (
     <figure className="m-0">
       <div className="flex items-center justify-between pb-3">
-        <p className="text-[10.5px] text-muted tabular-nums">
+        <p className="text-[11px] text-muted tabular-nums">
           {activePoint ? (
             <span className="font-medium text-ink">
               {activePoint.label}: {renderValue(activePoint.value)}
@@ -81,7 +81,7 @@ export function BarChart({
             </>
           )}
         </p>
-        <p className="text-[10.5px] text-muted">
+        <p className="text-[11px] text-muted">
           {scrollable ? (isVi ? "Cuộn ngang · 0" : "Scroll horizontally · 0") : "0"}
         </p>
       </div>
@@ -141,11 +141,11 @@ export function BarChart({
             {data.map((point, index) => (
               <div key={`${point.label}-label-${index}`} className="flex-1 overflow-visible">
                 {index % step === 0 ? (
-                  <p className="whitespace-nowrap text-center text-[9.5px] text-muted tabular-nums">
+                  <p className="whitespace-nowrap text-center text-[11px] text-muted tabular-nums">
                     {point.label}
                   </p>
                 ) : (
-                  <p className="text-center text-[9.5px] text-transparent">·</p>
+                  <p className="text-center text-[11px] text-transparent">·</p>
                 )}
               </div>
             ))}

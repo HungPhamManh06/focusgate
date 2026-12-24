@@ -309,7 +309,7 @@ export default async function WalletPage() {
                                     ? (sourceLabelsVi[grant.source] ?? humanizeLocalized(grant.source))
                                     : (sourceLabels[grant.source] ?? humanize(grant.source))}
                                 </p>
-                                <p className="mt-0.5 text-[10.5px] text-muted">
+                                <p className="mt-0.5 text-[11px] text-muted">
                                   {isVi ? "Hết hạn " : "Expires "}
                                   {formatDate(
                                     grant.expiresAt,
@@ -321,7 +321,7 @@ export default async function WalletPage() {
                               </div>
                               <p className="font-display text-[24px] leading-none">
                                 {formatMinutes(grant.remainingMinutes)}
-                                <span className="ml-1 font-sans text-[10px] text-muted">
+                                <span className="ml-1 font-sans text-[11px] text-muted">
                                   {isVi ? "còn lại" : "left"}
                                 </span>
                               </p>
@@ -331,7 +331,7 @@ export default async function WalletPage() {
                               tone={usedPercent > 70 ? "warning" : "accent"}
                               className="mt-3"
                             />
-                            <div className="mt-1.5 flex justify-between text-[10px] text-muted">
+                            <div className="mt-1.5 flex justify-between text-[11px] text-muted">
                               <span>
                                 {formatMinutes(grant.consumedMinutes)} {isVi ? "đã dùng" : "spent"}
                               </span>
@@ -387,7 +387,7 @@ export default async function WalletPage() {
                     ? "Phút thưởng chỉ có được khi hoàn thành kế hoạch ngày với các phiên tập trung hợp lệ."
                     : "Minutes are only earned by completed plans with verified focus. Spending is logged against the grant — no hidden math, no infinite scroll."}
                 </p>
-                <p className="mt-3 text-[10.5px] text-muted">
+                <p className="mt-3 text-[11px] text-muted">
                   {isVi
                     ? `Múi giờ: ${timezone} · Phần thưởng hết hạn lúc 04:00 sáng.`
                     : `Time zone: ${timezone} · Grants expire at 04:00 local time.`}
@@ -471,7 +471,7 @@ export default async function WalletPage() {
                         <li key={event.id} className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <p className="truncate text-[12px] font-medium">{event.displayName}</p>
-                            <p className="mt-0.5 text-[10.5px] text-muted">
+                            <p className="mt-0.5 text-[11px] text-muted">
                               {formatDate(
                                 event.startedAt,
                                 { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" },
@@ -494,7 +494,7 @@ export default async function WalletPage() {
         }
       />
 
-      <p className="mt-6 flex items-center gap-1.5 text-[10.5px] text-muted">
+      <p className="mt-6 flex items-center gap-1.5 text-[11px] text-muted">
         <Timer className="size-3" />{" "}
         {isVi
           ? "Số dư được tính từ sổ cái phần thưởng trên máy chủ, không lưu cục bộ trên trình duyệt."

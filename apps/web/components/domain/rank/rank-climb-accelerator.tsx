@@ -62,7 +62,7 @@ export function RankClimbAccelerator({
                 <Sparkles className="size-3 text-accent" aria-hidden />
                 {isVi ? "Đích tiếp theo" : "Next target"}
               </p>
-              <span className="font-mono text-[10px] font-semibold tabular-nums text-muted">
+              <span className="font-mono text-[11px] font-semibold tabular-nums text-muted">
                 {division.isMaxRank ? "100%" : `${stepPct}%`}
               </span>
             </div>
@@ -104,7 +104,7 @@ export function RankClimbAccelerator({
                     ? "Đã chạm trần ngày"
                     : "Daily cap reached"}
             </p>
-            <p className="mt-0.5 text-[10px] text-muted tabular-nums">
+            <p className="mt-0.5 text-[11px] text-muted tabular-nums">
               {isUnlimitedCap
                 ? isVi
                   ? "Không giới hạn XP mỗi ngày"
@@ -121,7 +121,7 @@ export function RankClimbAccelerator({
             <p className="mt-1 font-display text-[19px] leading-tight tabular-nums text-ink">
               +{availableBoardXp.toLocaleString(locale)} XP
             </p>
-            <p className="mt-0.5 text-[10px] text-muted">
+            <p className="mt-0.5 text-[11px] text-muted">
               {isVi ? "Từ nhiệm vụ ngày/tuần & Trùm" : "From daily/weekly quests & Boss"}
             </p>
           </div>

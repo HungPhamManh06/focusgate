@@ -240,7 +240,7 @@ export function V3GoalsTimeline({
                                   else toast.push("success", isVi ? `Đã đặt lịch ${slot}–${end}` : `Scheduled ${slot}–${end}`);
                                 })
                               }
-                              className="min-h-8 min-w-8 rounded-md border border-line bg-surface px-2 py-1 font-mono text-[10.5px] font-medium text-muted hover:border-accent/40 hover:text-accent"
+                              className="min-h-8 min-w-8 rounded-md border border-line bg-surface px-2 py-1 font-mono text-[11px] font-medium text-muted hover:border-accent/40 hover:text-accent"
                             >
                               {slot.slice(0, 2)}h
                             </button>
@@ -304,7 +304,7 @@ export function V3GoalsTimeline({
                       {isCurrentHour ? (
                         <span
                           aria-label={isVi ? "Giờ hiện tại" : "Current time"}
-                          className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-accent-ink"
+                          className="shrink-0 rounded-full bg-accent px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-accent-ink"
                         >
                           {isVi ? "Now" : "Now"}
                         </span>
@@ -350,7 +350,7 @@ export function V3GoalsTimeline({
                                   });
                                 }}
                                 title={isVi ? "Bấm để đổi độ dài (30→60→90p)" : "Click to resize block (30→60→90m)"}
-                                className="rounded px-1 font-mono text-[10px] text-muted hover:bg-surface-2 hover:text-accent"
+                                className="rounded px-1 font-mono text-[11px] text-muted hover:bg-surface-2 hover:text-accent"
                               >
                                 {item.scheduledStart}–{item.scheduledEnd ?? ""}
                               </button>
@@ -471,7 +471,7 @@ export function V3GoalsTimeline({
                       </div>
                     </div>
                     <Progress value={pct} className="mt-2 h-1.5" />
-                    <div className="mt-2 flex items-center justify-between gap-1 text-[10px] font-medium tabular-nums">
+                    <div className="mt-2 flex items-center justify-between gap-1 text-[11px] font-medium tabular-nums">
                       {[25, 50, 75, 100].map((m) => (
                         <span
                           key={m}

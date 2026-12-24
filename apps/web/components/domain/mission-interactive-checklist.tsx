@@ -7,9 +7,12 @@ import {
   ChevronDown,
   ChevronUp,
   Circle,
+  Coins,
+  Flame,
   Loader2,
   Plus,
   Timer,
+  Zap,
 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { completePlanTaskAction } from "@/lib/actions/planner";
@@ -185,10 +188,10 @@ export function MissionInteractiveChecklist({
         });
         const clutchTag = clutch.clutchBuffActive
           ? isVi
-            ? " · 🔥 Nước Rút ×1.5"
-            : " · 🔥 Clutch ×1.5"
+            ? " · Nước Rút ×1.5"
+            : " · Clutch ×1.5"
           : "";
-        const rouletteTag = rouletteMatched ? " · 🎰 Roulette!" : "";
+        const rouletteTag = rouletteMatched ? " · Roulette!" : "";
         setLootBurst({
           coins: finalEarned,
           isCrit: reward.isCrit,
@@ -199,8 +202,8 @@ export function MissionInteractiveChecklist({
 
         const crateTag = reward.droppedCrate
           ? isVi
-            ? " · 🎁 Rơi Hòm Báu!"
-            : " · 🎁 Loot Crate Dropped!"
+            ? " · Rơi Hòm Báu!"
+            : " · Loot Crate Dropped!"
           : "";
 
         if (reward.bossDefeatedNow) {
@@ -217,8 +220,8 @@ export function MissionInteractiveChecklist({
           toast.push(
             "success",
             isVi
-              ? `Xuất sắc! "${task.title}" (+${finalEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${clutchTag}${rouletteTag}${crateTag}) — Cổng ngày đã sẵn sàng.`
-              : `Awesome! "${task.title}" (+${finalEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()}${clutchTag}${rouletteTag}${crateTag}) — today's gate is ready.`,
+              ? `Xuất sắc! "${task.title}" (+${finalEarned} xu · +${reward.statDelta} ${reward.statKey.toUpperCase()}${clutchTag}${rouletteTag}${crateTag}) — Cổng ngày đã sẵn sàng.`
+              : `Awesome! "${task.title}" (+${finalEarned} coins · +${reward.statDelta} ${reward.statKey.toUpperCase()}${clutchTag}${rouletteTag}${crateTag}) — today's gate is ready.`,
             {
               label: isVi ? "Nghỉ ngắn →" : "Chill break →",
               onClick: () => router.push("/relax"),
@@ -228,8 +231,8 @@ export function MissionInteractiveChecklist({
           toast.push(
             "success",
             isVi
-              ? `"${task.title}" +${finalEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${clutchTag}${rouletteTag}${crateTag}`
-              : `"${task.title}" +${finalEarned} 🪙 · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " ⚡CRIT!" : ""}${clutchTag}${rouletteTag}${crateTag}`,
+              ? `"${task.title}" +${finalEarned} xu · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " · CRIT!" : ""}${clutchTag}${rouletteTag}${crateTag}`
+              : `"${task.title}" +${finalEarned} coins · +${reward.statDelta} ${reward.statKey.toUpperCase()} · Boss -${reward.bossDamage}HP${reward.isCrit ? " · CRIT!" : ""}${clutchTag}${rouletteTag}${crateTag}`,
           );
         }
       }
@@ -267,15 +270,26 @@ export function MissionInteractiveChecklist({
               : "border-accent/40 bg-accent-soft/70 text-accent",
           )}
         >
-          <span>
-            {lootBurst.isCrit
-              ? isVi
-                ? `⚡ CHÍ MẠNG ×2! +${lootBurst.coins} 🪙`
-                : `⚡ CRITICAL ×2! +${lootBurst.coins} 🪙`
-              : `+${lootBurst.coins} 🪙`}
+          <span className="inline-flex items-center gap-1">
+            {lootBurst.isCrit ? (
+              <>
+                <Zap className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>
+                  {isVi
+                    ? `CHÍ MẠNG ×2! +${lootBurst.coins}`
+                    : `CRITICAL ×2! +${lootBurst.coins}`}
+                </span>
+              </>
+            ) : (
+              <span>+{lootBurst.coins}</span>
+            )}
+            <Coins className="size-3.5 shrink-0" aria-hidden="true" />
           </span>
-          <span>
-            🔥 Combo {lootBurst.comboCount} · {lootBurst.comboLabel}
+          <span className="inline-flex items-center gap-1">
+            <Flame className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              Combo {lootBurst.comboCount} · {lootBurst.comboLabel}
+            </span>
           </span>
         </div>
       ) : null}
@@ -293,7 +307,7 @@ export function MissionInteractiveChecklist({
               onClick={() => setHideDone((v) => !v)}
               aria-pressed={hideDone}
               className={cn(
-                "rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors",
+                "rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors",
                 hideDone
                   ? "border-accent/40 bg-accent-soft text-accent"
                   : "border-line bg-surface-2/60 text-muted hover:text-ink",
@@ -354,9 +368,14 @@ export function MissionInteractiveChecklist({
                       ? `Cần ${formatMinutes(taskFocusLeft)} tập trung trước — bấm để vào Focus`
                       : `Needs ${formatMinutes(taskFocusLeft)} focus first — click to focus`
                   }
+                  aria-label={
+                    isVi
+                      ? `Cần ${formatMinutes(taskFocusLeft)} tập trung trước — vào Focus`
+                      : `Needs ${formatMinutes(taskFocusLeft)} focus first — open Focus`
+                  }
                   className="flex size-5 shrink-0 items-center justify-center rounded-full border border-accent/40 text-accent transition-colors hover:bg-accent hover:text-accent-ink"
                 >
-                  <Timer className="size-3" />
+                  <Timer className="size-3" aria-hidden="true" />
                 </Link>
               ) : (
                 <button
@@ -364,12 +383,17 @@ export function MissionInteractiveChecklist({
                   disabled={isBusy || !canCompleteDirectly}
                   onClick={() => handleComplete(task)}
                   title={isVi ? "Bấm để đánh dấu hoàn thành ngay" : "Click to mark complete"}
+                  aria-label={
+                    isVi
+                      ? `Đánh dấu hoàn thành: ${task.title}`
+                      : `Mark complete: ${task.title}`
+                  }
                   className="flex size-5 shrink-0 items-center justify-center rounded-full text-muted/75 transition-all hover:scale-110 hover:text-success disabled:opacity-50"
                 >
                   {isBusy ? (
-                    <Loader2 className="size-4 animate-spin text-accent" />
+                    <Loader2 className="size-4 animate-spin text-accent" aria-hidden="true" />
                   ) : (
-                    <Circle className="size-4.5" strokeWidth={1.9} />
+                    <Circle className="size-4.5" strokeWidth={1.9} aria-hidden="true" />
                   )}
                 </button>
               )}
@@ -409,7 +433,7 @@ export function MissionInteractiveChecklist({
                 <Link
                   href={`/focus?taskId=${task.taskId}`}
                   title={isVi ? "Bắt đầu tập trung việc này" : "Focus on this task"}
-                  className="hidden shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 text-[10.5px] font-semibold text-accent opacity-0 transition-opacity hover:bg-accent hover:text-accent-ink group-hover:opacity-100 sm:inline-flex"
+                  className="hidden shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent opacity-0 transition-opacity hover:bg-accent hover:text-accent-ink group-hover:opacity-100 sm:inline-flex"
                 >
                   <Timer className="size-2.5" />
                   {isVi ? "Tập trung" : "Focus"}
@@ -461,9 +485,13 @@ export function MissionInteractiveChecklist({
               type="submit"
               disabled={pendingAdd || !quickTitle.trim()}
               className="inline-flex h-8 items-center justify-center rounded-lg bg-accent px-2.5 text-[11.5px] font-semibold text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-40"
-              aria-label="Add quick task"
+              aria-label={isVi ? "Thêm việc nhanh hôm nay" : "Add quick task"}
             >
-              {pendingAdd ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
+              {pendingAdd ? (
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Plus className="size-3.5" aria-hidden="true" />
+              )}
             </button>
           </form>
         )}

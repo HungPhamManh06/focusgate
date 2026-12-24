@@ -41,7 +41,7 @@ export function RankLadder({
               : `${RANK_TIERS.length} tiers, decided by season XP.`}
           </p>
         </div>
-        <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[10.5px] font-medium text-muted tabular-nums">
+        <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2.5 py-1 text-[11px] font-medium text-muted tabular-nums">
           {rank.isMaxTier
             ? isVi
               ? "Đỉnh bảng"
@@ -119,24 +119,24 @@ export function RankLadder({
                           : rankTierLabel(tier.tier, isVi)}
                       </span>
                       {!isApex && !isCurrent ? (
-                        <span className="ml-1.5 font-mono text-[9.5px] text-muted">IV–I</span>
+                        <span className="ml-1.5 font-mono text-[11px] text-muted">IV–I</span>
                       ) : null}
                     </span>
 
                     {isCurrent ? (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-2 py-0.5 text-[9.5px] font-semibold tracking-[0.08em] text-accent uppercase">
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold tracking-[0.08em] text-accent uppercase">
                         <span className="size-1.5 animate-pulse rounded-full bg-accent" aria-hidden />
                         {isVi ? "Bạn" : "You"}
                       </span>
                     ) : isReached ? (
-                      <span className="flex shrink-0 items-center gap-1 text-[10px] font-medium text-muted">
+                      <span className="flex shrink-0 items-center gap-1 text-[11px] font-medium text-muted">
                         <Check className="size-3" aria-hidden />
                         {isVi ? "Đã đạt" : "Reached"}
                       </span>
                     ) : (
                       <span
                         className={cn(
-                          "flex shrink-0 items-center gap-1 text-[10.5px] tabular-nums",
+                          "flex shrink-0 items-center gap-1 text-[11px] tabular-nums",
                           isNext ? cn("font-semibold", visual.text) : "text-muted",
                         )}
                       >
@@ -146,7 +146,7 @@ export function RankLadder({
                     )}
                   </div>
 
-                  <p className="mt-0.5 font-mono text-[10px] text-muted tabular-nums">
+                  <p className="mt-0.5 font-mono text-[11px] text-muted tabular-nums">
                     {tier.maxXp === null
                       ? `${tier.minXp.toLocaleString("en-US")}+ XP`
                       : `${tier.minXp.toLocaleString("en-US")}–${tier.maxXp.toLocaleString("en-US")} XP`}
@@ -155,7 +155,7 @@ export function RankLadder({
                   {isCurrent ? (
                     <div className="mt-2">
                       {rank.tierSpanXp === null || rank.isMaxTier ? (
-                        <p className="text-[10.5px] text-muted">
+                        <p className="text-[11px] text-muted">
                           {isVi
                             ? "Đỉnh bảng — không còn mốc cao hơn."
                             : "Peak tier — no milestone above."}
@@ -171,7 +171,7 @@ export function RankLadder({
                               boxShadow: `0 0 10px ${tint(visual.hex, 55)}`,
                             }}
                           />
-                          <p className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-[10px] text-muted tabular-nums">
+                          <p className="mt-1 flex flex-wrap items-center justify-between gap-x-2 text-[11px] text-muted tabular-nums">
                             <span>
                               {rank.tierXp.toLocaleString(locale)} /{" "}
                               {rank.tierSpanXp.toLocaleString(locale)} XP ({Math.round(rank.percentToNextTier)}%)

@@ -91,7 +91,7 @@ export function DeadlineMiniCalendar({ items }: { items: DueItem[] }) {
       </CardHeader>
 
       <CardContent className="pt-2">
-        <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-semibold text-muted">
+        <div className="grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-muted">
           {(isVi ? ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] : ["M", "T", "W", "T", "F", "S", "S"]).map(
             (d, i) => (
               <span key={d + i} className="py-1">

@@ -65,7 +65,7 @@ export function OneThingSpotlight({
               >
                 <X className="size-3.5" />
                 {isVi ? "Thoát chế độ 1 việc" : "Exit Spotlight"}
-                <kbd className="ml-1 rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] text-muted">
+                <kbd className="ml-1 rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-muted">
                   ESC
                 </kbd>
               </button>

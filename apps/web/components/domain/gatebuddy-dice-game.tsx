@@ -202,7 +202,7 @@ function WinCoinBurstOverlay({
         {COIN_BURST_VECTORS.map((vec, idx) => (
           <span
             key={idx}
-            className="fg-tx-coin-arc absolute flex size-5 items-center justify-center rounded-full border border-amber-100 bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-700 text-[10px] font-black text-amber-950 shadow-[0_2px_8px_rgba(245,158,11,0.75)] sm:size-6 sm:text-[11px]"
+            className="fg-tx-coin-arc absolute flex size-5 items-center justify-center rounded-full border border-amber-100 bg-gradient-to-br from-yellow-200 via-amber-400 to-amber-700 text-[11px] font-black text-amber-950 shadow-[0_2px_8px_rgba(245,158,11,0.75)] sm:size-6 sm:text-[11px]"
             style={
               {
                 "--cx": vec.cx,
@@ -220,9 +220,9 @@ function WinCoinBurstOverlay({
       {/* Hero floating +payout banner above the winning side */}
       <div className="fg-tx-win-float absolute -top-2 left-1/2 whitespace-nowrap rounded-full border border-amber-200 bg-gradient-to-b from-amber-300 via-amber-500 to-amber-700 px-3 py-1 text-center shadow-[0_6px_22px_rgba(251,191,36,0.75)]">
         <span className="block font-mono text-[13px] font-black tracking-wide text-amber-950 tabular-nums sm:text-[15px]">
-          +{payout} 🪙
+          +{payout}
         </span>
-        <span className="block text-[9px] font-extrabold tracking-wider text-amber-950/90 uppercase">
+        <span className="block text-[11px] font-extrabold tracking-wider text-amber-950/90 uppercase">
           {isVi ? `Lãi +${net}` : `Net +${net}`}
         </span>
       </div>
@@ -282,14 +282,14 @@ function SimBettorCounters({ phase, isVi }: { phase: Phase; isVi: boolean }) {
   return (
     <>
       <span
-        className="inline-flex items-center gap-1 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[10px] font-bold text-[#f3d492] tabular-nums sm:text-[10.5px]"
+        className="inline-flex items-center gap-1 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[11px] font-bold text-[#f3d492] tabular-nums sm:text-[11px]"
         title={isVi ? "Số người đang đặt TÀI (~50%)" : "Live players on TÀI (~50%)"}
       >
         {counts.tai.toLocaleString("en-US")}
         <Users className="size-3 text-amber-400" />
       </span>
       <span
-        className="inline-flex items-center gap-1 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[10px] font-bold text-[#cbd5e1] tabular-nums sm:text-[10.5px]"
+        className="inline-flex items-center gap-1 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[11px] font-bold text-[#cbd5e1] tabular-nums sm:text-[11px]"
         title={isVi ? "Số người đang đặt XỈU (~50%)" : "Live players on XỈU (~50%)"}
       >
         <Users className="size-3 text-slate-300" />
@@ -452,7 +452,7 @@ export function GateBuddyDiceGame({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The floating wallet delta ("-10 🪙" / "+20 🪙") fades away on its own.
+  // The floating wallet delta ("-10" / "+20") fades away on its own.
   useEffect(() => {
     if (!coinDelta) return;
     const id = window.setTimeout(() => setCoinDelta(null), 1_200);
@@ -969,8 +969,8 @@ export function GateBuddyDiceGame({
     if (phase === "betting")
       return selectedSide
         ? isVi
-          ? `CHỌN ${selectedSide === "tai" ? "TÀI" : "XỈU"} · ${Number.isFinite(parsedBet) ? parsedBet : 0} 🪙`
-          : `${selectedSide.toUpperCase()} · ${Number.isFinite(parsedBet) ? parsedBet : 0} 🪙`
+          ? `CHỌN ${selectedSide === "tai" ? "TÀI" : "XỈU"} · ${Number.isFinite(parsedBet) ? parsedBet : 0}`
+          : `${selectedSide.toUpperCase()} · ${Number.isFinite(parsedBet) ? parsedBet : 0}`
         : isVi
           ? "CHỌN TÀI HOẶC XỈU"
           : "PICK TÀI OR XỈU";
@@ -991,7 +991,7 @@ export function GateBuddyDiceGame({
       // A win credits the payout (2x the stake) on top of the escrow balance; a loss keeps
       // the stake that already left the wallet when the bet was placed.
       const sign = result.won ? `+${result.payout}` : `-${result.stake}`;
-      return `${sign} 🪙 · ${result.result === "tai" ? "TÀI" : "XỈU"} ${result.sum}`;
+      return `${sign} · ${result.result === "tai" ? "TÀI" : "XỈU"} ${result.sum}`;
     }
     return isVi ? "CHẠM BÁT ĐỂ LẮC" : "TAP DISH TO ROLL";
   })();
@@ -1011,7 +1011,7 @@ export function GateBuddyDiceGame({
       {/* TOP CREST: Dice + TÀI XỈU Gold Title + Coins & Wallet */}
       <div className="relative z-10 flex flex-col items-center">
         <div className="flex w-full items-center justify-between gap-2 px-1">
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#d4af6a]/40 bg-[#1a100b]/90 px-2.5 py-1 text-[10.5px] font-semibold text-[#f3d492]">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#d4af6a]/40 bg-[#1a100b]/90 px-2.5 py-1 text-[11px] font-semibold text-[#f3d492]">
             <Dices className="size-3.5 text-amber-400" aria-hidden />
             <span className="hidden sm:inline">{isVi ? "Xúc Xắc May Rủi" : "Lucky Dice"}</span>
             <span className="sm:hidden">Tài Xỉu</span>
@@ -1042,14 +1042,14 @@ export function GateBuddyDiceGame({
               <span
                 key={coinDelta.key}
                 className={cn(
-                  "fg-tx-bet-float ml-0.5 inline-block text-[10px] font-black tabular-nums",
+                  "fg-tx-bet-float ml-0.5 inline-block text-[11px] font-black tabular-nums",
                   coinDelta.amount > 0 ? "text-emerald-400" : "text-rose-400",
                 )}
               >
                 {coinDelta.amount > 0 ? `+${coinDelta.amount}` : coinDelta.amount}
               </span>
             ) : phase === "result" && result?.won ? (
-              <span className="ml-0.5 text-[10px] font-black text-emerald-400">
+              <span className="ml-0.5 text-[11px] font-black text-emerald-400">
                 +{result.payout}
               </span>
             ) : null}
@@ -1064,7 +1064,7 @@ export function GateBuddyDiceGame({
             min={1}
             value={topupText}
             onChange={(e) => setTopupText(e.target.value)}
-            className="w-20 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[10.5px] font-bold text-[#f3d492] tabular-nums outline-none focus:border-amber-300"
+            className="w-20 rounded-full border border-[#a1783c]/45 bg-[#140b07] px-2 py-0.5 font-mono text-[11px] font-bold text-[#f3d492] tabular-nums outline-none focus:border-amber-300"
             aria-label={isVi ? "Số xu test nạp" : "Test coins to add"}
             disabled={toppingUp}
           />
@@ -1072,7 +1072,7 @@ export function GateBuddyDiceGame({
             type="button"
             onClick={() => void handleTopupTestCoins()}
             disabled={toppingUp}
-            className="rounded-full border border-[#a1783c]/55 bg-[#2a190d] px-2.5 py-0.5 text-[10px] font-extrabold tracking-wider text-[#f3d492] uppercase transition-all hover:border-amber-300 active:scale-95 disabled:opacity-50"
+            className="rounded-full border border-[#a1783c]/55 bg-[#2a190d] px-2.5 py-0.5 text-[11px] font-extrabold tracking-wider text-[#f3d492] uppercase transition-all hover:border-amber-300 active:scale-95 disabled:opacity-50"
           >
             {toppingUp ? (isVi ? "Đang đặt..." : "Setting...") : isVi ? "Đặt số dư" : "Set balance"}
           </button>
@@ -1158,7 +1158,7 @@ export function GateBuddyDiceGame({
                         ? result
                           ? result.sum
                           : roundDice.reduce((a, b) => a + b, 0)
-                        : "●"}
+                        : "—"}
                 </span>
               </div>
             </div>
@@ -1230,17 +1230,17 @@ export function GateBuddyDiceGame({
                 >
                   TÀI
                 </span>
-                <span className="mt-1 rounded-full border border-amber-400/35 bg-[#1b0a0c] px-2 py-0.5 text-[9.5px] font-bold tracking-wider text-[#fcd34d] sm:px-3 sm:text-[11px]">
+                <span className="mt-1 rounded-full border border-amber-400/35 bg-[#1b0a0c] px-2 py-0.5 text-[11px] font-bold tracking-wider text-[#fcd34d] sm:px-3 sm:text-[11px]">
                   11 – 18
                 </span>
 
                 <div className="mt-2 w-full space-y-1.5">
-                  <div className="rounded-full border border-[#a1783c]/45 bg-[#120906] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#f3d492] tabular-nums sm:text-[11.5px]">
+                  <div className="rounded-full border border-[#a1783c]/45 bg-[#120906] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#f3d492] tabular-nums sm:text-[11.5px]">
                     ×2 {isVi ? "XU" : "PAYOUT"}
                   </div>
                   <div
                     className={cn(
-                      "rounded-full border px-2 py-1 font-mono text-[10.5px] font-bold tabular-nums sm:text-[12px]",
+                      "rounded-full border px-2 py-1 font-mono text-[11px] font-bold tabular-nums sm:text-[12px]",
                       phase === "result" && result?.side === "tai"
                         ? result.won
                           ? "border-emerald-300/80 bg-emerald-950/75 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.45)]"
@@ -1252,11 +1252,11 @@ export function GateBuddyDiceGame({
                   >
                     {phase === "result" && result?.side === "tai"
                       ? result.won
-                        ? `+${result.payout} 🪙`
-                        : `-${result.stake} 🪙`
+                        ? `+${result.payout}`
+                        : `-${result.stake}`
                       : selectedSide === "tai" && Number.isFinite(parsedBet)
-                        ? `${parsedBet} 🪙`
-                        : "0 🪙"}
+                        ? `${parsedBet}`
+                        : "0"}
                   </div>
                 </div>
               </button>
@@ -1272,7 +1272,7 @@ export function GateBuddyDiceGame({
                   }
                 }}
                 className={cn(
-                  "mt-2 inline-flex w-full items-center justify-center rounded-full border px-2 py-1 text-[9.5px] font-extrabold tracking-wider uppercase transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[11px]",
+                  "mt-2 inline-flex w-full items-center justify-center rounded-full border px-2 py-1 text-[11px] font-extrabold tracking-wider uppercase transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[11px]",
                   selectedSide === "tai"
                     ? "border-amber-200 bg-gradient-to-b from-amber-300 to-amber-600 text-amber-950 shadow-sm"
                     : "border-[#a1783c]/55 bg-[#2a190d] text-[#f3d492] hover:border-amber-400/70",
@@ -1284,8 +1284,8 @@ export function GateBuddyDiceGame({
                     : "BET TÀI"
                   : selectedSide === "tai"
                     ? isVi
-                      ? "ĐÃ CHỌN ✓"
-                      : "PICKED ✓"
+                      ? "ĐÃ CHỌN"
+                      : "PICKED"
                     : isVi
                       ? "CHỌN TÀI"
                       : "PICK TÀI"}
@@ -1390,16 +1390,22 @@ export function GateBuddyDiceGame({
                         {phase === "revealing" ? (
                           <>
                             <Move className="size-4 text-amber-300 sm:size-5" aria-hidden />
-                            <span className="mt-0.5 text-[7.5px] font-extrabold tracking-wider text-amber-200 uppercase sm:text-[9px]">
+                            <span className="mt-0.5 text-[11px] font-extrabold tracking-wider text-amber-200 uppercase">
                               {isVi ? "KÉO MỞ" : "DRAG"}
                             </span>
                           </>
                         ) : (
                           <>
-                            <span className="font-mono text-[16px] font-black text-amber-300 tabular-nums sm:text-[22px]">
-                              {phase === "suspense" ? `${countdown}s` : phase === "betting" ? "CƯỢC" : "🎲"}
+                            <span className="inline-flex items-center justify-center font-mono text-[16px] font-black text-amber-300 tabular-nums sm:text-[22px]">
+                              {phase === "suspense" ? (
+                                `${countdown}s`
+                              ) : phase === "betting" ? (
+                                "CƯỢC"
+                              ) : (
+                                <Dices className="size-4 sm:size-5" aria-hidden="true" />
+                              )}
                             </span>
-                            <span className="text-[8px] font-bold tracking-widest text-[#f5d58e]/85 uppercase sm:text-[9px]">
+                            <span className="text-[11px] font-bold tracking-widest text-[#f5d58e]/85 uppercase">
                               {phase === "suspense"
                                 ? isVi
                                   ? "CHỜ"
@@ -1469,17 +1475,17 @@ export function GateBuddyDiceGame({
                 >
                   XỈU
                 </span>
-                <span className="mt-1 rounded-full border border-sky-300/35 bg-[#09121e] px-2 py-0.5 text-[9.5px] font-bold tracking-wider text-sky-200 sm:px-3 sm:text-[11px]">
+                <span className="mt-1 rounded-full border border-sky-300/35 bg-[#09121e] px-2 py-0.5 text-[11px] font-bold tracking-wider text-sky-200 sm:px-3 sm:text-[11px]">
                   3 – 10
                 </span>
 
                 <div className="mt-2 w-full space-y-1.5">
-                  <div className="rounded-full border border-[#a1783c]/45 bg-[#120906] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#cbd5e1] tabular-nums sm:text-[11.5px]">
+                  <div className="rounded-full border border-[#a1783c]/45 bg-[#120906] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#cbd5e1] tabular-nums sm:text-[11.5px]">
                     ×2 {isVi ? "XU" : "PAYOUT"}
                   </div>
                   <div
                     className={cn(
-                      "rounded-full border px-2 py-1 font-mono text-[10.5px] font-bold tabular-nums sm:text-[12px]",
+                      "rounded-full border px-2 py-1 font-mono text-[11px] font-bold tabular-nums sm:text-[12px]",
                       phase === "result" && result?.side === "xiu"
                         ? result.won
                           ? "border-emerald-300/80 bg-emerald-950/75 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.45)]"
@@ -1491,11 +1497,11 @@ export function GateBuddyDiceGame({
                   >
                     {phase === "result" && result?.side === "xiu"
                       ? result.won
-                        ? `+${result.payout} 🪙`
-                        : `-${result.stake} 🪙`
+                        ? `+${result.payout}`
+                        : `-${result.stake}`
                       : selectedSide === "xiu" && Number.isFinite(parsedBet)
-                        ? `${parsedBet} 🪙`
-                        : "0 🪙"}
+                        ? `${parsedBet}`
+                        : "0"}
                   </div>
                 </div>
               </button>
@@ -1511,7 +1517,7 @@ export function GateBuddyDiceGame({
                   }
                 }}
                 className={cn(
-                  "mt-2 inline-flex w-full items-center justify-center rounded-full border px-2 py-1 text-[9.5px] font-extrabold tracking-wider uppercase transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[11px]",
+                  "mt-2 inline-flex w-full items-center justify-center rounded-full border px-2 py-1 text-[11px] font-extrabold tracking-wider uppercase transition-all active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 sm:text-[11px]",
                   selectedSide === "xiu"
                     ? "border-sky-200 bg-gradient-to-b from-sky-200 to-sky-500 text-slate-950 shadow-sm"
                     : "border-[#a1783c]/55 bg-[#2a190d] text-[#e2e8f0] hover:border-sky-300/70",
@@ -1523,8 +1529,8 @@ export function GateBuddyDiceGame({
                     : "BET XỈU"
                   : selectedSide === "xiu"
                     ? isVi
-                      ? "ĐÃ CHỌN ✓"
-                      : "PICKED ✓"
+                      ? "ĐÃ CHỌN"
+                      : "PICKED"
                     : isVi
                       ? "CHỌN XỈU"
                       : "PICK XỈU"}
@@ -1544,12 +1550,12 @@ export function GateBuddyDiceGame({
 
           {/* BOTTOM BEAD ROAD TRACK (Cầu Tài/Xỉu) inside bottom frame rim */}
           <div className="mt-3 flex items-center justify-between gap-2 rounded-full border border-[#8d632d]/65 bg-[#0e0704]/95 px-3 py-1.5 shadow-inner">
-            <span className="hidden shrink-0 text-[10px] font-bold tracking-wider text-[#d4af6a] uppercase sm:inline">
+            <span className="hidden shrink-0 text-[11px] font-bold tracking-wider text-[#d4af6a] uppercase sm:inline">
               {isVi ? "Cầu phiên" : "Bead Road"}
             </span>
             <div className="flex flex-1 items-center justify-center gap-1.5 overflow-x-auto py-0.5">
               {roadBeads.length === 0 ? (
-                <span className="text-[10.5px] text-[#a68c65]">
+                <span className="text-[11px] text-[#a68c65]">
                   {isVi ? "Chưa có ván nào — hãy lắc xúc xắc để bắt đầu cầu!" : "Roll dice to start the bead road!"}
                 </span>
               ) : (
@@ -1561,7 +1567,7 @@ export function GateBuddyDiceGame({
                       key={entry.id}
                       title={`${isTai ? "TÀI" : "XỈU"} · ${entry.sum}`}
                       className={cn(
-                        "inline-flex size-4 shrink-0 items-center justify-center rounded-full border text-[8.5px] font-bold tabular-nums transition-transform sm:size-5 sm:text-[9.5px]",
+                        "inline-flex size-4 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold tabular-nums transition-transform sm:size-5",
                         isTai
                           ? "border-amber-500/60 bg-gradient-to-b from-[#2b2016] to-[#080503] text-amber-300 shadow-[inset_0_1px_2px_rgba(255,215,120,0.25)]"
                           : "border-white/80 bg-gradient-to-b from-[#ffffff] to-[#cbd5e1] text-slate-900 shadow-[0_0_6px_rgba(255,255,255,0.4)]",
@@ -1612,8 +1618,11 @@ export function GateBuddyDiceGame({
         })}
 
         <div className="flex items-center gap-1 rounded-xl border border-[#9f763d]/70 bg-[#150c07] px-2 py-1">
-          <label htmlFor="tai-xiu-bet" className="text-[10px] font-semibold text-[#c9ae82]">
-            🪙
+          <label
+            htmlFor="tai-xiu-bet"
+            className="inline-flex items-center text-[11px] font-semibold text-[#c9ae82]"
+          >
+            <Coins className="size-3.5" aria-hidden="true" />
           </label>
           <input
             id="tai-xiu-bet"
@@ -1635,15 +1644,15 @@ export function GateBuddyDiceGame({
       {(phase === "betting" || phase === "suspense") && betTooHigh ? (
         <p className="relative z-10 mt-2 text-center text-[11px] font-semibold text-rose-400">
           {isVi
-            ? `Bạn chỉ có ${coins} 🪙 — hãy chọn mức cược thấp hơn.`
-            : `You only have ${coins} 🪙 — choose a lower stake.`}
+            ? `Bạn chỉ có ${coins} — hãy chọn mức cược thấp hơn.`
+            : `You only have ${coins} — choose a lower stake.`}
         </p>
       ) : null}
       {(phase === "betting" || phase === "suspense") && !betTooHigh && betTooLow ? (
         <p className="relative z-10 mt-2 text-center text-[11px] font-semibold text-rose-400">
           {isVi
-            ? "Tiền cược phải là số nguyên từ 1 🪙 trở lên."
-            : "Stake must be a whole number of at least 1 🪙."}
+            ? "Tiền cược phải là số nguyên từ 1 trở lên."
+            : "Stake must be a whole number of at least 1."}
         </p>
       ) : null}
 
@@ -1726,8 +1735,8 @@ export function GateBuddyDiceGame({
       {coins < TAI_XIU_MIN_BET && (phase === "idle" || phase === "result") ? (
         <p className="relative z-10 mt-2 text-center text-[11px] font-medium text-amber-300">
           {isVi
-            ? "Bạn chưa đủ xu. Hoàn thành công việc hoặc mở rương để nhận thêm 🪙."
-            : "Not enough coins. Finish tasks or open crates to earn more 🪙."}
+            ? "Bạn chưa đủ xu. Hoàn thành công việc hoặc mở rương để nhận thêm."
+            : "Not enough coins. Finish tasks or open crates to earn more."}
         </p>
       ) : null}
 
@@ -1735,27 +1744,38 @@ export function GateBuddyDiceGame({
       {activeDrawer !== "none" ? (
         <div className="relative z-10 mt-3 rounded-2xl border border-[#b68947]/50 bg-[#140b07]/95 p-3 text-[11.5px] text-[#f3e1bd]">
           <div className="flex items-center justify-between gap-2 border-b border-[#b68947]/25 pb-1.5">
-            <span className="font-bold text-amber-300">
-              {activeDrawer === "rules"
-                ? isVi
-                  ? "❓ Luật chơi Xúc Xắc May Rủi"
-                  : "❓ Lucky Dice Rules"
-                : activeDrawer === "roadmap"
+            <span className="inline-flex items-center gap-1.5 font-bold text-amber-300">
+              {activeDrawer === "rules" ? (
+                <HelpCircle className="size-3.5" aria-hidden="true" />
+              ) : activeDrawer === "roadmap" ? (
+                <Activity className="size-3.5" aria-hidden="true" />
+              ) : activeDrawer === "stats" ? (
+                <Trophy className="size-3.5" aria-hidden="true" />
+              ) : (
+                <ScrollText className="size-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {activeDrawer === "rules"
                   ? isVi
-                    ? "📊 Bảng Soi Cầu Tài / Xỉu"
-                    : "📊 Tài / Xỉu Roadmap"
-                  : activeDrawer === "stats"
+                    ? "Luật chơi Xúc Xắc May Rủi"
+                    : "Lucky Dice Rules"
+                  : activeDrawer === "roadmap"
                     ? isVi
-                      ? "🏆 Thống Kê Phiên Chơi"
-                      : "🏆 Session Statistics"
-                    : isVi
-                      ? "📜 Lịch Sử Kết Quả Chi Tiết"
-                      : "📜 Detailed Result History"}
+                      ? "Bảng Soi Cầu Tài / Xỉu"
+                      : "Tài / Xỉu Roadmap"
+                    : activeDrawer === "stats"
+                      ? isVi
+                        ? "Thống Kê Phiên Chơi"
+                        : "Session Statistics"
+                      : isVi
+                        ? "Lịch Sử Kết Quả Chi Tiết"
+                        : "Detailed Result History"}
+              </span>
             </span>
             <button
               type="button"
               onClick={() => setActiveDrawer("none")}
-              className="rounded-full border border-[#b68947]/40 px-2 py-0.5 text-[10px] text-[#e7cf9e] hover:bg-white/10"
+              className="rounded-full border border-[#b68947]/40 px-2 py-0.5 text-[11px] text-[#e7cf9e] hover:bg-white/10"
             >
               {isVi ? "Đóng" : "Close"}
             </button>
@@ -1772,17 +1792,23 @@ export function GateBuddyDiceGame({
           {activeDrawer === "stats" ? (
             <div className="mt-2 grid grid-cols-3 gap-2 text-center font-mono tabular-nums">
               <div className="rounded-xl border border-[#b68947]/30 bg-[#1d110b] p-2">
-                <span className="block text-[10px] text-[#bfa780]">{isVi ? "Số ván" : "Rounds"}</span>
+                <span className="block text-[11px] text-[#bfa780]">{isVi ? "Số ván" : "Rounds"}</span>
                 <span className="text-[14px] font-bold text-white">{session.rounds}</span>
               </div>
               <div className="rounded-xl border border-[#b68947]/30 bg-[#1d110b] p-2">
-                <span className="block text-[10px] text-[#bfa780]">{isVi ? "Thắng" : "Wins"}</span>
+                <span className="block text-[11px] text-[#bfa780]">{isVi ? "Thắng" : "Wins"}</span>
                 <span className="text-[14px] font-bold text-emerald-400">{session.wins}</span>
               </div>
               <div className="rounded-xl border border-[#b68947]/30 bg-[#1d110b] p-2">
-                <span className="block text-[10px] text-[#bfa780]">{isVi ? "Lãi ròng" : "Net"}</span>
-                <span className={cn("text-[14px] font-bold", session.net >= 0 ? "text-amber-300" : "text-rose-400")}>
-                  {session.net > 0 ? `+${session.net}` : session.net} 🪙
+                <span className="block text-[11px] text-[#bfa780]">{isVi ? "Lãi ròng" : "Net"}</span>
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 text-[14px] font-bold",
+                    session.net >= 0 ? "text-amber-300" : "text-rose-400",
+                  )}
+                >
+                  {session.net > 0 ? `+${session.net}` : session.net}
+                  <Coins className="size-3" aria-hidden="true" />
                 </span>
               </div>
             </div>
@@ -1815,7 +1841,7 @@ export function GateBuddyDiceGame({
                   <span
                     key={entry.id}
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-semibold tabular-nums",
+                      "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums",
                       entry.result === "tai"
                         ? "border-amber-400/45 bg-amber-950/60 text-amber-300"
                         : "border-sky-300/45 bg-slate-900/80 text-sky-200",

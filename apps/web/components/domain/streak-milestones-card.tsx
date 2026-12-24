@@ -170,7 +170,7 @@ export function StreakMilestonesCard({
               <p className="mt-2 font-mono text-[13px] font-bold text-ink tabular-nums">
                 {m.days} {isVi ? "ngày" : "days"}
               </p>
-              <p className="text-[10.5px] font-medium text-muted">
+              <p className="text-[11px] font-medium text-muted">
                 {isVi ? m.titleVi : m.titleEn}
               </p>
             </div>

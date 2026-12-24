@@ -93,7 +93,7 @@ function WaxSealStamp({
           ) : null}
         </svg>
       </div>
-      <span className={cn("text-[10px] font-medium tabular-nums", s.text)}>
+      <span className={cn("text-[11px] font-medium tabular-nums", s.text)}>
         {shortDay}
       </span>
     </div>

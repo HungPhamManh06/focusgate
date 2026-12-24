@@ -2,60 +2,13 @@
 
 import { Check, Palette } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  THEME_PRESETS,
+  applyThemePreset,
+  readCurrentThemePreset,
+  type ThemePresetId,
+} from "@/lib/theme-presets";
 import { cn } from "@/lib/utils";
-
-type PresetId =
-  | "crimson"
-  | "espresso"
-  | "obsidian"
-  | "matcha"
-  | "nordic"
-  | "wellness"
-  | "velvet"
-  | "smarthome";
-
-const THEME_PRESETS: ReadonlyArray<{
-  id: PresetId;
-  label: string;
-  isDark: boolean;
-  bg: string;
-  accent: string;
-}> = [
-  { id: "crimson", label: "Giấy Ấm & Đỏ", isDark: false, bg: "#f4efee", accent: "#b91c1c" },
-  { id: "espresso", label: "Xanh Lá Nhạt Đêm", isDark: true, bg: "#060a07", accent: "#86efac" },
-  { id: "obsidian", label: "Đen Thuần OLED", isDark: true, bg: "#050507", accent: "#f43f5e" },
-  { id: "matcha", label: "Trà Đạo Kyoto", isDark: false, bg: "#eef5ea", accent: "#2d6a4f" },
-  { id: "nordic", label: "Bắc Âu Tối Giản", isDark: false, bg: "#f3f6fa", accent: "#2563eb" },
-  { id: "wellness", label: "Kính Mờ Liquid", isDark: true, bg: "#133c8a", accent: "#facc15" },
-  { id: "velvet", label: "Khiên Đêm Nhung", isDark: true, bg: "#14182a", accent: "#8b8dff" },
-  { id: "smarthome", label: "Kính Khói VisionOS", isDark: true, bg: "#040507", accent: "#2dd4bf" },
-];
-
-function readCurrentPreset(): PresetId {
-  if (typeof document === "undefined") return "espresso";
-  const attr = document.documentElement.getAttribute("data-preset") as PresetId | null;
-  if (attr && THEME_PRESETS.some((p) => p.id === attr)) return attr;
-  return document.documentElement.classList.contains("dark") ? "espresso" : "crimson";
-}
-
-function applyPreset(preset: PresetId) {
-  const spec = THEME_PRESETS.find((p) => p.id === preset);
-  if (!spec) return;
-  document.documentElement.classList.toggle("dark", spec.isDark);
-  if (preset === "crimson" || preset === "espresso") {
-    document.documentElement.removeAttribute("data-preset");
-  } else {
-    document.documentElement.setAttribute("data-preset", preset);
-  }
-  try {
-    window.localStorage.setItem("focusgate-theme", spec.isDark ? "dark" : "light");
-    window.localStorage.setItem("focusgate-preset", preset);
-    window.localStorage.setItem("focusgate-auto-sunset", "0");
-    window.dispatchEvent(new CustomEvent("focusgate:preset-change", { detail: { preset } }));
-  } catch {
-    // ignore storage errors in private mode
-  }
-}
 
 export function ThemeToggle({
   className,
@@ -66,14 +19,14 @@ export function ThemeToggle({
 }) {
   const isVi = language === "vi";
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState<PresetId>("espresso");
+  const [active, setActive] = useState<ThemePresetId>("espresso");
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
-    setActive(readCurrentPreset());
-    const sync = () => setActive(readCurrentPreset());
+    setActive(readCurrentThemePreset());
+    const sync = () => setActive(readCurrentThemePreset());
     window.addEventListener("focusgate:preset-change", sync);
     return () => window.removeEventListener("focusgate:preset-change", sync);
   }, []);
@@ -94,7 +47,7 @@ export function ThemeToggle({
     const frame = window.requestAnimationFrame(() => {
       const activeIndex = Math.max(
         0,
-        THEME_PRESETS.findIndex((preset) => preset.id === readCurrentPreset()),
+        THEME_PRESETS.findIndex((preset) => preset.id === readCurrentThemePreset()),
       );
       itemRefs.current[activeIndex]?.focus();
     });
@@ -131,6 +84,48 @@ export function ThemeToggle({
   };
 
   const activeSpec = THEME_PRESETS.find((p) => p.id === active) ?? THEME_PRESETS[1]!;
+  const primaryPresets = THEME_PRESETS.filter((preset) => preset.primary);
+  const experimentalPresets = THEME_PRESETS.filter((preset) => !preset.primary);
+
+  const renderPreset = (preset: (typeof THEME_PRESETS)[number]) => {
+    const index = THEME_PRESETS.findIndex((p) => p.id === preset.id);
+    const selected = active === preset.id;
+    return (
+      <button
+        key={preset.id}
+        ref={(element) => {
+          itemRefs.current[index] = element;
+        }}
+        type="button"
+        role="menuitemradio"
+        aria-checked={selected}
+        onClick={() => {
+          applyThemePreset(preset.id);
+          setActive(preset.id);
+          setOpen(false);
+          triggerRef.current?.focus();
+        }}
+        className={cn(
+          "flex min-h-11 w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[13px] transition-colors",
+          selected
+            ? "bg-accent-soft font-semibold text-ink"
+            : "text-ink-soft hover:bg-surface-2 hover:text-ink",
+        )}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <span
+            aria-hidden="true"
+            className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-line/80 shadow-xs"
+            style={{ backgroundColor: preset.bg }}
+          >
+            <span className="size-2 rounded-full" style={{ backgroundColor: preset.accent }} />
+          </span>
+          <span className="truncate">{isVi ? preset.label : preset.labelEn}</span>
+        </span>
+        {selected ? <Check className="size-4 shrink-0 text-accent" aria-hidden="true" /> : null}
+      </button>
+    );
+  };
 
   return (
     <div ref={containerRef} className="relative">
@@ -141,9 +136,9 @@ export function ThemeToggle({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label={isVi ? "Đổi giao diện FocusGate" : "Switch FocusGate theme"}
-        title={`${isVi ? "Giao diện" : "Theme"}: ${activeSpec.label}`}
+        title={`${isVi ? "Giao diện" : "Theme"}: ${isVi ? activeSpec.label : activeSpec.labelEn}`}
         className={cn(
-          "relative flex size-9 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-all hover:border-accent/45 hover:text-ink active:scale-95",
+          "relative flex size-10 shrink-0 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-all hover:border-accent/45 hover:text-ink active:scale-95 pointer-coarse:size-11",
           open && "border-accent/60 bg-accent-soft text-accent",
           className,
         )}
@@ -161,53 +156,16 @@ export function ThemeToggle({
           role="menu"
           aria-label={isVi ? "Chọn giao diện" : "Choose a theme"}
           onKeyDown={onMenuKeyDown}
-          className="fg-animate-in absolute right-0 top-11 z-50 w-56 overflow-hidden rounded-2xl border border-line/90 bg-surface/96 p-1.5 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl"
+          className="fg-animate-in absolute right-0 top-12 z-50 max-h-[70dvh] w-64 overflow-y-auto rounded-2xl border border-line/90 bg-surface/96 p-1.5 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl"
         >
-          <p className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-            {isVi ? "Giao diện FocusGate (8)" : "FocusGate Themes (8)"}
+          <p className="px-2.5 pb-1 pt-1.5 text-[12px] font-semibold text-muted">
+            {isVi ? "Giao diện chính" : "Core themes"}
           </p>
-          <div className="space-y-0.5">
-            {THEME_PRESETS.map((preset, index) => {
-              const selected = active === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  ref={(element) => {
-                    itemRefs.current[index] = element;
-                  }}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={selected}
-                  onClick={() => {
-                    applyPreset(preset.id);
-                    setActive(preset.id);
-                    setOpen(false);
-                  }}
-                  className={cn(
-                    "flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[12px] transition-colors",
-                    selected
-                      ? "bg-accent-soft font-semibold text-ink"
-                      : "text-ink-soft hover:bg-surface-2 hover:text-ink",
-                  )}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex size-4 shrink-0 items-center justify-center rounded-full border border-line/80 shadow-xs"
-                      style={{ backgroundColor: preset.bg }}
-                    >
-                      <span
-                        className="size-2 rounded-full"
-                        style={{ backgroundColor: preset.accent }}
-                      />
-                    </span>
-                    <span className="truncate">{preset.label}</span>
-                  </span>
-                  {selected ? <Check className="size-3.5 shrink-0 text-accent" /> : null}
-                </button>
-              );
-            })}
-          </div>
+          <div className="space-y-0.5">{primaryPresets.map(renderPreset)}</div>
+          <p className="mt-1.5 border-t border-line px-2.5 pb-1 pt-2.5 text-[12px] font-semibold text-muted">
+            {isVi ? "Thử nghiệm" : "Experimental"}
+          </p>
+          <div className="space-y-0.5">{experimentalPresets.map(renderPreset)}</div>
         </div>
       ) : null}
     </div>

@@ -50,7 +50,7 @@ export function PlannerModeSwitcher({
           {upcomingCount > 0 ? (
             <span
               className={cn(
-                "rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums",
+                "rounded-full px-1.5 py-0.5 font-mono text-[11px] font-bold tabular-nums",
                 mode === "upcoming" ? "bg-white/20 text-white" : "bg-accent-soft text-accent",
               )}
             >

@@ -105,14 +105,14 @@ export function FocusQuestsAndGateCard({
                         {isVi ? theme.nameVi : theme.nameEn}
                       </span>
                       {!unlocked ? (
-                        <span className="flex items-center gap-0.5 text-[10px] tabular-nums text-muted">
+                        <span className="flex items-center gap-0.5 text-[11px] tabular-nums text-muted">
                           <Lock className="size-2.5" /> {Math.min(bestStreak, theme.requiredStreak)}/{theme.requiredStreak}d
                         </span>
                       ) : selected ? (
                         <ShieldCheck className="size-3.5 text-accent" />
                       ) : null}
                     </div>
-                    <p className="mt-0.5 text-[10.5px] leading-snug text-muted">
+                    <p className="mt-0.5 text-[11px] leading-snug text-muted">
                       {isVi ? theme.descriptionVi : theme.descriptionEn}
                     </p>
                   </div>

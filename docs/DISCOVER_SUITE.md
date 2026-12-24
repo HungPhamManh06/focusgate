@@ -15,8 +15,9 @@ The suite is deliberately **non-competitive and non-rewarding**:
 - No new coins, XP, unlock grants, badges, public profiles, or leaderboards.
 - No two-person / shared feature; every row is scoped to `auth.uid()`.
 - No dashboard cards. The features are reached from the Discover hub plus the
-  sidebar / mobile top bar, command palette, keyboard shortcuts, the Statistics
-  page ("View Replay"), and the Chill Lounge ("Open Victory Jar").
+  sidebar / mobile dock (Discover) and More sheet, command palette, keyboard
+  shortcuts, the Statistics page ("View Replay"), and the Chill Lounge ("Open
+  Victory Jar").
 - All writes go through server actions → `SECURITY DEFINER` RPCs. Direct table
   access is revoked even for `authenticated`.
 - Both VI and EN copy are rendered from `getV2Settings().language`.
@@ -165,8 +166,8 @@ migration and remains available.
 
 ## 6. Entry points
 
-- Sidebar and mobile bottom navigation: **Discover / Khám phá** (`/discover`).
-- Mobile top bar: compass shortcut to `/discover`.
+- Sidebar and mobile bottom dock: **Discover / Khám phá** (`/discover`) as a
+  primary slot; also reachable from the mobile More sheet.
 - Command palette routes: `/discover`, `/discover/replay`,
   `/discover/letters`, `/discover/jar`; quick actions for each feature.
 - Keyboard shortcuts: `G` then `X` → `/discover`; sticky header titles include
@@ -178,14 +179,14 @@ migration and remains available.
 
 Covered by:
 
-- `npm run db:verify` — 387 PGlite checks, including revocation of direct
+- `npm run db:verify` — 389 PGlite checks, including revocation of direct
   access, RLS isolation, sealed/opened/focus-progress/timezone capsules,
   idempotent reopen/delete, jar trim/validation, pinned-first ordering,
   non-repeating draw, draw count/last-drawn timestamp, and anonymous denial.
 - `apps/web/tests/discover-suite.test.ts` — replay windows/aggregation/slides,
   capsule draft validation and state helpers, jar validation/order/draw,
   command-palette routes.
-- `npm run verify:all` — lint, typecheck, all web tests (467), `db:verify`.
+- `npm run verify:all` — lint, typecheck, all web tests (481), `db:verify`.
 - `npm run web:build` — production Next.js build including the four Discover
   routes.
 

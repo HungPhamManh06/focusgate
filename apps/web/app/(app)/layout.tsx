@@ -1,8 +1,6 @@
 import Link from "next/link";
-import { Compass } from "lucide-react";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
-import { formatMinutes } from "@/lib/data/format";
 import { getTodayPlan } from "@/lib/data/planner";
 import { getRankEquippedIdentity } from "@/lib/data/rank-achievements";
 import { getWalletSummary } from "@/lib/data/rewards";
@@ -10,7 +8,6 @@ import { getV2Settings } from "@/lib/data/v2-settings";
 import { getWorkspace } from "@/lib/data/workspace";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import { Logo } from "@/components/ui/logo";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { ToastProvider } from "@/components/ui/toast";
 import { LanguageProvider } from "@/components/i18n/language-provider";
 import { AvatarWithRankFrame } from "@/components/domain/rank/avatar-with-rank-frame";
@@ -122,32 +119,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <NetworkStatusBanner />
           <StickyScrollHeader />
           <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-canvas/85 px-4 backdrop-blur-md lg:hidden">
-            <Link href="/" aria-label="FocusGate home" className="shrink-0">
+            <Link
+              href="/"
+              aria-label={isVi ? "FocusGate — Trang chủ" : "FocusGate home"}
+              className="-ml-1 flex min-h-11 items-center rounded-xl px-1"
+            >
               <Logo hideTagline />
             </Link>
-            <div className="flex items-center gap-1.5">
-              <Link
-                href="/discover"
-                title={isVi ? "Khám phá" : "Discover"}
-                aria-label={isVi ? "Khám phá" : "Discover"}
-                className="flex size-10 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-colors hover:border-accent/35 hover:text-ink"
-              >
-                <Compass className="size-4" aria-hidden="true" />
-              </Link>
+            <div className="flex items-center gap-1">
               <MobileCommandTrigger isVi={isVi} />
-              <Link
-                href="/wallet"
-                className="inline-flex min-h-10 items-center whitespace-nowrap rounded-full border border-line bg-surface px-3 text-[11.5px] font-medium text-ink-soft transition-colors hover:border-accent/35 hover:text-ink"
-              >
-                {walletSummaryResult.minutes !== null
-                  ? formatMinutes(walletSummaryResult.minutes)
-                  : isVi ? "Ví thưởng" : "Wallet"}
-              </Link>
               <Link
                 href="/rank"
                 title={`${effectiveDisplayName} · ${isVi ? "Xếp hạng & Khung Rank" : "Rank & Frame"}`}
                 aria-label={`${effectiveDisplayName} · ${isVi ? "Xếp hạng & Khung Rank" : "Rank & Frame"}`}
-                className="shrink-0 rounded-full transition-transform active:scale-95"
+                className="flex size-11 shrink-0 items-center justify-center rounded-full transition-transform active:scale-95"
               >
                 <AvatarWithRankFrame
                   displayName={effectiveDisplayName}
@@ -157,7 +142,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   size="sm"
                 />
               </Link>
-              <ThemeToggle language={language} className="size-10 lg:size-9" />
             </div>
           </header>
 

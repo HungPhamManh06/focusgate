@@ -9,9 +9,11 @@ import {
   Coffee,
   Flame,
   Loader2,
+  Meh,
   Play,
   Sparkles,
   Swords,
+  ThumbsUp,
   Timer,
   Volume2,
   VolumeX,
@@ -31,6 +33,7 @@ import {
   BREAK_START_EVENT,
 } from "@/app/(app)/focus/break-timer-card";
 import { useToast } from "@/components/ui/toast";
+import { DialogShell } from "@/components/ui/dialog-shell";
 import {
   CelebrationBurst,
   CHIME_MUTED_KEY,
@@ -166,9 +169,7 @@ export function SessionDebriefModal() {
   useEffect(() => {
     if (!payload) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setPayload(null);
-      } else if (e.key === "1") {
+      if (e.key === "1") {
         setQuality("deep");
       } else if (e.key === "2") {
         setQuality("steady");
@@ -248,17 +249,13 @@ export function SessionDebriefModal() {
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={isVi ? "Tổng kết phiên tập trung" : "Focus session debrief"}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) setPayload(null);
-      }}
+    <DialogShell
+      onClose={() => setPayload(null)}
+      ariaLabel={isVi ? "Tổng kết phiên tập trung" : "Focus session debrief"}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md sm:p-4"
+      className="fg-animate-in relative max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-line/90 bg-surface/96 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl sm:max-h-[calc(100dvh-2rem)]"
+      overlayChildren={<CelebrationBurst />}
     >
-      <CelebrationBurst />
-      <div className="fg-animate-in relative max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto overscroll-contain rounded-3xl border border-line/90 bg-surface/96 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl sm:max-h-[calc(100dvh-2rem)]">
         <div className="bg-gradient-to-br from-accent/15 via-surface to-success/10 px-6 pb-5 pt-6">
           <div className="absolute right-4 top-4 flex items-center gap-1">
             <button
@@ -320,7 +317,7 @@ export function SessionDebriefModal() {
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-accent">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
                     {isVi ? "Tổng kết nỗ lực" : "Effort recap"}
                   </p>
                   <p className="mt-0.5 truncate text-[12.5px] font-semibold text-ink">
@@ -396,16 +393,16 @@ export function SessionDebriefModal() {
                   <Swords className="size-3.5 text-danger" />
                   {bossHit.isCrit
                     ? isVi
-                      ? `⚡ CHÍ MẠNG TRÙM MÙA! -${bossHit.damage} HP`
-                      : `⚡ BOSS CRITICAL HIT! -${bossHit.damage} HP`
+                      ? `CHÍ MẠNG TRÙM MÙA! -${bossHit.damage} HP`
+                      : `BOSS CRITICAL HIT! -${bossHit.damage} HP`
                     : isVi
-                      ? `⚔️ Đòn đánh Trùm Mùa: -${bossHit.damage} HP`
-                      : `⚔️ Season Boss Hit: -${bossHit.damage} HP`}
+                      ? `Đòn đánh Trùm Mùa: -${bossHit.damage} HP`
+                      : `Season Boss Hit: -${bossHit.damage} HP`}
                 </p>
                 <p className="mt-0.5 text-[11px] text-ink-soft tabular-nums">
                   {isVi
-                    ? `Rơi +${bossHit.coins} 🪙 cho Phòng GateBuddy · 🔥 Combo ${bossHit.comboCount}`
-                    : `Looted +${bossHit.coins} 🪙 for GateBuddy Room · 🔥 Combo ${bossHit.comboCount}`}
+                    ? `Rơi +${bossHit.coins} xu cho Phòng GateBuddy · Combo ${bossHit.comboCount}`
+                    : `Looted +${bossHit.coins} coins for GateBuddy Room · Combo ${bossHit.comboCount}`}
                 </p>
               </div>
             </div>
@@ -419,9 +416,9 @@ export function SessionDebriefModal() {
           <div className="mt-2.5 grid grid-cols-3 gap-2">
             {(
               [
-                { id: "deep", emoji: "🔥", label: isVi ? "Sâu" : "Deep" },
-                { id: "steady", emoji: "👍", label: isVi ? "Ổn định" : "Steady" },
-                { id: "distracted", emoji: "😵‍💫", label: isVi ? "Xao nhãng" : "Distracted" },
+                { id: "deep", Icon: Flame, label: isVi ? "Sâu" : "Deep" },
+                { id: "steady", Icon: ThumbsUp, label: isVi ? "Ổn định" : "Steady" },
+                { id: "distracted", Icon: Meh, label: isVi ? "Xao nhãng" : "Distracted" },
               ] as const
             ).map((opt) => (
               <button
@@ -436,14 +433,15 @@ export function SessionDebriefModal() {
                     : "border-line bg-surface-2/60 text-ink-soft hover:border-accent/40",
                 )}
               >
-                <span className="text-[18px]">{opt.emoji}</span>
+                <opt.Icon className="size-5" aria-hidden="true" />
                 <span>{opt.label}</span>
               </button>
             ))}
           </div>
           {quality ? (
-            <p className="mt-2 text-center text-[11px] font-medium text-success">
-              {isVi ? "✓ Đã ghi nhận độ sâu phiên tập trung này" : "✓ Session focus depth logged"}
+            <p className="mt-2 flex items-center justify-center gap-1 text-center text-[11px] font-medium text-success">
+              <CheckCircle2 className="size-3.5" aria-hidden="true" />
+              {isVi ? "Đã ghi nhận độ sâu phiên tập trung này" : "Session focus depth logged"}
             </p>
           ) : null}
 
@@ -494,7 +492,7 @@ export function SessionDebriefModal() {
                           : `Continue "${currentRelayAction.taskTitle}"`}
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono text-[10.5px] tabular-nums">
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums">
                       {currentRelayAction.minutes}m
                     </span>
                   </button>
@@ -517,7 +515,7 @@ export function SessionDebriefModal() {
                           : `Start next queued task "${nextRelayAction.taskTitle}"`}
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
+                    <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
                       {nextRelayAction.minutes}m
                     </span>
                   </button>
@@ -536,7 +534,7 @@ export function SessionDebriefModal() {
                         : `Take a ${relayBreakMinutes}-minute break`}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
+                  <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
                     {relayBreakMinutes}m
                   </span>
                 </button>
@@ -584,7 +582,6 @@ export function SessionDebriefModal() {
             </Button>
           </div>
         </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 }

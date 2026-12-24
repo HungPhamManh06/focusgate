@@ -1,10 +1,13 @@
 "use client";
 
 import {
+  BookOpen,
+  Dumbbell,
   Eye,
   EyeOff,
   History,
   Link2,
+  Moon,
   Music,
   Pause,
   Play,
@@ -16,9 +19,11 @@ import {
   SkipForward,
   Square,
   Star,
+  Tag,
   Trash2,
   Volume2,
   VolumeX,
+  type LucideIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
@@ -32,10 +37,10 @@ import { cn } from "@/lib/utils";
 
 type HistoryFilter = "all" | "pinned" | RoomMusicMood;
 
-const MOOD_BADGES: Record<RoomMusicMood, { emoji: string; vi: string; en: string }> = {
-  study: { emoji: "📚", vi: "Học bài", en: "Study" },
-  gym: { emoji: "💪", vi: "Tập Gym", en: "Gym" },
-  chill: { emoji: "🌙", vi: "Chill", en: "Chill" },
+const MOOD_BADGES: Record<RoomMusicMood, { icon: LucideIcon; vi: string; en: string }> = {
+  study: { icon: BookOpen, vi: "Học bài", en: "Study" },
+  gym: { icon: Dumbbell, vi: "Tập Gym", en: "Gym" },
+  chill: { icon: Moon, vi: "Chill", en: "Chill" },
 };
 
 export function RoomMusicPlayer({
@@ -90,6 +95,14 @@ export function RoomMusicPlayer({
   }, [history, searchQuery, filter]);
 
   if (!visible) return null;
+
+  const filterChips: Array<{ id: HistoryFilter; label: string; icon?: LucideIcon }> = [
+    { id: "all", label: isVi ? "Tất cả" : "All" },
+    { id: "pinned", label: isVi ? "Ghim" : "Pinned", icon: Star },
+    { id: "study", label: isVi ? "Học bài" : "Study", icon: BookOpen },
+    { id: "gym", label: isVi ? "Gym" : "Gym", icon: Dumbbell },
+    { id: "chill", label: isVi ? "Chill" : "Chill", icon: Moon },
+  ];
 
   async function handleSubmitUrl(e: React.FormEvent) {
     e.preventDefault();
@@ -161,7 +174,7 @@ export function RoomMusicPlayer({
                   />
                   <span className="truncate">{activeTrack.title}</span>
                 </p>
-                <p className="text-[10.5px] text-muted">
+                <p className="text-[11px] text-muted">
                   {activeTrack.author ? `${activeTrack.author} · ` : ""}
                   {buffering
                     ? isVi
@@ -178,12 +191,12 @@ export function RoomMusicPlayer({
                 {/* A buffer is normal; a refused embed is not. Say which one it is so the
                     music never looks silently "stuck". */}
                 {playbackError !== null ? (
-                  <p className="mt-0.5 text-[10.5px] font-semibold text-rose-400">
+                  <p className="mt-0.5 text-[11px] font-semibold text-rose-400">
                     {describeYouTubeError(playbackError, isVi) ??
                       (isVi ? "Trình phát YouTube báo lỗi." : "YouTube player reported an error.")}
                   </p>
                 ) : buffering ? (
-                  <p className="mt-0.5 text-[10.5px] font-semibold text-accent">
+                  <p className="mt-0.5 text-[11px] font-semibold text-accent">
                     {isVi ? "Đang đệm âm thanh…" : "Buffering audio…"}
                   </p>
                 ) : null}
@@ -256,7 +269,7 @@ export function RoomMusicPlayer({
                 aria-label={isVi ? "Âm lượng nhạc" : "Music volume"}
                 className="h-1.5 w-24 cursor-pointer accent-accent sm:w-28"
               />
-              <span className="w-8 font-mono text-[10.5px] font-semibold text-muted tabular-nums">
+              <span className="w-8 font-mono text-[11px] font-semibold text-muted tabular-nums">
                 {prefs.muted ? "0%" : `${prefs.volume}%`}
               </span>
             </div>
@@ -266,28 +279,34 @@ export function RoomMusicPlayer({
                 type="button"
                 onClick={toggleShuffle}
                 title={isVi ? "Phát ngẫu nhiên" : "Shuffle"}
+                aria-label={isVi ? "Phát ngẫu nhiên" : "Shuffle"}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors",
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
                   prefs.shuffle
                     ? "border-accent bg-accent-soft/60 text-accent"
                     : "border-line bg-surface-2 text-muted hover:text-ink",
                 )}
               >
-                <Shuffle className="size-3" />
+                <Shuffle className="size-3" aria-hidden="true" />
                 {isVi ? "Trộn" : "Shuffle"}
               </button>
               <button
                 type="button"
                 onClick={cycleLoopMode}
                 title={isVi ? "Chế độ lặp" : "Loop mode"}
+                aria-label={isVi ? "Chế độ lặp" : "Loop mode"}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors",
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
                   prefs.loopMode !== "off"
                     ? "border-accent bg-accent-soft/60 text-accent"
                     : "border-line bg-surface-2 text-muted hover:text-ink",
                 )}
               >
-                {prefs.loopMode === "one" ? <Repeat1 className="size-3" /> : <Repeat className="size-3" />}
+                {prefs.loopMode === "one" ? (
+                  <Repeat1 className="size-3" aria-hidden="true" />
+                ) : (
+                  <Repeat className="size-3" aria-hidden="true" />
+                )}
                 {prefs.loopMode === "one"
                   ? isVi
                     ? "Lặp 1 bài"
@@ -304,7 +323,7 @@ export function RoomMusicPlayer({
                 type="button"
                 onClick={() => setShowVideo(!showVideo)}
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition-colors",
+                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors",
                   showVideo
                     ? "border-accent bg-accent-soft/60 text-accent"
                     : "border-line bg-surface-2 text-ink-soft hover:text-ink",
@@ -316,7 +335,7 @@ export function RoomMusicPlayer({
               <button
                 type="button"
                 onClick={stop}
-                className="inline-flex items-center gap-1 rounded-full border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[10.5px] font-semibold text-rose-300 hover:bg-rose-500/25"
+                className="inline-flex items-center gap-1 rounded-full border border-rose-400/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-300 hover:bg-rose-500/25"
               >
                 <Square className="size-2.5 fill-current" />
                 {isVi ? "Tắt hẳn" : "Stop"}
@@ -334,29 +353,25 @@ export function RoomMusicPlayer({
               <History className="size-3.5 text-accent" />
               {isVi ? `Lịch sử (${history.length})` : `History (${history.length})`}
             </span>
-            {(
-              [
-                { id: "all" as HistoryFilter, label: isVi ? "Tất cả" : "All" },
-                { id: "pinned" as HistoryFilter, label: isVi ? "★ Ghim" : "★ Pinned" },
-                { id: "study" as HistoryFilter, label: isVi ? "📚 Học bài" : "📚 Study" },
-                { id: "gym" as HistoryFilter, label: isVi ? "💪 Gym" : "💪 Gym" },
-                { id: "chill" as HistoryFilter, label: isVi ? "🌙 Chill" : "🌙 Chill" },
-              ]
-            ).map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => setFilter(chip.id)}
-                className={cn(
-                  "rounded-full border px-2 py-0.5 text-[10.5px] font-semibold transition-colors",
-                  filter === chip.id
-                    ? "border-accent bg-accent text-accent-ink"
-                    : "border-line bg-surface text-muted hover:text-ink",
-                )}
-              >
-                {chip.label}
-              </button>
-            ))}
+            {filterChips.map((chip) => {
+              const ChipIcon = chip.icon;
+              return (
+                <button
+                  key={chip.id}
+                  type="button"
+                  onClick={() => setFilter(chip.id)}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors",
+                    filter === chip.id
+                      ? "border-accent bg-accent text-accent-ink"
+                      : "border-line bg-surface text-muted hover:text-ink",
+                  )}
+                >
+                  {ChipIcon ? <ChipIcon className="size-3" aria-hidden="true" /> : null}
+                  {chip.label}
+                </button>
+              );
+            })}
           </div>
 
           {history.length > 2 ? (
@@ -378,6 +393,7 @@ export function RoomMusicPlayer({
             {filteredHistory.map((track) => {
               const isCurrent = activeTrack?.videoId === track.videoId;
               const moodMeta = track.mood ? MOOD_BADGES[track.mood] : null;
+              const MoodIcon = moodMeta?.icon;
               return (
                 <div
                   key={track.videoId}
@@ -400,11 +416,13 @@ export function RoomMusicPlayer({
                       className="size-9 shrink-0 rounded-lg border border-line/60 object-cover"
                     />
                     <div className="min-w-0">
-                      <p className="truncate text-[11.5px] font-semibold text-ink">
-                        {isCurrent && isPlaying ? "▶ " : ""}
-                        {track.title}
+                      <p className="flex items-center gap-1 truncate text-[11.5px] font-semibold text-ink">
+                        {isCurrent && isPlaying ? (
+                          <Play className="size-2.5 shrink-0 fill-current text-accent" aria-hidden="true" />
+                        ) : null}
+                        <span className="truncate">{track.title}</span>
                       </p>
-                      <p className="text-[10px] text-muted">
+                      <p className="text-[11px] text-muted">
                         {track.author ? `${track.author} · ` : ""}
                         {isVi ? `×${track.playCount}` : `×${track.playCount}`}
                       </p>
@@ -415,28 +433,35 @@ export function RoomMusicPlayer({
                       type="button"
                       onClick={() => cycleTrackMood(track.videoId, track.mood)}
                       title={isVi ? "Đổi Mood (Học bài / Gym / Chill)" : "Cycle Mood Tag"}
-                      className="rounded-lg border border-line/70 bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-ink-soft hover:border-accent/50"
+                      aria-label={isVi ? "Đổi nhãn cảm xúc" : "Cycle mood tag"}
+                      className="inline-flex items-center justify-center rounded-lg border border-line/70 bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-soft hover:border-accent/50"
                     >
-                      {moodMeta ? moodMeta.emoji : "+🏷️"}
+                      {MoodIcon ? (
+                        <MoodIcon className="size-3.5" aria-hidden="true" />
+                      ) : (
+                        <Tag className="size-3.5" aria-hidden="true" />
+                      )}
                     </button>
                     <button
                       type="button"
                       onClick={() => togglePin(track.videoId)}
                       title={track.pinned ? (isVi ? "Bỏ ghim" : "Unpin") : isVi ? "Ghim yêu thích" : "Pin favorite"}
+                      aria-label={track.pinned ? (isVi ? "Bỏ ghim" : "Unpin") : isVi ? "Ghim yêu thích" : "Pin favorite"}
                       className={cn(
                         "rounded-lg p-1 transition-colors",
                         track.pinned ? "text-amber-400" : "text-muted hover:text-amber-300",
                       )}
                     >
-                      <Star className={cn("size-3.5", track.pinned && "fill-current")} />
+                      <Star className={cn("size-3.5", track.pinned && "fill-current")} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => removeTrack(track.videoId)}
                       title={isVi ? "Xoá khỏi lịch sử" : "Remove from history"}
+                      aria-label={isVi ? "Xoá khỏi lịch sử" : "Remove from history"}
                       className="rounded-lg p-1 text-muted transition-colors hover:text-rose-400"
                     >
-                      <Trash2 className="size-3.5" />
+                      <Trash2 className="size-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -458,7 +483,7 @@ export function RoomMusicPlayer({
 
       {/* Quick Curated Lofi Starters */}
       <div className="flex flex-wrap items-center gap-1.5 border-t border-line/60 pt-2.5">
-        <span className="text-[10.5px] font-semibold text-muted">
+        <span className="text-[11px] font-semibold text-muted">
           {isVi ? "Nghe nhanh:" : "Quick Lofi:"}
         </span>
         {CURATED_LOFI_PRESETS.map((preset) => (
@@ -466,7 +491,7 @@ export function RoomMusicPlayer({
             key={preset.videoId}
             type="button"
             onClick={() => playTrack(preset)}
-            className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[10.5px] font-medium text-ink-soft transition-all hover:border-accent/50 hover:text-ink active:scale-95"
+            className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-medium text-ink-soft transition-all hover:border-accent/50 hover:text-ink active:scale-95"
           >
             <Play className="size-2.5 fill-current text-accent" />
             <span className="max-w-[160px] truncate">{preset.title}</span>

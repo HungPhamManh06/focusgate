@@ -1,6 +1,6 @@
 "use client";
 
-import { Coffee, Pause, Play, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowUp, Coffee, Pause, Play, RotateCcw, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
@@ -170,8 +170,8 @@ export function BreakTimerCard() {
           <div className="mt-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-soft/60 px-3.5 py-2.5 text-[12px]">
             <span className="font-medium text-ink">
               {isVi
-                ? "✨ Hết giờ nghỉ ngắn — sẵn sàng quay lại nhịp tập trung sâu?"
-                : "✨ Break complete — ready for a calm re-entry into your next sprint?"}
+                ? "Hết giờ nghỉ ngắn — sẵn sàng quay lại nhịp tập trung sâu?"
+                : "Break complete — ready for a calm re-entry into your next sprint?"}
             </span>
             <button
               type="button"
@@ -179,9 +179,10 @@ export function BreakTimerCard() {
                 setRemainingSec(durationSec);
                 window.scrollTo({ top: 0, behavior: "smooth" });
               }}
-              className="rounded-full bg-accent px-3 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-95"
+              className="inline-flex items-center gap-1 rounded-full bg-accent px-3 py-1 text-[11px] font-semibold text-accent-ink hover:opacity-95"
             >
-              {isVi ? "Vào phiên tiếp theo ↑" : "Start next block ↑"}
+              {isVi ? "Vào phiên tiếp theo" : "Start next block"}
+              <ArrowUp className="size-3" aria-hidden="true" />
             </button>
           </div>
         ) : null}

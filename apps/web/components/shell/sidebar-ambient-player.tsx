@@ -199,7 +199,7 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
                   ? "Âm thanh nền"
                   : "Ambient"}
             </p>
-            <span className="truncate text-[10px] text-muted">
+            <span className="truncate text-[11px] text-muted">
               · {PRESETS.find((p) => p.id === preset)?.[isVi ? "labelVi" : "label"]}
             </span>
           </div>
@@ -237,7 +237,7 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
                   }
                 }}
                 className={cn(
-                  "rounded-lg border px-2 py-1 text-[10.5px] font-medium transition-colors",
+                  "rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors",
                   preset === item.id
                     ? "border-accent bg-accent-soft text-accent"
                     : "border-line bg-surface text-muted hover:text-ink",
@@ -268,7 +268,7 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
               }}
               className="h-1 flex-1 cursor-pointer accent-[var(--accent)]"
             />
-            <span className="w-7 text-right font-mono text-[10px] text-muted tabular-nums">
+            <span className="w-7 text-right font-mono text-[11px] text-muted tabular-nums">
               {Math.round(volume * 100)}%
             </span>
           </div>

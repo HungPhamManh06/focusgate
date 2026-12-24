@@ -82,7 +82,7 @@ export function LiveGreetingHeader({
           >
             <Search className="size-3.5 text-accent" />
             <span>{isVi ? "Lệnh nhanh" : "Command"}</span>
-            <kbd className="hidden rounded bg-surface-2 px-1 py-0.5 font-mono text-[9.5px] text-muted sm:inline">
+            <kbd className="hidden rounded bg-surface-2 px-1 py-0.5 font-mono text-[11px] text-muted sm:inline">
               Ctrl K
             </kbd>
           </button>

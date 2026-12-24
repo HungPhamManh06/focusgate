@@ -342,7 +342,7 @@ export function ThemePreviewPicker() {
           <div className="h-1.5 w-14 overflow-hidden rounded-full bg-surface">
             <div className="h-full w-2/3 rounded-full bg-accent" />
           </div>
-          <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-semibold text-accent-ink">
+          <span className="rounded-full bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-ink">
             {isVi ? "Xem trước" : "Preview"}
           </span>
         </div>
@@ -374,7 +374,7 @@ export function ThemePreviewPicker() {
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 truncate text-[10.5px] opacity-75">
+              <p className="mt-0.5 truncate text-[11px] opacity-75">
                 {isVi ? item.descVi : item.descEn}
               </p>
               <div
@@ -721,15 +721,15 @@ export function ThemePreviewPicker() {
             </span>
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
               <span className="inline-flex items-center gap-1">
-                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink">Ctrl K</kbd>
+                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink">Ctrl K</kbd>
                 {isVi ? "Lệnh nhanh" : "Command"}
               </span>
               <span className="inline-flex items-center gap-1">
-                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink">[</kbd>
+                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink">[</kbd>
                 {isVi ? "Thu gọn thanh bên" : "Toggle sidebar"}
               </span>
               <span className="inline-flex items-center gap-1">
-                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[10px] text-ink">Esc</kbd>
+                <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] text-ink">Esc</kbd>
                 {isVi ? "Thoát Studio" : "Exit Studio"}
               </span>
             </div>

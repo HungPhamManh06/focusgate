@@ -30,15 +30,15 @@ interface ClaimedRecord {
 }
 
 const DEFAULT_REWARDS_VI: PersonalRewardItem[] = [
-  { id: "coffee", emoji: "☕", title: "Tự thưởng 1 ly cà phê / trà sữa ngon", costMinutes: 60 },
-  { id: "movie", emoji: "🎬", title: "Xem trọn 1 tập phim / anime tối nay", costMinutes: 90 },
-  { id: "weekend", emoji: "🎮", title: "Chơi game thả ga cuối tuần", costMinutes: 120 },
+  { id: "coffee", emoji: "", title: "Tự thưởng 1 ly cà phê / trà sữa ngon", costMinutes: 60 },
+  { id: "movie", emoji: "", title: "Xem trọn 1 tập phim / anime tối nay", costMinutes: 90 },
+  { id: "weekend", emoji: "", title: "Chơi game thả ga cuối tuần", costMinutes: 120 },
 ];
 
 const DEFAULT_REWARDS_EN: PersonalRewardItem[] = [
-  { id: "coffee", emoji: "☕", title: "Treat yourself to a favorite coffee / tea", costMinutes: 60 },
-  { id: "movie", emoji: "🎬", title: "Watch an episode / movie guilt-free", costMinutes: 90 },
-  { id: "weekend", emoji: "🎮", title: "Weekend gaming session", costMinutes: 120 },
+  { id: "coffee", emoji: "", title: "Treat yourself to a favorite coffee / tea", costMinutes: 60 },
+  { id: "movie", emoji: "", title: "Watch an episode / movie guilt-free", costMinutes: 90 },
+  { id: "weekend", emoji: "", title: "Weekend gaming session", costMinutes: 120 },
 ];
 
 export function RewardWishlistCard({ availableMinutes }: { availableMinutes: number }) {
@@ -83,7 +83,7 @@ export function RewardWishlistCard({ availableMinutes }: { availableMinutes: num
     const clamped = Math.max(15, Math.min(600, Number(newCost) || 60));
     const next: PersonalRewardItem[] = [
       ...items,
-      { id: `custom-${Date.now()}`, emoji: "🎁", title: clean, costMinutes: clamped },
+      { id: `custom-${Date.now()}`, emoji: "", title: clean, costMinutes: clamped },
     ];
     persistItems(next);
     setNewTitle("");
@@ -119,8 +119,8 @@ export function RewardWishlistCard({ availableMinutes }: { availableMinutes: num
     toast.push(
       "success",
       isVi
-        ? `🎉 Bạn xứng đáng! Đã ghi nhận tự thưởng: "${item.title}".`
-        : `🎉 Well earned! Logged personal reward: "${item.title}".`,
+        ? `Bạn xứng đáng! Đã ghi nhận tự thưởng: "${item.title}".`
+        : `Well earned! Logged personal reward: "${item.title}".`,
     );
   }
 
@@ -187,9 +187,9 @@ export function RewardWishlistCard({ availableMinutes }: { availableMinutes: num
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
-                    <p className="text-[12.5px] font-semibold leading-snug text-ink">
-                      <span className="mr-1.5" aria-hidden>{item.emoji}</span>
-                      {item.title}
+                    <p className="flex items-start gap-1.5 text-[12.5px] font-semibold leading-snug text-ink">
+                      <Gift className="mt-0.5 size-3.5 shrink-0 text-accent" aria-hidden="true" />
+                      <span>{item.title}</span>
                     </p>
                     <button
                       type="button"
@@ -220,7 +220,7 @@ export function RewardWishlistCard({ availableMinutes }: { availableMinutes: num
                       {isVi ? "Tự thưởng ngay!" : "Claim treat!"}
                     </Button>
                   ) : (
-                    <p className="text-center text-[10.5px] text-muted tabular-nums">
+                    <p className="text-center text-[11px] text-muted tabular-nums">
                       {isVi
                         ? `Cần thêm ${formatMinutes(item.costMinutes - availableMinutes)}`
                         : `${formatMinutes(item.costMinutes - availableMinutes)} more to unlock`}
@@ -241,10 +241,10 @@ export function RewardWishlistCard({ availableMinutes }: { availableMinutes: num
               {claimed.slice(0, 4).map((c) => (
                 <span
                   key={c.id}
-                  className="inline-flex items-center gap-1 rounded-full border border-success/25 bg-success-soft/40 px-2.5 py-0.5 text-[10.5px] text-ink-soft"
+                  className="inline-flex items-center gap-1 rounded-full border border-success/25 bg-success-soft/40 px-2.5 py-0.5 text-[11px] text-ink-soft"
                 >
-                  <CheckCircle2 className="size-3 text-success" />
-                  <span>{c.emoji} {c.title}</span>
+                  <CheckCircle2 className="size-3 text-success" aria-hidden="true" />
+                  <span>{c.title}</span>
                   <span className="text-muted">· {c.claimedAt}</span>
                 </span>
               ))}

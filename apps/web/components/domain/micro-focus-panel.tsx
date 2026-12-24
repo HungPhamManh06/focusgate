@@ -207,7 +207,7 @@ export function MicroFocusPanel({
           className="pointer-events-none absolute -top-24 right-0 size-52 rounded-full bg-cyan-400/15 blur-3xl"
         />
         <div className="relative">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-200">
             <Flame className="size-3" />
             {isVi ? "Momentum · Khởi động nhẹ" : "Momentum · Start small"}
           </span>
@@ -262,7 +262,7 @@ export function MicroFocusPanel({
                     ) : null}
                     {minutes}m
                   </span>
-                  <span className="mt-0.5 text-[9px] font-semibold uppercase tracking-wide opacity-70">
+                  <span className="mt-0.5 text-[11px] font-semibold uppercase tracking-wide opacity-70">
                     {minutes === 1
                       ? isVi
                         ? "Bắt đầu"
@@ -340,7 +340,7 @@ export function MicroFocusPanel({
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <span
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-bold uppercase tracking-wider",
+                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider",
                     active.status === "paused"
                       ? "border-amber-400/35 bg-amber-500/15 text-amber-200"
                       : "border-cyan-400/35 bg-cyan-500/15 text-cyan-200",
@@ -361,7 +361,7 @@ export function MicroFocusPanel({
                       ? "Đang tập trung"
                       : "Focusing"}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[10.5px] font-semibold text-muted">
+                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-semibold text-muted">
                   <Clock className="size-3" />
                   {active.plannedMinutes} {isVi ? "phút dự kiến" : "min planned"}
                 </span>
@@ -494,7 +494,7 @@ export function MicroFocusPanel({
                   </div>
                 )}
               </div>
-              <p className="text-center text-[10.5px] leading-relaxed text-muted">
+              <p className="text-center text-[11px] leading-relaxed text-muted">
                 {isVi
                   ? "Bạn có thể dừng bất cứ lúc nào. Thời gian làm việc thực được tính vào tổng hôm nay."
                   : "Stopping at any time is valid. Active work time counts toward today's total."}
@@ -625,7 +625,7 @@ export function MicroFocusPanel({
                 if (skipStages.length === 0) return null;
                 return (
                   <div className="rounded-xl border border-line bg-surface/70 px-3 py-2.5">
-                    <p className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
+                    <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
                       {isVi
                         ? "Hoặc chọn mốc khác (cần xác nhận)"
                         : "Or jump to another rung (confirmation required)"}
@@ -714,7 +714,7 @@ export function MicroFocusPanel({
                     <span className="flex min-w-0 items-center gap-2">
                       <Sparkles className="size-3.5 shrink-0 text-accent" />
                       <span className="min-w-0">
-                        <span className="block text-[10px] font-bold uppercase tracking-wide text-muted">
+                        <span className="block text-[11px] font-bold uppercase tracking-wide text-muted">
                           {isVi ? "Tiếp tục việc hiện tại" : "Continue current task"}
                         </span>
                         <span className="block truncate">{contextTask.title}</span>
@@ -776,7 +776,7 @@ export function MicroFocusPanel({
                   }
                   className="mt-1 min-h-11 w-full rounded-xl border border-line bg-surface px-3 py-2 text-[12px] text-ink placeholder:text-muted focus:border-accent focus:outline-none disabled:opacity-50"
                 />
-                <span className="mt-1 block text-[10.5px] leading-relaxed text-muted">
+                <span className="mt-1 block text-[11px] leading-relaxed text-muted">
                   {isVi
                     ? "Chỉ lưu tạm trên thiết bị này. Không gửi vào thống kê hay XP."
                     : "Kept on this device only. Never sent to analytics or XP."}
@@ -859,7 +859,7 @@ export function MicroFocusPanel({
                 ) : null}
               </div>
 
-              <p className="text-center text-[10.5px] leading-relaxed text-muted">
+              <p className="text-center text-[11px] leading-relaxed text-muted">
                 {isVi
                   ? "Dừng sau 1 phút vẫn là một kết quả hợp lệ. Không có phiên nào tự chạy tiếp."
                   : "Stopping after 1 minute is a valid outcome. No session starts automatically."}

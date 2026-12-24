@@ -2,10 +2,11 @@
 
 import { Check, Lock, Shield, Sparkles, Timer, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { completeOnboardingAction } from "@/lib/actions/v5";
 import { useLocale } from "@/components/i18n/language-provider";
 import { Button } from "@/components/ui/button";
+import { DialogShell } from "@/components/ui/dialog-shell";
 import { useToast } from "@/components/ui/toast";
 
 const TOP_DISTRACTORS = [
@@ -31,15 +32,6 @@ export function OnboardingTourModal({
   const [pending, startTransition] = useTransition();
   const toast = useToast();
 
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
-
   if (!open) return null;
 
   const toggleDistractor = (name: string) => {
@@ -61,9 +53,13 @@ export function OnboardingTourModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <div className="fg-animate-in w-full max-w-md rounded-2xl border border-line bg-surface/95 p-6 shadow-2xl backdrop-blur-2xl">
-        <div className="mb-3 grid grid-cols-3 gap-1.5" aria-hidden>
+    <DialogShell
+      ariaLabelledBy="onboarding-tour-title"
+      onClose={() => setOpen(false)}
+      overlayClassName="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
+      className="fg-animate-in w-full max-w-md rounded-2xl border border-line bg-surface/95 p-6 shadow-2xl backdrop-blur-2xl"
+    >
+      <div className="mb-3 grid grid-cols-3 gap-1.5" aria-hidden>
           {[1, 2, 3].map((s) => (
             <span
               key={s}
@@ -88,7 +84,7 @@ export function OnboardingTourModal({
 
         {step === 1 && (
           <div className="mt-4 space-y-3">
-            <h2 className="text-[18px] font-bold text-ink">
+            <h2 id="onboarding-tour-title" className="text-[18px] font-bold text-ink">
               {isVi ? "Chọn 3 ứng dụng làm bạn mất tập trung nhất" : "Pick your top 3 distractors"}
             </h2>
             <p className="text-[12.5px] text-muted">
@@ -126,7 +122,7 @@ export function OnboardingTourModal({
 
         {step === 2 && (
           <div className="mt-4 space-y-3">
-            <h2 className="text-[18px] font-bold text-ink">
+            <h2 id="onboarding-tour-title" className="text-[18px] font-bold text-ink">
               {isVi ? "Nghi thức Khóa Cổng" : "The Gate Lock Ritual"}
             </h2>
             <p className="text-[12.5px] text-muted">
@@ -168,7 +164,7 @@ export function OnboardingTourModal({
 
         {step === 3 && (
           <div className="mt-4 space-y-3">
-            <h2 className="text-[18px] font-bold text-ink">
+            <h2 id="onboarding-tour-title" className="text-[18px] font-bold text-ink">
               {isVi ? "Bắt đầu phiên khởi động 5 phút?" : "Start your first 5-minute sprint?"}
             </h2>
             <p className="text-[12.5px] text-muted">
@@ -197,7 +193,6 @@ export function OnboardingTourModal({
             </div>
           </div>
         )}
-      </div>
-    </div>
+    </DialogShell>
   );
 }

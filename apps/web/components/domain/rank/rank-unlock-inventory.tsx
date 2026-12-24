@@ -33,7 +33,7 @@ export function RankUnlockInventory({
           <div key={group.type}>
             <div className="flex items-baseline justify-between gap-2">
               <h3 className="text-[12px] font-semibold">{isVi ? group.vi : group.en}</h3>
-              <span className="text-[10.5px] tabular-nums text-muted">{items.length}</span>
+              <span className="text-[11px] tabular-nums text-muted">{items.length}</span>
             </div>
 
             {items.length === 0 ? (
@@ -67,12 +67,12 @@ export function RankUnlockInventory({
                         <p className="truncate text-[12px] font-medium">
                           {isVi && unlock.titleVi ? unlock.titleVi : unlock.title}
                         </p>
-                        <p className="truncate text-[10px] text-muted">
+                        <p className="truncate text-[11px] text-muted">
                           {rankUnlockRarityLabel(unlock.rarity, isVi)}
                         </p>
                       </div>
                       {active ? (
-                        <span className="flex shrink-0 items-center gap-1 rounded-full border border-accent/40 bg-surface px-2 py-0.5 text-[9.5px] font-medium text-accent">
+                        <span className="flex shrink-0 items-center gap-1 rounded-full border border-accent/40 bg-surface px-2 py-0.5 text-[11px] font-medium text-accent">
                           <Check className="size-3" aria-hidden />
                           {isVi ? "Đang dùng" : "Equipped"}
                         </span>

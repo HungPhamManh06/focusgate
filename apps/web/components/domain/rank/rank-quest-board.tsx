@@ -1,5 +1,5 @@
 import type { RankChallengeOverview } from "@focusgate/shared-contracts";
-import { CalendarRange, Flame, Target } from "lucide-react";
+import { CalendarRange, Check, Flame, Target } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RankChallengeEmptyState } from "./rank-challenge-empty-state";
 import { RankQuestCard } from "./rank-quest-card";
@@ -38,11 +38,18 @@ export function RankQuestBoard({
               <span
                 className={
                   allDailyDone
-                    ? "rounded-full border border-success/35 bg-success/10 px-2 py-0.5 text-[9.5px] font-semibold text-success tabular-nums"
-                    : "rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-[9.5px] font-medium text-muted tabular-nums"
+                    ? "inline-flex items-center gap-1 rounded-full border border-success/35 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success tabular-nums"
+                    : "rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted tabular-nums"
                 }
               >
-                {allDailyDone ? `✓ ${dailyDone}/${overview.daily.length}` : `${dailyDone}/${overview.daily.length}`}
+                {allDailyDone ? (
+                  <>
+                    <Check className="size-3" aria-hidden="true" />
+                    {dailyDone}/{overview.daily.length}
+                  </>
+                ) : (
+                  `${dailyDone}/${overview.daily.length}`
+                )}
               </span>
             </CardTitle>
             <p className="mt-1 text-[12px] text-muted">
@@ -52,7 +59,7 @@ export function RankQuestBoard({
             </p>
           </div>
           <span
-            className="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-1 text-[10px] font-medium text-muted tabular-nums"
+            className="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-1 text-[11px] font-medium text-muted tabular-nums"
             title={
               overview.dailyCap > 0
                 ? isVi
@@ -98,11 +105,18 @@ export function RankQuestBoard({
               <span
                 className={
                   allWeeklyDone
-                    ? "rounded-full border border-success/35 bg-success/10 px-2 py-0.5 text-[9.5px] font-semibold text-success tabular-nums"
-                    : "rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-[9.5px] font-medium text-muted tabular-nums"
+                    ? "inline-flex items-center gap-1 rounded-full border border-success/35 bg-success/10 px-2 py-0.5 text-[11px] font-semibold text-success tabular-nums"
+                    : "rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-muted tabular-nums"
                 }
               >
-                {allWeeklyDone ? `✓ ${weeklyDone}/${overview.weekly.length}` : `${weeklyDone}/${overview.weekly.length}`}
+                {allWeeklyDone ? (
+                  <>
+                    <Check className="size-3" aria-hidden="true" />
+                    {weeklyDone}/{overview.weekly.length}
+                  </>
+                ) : (
+                  `${weeklyDone}/${overview.weekly.length}`
+                )}
               </span>
             </CardTitle>
             <p className="mt-1 flex items-center gap-1 text-[12px] text-muted">

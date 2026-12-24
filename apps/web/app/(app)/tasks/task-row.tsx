@@ -393,7 +393,7 @@ export function TaskRow({
             <Link
               href={`/focus?taskId=${task.id}`}
               title={isVi ? "Tập trung ngay cho việc này" : "Start focus on this task"}
-              className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/70 px-2 py-0.5 text-[10.5px] font-semibold text-accent opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+              className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/70 px-2 py-0.5 text-[11px] font-semibold text-accent opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
             >
               <Play className="size-2.5 fill-current" aria-hidden="true" /> {isVi ? "Tập trung" : "Focus"}
             </Link>
@@ -494,7 +494,7 @@ export function TaskRow({
             onClick={() => setConfirmDeleteOpen(true)}
             disabled={pending}
             aria-label={`Delete ${task.title}`}
-            className="flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft hover:text-danger"
+            className="flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft pointer-coarse:size-11 hover:text-danger"
           >
             <Trash2 className="size-3.5" aria-hidden="true" />
           </button>

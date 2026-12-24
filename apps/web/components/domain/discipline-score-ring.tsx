@@ -93,21 +93,21 @@ export function DisciplineScoreRing({
 
       <div className="grid grid-cols-3 gap-2 text-center sm:min-w-[260px]">
         <div className="rounded-xl bg-surface-2/80 px-3 py-2">
-          <p className="text-[10px] uppercase tracking-wider text-muted">{isVi ? "Đều đặn" : "Streak"}</p>
+          <p className="text-[11px] uppercase tracking-wider text-muted">{isVi ? "Đều đặn" : "Streak"}</p>
           <p className="mt-0.5 text-[13.5px] font-bold text-ink tabular-nums">{consistencyScore}/40</p>
           <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-line/70">
             <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${Math.round((consistencyScore / 40) * 100)}%` }} />
           </div>
         </div>
         <div className="rounded-xl bg-surface-2/80 px-3 py-2">
-          <p className="text-[10px] uppercase tracking-wider text-muted">{isVi ? "Tập trung" : "Focus"}</p>
+          <p className="text-[11px] uppercase tracking-wider text-muted">{isVi ? "Tập trung" : "Focus"}</p>
           <p className="mt-0.5 text-[13.5px] font-bold text-ink tabular-nums">{focusScore}/35</p>
           <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-line/70">
             <div className="h-full rounded-full bg-accent transition-all duration-500" style={{ width: `${Math.round((focusScore / 35) * 100)}%` }} />
           </div>
         </div>
         <div className="rounded-xl bg-surface-2/80 px-3 py-2">
-          <p className="text-[10px] uppercase tracking-wider text-muted">{isVi ? "Hoàn thành" : "Done"}</p>
+          <p className="text-[11px] uppercase tracking-wider text-muted">{isVi ? "Hoàn thành" : "Done"}</p>
           <p className="mt-0.5 text-[13.5px] font-bold text-ink tabular-nums">{completionScore}/25</p>
           <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-line/70">
             <div className="h-full rounded-full bg-success transition-all duration-500" style={{ width: `${Math.round((completionScore / 25) * 100)}%` }} />

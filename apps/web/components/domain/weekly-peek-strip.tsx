@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, CheckCircle2, Timer, TrendingDown } from "lucide-react";
+import { CalendarDays, CheckCircle2, Star, Timer, TrendingDown } from "lucide-react";
 import { useState } from "react";
 import { formatMinutes } from "@/lib/data/format";
 import { cn } from "@/lib/utils";
@@ -39,7 +39,7 @@ export function WeeklyPeekStrip({
             <CalendarDays className="size-3.5 text-accent" />
             {isVi ? "Xem nhanh 7 ngày gần nhất" : "7-Day Quick Peek"}
           </span>
-          <span className="rounded-full border border-line/80 bg-surface-2/70 px-2 py-0.5 text-[10.5px] font-medium tabular-nums text-muted">
+          <span className="rounded-full border border-line/80 bg-surface-2/70 px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted">
             {isVi
               ? `Tổng: ${formatMinutes(totalWeekFocus)} · ${totalWeekTasks} việc`
               : `Total: ${formatMinutes(totalWeekFocus)} · ${totalWeekTasks} tasks`}
@@ -65,19 +65,17 @@ export function WeeklyPeekStrip({
                     : day.label
                 }
                 className={cn(
-                  "relative flex flex-col items-center gap-1 rounded-xl border px-2 py-1 text-[10px] transition-all active:scale-95",
+                  "relative flex flex-col items-center gap-1 rounded-xl border px-2 py-1 text-[11px] transition-all active:scale-95",
                   isSelected
                     ? "border-accent bg-accent-soft text-accent"
                     : "border-transparent bg-surface-2/60 text-muted hover:border-line hover:text-ink",
                 )}
               >
                 {isBest ? (
-                  <span
-                    aria-hidden
-                    className="absolute -right-0.5 -top-1 text-[8px] leading-none text-amber-400"
-                  >
-                    ★
-                  </span>
+                  <Star
+                    aria-hidden="true"
+                    className="absolute -right-0.5 -top-1 size-2.5 fill-current text-amber-400"
+                  />
                 ) : null}
                 <span className="flex h-5 items-end">
                   <span

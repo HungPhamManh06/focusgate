@@ -182,7 +182,7 @@ export function EcosystemTopologyCard({
                 <p className="mt-0.5 truncate text-[11px] text-muted">{node.subtitle}</p>
                 <span
                   className={cn(
-                    "mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold",
+                    "mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold",
                     node.active
                       ? "bg-success-soft text-success"
                       : "bg-surface text-muted",

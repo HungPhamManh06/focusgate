@@ -540,7 +540,7 @@ export function FocusStarter({
                       ? "Tập trung sâu"
                       : preset.label}
                 </span>
-                <span className="mt-0.5 block text-[10.5px] text-muted">
+                <span className="mt-0.5 block text-[11px] text-muted">
                   {isVi && preset.mode === "pomodoro_25_5"
                     ? "25p tập trung · 5p nghỉ"
                     : isVi && preset.mode === "pomodoro_50_10"
@@ -548,7 +548,7 @@ export function FocusStarter({
                       : preset.hint}
                 </span>
                 {preset.disabledReason ? (
-                  <span className="mt-1.5 block text-[10px] leading-snug text-warning">
+                  <span className="mt-1.5 block text-[11px] leading-snug text-warning">
                     {preset.disabledReason}
                   </span>
                 ) : null}
@@ -574,7 +574,7 @@ export function FocusStarter({
               >
                 {isVi ? "Bấm giờ tự do" : "Stopwatch"}
               </span>
-              <span className="mt-0.5 block text-[10.5px] text-muted">
+              <span className="mt-0.5 block text-[11px] text-muted">
                 {isVi ? "Đếm tăng dần · không giới hạn" : "Count up · no time limit"}
               </span>
             </button>
@@ -596,7 +596,7 @@ export function FocusStarter({
               <span className={cn("text-[12.5px] font-medium", mode === "custom" && "text-accent")}>
                 {isVi ? "Tùy chỉnh" : "Custom"}
               </span>
-              <span className="mt-0.5 block text-[10.5px] text-muted">
+              <span className="mt-0.5 block text-[11px] text-muted">
                 {mode === "custom"
                   ? isVi
                     ? `${customMinutes} phút (tối đa ${customMinutes * 2}m)`
@@ -663,7 +663,7 @@ export function FocusStarter({
               ? isVi ? "Bắt đầu bấm giờ" : "Start stopwatch"
               : isVi ? "Bắt đầu tập trung" : "Start focus"}
           </Button>
-          <p className="text-[10.5px] leading-relaxed text-muted">
+          <p className="text-[11px] leading-relaxed text-muted">
             {mode === "open_ended"
               ? isVi
                 ? `Đếm từ 00:00 và ghi nhận thời gian thực tế (tối đa 10h; cần tối thiểu ${formatMinutes(starterConfig.minValidMinutes)} để được tính).`

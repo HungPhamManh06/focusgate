@@ -1,7 +1,9 @@
 "use client";
 
+import { Minimize2, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { cn } from "@/lib/utils";
 
 const ZEN_STORAGE_KEY = "focusgate-zen-view";
 
@@ -62,6 +64,14 @@ export function ZenViewToggle() {
     });
   }
 
+  const label = zen
+    ? isVi
+      ? "Đang ở chế độ gọn"
+      : "Compact view on"
+    : isVi
+      ? "Chế độ gọn"
+      : "Compact view";
+
   return (
     <button
       type="button"
@@ -70,20 +80,25 @@ export function ZenViewToggle() {
       title={
         zen
           ? isVi
-            ? "Tắt chế độ Zen để hiện đầy đủ tiện ích (Shift+Z)"
-            : "Exit Zen view to show all widgets (Shift+Z)"
+            ? "Tắt chế độ gọn để hiện đầy đủ tiện ích (Shift+Z)"
+            : "Show all widgets (Shift+Z)"
           : isVi
-            ? "Bật chế độ Zen tối giản — chỉ giữ Cổng & Việc ưu tiên (Shift+Z)"
-            : "Enable Zen view — show only Gate & Next Move (Shift+Z)"
+            ? "Bật chế độ gọn — chỉ giữ Cổng & Việc ưu tiên (Shift+Z)"
+            : "Compact view — show only today's gate & next move (Shift+Z)"
       }
-      className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-medium leading-none transition-all active:scale-95 ${
+      className={cn(
+        "inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-[12px] font-medium leading-none transition-all active:scale-95 pointer-coarse:h-11",
         zen
           ? "bg-accent text-accent-ink shadow-xs"
-          : "text-ink-soft hover:bg-surface-2 hover:text-ink"
-      }`}
+          : "text-ink-soft hover:bg-surface-2 hover:text-ink",
+      )}
     >
-      <span>{zen ? "✦" : "○"}</span>
-      <span>{isVi ? (zen ? "Zen BẬT" : "Zen") : zen ? "Zen ON" : "Zen"}</span>
+      {zen ? (
+        <Sparkles className="size-3.5" aria-hidden="true" />
+      ) : (
+        <Minimize2 className="size-3.5" aria-hidden="true" />
+      )}
+      <span>{label}</span>
     </button>
   );
 }

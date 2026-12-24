@@ -45,7 +45,7 @@ export function FocusStakesCard({
           <Swords className="size-3.5 text-danger" aria-hidden />
           {isVi ? "Tác động của phiên tập trung này" : "What this focus session advances"}
         </p>
-        <div className="flex items-center gap-2 text-[10.5px]">
+        <div className="flex items-center gap-2 text-[11px]">
           <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 font-medium text-ink-soft tabular-nums">
             <Flame className="size-3 text-accent" aria-hidden />
             {isUnlimitedCap
@@ -89,7 +89,7 @@ export function FocusStakesCard({
                 <p className="truncate text-[12px] font-semibold text-ink">
                   {rankChallengeTitle(boss.title, boss.titleVi, isVi)}
                 </p>
-                <span className="shrink-0 text-[10.5px] font-medium text-danger tabular-nums">
+                <span className="shrink-0 text-[11px] font-medium text-danger tabular-nums">
                   {isVi
                     ? `Còn ${bossRemaining}p (~${Math.max(1, Math.ceil(bossRemaining / 25))} phiên)`
                     : `${bossRemaining}m HP (~${Math.max(1, Math.ceil(bossRemaining / 25))} sprints)`}
@@ -101,7 +101,7 @@ export function FocusStakesCard({
                 label={isVi ? "Tiến độ hạ Trùm mùa" : "Boss damage progress"}
                 className="mt-1.5 h-1.5"
               />
-              <p className="mt-1 text-[10.5px] text-muted">
+              <p className="mt-1 text-[11px] text-muted">
                 {isVi
                   ? `Mọi phiên hợp lệ gây 1× · Chọn việc ${rankDomainLabel(boss.domain, true)} gây ×1.5 sát thương.`
                   : `Any valid session deals 1× · ${rankDomainLabel(boss.domain, false)} tasks deal 1.5×.`}
@@ -124,7 +124,7 @@ export function FocusStakesCard({
                         {rankChallengeTitle(quest.title, quest.titleVi, isVi)}
                       </span>
                     </span>
-                    <span className="shrink-0 text-[10px] tabular-nums text-muted">
+                    <span className="shrink-0 text-[11px] tabular-nums text-muted">
                       {quest.progress}/{quest.target} {unit} · +{quest.xpReward} XP
                     </span>
                   </div>

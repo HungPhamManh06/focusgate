@@ -1,11 +1,19 @@
 package com.focusgate.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 val FocusGateCrimson = Color(0xFFB91C1C)
 val FocusGateCrimsonLight = Color(0xFFF87171)
@@ -13,6 +21,114 @@ val FocusGateEmerald = Color(0xFF0D7A58)
 val FocusGateEmeraldLight = Color(0xFF34D399)
 val FocusGateGold = Color(0xFFD97706)
 val FocusGateEspresso = Color(0xFF181113)
+
+/**
+ * FocusGate editorial type scale: serif display/headline echoes the web
+ * Newsreader voice while body/label stay sans-serif for dense UI. Generous
+ * line heights keep Vietnamese diacritics from clipping.
+ */
+val FocusGateTypography = Typography(
+    displayLarge = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 48.sp,
+        lineHeight = 58.sp,
+        letterSpacing = (-0.5).sp,
+    ),
+    displayMedium = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 40.sp,
+        lineHeight = 50.sp,
+        letterSpacing = (-0.25).sp,
+    ),
+    displaySmall = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 34.sp,
+        lineHeight = 44.sp,
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 30.sp,
+        lineHeight = 40.sp,
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 26.sp,
+        lineHeight = 36.sp,
+    ),
+    headlineSmall = TextStyle(
+        fontFamily = FontFamily.Serif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp,
+        lineHeight = 32.sp,
+    ),
+    titleLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
+    ),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+    ),
+    titleSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 26.sp,
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 22.sp,
+    ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+    ),
+    labelLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+    ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+    ),
+)
+
+val FocusGateShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(20.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
 
 private val CrimsonLightColors = lightColorScheme(
     primary = FocusGateCrimson,
@@ -24,6 +140,8 @@ private val CrimsonLightColors = lightColorScheme(
     secondaryContainer = Color(0xFFE2F3EC),
     onSecondaryContainer = Color(0xFF06422F),
     tertiary = FocusGateGold,
+    // Gold is too bright for white text; use a deep amber ink for AA contrast.
+    onTertiary = Color(0xFF2B1200),
     background = Color(0xFFF7F3F3),
     onBackground = Color(0xFF181213),
     surface = Color.White,
@@ -72,6 +190,8 @@ private val KyotoMatchaColors = lightColorScheme(
     secondaryContainer = Color(0xFFDDF0E5),
     onSecondaryContainer = Color(0xFF0F3B26),
     tertiary = Color(0xFFB07524),
+    // Warm ochre needs dark ink for AA text contrast.
+    onTertiary = Color(0xFF2B1400),
     background = Color(0xFFF4F3EC),
     onBackground = Color(0xFF1C241D),
     surface = Color(0xFFFAF9F4),
@@ -112,7 +232,8 @@ private val NordicSlateColors = darkColorScheme(
 
 private val ObsidianOledColors = darkColorScheme(
     primary = Color(0xFFF43F5E),
-    onPrimary = Color.White,
+    // Rose #F43F5E with white text is ~3.7:1; dark ink reaches ~5.0:1.
+    onPrimary = Color(0xFF2B0707),
     primaryContainer = Color(0xFF2E0D15),
     onPrimaryContainer = Color(0xFFFFE4E6),
     secondary = Color(0xFF34D399),
@@ -224,6 +345,8 @@ fun FocusGateTheme(
     }
     MaterialTheme(
         colorScheme = scheme,
+        typography = FocusGateTypography,
+        shapes = FocusGateShapes,
         content = content,
     )
 }

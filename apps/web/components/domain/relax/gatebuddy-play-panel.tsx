@@ -1,6 +1,6 @@
 "use client";
 
-import { Cookie, Heart, Sparkles } from "lucide-react";
+import { Circle, Cookie, Heart, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { InteractiveGateBuddy, type RobotMood } from "@/components/ui/ai-robot-avatar";
 import { playBuddyChirp } from "@/lib/domain/relax-audio";
@@ -11,19 +11,19 @@ import { cn } from "@/lib/utils";
 const BOND_STORAGE_KEY = "focusgate:relax-buddy-bond";
 
 const CHEER_VI = [
-  "Nghỉ một chút thôi rồi tụi mình quay lại chiến tiếp nhé! 💚",
-  "Bạn làm rất tốt rồi — uống ngụm nước đi nào! 🍵",
-  "Hehe thích quá! Xoa đầu nữa đi~ ✨",
-  "Bánh trà ngon tuyệt! GateBuddy đầy năng lượng rồi! 🌿",
-  "Bắt được bóng rồi nè! Nhanh như chớp luôn! ⚡",
+  "Nghỉ một chút thôi rồi tụi mình quay lại chiến tiếp nhé!",
+  "Bạn làm rất tốt rồi — uống ngụm nước đi nào!",
+  "Hehe thích quá! Xoa đầu nữa đi~",
+  "Bánh trà ngon tuyệt! GateBuddy đầy năng lượng rồi!",
+  "Bắt được bóng rồi nè! Nhanh như chớp luôn!",
 ];
 
 const CHEER_EN = [
-  "Take a calm breather — we've got the next sprint together! 💚",
-  "You're doing great — grab a sip of water! 🍵",
-  "Hehe that feels nice! More pets please~ ✨",
-  "Yummy matcha treat! GateBuddy is recharged! 🌿",
-  "Caught the ball! Lightning fast! ⚡",
+  "Take a calm breather — we've got the next sprint together!",
+  "You're doing great — grab a sip of water!",
+  "Hehe that feels nice! More pets please~",
+  "Yummy matcha treat! GateBuddy is recharged!",
+  "Caught the ball! Lightning fast!",
 ];
 
 export function GateBuddyPlayPanel({ isVi }: { isVi: boolean }) {
@@ -31,8 +31,8 @@ export function GateBuddyPlayPanel({ isVi }: { isVi: boolean }) {
   const [bond, setBond] = useState(0);
   const [bubble, setBubble] = useState<string>(
     isVi
-      ? "Chào bạn! Mình ở đây chơi cùng bạn trong giờ nghỉ ngắn nè ✨"
-      : "Hey friend! I'm here to hang out during your short break ✨",
+      ? "Chào bạn! Mình ở đây chơi cùng bạn trong giờ nghỉ ngắn nè"
+      : "Hey friend! I'm here to hang out during your short break",
   );
   const [ballPos, setBallPos] = useState<{ x: number; y: number } | null>(null);
   const [treatDrop, setTreatDrop] = useState(false);
@@ -115,9 +115,9 @@ export function GateBuddyPlayPanel({ isVi }: { isVi: boolean }) {
           {treatDrop ? (
             <span
               aria-hidden
-              className="pointer-events-none absolute top-16 animate-bounce text-[26px]"
+              className="pointer-events-none absolute top-16 animate-bounce text-amber-500"
             >
-              🍡
+              <Cookie className="size-6" />
             </span>
           ) : null}
 
@@ -126,14 +126,14 @@ export function GateBuddyPlayPanel({ isVi }: { isVi: boolean }) {
             <span
               aria-hidden
               style={{ left: `${ballPos.x}%`, top: `${ballPos.y}%` }}
-              className="pointer-events-none absolute animate-bounce text-[24px] transition-all duration-300"
+              className="pointer-events-none absolute animate-bounce text-emerald-500 transition-all duration-300"
             >
-              🎾
+              <Circle className="size-6 fill-current" />
             </span>
           ) : null}
 
           <div className="mb-3 w-full max-w-xs">
-            <div className="flex items-center justify-between text-[10.5px] text-muted tabular-nums">
+            <div className="flex items-center justify-between text-[11px] text-muted tabular-nums">
               <span>{isVi ? `Cấp ${level}` : `Lv.${level}`}</span>
               <span>
                 {bondInLevel}/10 → {isVi ? `Cấp ${level + 1}` : `Lv.${level + 1}`}
@@ -153,15 +153,15 @@ export function GateBuddyPlayPanel({ isVi }: { isVi: boolean }) {
 
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
             <Button type="button" size="sm" variant="primary" onClick={handlePet} className="active:scale-95">
-              <Heart className="size-3.5" />
+              <Heart className="size-3.5" aria-hidden="true" />
               {isVi ? "Xoa đầu" : "Pet"}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={handleFeed} className="active:scale-95">
-              <Cookie className="size-3.5" />
+              <Cookie className="size-3.5" aria-hidden="true" />
               {isVi ? "Cho ăn bánh trà" : "Feed treat"}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={handleThrowBall} className="active:scale-95">
-              <Sparkles className="size-3.5" />
+              <Sparkles className="size-3.5" aria-hidden="true" />
               {isVi ? "Ném bóng" : "Play fetch"}
             </Button>
           </div>

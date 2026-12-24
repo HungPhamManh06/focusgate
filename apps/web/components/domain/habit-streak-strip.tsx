@@ -16,7 +16,7 @@ export function HabitStreakStrip({ completedToday }: { completedToday: boolean }
 
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/80 px-2 py-0.5 text-[10px] text-muted"
+      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/80 px-2 py-0.5 text-[11px] text-muted"
       title={isVi ? "Thói quen lặp lại hằng ngày" : "Daily repeating habit"}
     >
       <Repeat className="size-2.5 text-accent" />

@@ -108,7 +108,7 @@ export function LivingSanctuaryBanner({
           <PhaseIcon className="size-4 text-[#fde68a]" />
         </span>
         <div>
-          <p className="text-[10.5px] font-semibold uppercase tracking-[0.14em] text-white/70">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70">
             {phaseLabel} · {isVi ? theme.nameVi : theme.nameEn}
           </p>
           <p className="mt-0.5 text-[13.5px] font-semibold text-white">

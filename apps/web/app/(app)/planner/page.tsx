@@ -123,7 +123,7 @@ function PlanStepper({ plan, isVi }: { plan: Plan; isVi: boolean }) {
             <div className="flex items-center gap-2">
               <span
                 className={cn(
-                  "flex size-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold",
+                  "flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold",
                   complete
                     ? "bg-success text-white"
                     : current
@@ -137,7 +137,7 @@ function PlanStepper({ plan, isVi }: { plan: Plan; isVi: boolean }) {
                 {isVi ? step.labelVi : step.label}
               </p>
             </div>
-            <p className="mt-1.5 hidden pl-7 text-[10.5px] leading-snug text-muted sm:block">
+            <p className="mt-1.5 hidden pl-7 text-[11px] leading-snug text-muted sm:block">
               {isVi ? step.hintVi : step.hint}
             </p>
           </div>
@@ -478,7 +478,7 @@ export default async function PlannerPage() {
                             {event.reason ? (
                               <p className="mt-0.5 text-[11px] leading-relaxed text-muted">{event.reason}</p>
                             ) : null}
-                            <p className="mt-0.5 text-[10.5px] text-muted">
+                            <p className="mt-0.5 text-[11px] text-muted">
                               {formatTime(event.createdAt, timezone)}
                             </p>
                           </div>
@@ -574,7 +574,7 @@ export default async function PlannerPage() {
                     </div>
                   </dl>
 
-                  <p className="mt-4 rounded-xl bg-surface-2 px-3 py-2.5 text-[10.5px] leading-relaxed text-muted">
+                  <p className="mt-4 rounded-xl bg-surface-2 px-3 py-2.5 text-[11px] leading-relaxed text-muted">
                     {isVi
                       ? `Cơ bản ${formatMinutes(workspace.settings.baseMinutes)} + ${formatMinutes(workspace.settings.bonusMinutesPerTask)} mỗi việc thưởng, tối đa ${formatMinutes(workspace.settings.dailyCapMinutes)}. Phiên hợp lệ cần ít nhất ${formatMinutes(workspace.settings.minValidFocusMinutes)}.`
                       : `Base ${formatMinutes(workspace.settings.baseMinutes)} + ${formatMinutes(workspace.settings.bonusMinutesPerTask)} per bonus, capped at ${formatMinutes(workspace.settings.dailyCapMinutes)}. Valid focus needs at least ${formatMinutes(workspace.settings.minValidFocusMinutes)}.`}
@@ -667,7 +667,7 @@ export default async function PlannerPage() {
                   </div>
 
                   {mustDoTasks.length > 0 ? (
-                    <p className="mt-4 text-center text-[10.5px] leading-relaxed text-muted">
+                    <p className="mt-4 text-center text-[11px] leading-relaxed text-muted">
                       {isVi
                         ? `Đã xong ${mustDoTasks.filter((task) => task.completedAt).length} / ${mustDoTasks.length} việc Bắt buộc.`
                         : `${mustDoTasks.filter((task) => task.completedAt).length} of ${mustDoTasks.length} must-dos complete.`}

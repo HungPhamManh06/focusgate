@@ -52,7 +52,7 @@ export function RankAchievementSummary({
               {totalCount.toLocaleString(isVi ? "vi-VN" : "en-US")}
             </span>
           </p>
-          <p className="mt-1 text-[10.5px] text-muted">
+          <p className="mt-1 text-[11px] text-muted">
             {isVi ? "thành tựu đã mở" : "achievements unlocked"}
           </p>
         </div>
@@ -75,7 +75,7 @@ export function RankAchievementSummary({
               <Link
                 href="/rank/achievements"
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/70 px-2.5 py-1 text-[10.5px] font-medium text-ink-soft transition-colors hover:border-accent/45 hover:text-ink",
+                  "inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2/70 px-2.5 py-1 text-[11px] font-medium text-ink-soft transition-colors hover:border-accent/45 hover:text-ink",
                 )}
               >
                 {entry.unlock ? (

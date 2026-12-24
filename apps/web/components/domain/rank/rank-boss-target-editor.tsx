@@ -65,7 +65,7 @@ export function RankBossTargetEditor({
           setError(null);
           setOpen(true);
         }}
-        className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2/75 px-2.5 py-0.5 text-[10.5px] font-medium text-ink-soft transition-colors hover:border-accent/45 hover:text-ink"
+        className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2/75 px-2.5 py-0.5 text-[11px] font-medium text-ink-soft transition-colors hover:border-accent/45 hover:text-ink"
       >
         <SlidersHorizontal className="size-3" aria-hidden />
         {isVi ? "Đặt mục tiêu" : "Set goal"}
@@ -79,7 +79,7 @@ export function RankBossTargetEditor({
         <p className="text-[11px] font-semibold text-ink">
           {isVi ? "Tự đặt thời gian đánh Boss (phút)" : "Set Boss focus target (min)"}
           {estSprints ? (
-            <span className="ml-1.5 font-mono text-[10px] font-medium tabular-nums text-accent">
+            <span className="ml-1.5 font-mono text-[11px] font-medium tabular-nums text-accent">
               {isVi ? `≈ ${estSprints} phiên 25p` : `≈ ${estSprints} × 25m`}
             </span>
           ) : null}
@@ -108,7 +108,7 @@ export function RankBossTargetEditor({
                 setError(null);
               }}
               className={cn(
-                "rounded-full border px-2 py-0.5 text-[10.5px] font-medium tabular-nums transition-colors",
+                "rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums transition-colors",
                 active
                   ? "border-accent bg-accent/15 text-accent"
                   : "border-line bg-surface text-ink-soft hover:border-accent/40 hover:text-ink",
@@ -158,9 +158,9 @@ export function RankBossTargetEditor({
       </form>
 
       {error ? (
-        <p className="mt-1.5 text-[10.5px] text-danger">{error}</p>
+        <p className="mt-1.5 text-[11px] text-danger">{error}</p>
       ) : (
-        <p className="mt-1.5 text-[10px] text-muted">
+        <p className="mt-1.5 text-[11px] text-muted">
           {isVi
             ? `Tối thiểu ${minAllowed.toLocaleString("vi-VN")} phút · tối đa 6.000 phút (100 giờ).`
             : `Min ${minAllowed.toLocaleString("en-US")} min · max 6,000 min (100h).`}

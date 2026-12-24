@@ -1,5 +1,6 @@
 "use client";
 
+import { Heart } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -359,7 +360,10 @@ export function InteractiveGateBuddy({
         >
           {whisper}
           {petCount > 0 ? (
-            <span className="ml-1.5 font-mono text-[10px] text-rose-400">♥ {petCount}</span>
+            <span className="ml-1.5 inline-flex items-center gap-1 font-mono text-[11px] text-rose-400">
+              <Heart className="size-3" aria-hidden="true" />
+              {petCount}
+            </span>
           ) : null}
         </div>
       ) : null}

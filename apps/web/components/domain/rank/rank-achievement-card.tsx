@@ -1,5 +1,5 @@
 import type { RankAchievementEntry } from "@focusgate/shared-contracts";
-import { Check, Lock } from "lucide-react";
+import { Check, Lock, Sparkles } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import {
@@ -91,7 +91,7 @@ export function RankAchievementCard({
           }
           aria-hidden
         >
-          {unlock ? unlock.icon : unlocked ? "✦" : <Lock className="size-4 text-muted" />}
+          {unlock ? unlock.icon : unlocked ? <Sparkles className="size-4" /> : <Lock className="size-4 text-muted" />}
         </span>
 
         <div className="min-w-0 flex-1">
@@ -105,18 +105,18 @@ export function RankAchievementCard({
               {achievementTitle(definition, isVi)}
             </h3>
             {unlocked ? (
-              <span className="flex shrink-0 items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-[9.5px] font-medium text-success">
+              <span className="flex shrink-0 items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
                 <Check className="size-3" aria-hidden />
                 {isVi ? "Đã mở" : "Unlocked"}
               </span>
             ) : (
-              <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[9.5px] font-medium text-muted">
+              <span className="shrink-0 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">
                 {isVi ? "Chưa mở" : "Locked"}
               </span>
             )}
           </div>
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[10px]">
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px]">
             <span className="font-medium uppercase tracking-wide text-muted">
               {rankAchievementCategoryLabel(definition.category, isVi)}
             </span>
@@ -135,7 +135,7 @@ export function RankAchievementCard({
 
       {unlocked ? (
         <div className="mt-3">
-          <div className="flex items-baseline justify-between gap-2 text-[10.5px] tabular-nums text-muted">
+          <div className="flex items-baseline justify-between gap-2 text-[11px] tabular-nums text-muted">
             <span>
               {progress.progress?.toLocaleString(isVi ? "vi-VN" : "en-US") ?? "—"} /{" "}
               {definition.target.toLocaleString(isVi ? "vi-VN" : "en-US")}
@@ -154,7 +154,7 @@ export function RankAchievementCard({
       <div className="mt-auto flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-3">
         <span
           className={cn(
-            "rounded-full border px-2 py-0.5 text-[10px] font-medium tabular-nums",
+            "rounded-full border px-2 py-0.5 text-[11px] font-medium tabular-nums",
             reward.tone === "earned"
               ? "border-success/40 bg-success/10 text-success"
               : reward.tone === "capped"
@@ -165,7 +165,7 @@ export function RankAchievementCard({
           {reward.label}
         </span>
         {unlock ? (
-          <span className="truncate text-[10px] text-muted">
+          <span className="truncate text-[11px] text-muted">
             {unlock.type === "badge"
               ? isVi
                 ? "Huy hiệu"

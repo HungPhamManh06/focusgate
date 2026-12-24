@@ -200,7 +200,7 @@ export function VictoryJarClient({
                   <span className="h-11 w-5 rotate-3 rounded-md border border-line bg-success-soft shadow-xs" />
                   <span className="h-8 w-5 -rotate-2 rounded-md border border-line bg-accent-soft shadow-xs" />
                 </div>
-                <span className="relative rounded-full border border-line/80 bg-surface/85 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
+                <span className="relative rounded-full border border-line/80 bg-surface/85 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
                   {notes.length} {isVi ? "LÁ" : notes.length === 1 ? "NOTE" : "NOTES"}
                 </span>
               </div>
@@ -410,7 +410,7 @@ export function VictoryJarClient({
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {note.isPinned ? (
-                              <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-accent">
+                              <span className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
                                 <Pin className="size-2.5" />
                                 {isVi ? "Đã ghim" : "Pinned"}
                               </span>

@@ -38,7 +38,7 @@ export async function RealRewardShopCard({ isVi }: { isVi: boolean }) {
                 ? `1 xu = ${coinsPerVnd}đ · ví ${formatCoins(balance)} xu · tháng này đã đổi ${formatCoins(stats.coinsThisMonth)} xu ≈ ${formatVnd(monthVnd)}`
                 : `1 coin = ${coinsPerVnd} ₫ · ${formatCoins(balance)} coins · ${formatCoins(stats.coinsThisMonth)} coins redeemed this month ≈ ${formatVnd(monthVnd, false)}`}
             </p>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[10.5px] text-muted">
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] text-muted">
               <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2 py-0.5 font-semibold">
                 <Sparkles className="size-3 text-accent" />
                 {isVi ? `Đã mua ${stats.boughtCount} món` : `${stats.boughtCount} items bought`}

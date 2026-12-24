@@ -122,7 +122,7 @@ export function FocusGardenAndLetter({
           </div>
           {nextStageTarget ? (
             <div>
-              <div className="mb-1 flex items-center justify-between text-[10.5px] tabular-nums text-muted">
+              <div className="mb-1 flex items-center justify-between text-[11px] tabular-nums text-muted">
                 <span>
                   {isVi
                     ? `Còn ${formatMinutes(Math.max(0, nextStageTarget - focusMinutes))} để lên Cấp ${stage + 1}`

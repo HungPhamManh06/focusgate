@@ -279,7 +279,7 @@ export default async function StatisticsPage({
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[420px] text-left text-[11.5px]">
                       <thead>
-                        <tr className="border-b border-line text-[10px] uppercase tracking-[0.08em] text-muted">
+                        <tr className="border-b border-line text-[11px] uppercase tracking-[0.08em] text-muted">
                           <th className="py-2 pr-3 font-medium">{isVi ? "Ngày" : "Day"}</th>
                           <th className="py-2 pr-3 text-right font-medium">{isVi ? "Tập trung" : "Focus"}</th>
                           <th className="py-2 pr-3 text-right font-medium">{isVi ? "Nhiệm vụ" : "Tasks"}</th>
@@ -484,7 +484,7 @@ export default async function StatisticsPage({
         }
       />
 
-      <p className="mt-6 text-[10.5px] text-muted">
+      <p className="mt-6 text-[11px] text-muted">
         {isVi
           ? `Múi giờ: ${timezone} · các kỳ bao gồm hôm nay. “Hợp lệ” nghĩa là máy chủ đã xác thực phiên.`
           : `Time zone: ${timezone} · periods include today. “Valid” means the backend verified the session.`}

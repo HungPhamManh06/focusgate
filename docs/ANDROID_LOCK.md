@@ -45,7 +45,8 @@ Key files:
 - `ui/BlockOverlayContent.kt` – the block screen, including the emergency
   confirmation.
 - `ui/OnboardingScreen.kt` – privacy disclosure and the Usage Access / overlay
-  / notification steps.
+  / notification steps, with an in-flow VI/EN language toggle persisted via
+  `AgentPreferences` (English remains the default).
 - `ui/HomeScreen.kt` – real protection status, permission state, monitoring
   switch, emergency access, restricted/exempt lists, save policy, managed mode.
 - `policy/PolicyEvaluator.kt` – pure decision logic with an essential allowlist
@@ -135,8 +136,11 @@ final-OS-state `SecurityException` recovery, saved vs. pending policy status,
 Personal Mode monitor sync, OEM essential allowlist (Xiaomi/Samsung/Google
 dialers & launchers), dynamic default-app protection (`SystemPackages`), and
 invalid policy entries.
-`connectedPersonalDebugAndroidTest` ran 2/2 Compose onboarding tests on the
-emulator (`BUILD SUCCESSFUL`).
+`OnboardingScreenTest` now has 3 Compose tests (including the EN→VI language
+toggle + persistence check); `connectedPersonalDebugAndroidTest` previously ran
+the onboarding suite on the emulator (`BUILD SUCCESSFUL`). The updated suite was
+compiled with `:app:compilePersonalDebugAndroidTestKotlin`; it was not executed
+on a device/emulator for this UI pass.
 
 > **Note:** Passing unit tests and builds does **not** verify real-device
 > enforcement. Physical-device testing on Redmi Note 13 (Android 15 / HyperOS)

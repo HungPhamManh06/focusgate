@@ -7,6 +7,7 @@ import {
   Minus,
   Plus,
   Receipt,
+  RotateCcw,
   Sparkles,
   Trash2,
   Undo2,
@@ -221,7 +222,7 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative flex items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent-soft/50 px-2.5 py-1 font-mono text-[12px] font-bold text-accent tabular-nums">
-            <Coins className="size-3.5" /> {formatCoins(balance)} 🪙
+            <Coins className="size-3.5" /> {formatCoins(balance)}
           </span>
           {flash ? (
             <span
@@ -233,17 +234,17 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
                   : "text-rose-400 fg-tx-bet-float",
               )}
             >
-              {flash.amount > 0 ? `+${formatCoins(flash.amount)} 🪙` : `−${formatCoins(-flash.amount)} 🪙`}
+              {flash.amount > 0 ? `+${formatCoins(flash.amount)}` : `−${formatCoins(-flash.amount)}`}
             </span>
           ) : null}
           {locked > 0 ? (
-            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10.5px] font-semibold text-muted">
+            <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-semibold text-muted">
               <Receipt className="size-3" /> {formatCoins(locked)} {isVi ? "đang chờ mua" : "locked in receipts"}
             </span>
           ) : null}
         </div>
         <div className="flex items-center gap-1.5">
-          <span className="text-[10.5px] text-muted">{isVi ? "Tỷ lệ" : "Rate"}</span>
+          <span className="text-[11px] text-muted">{isVi ? "Tỷ lệ" : "Rate"}</span>
           <select
             value={snapshot?.coinsPerVnd ?? 1}
             onChange={(e) => void handleRatio(Number(e.target.value))}
@@ -259,7 +260,7 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
         </div>
       </div>
 
-      <p className="text-[10.5px] leading-relaxed text-muted">
+      <p className="text-[11px] leading-relaxed text-muted">
         {isVi
           ? `Xu bị trừ ngay khi bạn đổi; huỷ trước khi mua thì hoàn đủ. Mỗi 1 phút focus ≈ 1 xu × 2, nên ${formatVnd(5000)} ≈ ${formatCoins(focusMinutesFor(5000))} phút tập trung.`
           : `Coins leave your wallet the moment you redeem them and come back in full if you cancel. One focus minute ≈ 2 coins, so ${formatVnd(5000, false)} ≈ ${formatCoins(focusMinutesFor(5000))} focus minutes.`}
@@ -309,13 +310,13 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
                 </span>
                 <div className="min-w-0">
                   <p className="truncate text-[12px] font-bold text-ink">{item.title}</p>
-                  <p className="text-[10.5px] text-muted">
-                    {formatVnd(item.priceVnd, isVi)} · {REWARD_CATEGORY_LABELS[item.category].emoji}{" "}
+                  <p className="text-[11px] text-muted">
+                    {formatVnd(item.priceVnd, isVi)} ·{" "}
                     {isVi ? REWARD_CATEGORY_LABELS[item.category].vi : REWARD_CATEGORY_LABELS[item.category].en}
                   </p>
                   <p
                     className={cn(
-                      "text-[10.5px] font-semibold",
+                      "text-[11px] font-semibold",
                       affordable ? "text-emerald-400" : "text-amber-400",
                     )}
                   >
@@ -374,7 +375,7 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
         </button>
         {formOpen ? (
           <form onSubmit={(e) => void handleAddItem(e)} className="mt-2 flex flex-wrap items-end gap-1.5">
-            <label className="flex flex-col gap-0.5 text-[10px] text-muted">
+            <label className="flex flex-col gap-0.5 text-[11px] text-muted">
               {isVi ? "Tên món" : "Title"}
               <input
                 value={title}
@@ -385,7 +386,7 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
                 className="w-40 rounded-lg border border-line bg-surface px-2 py-1 text-[11.5px] text-ink"
               />
             </label>
-            <label className="flex flex-col gap-0.5 text-[10px] text-muted">
+            <label className="flex flex-col gap-0.5 text-[11px] text-muted">
               {isVi ? "Giá (đ)" : "Price (VND)"}
               <input
                 value={price}
@@ -395,7 +396,7 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
                 className="w-24 rounded-lg border border-line bg-surface px-2 py-1 font-mono text-[11.5px] text-ink"
               />
             </label>
-            <label className="flex flex-col gap-0.5 text-[10px] text-muted">
+            <label className="flex flex-col gap-0.5 text-[11px] text-muted">
               {isVi ? "Icon" : "Icon"}
               <input
                 value={emoji}
@@ -403,7 +404,7 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
                 className="w-12 rounded-lg border border-line bg-surface px-2 py-1 text-center text-[13px]"
               />
             </label>
-            <label className="flex flex-col gap-0.5 text-[10px] text-muted">
+            <label className="flex flex-col gap-0.5 text-[11px] text-muted">
               {isVi ? "Nhóm" : "Category"}
               <select
                 value={category}
@@ -412,7 +413,6 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
               >
                 {REWARD_SHOP_CATEGORIES.map((value) => (
                   <option key={value} value={value}>
-                    {REWARD_CATEGORY_LABELS[value].emoji}{" "}
                     {isVi ? REWARD_CATEGORY_LABELS[value].vi : REWARD_CATEGORY_LABELS[value].en}
                   </option>
                 ))}
@@ -445,11 +445,11 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
               <div className="min-w-0">
                 <p className="truncate text-[11.5px] font-semibold text-ink">
                   {claim.emoji} {claim.title}{" "}
-                  <span className="font-mono text-[10.5px] text-amber-400">
-                    −{formatCoins(claim.coinsCharged)} 🪙
+                  <span className="font-mono text-[11px] text-amber-400">
+                    −{formatCoins(claim.coinsCharged)}
                   </span>
                 </p>
-                <p className="text-[10px] text-muted">
+                <p className="text-[11px] text-muted">
                   {formatVnd(claim.priceVnd, isVi)} · {claimStatusLabel(claim.status, isVi)}
                 </p>
               </div>
@@ -458,7 +458,7 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
                   type="button"
                   disabled={busyId === claim.id}
                   onClick={() => void handleBought(claim)}
-                  className="inline-flex items-center gap-1 rounded-full bg-emerald-500/90 px-2.5 py-1 text-[10.5px] font-bold text-emerald-950 transition-all hover:opacity-95 active:scale-95"
+                  className="inline-flex items-center gap-1 rounded-full bg-emerald-500/90 px-2.5 py-1 text-[11px] font-bold text-emerald-950 transition-all hover:opacity-95 active:scale-95"
                 >
                   <Check className="size-3" />
                   {isVi ? "Đã mua rồi" : "Bought"}
@@ -467,7 +467,7 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
                   type="button"
                   disabled={busyId === claim.id}
                   onClick={() => void handleCancel(claim)}
-                  className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[10.5px] font-bold text-ink-soft transition-colors hover:border-rose-400/50 hover:text-rose-400"
+                  className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-2.5 py-1 text-[11px] font-bold text-ink-soft transition-colors hover:border-rose-400/50 hover:text-rose-400"
                 >
                   <Undo2 className="size-3" />
                   {isVi ? "Huỷ & hoàn xu" : "Cancel & refund"}
@@ -480,9 +480,9 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
 
       {/* Stats + history */}
       {snapshot ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line/70 bg-surface-2/40 px-2.5 py-2 text-[10.5px] text-muted">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line/70 bg-surface-2/40 px-2.5 py-2 text-[11px] text-muted">
           <span className="font-semibold text-ink">
-            {isVi ? "Tháng này" : "This month"}: {formatCoins(snapshot.stats.coinsThisMonth)} 🪙 ≈{" "}
+            {isVi ? "Tháng này" : "This month"}: {formatCoins(snapshot.stats.coinsThisMonth)} ≈{" "}
             {formatVnd(snapshot.stats.coinsThisMonth * snapshot.coinsPerVnd, isVi)}
           </span>
           <span>
@@ -494,10 +494,16 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
           {snapshot.recentClaims.length > 0 ? (
             <span className="inline-flex items-center gap-1">
               <History className="size-3" />
-              {snapshot.recentClaims
-                .slice(0, 3)
-                .map((claim) => `${claim.emoji}${claim.status === "bought" ? "✓" : "↺"}`)
-                .join(" ")}
+              {snapshot.recentClaims.slice(0, 3).map((claim) => (
+                <span key={claim.id} className="inline-flex items-center gap-0.5" title={claim.title}>
+                  {claim.emoji}
+                  {claim.status === "bought" ? (
+                    <Check className="size-3 text-success" aria-hidden="true" />
+                  ) : (
+                    <RotateCcw className="size-3 text-amber-400" aria-hidden="true" />
+                  )}
+                </span>
+              ))}
             </span>
           ) : null}
         </div>
