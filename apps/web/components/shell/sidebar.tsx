@@ -284,13 +284,13 @@ export function Sidebar({
         ))}
         <div className="mt-3 border-t border-line pt-2">
           {!collapsed ? (
-            <p className="label-xs px-3 pb-1.5 text-muted">{isVi ? "H? th?ng" : "System"}</p>
+            <p className="label-xs px-3 pb-1.5 text-muted">{isVi ? "Hệ thống" : "System"}</p>
           ) : null}
           <ul className="space-y-0.5">
             <li>
               <Link
                 href="/devices"
-                title={collapsed ? (isVi ? "Thi?t b?" : "Devices") : undefined}
+                title={collapsed ? (isVi ? "Thiết bị" : "Devices") : undefined}
                 aria-current={pathname === "/devices" ? "page" : undefined}
                 className={cn(
                   "group relative flex h-10 items-center rounded-xl text-[13px] transition-colors",
@@ -314,13 +314,13 @@ export function Sidebar({
                   strokeWidth={1.8}
                   aria-hidden="true"
                 />
-                {!collapsed ? (isVi ? "Thi?t b?" : "Devices") : null}
+                {!collapsed ? (isVi ? "Thiết bị" : "Devices") : null}
               </Link>
             </li>
             <li>
               <Link
                 href="/settings"
-                title={collapsed ? (isVi ? "C?i ??t" : "Settings") : undefined}
+                title={collapsed ? (isVi ? "Cài đặt" : "Settings") : undefined}
                 aria-current={pathname === "/settings" ? "page" : undefined}
                 className={cn(
                   "group flex h-10 items-center rounded-xl text-[13px] transition-colors",
@@ -338,7 +338,7 @@ export function Sidebar({
                   strokeWidth={1.8}
                   aria-hidden="true"
                 />
-                {!collapsed ? (isVi ? "C?i ??t" : "Settings") : null}
+                {!collapsed ? (isVi ? "Cài đặt" : "Settings") : null}
               </Link>
             </li>
           </ul>

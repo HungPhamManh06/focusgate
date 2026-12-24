@@ -131,13 +131,13 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
       >
         <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
           <h2 id={titleId} className="font-display text-[22px] leading-none text-ink">
-            {isVi ? "Th?m" : "More"}
+            {isVi ? "Thêm" : "More"}
           </h2>
           <button
             ref={closeButtonRef}
             type="button"
             onClick={() => setMoreOpen(false)}
-            aria-label={isVi ? "??ng menu" : "Close menu"}
+            aria-label={isVi ? "Đóng menu" : "Close menu"}
             className="flex size-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink"
           >
             <X className="size-5" aria-hidden="true" />
@@ -190,9 +190,9 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
             })}
           </ul>
 
-          <section className="mt-4 border-t border-line pt-3" aria-label={isVi ? "Giao di?n" : "Theme"}>
+          <section className="mt-4 border-t border-line pt-3" aria-label={isVi ? "Giao diện" : "Theme"}>
             <p className="label-xs px-1 pb-2 text-muted">
-              {isVi ? "Giao di?n" : "Theme"}
+              {isVi ? "Giao diện" : "Theme"}
             </p>
             <div className="grid grid-cols-2 gap-1.5">
               {THEME_PRESETS.map((preset) => {
