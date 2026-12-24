@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/newsreader";
 import { FrostgateBackdrop } from "@/components/shell/frostgate-backdrop";
@@ -6,6 +6,18 @@ import { MatchaVideoBackdrop } from "@/components/shell/matcha-video-backdrop";
 import { MossTerrariumBackdrop } from "@/components/shell/moss-terrarium-backdrop";
 import { VisionGateBackdrop } from "@/components/shell/vision-gate-backdrop";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  // Let the shell reach under notches and home indicators; mobile nav uses env(safe-area-inset-bottom).
+  viewportFit: "cover",
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f4efee" },
+    { media: "(prefers-color-scheme: dark)", color: "#060a07" },
+  ],
+};
 
 export const metadata: Metadata = {
   title: {

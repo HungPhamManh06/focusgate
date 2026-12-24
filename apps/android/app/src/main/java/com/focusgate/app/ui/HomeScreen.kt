@@ -85,6 +85,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -1305,7 +1310,7 @@ fun HomeScreen(
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_focusgate_mark),
-                                contentDescription = "FocusGate logo",
+                                contentDescription = null,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
@@ -5256,7 +5261,11 @@ fun HomeScreen(
                                 .clip(RoundedCornerShape(28.dp))
                                 .background(bubbleFill)
                                 .border(0.8.dp, bubbleBorder, RoundedCornerShape(28.dp))
-                                .clickable {
+                                .semantics {
+                                    this.selected = selected
+                                    stateDescription = if (selected) tr("Selected", "Đang chọn") else tr("Not selected", "Chưa chọn")
+                                }
+                                .clickable(role = Role.Tab) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     if (itemTab == HomeBottomTab.TODAY && bottomTab != HomeBottomTab.TODAY) {
                                         bottomTab = HomeBottomTab.TODAY
@@ -5321,7 +5330,10 @@ fun HomeScreen(
                         .clip(CircleShape)
                         .background(glassFill)
                         .border(1.dp, glassBorder, CircleShape)
-                        .clickable {
+                        .semantics {
+                            contentDescription = tr("Add task", "Thêm việc")
+                        }
+                        .clickable(role = Role.Button) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             showAddTaskDialog = true
                         },

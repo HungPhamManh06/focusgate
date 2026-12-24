@@ -488,7 +488,7 @@ export function Sidebar({
                 </button>
               </form>
             ) : null}
-            <ThemeToggle />
+            <ThemeToggle language={language} />
           </div>
         </div>
       </div>

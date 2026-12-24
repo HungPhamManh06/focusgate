@@ -130,14 +130,14 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 href="/discover"
                 title={isVi ? "Khám phá" : "Discover"}
                 aria-label={isVi ? "Khám phá" : "Discover"}
-                className="flex size-8 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-colors hover:border-accent/35 hover:text-ink"
+                className="flex size-10 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-colors hover:border-accent/35 hover:text-ink"
               >
-                <Compass className="size-4" />
+                <Compass className="size-4" aria-hidden="true" />
               </Link>
               <MobileCommandTrigger isVi={isVi} />
               <Link
                 href="/wallet"
-                className="whitespace-nowrap rounded-full border border-line bg-surface px-2.5 py-1.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:border-accent/35 hover:text-ink"
+                className="inline-flex min-h-10 items-center whitespace-nowrap rounded-full border border-line bg-surface px-3 text-[11.5px] font-medium text-ink-soft transition-colors hover:border-accent/35 hover:text-ink"
               >
                 {walletSummaryResult.minutes !== null
                   ? formatMinutes(walletSummaryResult.minutes)
@@ -157,7 +157,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   size="sm"
                 />
               </Link>
-              <ThemeToggle />
+              <ThemeToggle language={language} className="size-10 lg:size-9" />
             </div>
           </header>
 

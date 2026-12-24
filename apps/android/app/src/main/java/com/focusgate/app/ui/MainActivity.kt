@@ -1,23 +1,33 @@
 package com.focusgate.app.ui
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.focusgate.app.ui.theme.FocusGateTheme
 import com.focusgate.app.util.AgentPreferences
 
@@ -60,6 +70,7 @@ class MainActivity : ComponentActivity() {
                 if (autoNightEnabled && (hour >= 22 || hour < 6)) "obsidian" else themePreset
             }
             FocusGateTheme(preset = effectivePreset) {
+                SystemBarsAppearance()
                 Box(modifier = Modifier.fillMaxSize()) {
                     if (effectivePreset == "smarthome") {
                         VisionParticleBackdrop(modifier = Modifier.fillMaxSize())
@@ -143,6 +154,40 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_START_QUICK_FOCUS = "start_quick_focus"
         const val EXTRA_OPEN_SCRATCHPAD = "open_scratchpad"
     }
+}
+
+/**
+ * Match status/navigation bar icon contrast to the active FocusGate preset.
+ * Light presets keep dark icons; dark presets (espresso, obsidian, nordic,
+ * wellness, velvet, smarthome) switch to light icons instead of dark-on-dark.
+ */
+@Composable
+private fun SystemBarsAppearance() {
+    val view = LocalView.current
+    if (view.isInEditMode) return
+    val background = MaterialTheme.colorScheme.background
+    val isDark = background.luminance() < 0.5f
+    val barColor = if (background.alpha < 0.99f) Color(0xFF060A07) else background
+    SideEffect {
+        val window = view.context.findActivity()?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !isDark
+            isAppearanceLightNavigationBars = !isDark
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            @Suppress("DEPRECATION")
+            run {
+                window.statusBarColor = barColor.toArgb()
+                window.navigationBarColor = barColor.toArgb()
+            }
+        }
+    }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 @Composable

@@ -386,6 +386,19 @@
   :focus-visible {
     outline: 2px solid var(--accent);
   }
+
+  /* WCAG 2.2 2.4.11: keyboard focus must not hide under sticky header or mobile dock. */
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  summary,
+  [tabindex]:not([tabindex="-1"]),
+  :target {
+    scroll-margin-top: 5rem;
+    scroll-margin-bottom: 6.5rem;
+  }
 }
 
 @utility label-xs {
@@ -1249,5 +1262,17 @@ html {
   .fg-jar-shake,
   .fg-note-pop {
     animation: none !important;
+  }
+}
+
+/* Global reduced-motion floor for any effect not covered by a named rule above. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

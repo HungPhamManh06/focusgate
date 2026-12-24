@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect } from "react";
 
 export type AppLocale = "en" | "vi";
 
@@ -13,6 +13,13 @@ export function LanguageProvider({
   language: AppLocale;
   children: React.ReactNode;
 }) {
+  // Keep <html lang> in sync with the chosen UI language for screen readers.
+  useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = language;
+    }
+  }, [language]);
+
   return <LanguageContext.Provider value={language}>{children}</LanguageContext.Provider>;
 }
 

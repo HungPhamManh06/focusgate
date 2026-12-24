@@ -1,7 +1,7 @@
 "use client";
 
 import { Check, Palette } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 
 type PresetId =
@@ -57,10 +57,19 @@ function applyPreset(preset: PresetId) {
   }
 }
 
-export function ThemeToggle({ className }: { className?: string }) {
+export function ThemeToggle({
+  className,
+  language = "en",
+}: {
+  className?: string;
+  language?: "en" | "vi";
+}) {
+  const isVi = language === "vi";
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState<PresetId>("espresso");
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     setActive(readCurrentPreset());
@@ -77,34 +86,69 @@ export function ThemeToggle({ className }: { className?: string }) {
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
+    const frame = window.requestAnimationFrame(() => {
+      const activeIndex = Math.max(
+        0,
+        THEME_PRESETS.findIndex((preset) => preset.id === readCurrentPreset()),
+      );
+      itemRefs.current[activeIndex]?.focus();
+    });
     document.addEventListener("mousedown", onPointerDown);
     window.addEventListener("keydown", onKeyDown);
     return () => {
+      window.cancelAnimationFrame(frame);
       document.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
+
+  const moveFocus = (nextIndex: number) => {
+    const count = THEME_PRESETS.length;
+    const index = ((nextIndex % count) + count) % count;
+    itemRefs.current[index]?.focus();
+  };
+
+  const onMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const currentIndex = itemRefs.current.findIndex((item) => item === document.activeElement);
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      moveFocus(currentIndex + 1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      moveFocus(currentIndex - 1);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      moveFocus(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      moveFocus(THEME_PRESETS.length - 1);
+    }
+  };
 
   const activeSpec = THEME_PRESETS.find((p) => p.id === active) ?? THEME_PRESETS[1]!;
 
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="menu"
-        aria-label="Switch FocusGate theme"
-        title={`Theme: ${activeSpec.label}`}
+        aria-label={isVi ? "Đổi giao diện FocusGate" : "Switch FocusGate theme"}
+        title={`${isVi ? "Giao diện" : "Theme"}: ${activeSpec.label}`}
         className={cn(
           "relative flex size-9 items-center justify-center rounded-full border border-line bg-surface text-ink-soft transition-all hover:border-accent/45 hover:text-ink active:scale-95",
           open && "border-accent/60 bg-accent-soft text-accent",
           className,
         )}
       >
-        <Palette className="size-4" />
+        <Palette className="size-4" aria-hidden="true" />
         <span
           aria-hidden="true"
           className="absolute bottom-1 right-1 size-2 rounded-full ring-1 ring-surface"
@@ -115,17 +159,22 @@ export function ThemeToggle({ className }: { className?: string }) {
       {open ? (
         <div
           role="menu"
+          aria-label={isVi ? "Chọn giao diện" : "Choose a theme"}
+          onKeyDown={onMenuKeyDown}
           className="fg-animate-in absolute right-0 top-11 z-50 w-56 overflow-hidden rounded-2xl border border-line/90 bg-surface/96 p-1.5 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl"
         >
           <p className="px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">
-            FocusGate Themes (8)
+            {isVi ? "Giao diện FocusGate (8)" : "FocusGate Themes (8)"}
           </p>
           <div className="space-y-0.5">
-            {THEME_PRESETS.map((preset) => {
+            {THEME_PRESETS.map((preset, index) => {
               const selected = active === preset.id;
               return (
                 <button
                   key={preset.id}
+                  ref={(element) => {
+                    itemRefs.current[index] = element;
+                  }}
                   type="button"
                   role="menuitemradio"
                   aria-checked={selected}
@@ -135,7 +184,7 @@ export function ThemeToggle({ className }: { className?: string }) {
                     setOpen(false);
                   }}
                   className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[12px] transition-colors",
+                    "flex min-h-10 w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-[12px] transition-colors",
                     selected
                       ? "bg-accent-soft font-semibold text-ink"
                       : "text-ink-soft hover:bg-surface-2 hover:text-ink",

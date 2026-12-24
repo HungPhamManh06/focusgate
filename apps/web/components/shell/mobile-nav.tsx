@@ -33,7 +33,8 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
       const active = list.querySelector<HTMLElement>('[aria-current="page"]');
       if (active) {
         const target = active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
-        list.scrollTo({ left: Math.max(0, target), behavior: "smooth" });
+        const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+        list.scrollTo({ left: Math.max(0, target), behavior: reduceMotion ? "auto" : "smooth" });
       }
       updateEdges();
     };
@@ -60,7 +61,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
 
   return (
     <nav
-      aria-label="Primary"
+      aria-label={isVi ? "Điều hướng chính" : "Primary"}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[calc(env(safe-area-inset-bottom)+10px)] lg:hidden"
     >
       <div className="pointer-events-auto relative mx-auto max-w-md overflow-hidden rounded-[32px] border border-line/90 bg-surface/82 shadow-[0_12px_36px_rgba(0,0,0,0.32)] ring-1 ring-inset ring-white/15 backdrop-blur-2xl">
@@ -78,7 +79,8 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                   aria-current={active ? "page" : undefined}
                   aria-label={isVi ? item.labelVi : item.label}
                   className={cn(
-                    "relative flex min-h-[52px] flex-col items-center justify-center gap-0.5 rounded-[24px] px-1 py-1.5 text-[10px] font-medium whitespace-nowrap transition-all active:scale-95",
+                    "relative flex min-h-[52px] min-w-[44px] flex-col items-center justify-center gap-0.5 rounded-[24px] px-1 py-1.5 text-[10px] font-medium whitespace-nowrap transition-all active:scale-95",
+                    "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                     active
                       ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/35"
                       : "text-muted hover:text-ink",
