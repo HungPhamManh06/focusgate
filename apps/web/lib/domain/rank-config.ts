@@ -37,8 +37,8 @@ export const RANK_TIERS: readonly RankTierConfig[] = [
   { tier: "emerald", label: "Emerald", minXp: 1600, maxXp: 2099 },
   { tier: "diamond", label: "Diamond", minXp: 2100, maxXp: 2649 },
   { tier: "master", label: "Master", minXp: 2650, maxXp: 3199 },
-  { tier: "grandmaster", label: "Grandmaster", minXp: 3200, maxXp: 3499 },
-  { tier: "challenger", label: "Challenger", minXp: 3500, maxXp: null },
+  { tier: "grandmaster", label: "Grandmaster", minXp: 3200, maxXp: 5999 },
+  { tier: "challenger", label: "Challenger", minXp: 6000, maxXp: null },
 ];
 
 /** The configured entry for a tier (also the single source of tier labels). */
@@ -73,6 +73,7 @@ export const RANK_XP_SOURCES: readonly RankXpSource[] = [
   "season",
   "boss",
   "adjustment",
+  "mood_recovery",
 ];
 
 /** Default competitive season length. */
@@ -111,12 +112,11 @@ export const RANK_QUEST_BASE_XP: Record<RankQuestDifficulty, number> = {
 };
 
 /**
- * Shared daily positive-XP cap, mirroring `c_daily_cap` in `fn_rank_award_xp`.
- * Quest and boss rewards consume this same allowance, so a configured reward can
- * be paid partially (or not at all) on a busy day. Display only: the database
- * remains authoritative.
+ * Daily positive-XP limit. `0` means unlimited, mirroring `fn_rank_award_xp`.
+ * Every source (task, focus, quest, boss, achievement, mood recovery) pays its
+ * full configured reward; the database remains authoritative.
  */
-export const RANK_DAILY_XP_CAP = 120;
+export const RANK_DAILY_XP_CAP = 0;
 
 /**
  * Achievement vocabulary (Phase 6). The catalog itself lives in migration 0026;

@@ -577,7 +577,7 @@ test("journey: a replayed session adds no XP, progress or achievement", async ()
   );
 });
 
-test("journey: invalid, cancelled and unlinked sessions never count", async () => {
+test("journey: invalid and cancelled sessions never count; unlinked sessions earn personal XP only", async () => {
   const before = await ledgerRows(U_FOCUS);
   const beforeChallenges = await readChallenges(U_FOCUS);
 
@@ -602,10 +602,22 @@ test("journey: invalid, cancelled and unlinked sessions never count", async () =
     cancelInstead: true,
   });
 
-  // Valid and long, but not linked to a task: no domain, no XP, no damage.
-  await runSession(U_FOCUS, { plannedMinutes: 50, elapsedMinutes: 50, taskId: null });
+  // Valid and long, but not linked to a task: personal-domain focus XP, no
+  // task-linked quest or boss progress.
+  const unlinked = await runSession(U_FOCUS, {
+    plannedMinutes: 50,
+    elapsedMinutes: 50,
+    taskId: null,
+  });
 
-  assert.equal((await ledgerRows(U_FOCUS)).length, before.length);
+  const afterRows = await ledgerRows(U_FOCUS);
+  assert.equal(afterRows.length, before.length + 1);
+  const unlinkedRow = afterRows.find(
+    (row) => row.source === "focus_session" && row.source_id === unlinked.sessionId,
+  );
+  assert.ok(unlinkedRow, "unlinked session writes one focus XP row");
+  assert.equal(unlinkedRow!.domain, "personal");
+  assert.equal(unlinkedRow!.xp, 10);
   const after = await readChallenges(U_FOCUS);
   assert.equal(after.boss!.progress, beforeChallenges.boss!.progress);
 });
@@ -660,10 +672,11 @@ test("journey: 1,000 credited minutes unlock Deep Focus, its title, and defeat t
   const titleUnlock = byKey.get("deep-focus")!.unlock;
   assert.equal(titleUnlock?.type, "title", "Deep Focus grants a title");
 
-  // With unlimited daily XP (migration 0032), every verified session, boss defeat,
+  // Daily XP is unlimited (migration 0049): every verified session, boss defeat,
   // and achievement pays its full XP in the same day.
   const today = await positiveToday(U_FOCUS);
-  assert.ok(today.total > RANK_DAILY_XP_CAP, `expected > ${RANK_DAILY_XP_CAP}, got ${today.total}`);
+  assert.ok(today.total > 0, `expected a positive daily total, got ${today.total}`);
+  assert.equal(RANK_DAILY_XP_CAP, 0, "0 means unlimited daily XP");
 
   const equipped = await asUser(U_FOCUS, (tx) =>
     equipRankUnlockLocal(tx, titleUnlock!.id, "title"),
@@ -719,7 +732,7 @@ test("journey: a weekly quest completes through the same engine and pays full XP
   const after = await readChallenges(U_QUEST_WEEKLY);
   const completed = after.weekly.find((entry) => entry.id === quest.id)!;
   assert.equal(completed.status, "completed", "the quest completes");
-  assert.equal(completed.xpGranted, completed.xpReward, "pays full quest reward with no daily cap");
+  assert.equal(completed.xpGranted, completed.xpReward, "pays full quest reward with unlimited daily XP");
 
   const rows = (await ledgerRows(U_QUEST_WEEKLY, "quest")).filter(
     (row) => row.source_id === quest.id,
@@ -1182,7 +1195,7 @@ test("feedback: completing more tasks past 120 XP still writes task_completion r
   assert.equal(
     rows.some((row) => row.source_id === planTaskId && row.xp === 15),
     true,
-    "the 9th task paid its full 15 XP with no daily cap",
+    "the 9th task paid its full 15 XP with unlimited daily XP",
   );
   assert.equal((await positiveToday(U_FEEDBACK_CAP)).total, filled.total + 15);
 });

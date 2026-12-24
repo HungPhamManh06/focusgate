@@ -1,8 +1,9 @@
 /**
  * Display mirror of the focus XP rule in migration `0022`
- * (`fn_rank_award_focus_session`): one 5 XP block per started 25 credited
- * minutes, since `credited_minutes` is an integer and SQL integer division
- * truncates.
+ * (`fn_rank_award_focus_completion`, extended by `0049`): one 5 XP block per
+ * started 25 credited minutes, since `credited_minutes` is an integer and SQL
+ * integer division truncates. Every valid session earns XP: a linked session
+ * uses its task's domain, an unlinked one credits `personal`.
  *
  * The database still owns the award: this helper only lets the focus screen say
  * what a verified session is worth, and why a short one is worth nothing.

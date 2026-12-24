@@ -150,3 +150,77 @@ test("a real verified session pays exactly the previewed amount", async () => {
   assert.equal(ledger.rows[0]!.xp, rankFocusXp(plannedMinutes));
   assert.equal(ledger.rows[0]!.xp, 10);
 });
+
+test("an unlinked verified session pays personal-domain XP", async () => {
+  const sessionId = await asWriter(async () => {
+    const device = await db.query<{ id: string }>(
+      `insert into public.devices (user_id, name, platform)
+       values ($1, 'focus-xp-unlinked-device', 'windows')
+       on conflict (user_id, name) do update set platform = 'windows'
+       returning id`,
+      [U_SESSION],
+    );
+    const session = await db.query<{ id: string }>(
+      `insert into public.focus_sessions
+         (user_id, task_id, device_id, client_id, mode, planned_minutes,
+          actual_minutes, status, started_at)
+       values ($1, null, $2, 'focus-xp-unlinked', 'custom', 30, 30, 'running',
+               now() - interval '40 minutes')
+       returning id`,
+      [U_SESSION, device.rows[0]!.id],
+    );
+    return session.rows[0]!.id;
+  });
+
+  await asWriter(() =>
+    db.query(
+      `update public.focus_sessions
+          set status = 'completed',
+              ended_at = started_at + interval '30 minutes'
+        where id = $1`,
+      [sessionId],
+    ),
+  );
+
+  const ledger = await db.query<{ xp: number; domain: string }>(
+    `select xp, domain from public.rank_xp_ledger
+      where user_id = $1 and source = 'focus_session' and source_id = $2`,
+    [U_SESSION, sessionId],
+  );
+  assert.equal(ledger.rows.length, 1);
+  assert.equal(ledger.rows[0]!.domain, "personal");
+  assert.equal(ledger.rows[0]!.xp, rankFocusXp(30));
+});
+
+test("mood recovery XP is server-priced and paid once per challenge per day", async () => {
+  const claim = async () => {
+    await db.exec("begin");
+    try {
+      await db.query("select set_config('request.jwt.claim.sub', $1, true)", [U_SESSION]);
+      await db.exec("set local role authenticated");
+      const res = await db.query<{ res: Record<string, unknown> }>(
+        "select public.rpc_claim_mood_recovery_xp('desk-reset') as res",
+      );
+      await db.exec("commit");
+      return res.rows[0]!.res;
+    } catch (error) {
+      await db.exec("rollback").catch(() => undefined);
+      throw error;
+    }
+  };
+
+  const first = await claim();
+  assert.equal(first.xp, 10);
+  assert.equal(first.duplicate, false);
+
+  const second = await claim();
+  assert.equal(second.duplicate, true);
+  assert.equal(second.xp, 0);
+
+  const ledger = await db.query<{ n: number }>(
+    `select count(*)::int as n from public.rank_xp_ledger
+      where user_id = $1 and source = 'mood_recovery'`,
+    [U_SESSION],
+  );
+  assert.equal(ledger.rows[0]!.n, 1);
+});

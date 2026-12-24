@@ -32,6 +32,7 @@ const SOURCE_LABELS: Record<RankXpSource, { en: string; vi: string }> = {
   season: { en: "Season bonus", vi: "Thưởng mùa" },
   boss: { en: "Boss defeated", vi: "Hạ gục trùm" },
   adjustment: { en: "Rank adjustment", vi: "Điều chỉnh rank" },
+  mood_recovery: { en: "Mood recovery", vi: "Hồi phục tâm trạng" },
 };
 
 const TIER_LABELS_VI: Record<RankTier, string> = {

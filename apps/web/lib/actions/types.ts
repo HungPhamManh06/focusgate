@@ -10,6 +10,14 @@ export interface ActionState {
    * it to today's plan instead of silently accepting a zero.
    */
   code?: "rank_outside_plan";
+  /** Actual LIFE RANK XP outcome of a Mood Recovery challenge completion. */
+  rankXpAward?: {
+    xp: number;
+    requestedXp: number;
+    capped: boolean;
+    duplicate: boolean;
+    dailyCap: number;
+  };
 }
 
 export const EMPTY_ACTION_STATE: ActionState = {};

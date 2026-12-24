@@ -674,7 +674,7 @@ test("completion: a quest completes exactly once and writes one ledger row", asy
 // XP reward and daily cap
 // ---------------------------------------------------------------------------
 
-test("rewards: unlimited daily XP pays the full quest reward past 120 XP", async () => {
+test("rewards: unlimited daily XP pays the full quest reward", async () => {
   const seasonId = await ensureSeasonId(USER_PARTIAL_CAP);
   await seedAdjustmentXp(USER_PARTIAL_CAP, seasonId, 110);
   const questId = await seedQuest(USER_PARTIAL_CAP, seasonId, {

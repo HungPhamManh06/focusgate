@@ -292,7 +292,7 @@ test("local: the five domains aggregate the current season with consistent share
 
 test("local: a Challenger overview has no next tier and keeps empty domains at zero", async () => {
   const seasonId = await ensureSeason(USER_GRANDMASTER);
-  await seedRankXp(USER_GRANDMASTER, seasonId, [{ domain: "knowledge", xp: 3500 }]);
+  await seedRankXp(USER_GRANDMASTER, seasonId, [{ domain: "knowledge", xp: 6000 }]);
 
   const overview = await readOverview(USER_GRANDMASTER);
 

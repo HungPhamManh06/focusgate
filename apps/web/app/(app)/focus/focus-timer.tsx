@@ -85,20 +85,20 @@ function buildRankFocusHint(
   if (submission.status !== "verified" || !submission.verification.isValid) {
     return null;
   }
-  if (!linkedTask) {
-    return isVi
-      ? "Phiên không gắn nhiệm vụ nên không cộng XP Rank."
-      : "No task linked, so this session earns no LIFE RANK XP.";
-  }
   const xp = rankFocusXp(submission.verification.creditedMinutes);
   if (xp <= 0) {
     return isVi
       ? "Phiên chưa đạt mốc 25 phút tập trung hợp lệ nên chưa có XP Rank."
       : "Below the first 25 credited minutes, so this session earns no LIFE RANK XP.";
   }
+  if (!linkedTask) {
+    return isVi
+      ? `XP Rank của phiên: +${xp} XP → Cá nhân (không giới hạn XP/ngày).`
+      : `LIFE RANK value: +${xp} XP → Personal (unlimited daily XP).`;
+  }
   return isVi
-    ? `XP Rank của phiên: +${xp} XP (hạn mức ${RANK_DAILY_XP_CAP} XP/ngày có thể cắt bớt).`
-    : `LIFE RANK value: +${xp} XP (the ${RANK_DAILY_XP_CAP} XP/day cap may reduce it).`;
+    ? `XP Rank của phiên: +${xp} XP (không giới hạn XP/ngày).`
+    : `LIFE RANK value: +${xp} XP (unlimited daily XP).`;
 }
 
 export function FocusTimer({

@@ -49,7 +49,8 @@ export type RankXpSource =
   | "achievement"
   | "season"
   | "boss"
-  | "adjustment";
+  | "adjustment"
+  | "mood_recovery";
 
 /** A 30-day competitive window. `endsAt` is exclusive. */
 export interface RankSeason {

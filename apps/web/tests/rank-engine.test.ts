@@ -83,7 +83,7 @@ describe("getRankFromXp", () => {
   });
 
   it("stays Challenger above the top threshold", () => {
-    assert.equal(getRankFromXp(3500), "challenger");
+    assert.equal(getRankFromXp(6000), "challenger");
     assert.equal(getRankFromXp(10_000), "challenger");
     assert.equal(getRankFromXp(Number.MAX_SAFE_INTEGER), "challenger");
   });
@@ -146,7 +146,7 @@ describe("getRankProgress", () => {
   });
 
   it("caps progress at 100% and exposes no next tier at Challenger", () => {
-    const max = getRankProgress(3500);
+    const max = getRankProgress(6000);
     assert.equal(max.tier, "challenger");
     assert.equal(max.tierIndex, 9);
     assert.equal(max.nextTier, null);
@@ -171,12 +171,13 @@ describe("getNextRankXp", () => {
     assert.equal(getNextRankXp(1600), 2100);
     assert.equal(getNextRankXp(2100), 2650);
     assert.equal(getNextRankXp(3199), 3200);
-    assert.equal(getNextRankXp(3200), 3500);
+    assert.equal(getNextRankXp(3200), 6000);
   });
 
   it("returns null at Challenger", () => {
-    assert.equal(getNextRankXp(3500), null);
-    assert.equal(getNextRankXp(5000), null);
+    assert.equal(getNextRankXp(6000), null);
+    assert.equal(getNextRankXp(7000), null);
+    assert.equal(getNextRankXp(5000), 6000);
     assert.equal(getNextRankXp(-100), 200);
   });
 });
@@ -201,9 +202,9 @@ describe("rank economy (TFT 10-tier ladder)", () => {
       [2650, "master"],
       [3199, "master"],
       [3200, "grandmaster"],
-      [3499, "grandmaster"],
-      [3500, "challenger"],
-      [3600, "challenger"],
+      [5999, "grandmaster"],
+      [6000, "challenger"],
+      [6600, "challenger"],
     ];
 
     for (const [xp, tier] of table) {
@@ -212,23 +213,22 @@ describe("rank economy (TFT 10-tier ladder)", () => {
   });
 
   it("keeps Challenger open-ended", () => {
-    assert.equal(getRankFromXp(3_500), "challenger");
+    assert.equal(getRankFromXp(6_000), "challenger");
     assert.equal(getRankFromXp(50_000), "challenger");
     assert.equal(getRankProgress(50_000).nextTier, null);
     assert.equal(getRankProgress(50_000).xpToNextTier, null);
     assert.equal(getRankProgress(50_000).percentToNextTier, 100);
   });
 
-  it("proves a perfect season (120 XP × 30 days) reaches Challenger", () => {
-    const maxSeasonXp = RANK_DAILY_XP_CAP * DEFAULT_RANK_SEASON_DAYS;
-    assert.equal(maxSeasonXp, 3_600);
-    assert.equal(getRankFromXp(maxSeasonXp), "challenger");
-
+  it("keeps daily XP unlimited and puts Challenger at 6000 season XP", () => {
+    assert.equal(RANK_DAILY_XP_CAP, 0, "0 means no daily cap");
     const challenger = RANK_TIERS[RANK_TIERS.length - 1]!;
     assert.equal(challenger.tier, "challenger");
+    assert.equal(challenger.minXp, 6_000);
+    assert.equal(getRankFromXp(6_000), "challenger");
     assert.ok(
-      challenger.minXp < maxSeasonXp,
-      `Challenger must be reachable (${challenger.minXp} < ${maxSeasonXp})`,
+      6_000 <= 200 * DEFAULT_RANK_SEASON_DAYS,
+      "6000 XP fits in a 30-day season even at 200 XP/day",
     );
   });
 
@@ -302,7 +302,7 @@ describe("LoL-style rank divisions (IV -> I)", () => {
     assert.equal(master.nextTier, "grandmaster");
     assert.equal(master.nextDivision, null);
 
-    const challenger = getRankDivisionProgress(3500);
+    const challenger = getRankDivisionProgress(6000);
     assert.equal(challenger.tier, "challenger");
     assert.equal(challenger.division, null);
     assert.equal(challenger.isMaxRank, true);
@@ -377,7 +377,7 @@ describe("calculateDomainStats", () => {
 
   it("derives each domain's own tier from its XP", () => {
     const stats = calculateDomainStats([
-      xpEvent("knowledge", 4300),
+      xpEvent("knowledge", 6000),
       xpEvent("english", 300),
       xpEvent("career", 700),
       xpEvent("health", 1200),

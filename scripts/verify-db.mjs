@@ -74,6 +74,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000046_guard_integrity.sql",
   "supabase/migrations/20260101000047_time_capsules.sql",
   "supabase/migrations/20260101000048_victory_jar.sql",
+  "supabase/migrations/20260101000049_rank_challenger_6000_focus_mood_xp.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -2165,10 +2166,15 @@ await asUser(USER_RANK, async () => {
   await db.query("select public.rpc_complete_focus_session($1)", [unlinkedSessionId]);
 });
 const afterUnlinked = await rankLedger(USER_RANK);
+const unlinkedFocusRow = afterUnlinked.find(
+  (row) => row.source === "focus_session" && row.source_id === unlinkedSessionId,
+);
 check(
-  "rank: a valid focus session without a linked task awards no XP",
-  afterUnlinked.filter((row) => row.source === "focus_session").length === 1,
-  `focusRows=${afterUnlinked.filter((row) => row.source === "focus_session").length}`,
+  "rank: a valid focus session without a linked task awards XP in the personal domain",
+  afterUnlinked.filter((row) => row.source === "focus_session").length === 2 &&
+    unlinkedFocusRow?.domain === "personal" &&
+    unlinkedFocusRow?.xp > 0,
+  JSON.stringify(unlinkedFocusRow ?? {}),
 );
 
 // --- Season XP vs lifetime XP --------------------------------------------

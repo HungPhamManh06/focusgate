@@ -30,7 +30,7 @@ export function RankTierRoadmap({
   const defaultFocusTier: RankTier = rank.nextTier ?? rank.tier;
   const [selectedTier, setSelectedTier] = useState<RankTier>(defaultFocusTier);
   const locale = isVi ? "vi-VN" : "en-US";
-  const safeCap = dailyCap > 0 ? dailyCap : 120;
+  const safeCap = dailyCap > 0 ? dailyCap : 200;
 
   const selectedConfig =
     RANK_TIERS.find((item) => item.tier === selectedTier) ?? RANK_TIERS[currentIndex] ?? RANK_TIERS[0]!;

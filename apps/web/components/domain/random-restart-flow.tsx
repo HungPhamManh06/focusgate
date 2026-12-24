@@ -45,6 +45,7 @@ import {
 } from "@/lib/domain/random-restart-storage";
 import { trackMoodRecoveryEvent } from "@/lib/domain/mood-recovery-analytics";
 import type { MoodRecoverySource } from "@/lib/domain/mood-recovery-events";
+import { claimMoodRecoveryXpAction } from "@/lib/actions/rank";
 import { cn } from "@/lib/utils";
 
 export type MoodRecoveryManualTab =
@@ -167,6 +168,15 @@ export function RandomRestartFlow({
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [selectedTaskId, setSelectedTaskId] = useState<string>("");
   const [autoSpinDone, setAutoSpinDone] = useState(false);
+  const [xpAward, setXpAward] = useState<{
+    pending: boolean;
+    xp: number;
+    requestedXp: number;
+    capped: boolean;
+    duplicate: boolean;
+    dailyCap: number;
+    failed?: boolean;
+  } | null>(null);
   const spinTimerRef = useRef<number | null>(null);
   const spinTickRef = useRef<number | null>(null);
   const flowStartedAtRef = useRef<number | null>(null);
@@ -347,6 +357,42 @@ export function RandomRestartFlow({
     const next = completeRandomRestartChallenge(session, todayIso);
     commitSession(next);
     trackChallenge("random_challenge_completed", challenge);
+    const challengeId = challenge.id;
+    setXpAward({
+      pending: true,
+      xp: 0,
+      requestedXp: challenge.rewardXp,
+      capped: false,
+      duplicate: false,
+      dailyCap: 0,
+    });
+    void claimMoodRecoveryXpAction(challengeId, isVi ? "vi" : "en")
+      .then((res) => {
+        if (res.rankXpAward) {
+          setXpAward({ pending: false, ...res.rankXpAward });
+        } else {
+          setXpAward({
+            pending: false,
+            xp: 0,
+            requestedXp: challenge.rewardXp,
+            capped: false,
+            duplicate: false,
+            dailyCap: 0,
+            failed: true,
+          });
+        }
+      })
+      .catch(() => {
+        setXpAward({
+          pending: false,
+          xp: 0,
+          requestedXp: challenge.rewardXp,
+          capped: false,
+          duplicate: false,
+          dailyCap: 0,
+          failed: true,
+        });
+      });
   }
 
   function handleSkip() {
@@ -372,6 +418,7 @@ export function RandomRestartFlow({
     setError(null);
     setEmpty(false);
     clearRandomRestartSession();
+    setXpAward(null);
     const fresh = createEmptyRandomRestartSession(todayIso);
     commitSession(fresh);
   }
@@ -660,7 +707,7 @@ export function RandomRestartFlow({
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/15 px-2.5 py-1 text-[11px] font-semibold text-violet-200">
               <Sparkles className="size-3" />
-              {isVi ? `+${xpPreview.xp} XP (xem trước)` : `+${xpPreview.xp} XP preview`}
+              {isVi ? `+${xpPreview.xp} XP khi hoàn thành` : `+${xpPreview.xp} XP on completion`}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10.5px] font-medium text-white/60">
               {challenge.difficulty === "light"
@@ -962,16 +1009,36 @@ export function RandomRestartFlow({
         <div className="mt-3 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-violet-400/25 bg-violet-500/10 px-3 py-1.5">
           <Sparkles className="size-3.5 text-violet-200" />
           <span className="text-[11.5px] font-bold text-violet-100">
-            {isVi ? `+${xpPreview.xp} XP xem trước` : `+${xpPreview.xp} XP preview`}
+            {!xpAward || xpAward.pending
+              ? isVi
+                ? "Đang cộng XP Rank..."
+                : "Granting LIFE RANK XP..."
+              : xpAward.failed
+                ? isVi
+                  ? `+${xpAward.requestedXp} XP chưa được cộng lúc này`
+                  : `+${xpAward.requestedXp} XP not added right now`
+                : xpAward.duplicate
+                  ? isVi
+                    ? `Thử thách này đã được tính XP hôm nay`
+                    : "This challenge already earned XP today"
+                  : xpAward.xp > 0
+                    ? isVi
+                      ? `+${xpAward.xp} XP Rank${xpAward.capped ? ` / ${xpAward.requestedXp} XP` : ""}`
+                      : `+${xpAward.xp} LIFE RANK XP${xpAward.capped ? ` / ${xpAward.requestedXp} XP` : ""}`
+                    : isVi
+                      ? "0 XP Rank"
+                      : "0 LIFE RANK XP"}
           </span>
-          <span className="text-[10.5px] text-white/50">
-            {isVi ? "· chưa cộng XP" : "· not added yet"}
-          </span>
+          {xpAward && !xpAward.pending && xpAward.xp > 0 ? (
+            <span className="text-[10.5px] text-white/50">
+              {isVi ? "· đã cộng vào Cá nhân" : "· added to Personal"}
+            </span>
+          ) : null}
         </div>
         <p className="mt-1 text-[10.5px] leading-relaxed text-white/45">
           {isVi
-            ? "XP chỉ là xem trước. Máy chủ chưa xác thực và chưa cộng XP ở giai đoạn này."
-            : "XP is a preview only. The server has not verified or granted XP in this phase."}
+            ? "XP được máy chủ xác thực khi bạn hoàn thành thử thách, mỗi thử thách tối đa một lần mỗi ngày và không giới hạn XP/ngày."
+            : "The server verifies XP when you complete the challenge: once per challenge per day, with unlimited daily XP."}
         </p>
       </div>
 
