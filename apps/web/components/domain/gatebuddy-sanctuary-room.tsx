@@ -295,7 +295,7 @@ export function GateBuddySanctuaryRoom({
             </div>
 
             <div className="flex min-w-[170px] items-center gap-2">
-              <span className="shrink-0 text-[10.5px] text-muted tabular-nums">
+              <span className="shrink-0 text-[11px] text-muted tabular-nums">
                 {stage.nextActions
                   ? isVi
                     ? `Tiến hóa ${state.totalActions}/${stage.nextActions}`
@@ -305,7 +305,7 @@ export function GateBuddySanctuaryRoom({
                     : "👑 Max"}
               </span>
               <Progress value={evoPct} tone="accent" className="h-1.5 w-24" />
-              <span className="font-mono text-[10.5px] font-semibold text-accent tabular-nums">
+              <span className="font-mono text-[11px] font-semibold text-accent tabular-nums">
                 {evoPct}%
               </span>
             </div>
@@ -389,13 +389,13 @@ export function GateBuddySanctuaryRoom({
                         <span className="block truncate font-medium">
                           {isVi ? item.nameVi : item.nameEn}
                         </span>
-                        <span className="block text-[9.5px] text-muted">
+                        <span className="block text-[11px] text-muted">
                           {slotLabel(item.slot, isVi)}
                         </span>
                       </span>
                     </span>
                     {owned ? (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-surface px-2 py-0.5 text-[10px] font-semibold text-success">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-surface px-2 py-0.5 text-[11px] font-semibold text-success">
                         {active ? (
                           <>
                             <Check className="size-3" /> {isVi ? "Đang đặt" : "On"}
@@ -407,7 +407,7 @@ export function GateBuddySanctuaryRoom({
                         )}
                       </span>
                     ) : (
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums">
+                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-line bg-surface px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums">
                         <Sparkles className="size-2.5 text-accent" />
                         {item.cost} 🪙
                       </span>

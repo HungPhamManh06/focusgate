@@ -135,7 +135,7 @@ export function MobileMissionStrip({
           <span className="truncate">{nextLabel}</span>
         </p>
         {suggestion && suggestion.focusRequired > 0 && suggestion.inTodayPlan ? (
-          <p className="mt-0.5 text-[10.5px] text-muted tabular-nums">
+          <p className="mt-0.5 text-[11px] text-muted tabular-nums">
             {isVi
               ? `${formatMinutes(suggestion.focusDone)} / ${formatMinutes(suggestion.focusRequired)} tập trung hợp lệ`
               : `${formatMinutes(suggestion.focusDone)} / ${formatMinutes(suggestion.focusRequired)} verified focus`}

@@ -113,7 +113,7 @@ export function RewardWalletCard({
                   {isVi ? "Chơi không áy náy" : "Guilt-free"}
                 </Badge>
               ) : (
-                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[10.5px] font-medium text-muted">
+                <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-muted">
                   <Lock className="size-2.5" /> {isVi ? "Đang khóa" : "Locked"}
                 </span>
               )}
@@ -140,19 +140,19 @@ export function RewardWalletCard({
           {/* Compact Ledger Breakdown */}
           <dl className="grid grid-cols-3 gap-2">
             <div className="rounded-xl border border-line/70 bg-surface-2/50 px-2.5 py-2">
-              <dt className="text-[10.5px] text-muted">{isVi ? "Đã nhận" : "Earned"}</dt>
+              <dt className="text-[11px] text-muted">{isVi ? "Đã nhận" : "Earned"}</dt>
               <dd className="mt-0.5 text-[13.5px] font-semibold tabular-nums">
                 {formatMinutes(earnedMinutes)}
               </dd>
             </div>
             <div className="rounded-xl border border-line/70 bg-surface-2/50 px-2.5 py-2">
-              <dt className="text-[10.5px] text-muted">{isVi ? "Đã dùng" : "Spent"}</dt>
+              <dt className="text-[11px] text-muted">{isVi ? "Đã dùng" : "Spent"}</dt>
               <dd className="mt-0.5 text-[13.5px] font-semibold tabular-nums">
                 {formatMinutes(consumedMinutes)}
               </dd>
             </div>
             <div className="rounded-xl border border-line/70 bg-surface-2/50 px-2.5 py-2">
-              <dt className="text-[10.5px] text-muted">{isVi ? "Hết hạn" : "Expired"}</dt>
+              <dt className="text-[11px] text-muted">{isVi ? "Hết hạn" : "Expired"}</dt>
               <dd className="mt-0.5 text-[13.5px] font-semibold text-ink-soft tabular-nums">
                 {formatMinutes(expiredMinutes)}
               </dd>
@@ -161,7 +161,7 @@ export function RewardWalletCard({
 
           {earnedMinutes > 0 ? (
             <div className="mt-3">
-              <div className="mb-1 flex items-center justify-between text-[10.5px] tabular-nums text-muted">
+              <div className="mb-1 flex items-center justify-between text-[11px] tabular-nums text-muted">
                 <span>{isVi ? "Quỹ tự do còn lại" : "Remaining leisure balance"}</span>
                 <span className={cn("font-semibold", isUnlocked ? "text-success" : "text-ink-soft")}>
                   {Math.min(100, Math.round((availableMinutes / earnedMinutes) * 100))}%

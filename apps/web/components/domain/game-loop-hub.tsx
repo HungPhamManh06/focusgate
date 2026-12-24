@@ -182,7 +182,7 @@ export function GameLoopHub({
         <div className="relative overflow-hidden rounded-2xl border border-accent/30 bg-gradient-to-br from-accent-soft/70 via-surface/92 to-surface-2/85 p-4 shadow-card backdrop-blur-md">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-surface/90 px-2.5 py-0.5 text-[10.5px] font-semibold text-accent">
+              <span className="inline-flex items-center gap-1 rounded-full border border-accent/35 bg-surface/90 px-2.5 py-0.5 text-[11px] font-semibold text-accent">
                 <Flame className="size-3" />
                 {state.comboCount > 0
                   ? isVi
@@ -192,20 +192,20 @@ export function GameLoopHub({
                     ? "Sẵn sàng lập chuỗi Combo"
                     : "Ready for Combo"}
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface/90 px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-ink tabular-nums">
+              <span className="inline-flex items-center gap-1 rounded-full border border-line bg-surface/90 px-2.5 py-0.5 font-mono text-[11px] font-semibold text-ink tabular-nums">
                 🪙 {state.coins}
               </span>
               {state.streakShields > 0 ? (
                 <span
                   title={isVi ? "Khiên bảo vệ chuỗi" : "Streak shields"}
-                  className="inline-flex items-center gap-1 rounded-full border border-line bg-surface/90 px-2 py-0.5 font-mono text-[10.5px] font-semibold text-success tabular-nums"
+                  className="inline-flex items-center gap-1 rounded-full border border-line bg-surface/90 px-2 py-0.5 font-mono text-[11px] font-semibold text-success tabular-nums"
                 >
                   <Shield className="size-3" /> {state.streakShields}
                 </span>
               ) : null}
             </div>
             {state.restedBuffActive ? (
-              <span className="rounded-full bg-success/15 px-2 py-0.5 text-[10px] font-bold text-success">
+              <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-bold text-success">
                 ⚡ ×1.5 Rested
               </span>
             ) : null}
@@ -276,7 +276,7 @@ export function GameLoopHub({
                   : `Claim Day ${currentDayReward.day} (${currentDayReward.emoji})`}
               </button>
             ) : (
-              <span className="rounded-full border border-success/30 bg-success-soft/50 px-2.5 py-0.5 text-[10.5px] font-semibold text-success">
+              <span className="rounded-full border border-success/30 bg-success-soft/50 px-2.5 py-0.5 text-[11px] font-semibold text-success">
                 {recentReward
                   ? `✓ ${isVi ? recentReward.bonusTagVi : recentReward.bonusTagEn}`
                   : isVi
@@ -309,7 +309,7 @@ export function GameLoopHub({
                   )}
                 >
                   <span className="text-[14px] leading-none">{slot.emoji}</span>
-                  <span className="mt-1 font-mono text-[9.5px] font-semibold text-muted tabular-nums">
+                  <span className="mt-1 font-mono text-[11px] font-semibold text-muted tabular-nums">
                     {isVi ? `N${slot.day}` : `D${slot.day}`}
                   </span>
                 </div>
@@ -347,7 +347,7 @@ export function GameLoopHub({
                       <Swords className="size-3.5 text-rose-400" />
                       {isVi ? bossSpec.nameVi : bossSpec.nameEn}
                     </p>
-                    <p className="text-[10.5px] text-muted">
+                    <p className="text-[11px] text-muted">
                       {state.dailyBoss.defeated
                         ? isVi
                           ? "🏆 ĐÃ HẠ GỤC BOSS HÔM NAY! (+1 Hòm Sử Thi & +1 SP)"
@@ -401,7 +401,7 @@ export function GameLoopHub({
                   <Zap className="size-3.5" />
                   {isVi ? "Hợp Đồng Chớp Nhoáng" : "Flash Bounty"}
                   {remainingSec !== null && !expired ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-[10px] tabular-nums">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 font-mono text-[11px] tabular-nums">
                       <Clock className="size-2.5" /> {mm}:{ss}
                     </span>
                   ) : null}

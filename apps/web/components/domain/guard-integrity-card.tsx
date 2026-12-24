@@ -93,7 +93,7 @@ export function GuardIntegrityCard({
               className={`flex flex-col items-center gap-1 rounded-xl px-1 py-2 text-center ${meta.className}`}
             >
               <Icon className="size-3.5" aria-hidden />
-              <span className="text-[9.5px] font-medium tabular-nums opacity-80">
+              <span className="text-[11px] font-medium tabular-nums opacity-80">
                 {day.date.slice(5)}
               </span>
             </div>

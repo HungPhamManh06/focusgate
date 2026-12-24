@@ -56,7 +56,7 @@ export function MorningRitualBanner({
               {isVi ? "Khởi động ngày mới · Morning Ritual" : "Morning Ritual · Daily Kickoff"}
             </span>
             {suggestedTasks.length > 0 ? (
-              <span className="rounded-full border border-line/80 bg-surface/80 px-2.5 py-0.5 font-mono text-[10.5px] font-medium tabular-nums text-muted">
+              <span className="rounded-full border border-line/80 bg-surface/80 px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-muted">
                 ~{formatMinutes(suggestedTotalMin)}
               </span>
             ) : null}
@@ -83,7 +83,7 @@ export function MorningRitualBanner({
                 >
                   <span className="size-1.5 rounded-full bg-accent" aria-hidden />
                   <span className="max-w-[170px] truncate">{task.title}</span>
-                  <span className="font-mono text-[10px] text-muted tabular-nums">
+                  <span className="font-mono text-[11px] text-muted tabular-nums">
                     {Math.max(15, task.estimatedMinutes || 25)}p
                   </span>
                 </Link>

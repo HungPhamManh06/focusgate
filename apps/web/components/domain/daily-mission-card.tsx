@@ -91,7 +91,7 @@ export function DailyMissionCard({
       {isUnlockedDay && (
         <div aria-hidden="true" className="pointer-events-none absolute right-5 top-4 z-10 flex gap-2">
           <span className="fg-sparkle text-[12px] text-emerald-400" style={{ animationDelay: "0ms" }}>✦</span>
-          <span className="fg-sparkle text-[10px] text-amber-400" style={{ animationDelay: "500ms" }}>✦</span>
+          <span className="fg-sparkle text-[11px] text-amber-400" style={{ animationDelay: "500ms" }}>✦</span>
           <span className="fg-sparkle text-[11px] text-emerald-300" style={{ animationDelay: "1100ms" }}>✦</span>
         </div>
       )}
@@ -186,7 +186,7 @@ export function DailyMissionCard({
                         )}
                       </span>
                       <span className="whitespace-nowrap">
-                        <span className="mr-1 font-mono text-[10px] opacity-65">{stage.stepNumber}</span>
+                        <span className="mr-1 font-mono text-[11px] opacity-65">{stage.stepNumber}</span>
                         {stage.label}
                       </span>
                     </Link>
@@ -261,7 +261,7 @@ export function DailyMissionCard({
 
                 {!plan || !vm.hasMustDos ? (
                   <div className="shrink-0 rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 sm:text-right">
-                    <p className="text-[10.5px] font-medium uppercase tracking-[0.1em] text-muted">
+                    <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-muted">
                       {isVi ? "Trạng thái hiện tại" : "Current status"}
                     </p>
                     <p className="mt-1 text-[12.5px] font-semibold text-ink tabular-nums">

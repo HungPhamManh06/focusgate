@@ -99,7 +99,7 @@ export function EveningClutchLauncher({
               <Sparkles className="size-5" />
             </span>
             <div className="min-w-0">
-              <p className="text-[9.5px] font-bold uppercase tracking-[0.16em] text-violet-300">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-violet-300">
                 Random Restart · Mood Recovery
               </p>
               <h2 className="mt-0.5 text-[16px] font-extrabold leading-tight text-white">

@@ -66,7 +66,7 @@ export function DashboardRankPulseCard({
                 <p className="label-xs text-muted">LIFE RANK</p>
                 <span
                   className={cn(
-                    "rounded-full border px-1.5 py-px font-mono text-[9.5px] font-semibold tabular-nums",
+                    "rounded-full border px-1.5 py-px font-mono text-[11px] font-semibold tabular-nums",
                     visual.border,
                     visual.soft,
                     visual.text,
@@ -75,7 +75,7 @@ export function DashboardRankPulseCard({
                   {rank.isMaxTier ? "100%" : `${percent}%`}
                 </span>
               </div>
-              <span className="text-[10.5px] font-medium tabular-nums text-muted">
+              <span className="text-[11px] font-medium tabular-nums text-muted">
                 {overview.seasonXp.toLocaleString(locale)} XP
               </span>
             </div>
@@ -89,7 +89,7 @@ export function DashboardRankPulseCard({
                 className="h-1.5 flex-1"
                 indicatorStyle={{ background: visual.hex }}
               />
-              <span className="shrink-0 text-[10px] tabular-nums text-muted">
+              <span className="shrink-0 text-[11px] tabular-nums text-muted">
                 {division.isMaxRank || !nextLabel
                   ? isVi
                     ? "Đỉnh bảng"
@@ -125,7 +125,7 @@ export function DashboardRankPulseCard({
                   <Swords className="mr-1 inline size-3 text-danger" aria-hidden />
                   {rankChallengeTitle(boss.title, boss.titleVi, isVi)}
                 </p>
-                <span className="shrink-0 rounded-full border border-danger/30 bg-danger/10 px-1.5 py-px text-[9.5px] font-medium text-danger">
+                <span className="shrink-0 rounded-full border border-danger/30 bg-danger/10 px-1.5 py-px text-[11px] font-medium text-danger">
                   {rankDomainLabel(boss.domain, isVi)} ×1.5
                 </span>
               </div>
@@ -136,7 +136,7 @@ export function DashboardRankPulseCard({
                   label={isVi ? "Máu Trùm mùa" : "Season Boss HP"}
                   className="h-1.5 flex-1"
                 />
-                <span className="shrink-0 text-[10px] tabular-nums text-muted">
+                <span className="shrink-0 text-[11px] tabular-nums text-muted">
                   {boss.status === "defeated"
                     ? isVi
                       ? "Đã hạ"
@@ -153,7 +153,7 @@ export function DashboardRankPulseCard({
         {/* Column 3: Daily Quests & XP Cap + Quick Link */}
         <div className="flex flex-wrap items-center justify-between gap-3 lg:flex-col lg:items-end lg:gap-1.5">
           {challenges ? (
-            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] tabular-nums">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
               <span className="rounded-full border border-line bg-surface-2 px-2 py-0.5 font-medium text-ink-soft">
                 {isVi ? "NV ngày" : "Daily"} {dailyDone}/{dailyTotal}
               </span>
