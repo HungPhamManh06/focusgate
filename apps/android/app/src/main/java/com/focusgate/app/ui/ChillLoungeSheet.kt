@@ -42,11 +42,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,9 +67,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.ceil
+import kotlin.math.cos
+import kotlin.math.sin
 
 private enum class ChillTab { BREATHE, BUBBLES, WOODBLOCK, WORRY }
 
@@ -405,45 +409,37 @@ private fun BreathingLotusSection(isVi: Boolean) {
     var completedCycles by remember { mutableIntStateOf(0) }
 
     val currentStep = mode.steps[phaseIndex % mode.steps.size]
-    val outerBloom = remember { Animatable(0.22f) }
-    val mainBloom = remember { Animatable(0.18f) }
-    val innerBloom = remember { Animatable(0.14f) }
-    val phaseProgress = remember { Animatable(0f) }
+    val outerBloom = remember { Animatable(0.20f) }
+    val mainBloom = remember { Animatable(0.16f) }
+    val innerBloom = remember { Animatable(0.12f) }
+    var phaseProgress by remember { mutableFloatStateOf(0f) }
 
-    // Continuous smooth orbital rotation + subtle alive shimmer during Hold
+    // Constant-speed orbital rotation so toggling Start/Pause never resets or jerks
     val infiniteTransition = rememberInfiniteTransition(label = "lotus_orbit")
     val continuousOrbit by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (running) 34_000 else 68_000, easing = LinearEasing),
+            animation = tween(durationMillis = 44_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "orbit_deg",
     )
-    val holdPulse by infiniteTransition.animateFloat(
-        initialValue = 0.97f,
-        targetValue = 1.03f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "hold_pulse",
-    )
 
-    val inhaleEase = remember { CubicBezierEasing(0.22f, 0.85f, 0.36f, 1f) }
-    val exhaleEase = remember { CubicBezierEasing(0.45f, 0.05f, 0.55f, 0.95f) }
+    fun sineEase(t: Float): Float =
+        (0.5 - 0.5 * cos(PI * t.coerceIn(0f, 1f).toDouble())).toFloat()
+
+    fun staggeredWindow(p: Float, start: Float, end: Float): Float =
+        ((p - start) / (end - start)).coerceIn(0f, 1f)
 
     LaunchedEffect(running, mode) {
         if (!running) {
             phaseIndex = 0
             secondsLeft = mode.steps.first().seconds
-            phaseProgress.snapTo(0f)
-            coroutineScope {
-                launch { outerBloom.animateTo(0.22f, animationSpec = tween(550, easing = exhaleEase)) }
-                launch { mainBloom.animateTo(0.18f, animationSpec = tween(550, easing = exhaleEase)) }
-                launch { innerBloom.animateTo(0.14f, animationSpec = tween(550, easing = exhaleEase)) }
-            }
+            phaseProgress = 0f
+            outerBloom.animateTo(0.20f, animationSpec = tween(600, easing = FastOutSlowInEasing))
+            mainBloom.animateTo(0.16f, animationSpec = tween(600, easing = FastOutSlowInEasing))
+            innerBloom.animateTo(0.12f, animationSpec = tween(600, easing = FastOutSlowInEasing))
             return@LaunchedEffect
         }
         var idx = 0
@@ -451,35 +447,39 @@ private fun BreathingLotusSection(isVi: Boolean) {
             phaseIndex = idx
             val step = mode.steps[idx]
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            val durMs = step.seconds * 1000
-            val targetBloom = ((step.targetScale - 0.46f) / (1.0f - 0.46f)).coerceIn(0.08f, 1f)
+            val fromOuter = outerBloom.value
+            val fromMain = mainBloom.value
+            val fromInner = innerBloom.value
+            val toBloom = ((step.targetScale - 0.46f) / (1.0f - 0.46f)).coerceIn(0.08f, 1f)
             val isInhale = step.kind == BreathPhaseKind.INHALE
-            val phaseEase = if (isInhale) inhaleEase else exhaleEase
-            coroutineScope {
-                launch {
-                    phaseProgress.snapTo(0f)
-                    phaseProgress.animateTo(1f, animationSpec = tween(durMs, easing = LinearEasing))
+            val isHoldOrRest = step.kind == BreathPhaseKind.HOLD || step.kind == BreathPhaseKind.REST
+            val totalNs = step.seconds * 1_000_000_000L
+            val startNs = withFrameNanos { it }
+
+            while (running) {
+                val nowNs = withFrameNanos { it }
+                val elapsedNs = (nowNs - startNs).coerceAtLeast(0L)
+                val p = (elapsedNs.toDouble() / totalNs.toDouble()).toFloat().coerceIn(0f, 1f)
+                phaseProgress = p
+                val remainingSec = ceil(((totalNs - elapsedNs).coerceAtLeast(0L)) / 1_000_000_000.0).toInt()
+                secondsLeft = remainingSec.coerceIn(1, step.seconds)
+
+                if (isHoldOrRest) {
+                    // Gentle living wave during Hold / Rest that returns smoothly to exact rest at p = 1
+                    val wave = (sin(p * 2.0 * PI) * 0.032).toFloat()
+                    outerBloom.snapTo((toBloom + wave * 0.7f).coerceIn(0.06f, 1.04f))
+                    mainBloom.snapTo((toBloom + wave).coerceIn(0.06f, 1.04f))
+                    innerBloom.snapTo((toBloom + wave * 1.2f).coerceIn(0.06f, 1.05f))
+                } else {
+                    val tOuter = sineEase(staggeredWindow(p, if (isInhale) 0.00f else 0.10f, if (isInhale) 0.90f else 1.00f))
+                    val tMain = sineEase(staggeredWindow(p, 0.05f, 0.95f))
+                    val tInner = sineEase(staggeredWindow(p, if (isInhale) 0.10f else 0.00f, if (isInhale) 1.00f else 0.90f))
+                    outerBloom.snapTo(fromOuter + (toBloom - fromOuter) * tOuter)
+                    mainBloom.snapTo(fromMain + (toBloom - fromMain) * tMain)
+                    innerBloom.snapTo(fromInner + (toBloom - fromInner) * tInner)
                 }
-                // Staggered realistic petal unfurling: outer sepals lead on inhale, inner crown leads on exhale
-                launch {
-                    val delayMs = if (isInhale) 0 else (durMs * 0.12f).toInt()
-                    if (delayMs > 0) delay(delayMs.toLong())
-                    outerBloom.animateTo(targetBloom, animationSpec = tween((durMs - delayMs).coerceAtLeast(250), easing = phaseEase))
-                }
-                launch {
-                    val delayMs = (durMs * 0.07f).toInt()
-                    if (delayMs > 0) delay(delayMs.toLong())
-                    mainBloom.animateTo(targetBloom, animationSpec = tween((durMs - delayMs).coerceAtLeast(250), easing = phaseEase))
-                }
-                launch {
-                    val delayMs = if (isInhale) (durMs * 0.15f).toInt() else 0
-                    if (delayMs > 0) delay(delayMs.toLong())
-                    innerBloom.animateTo(targetBloom, animationSpec = tween((durMs - delayMs).coerceAtLeast(250), easing = phaseEase))
-                }
-                for (sec in step.seconds downTo 1) {
-                    secondsLeft = sec
-                    delay(1000L)
-                }
+
+                if (elapsedNs >= totalNs) break
             }
             idx = (idx + 1) % mode.steps.size
             if (idx == 0) completedCycles += 1
@@ -568,8 +568,7 @@ private fun BreathingLotusSection(isVi: Boolean) {
         ) {
             Canvas(modifier = Modifier.size(234.dp)) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val pulseMult = if (running && currentStep.kind == BreathPhaseKind.HOLD) holdPulse else 1f
-                val maxBaseR = size.minDimension * 0.43f * pulseMult
+                val maxBaseR = size.minDimension * 0.43f
 
                 fun lotusPetalPath(baseOffset: Float, length: Float, halfWidth: Float): Path {
                     val tipY = center.y - baseOffset - length
@@ -615,7 +614,7 @@ private fun BreathingLotusSection(isVi: Boolean) {
                     drawArc(
                         color = phaseAccent.copy(alpha = 0.88f),
                         startAngle = -90f,
-                        sweepAngle = (phaseProgress.value * 360f).coerceIn(4f, 360f),
+                        sweepAngle = (phaseProgress * 360f).coerceIn(4f, 360f),
                         useCenter = false,
                         topLeft = Offset(center.x - ringR, center.y - ringR),
                         size = Size(ringR * 2f, ringR * 2f),
@@ -623,9 +622,9 @@ private fun BreathingLotusSection(isVi: Boolean) {
                     )
                     // Calming exhale mist ripple
                     if (currentStep.kind == BreathPhaseKind.EXHALE) {
-                        val rippleR = maxBaseR * (0.55f + 0.50f * phaseProgress.value)
+                        val rippleR = maxBaseR * (0.55f + 0.50f * phaseProgress)
                         drawCircle(
-                            color = phaseAccent.copy(alpha = (1f - phaseProgress.value) * 0.35f),
+                            color = phaseAccent.copy(alpha = (1f - phaseProgress) * 0.35f),
                             radius = rippleR,
                             center = center,
                             style = Stroke(width = 2.dp.toPx()),
