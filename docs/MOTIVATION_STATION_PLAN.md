@@ -5,7 +5,7 @@ Tính năng mới: một nơi để bạn **lưu lại những video / ảnh / c
 mất trong feed. Đi kèm: trạm **tự nhắc** đúng lúc dễ mất động lực nhất — lúc mở phòng, lúc xong
 một phiên focus, và lúc bạn định tiêu xu mua đồ vặt.
 
-Trạng thái: **Phase 1 (DB) + Phase 2 (engine/data/API) + Phase 3 (UI web) + Phase 6 (Storage server) xong** — Phase 4–5 chưa làm. Ngày lập: 2026-12-18.
+Trạng thái: **Phase 1 (DB) + Phase 2 (engine/data/API) + Phase 3 (UI web) + Phase 4 (Android) + Phase 6 (Storage server) xong** — Phase 5 (tài liệu cuối) chưa làm. Ngày lập: 2026-12-18.
 
 ---
 
@@ -253,6 +253,23 @@ Còn lại của Phase 6: ~~nút upload trong UI~~ → **đã xong ở Phase 3**
   trang + skeleton, 3 điểm nhắc, luồng upload, không ẩn iframe, panel lọc qua server).
 - Kết quả: `npm run verify:all` → **575 test pass / 0 fail**, `db:verify` **412 / 0**, typecheck sạch;
   `npm run web:build` OK (`/motivation` 3.75 kB).
+
+### Đã làm (Phase 4 — Android)
+
+- `util/MotivationStationEngine.kt` — engine thuần Kotlin song song với web: `parseLink` (chỉ `https://`,
+  bỏ `utm_*`/`si`/`fbclid`/`feature`… rồi sort query, chặn `javascript:`/`data:`/`file:`, nhận YouTube
+  `watch`/`youtu.be`/`shorts`/`embed`/`live`/playlist, TikTok, Facebook, Instagram `/p/` vs reel, host/đuôi ảnh),
+  `embedUrl` (chỉ YouTube), `thumbnailFor`, `normalizeTags`, `validateInput` + `errorMessage` (cùng mã lỗi
+  với web), `pickCardOfDay` (hash + murmur finalizer), `dayKey`, `formatViewCount`, `formatLastViewed`, `summarize`.
+- `util/MotivationStationClient.kt` — gọi `GET /api/agent/motivation` (kind/tag/q), `POST /items`
+  (upsert/pin/archive), `POST /view`, `GET|POST /nudge` qua `PlanSyncManager.withValidToken`; parser viết
+  trên `FgJson` nên test được trên JVM (`parseStation`, `parseSnapshotWrapper`, `parseNudge`).
+- `ui/MotivationStationSheet.kt` — sheet trong phòng (thẻ hôm nay, công tắc nhắc 1 thẻ/ngày, lọc kind,
+  🎲 thẻ-theo-ngày, form dán link có preview nguồn, danh sách thẻ + Mở/Ghim/Ẩn + lượt xem).
+- `ui/HomeScreen.kt` — nút "🔥 Trạm động lực (vì sao bạn bắt đầu)" dưới nút Đổi thưởng ngoài đời + host sheet.
+- Test: `MotivationStationEngineTest` (**11**) + `MotivationStationClientTest` (**5**) chạy trên JVM
+  (`./gradlew testPersonalDebugUnitTest` trong CI job "Android Unit Tests (JDK 17)").
+- Không thêm dependency (không Coil/Media3): video mở bằng app YouTube/trình duyệt, ảnh dán URL.
 
 ---
 
