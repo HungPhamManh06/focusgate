@@ -1,4 +1,4 @@
-﻿package com.focusgate.app.ui.v2.settings
+package com.focusgate.app.ui.v2.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -135,7 +135,7 @@ fun DevicesScreen(
             } else if (devices.isEmpty()) {
                 FgEmptyState(
                     title = if (isVi) "Chưa có thiết bị" else "No devices yet",
-                    body = if (isVi) "Bấm Đồng bộ bên dưới để đăng ký thiết bị này." else "Tap Sync below to register this device.",
+                    message = if (isVi) "Bấm Đồng bộ bên dưới để đăng ký thiết bị này." else "Tap Sync below to register this device.",
                 )
             } else {
                 devices.forEach { dev ->
