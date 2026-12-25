@@ -5,7 +5,7 @@ sau phiên focus, và từ nút "Thèm mua gì đó?" trong Đổi thưởng ngo
 
 - Kế hoạch đầy đủ: `docs/MOTIVATION_STATION_PLAN.md`
 - Migration: `supabase/migrations/20260101000052_motivation_station.sql`
-- Trạng thái: **Phase 1 (DB) + Phase 6 (Storage, phần server) xong**; Phase 2–5 (engine/UI/Android/docs cuối) đang chờ.
+- Trạng thái: **Phase 1 (DB) + Phase 2 (engine/data/API web) + Phase 6 (Storage server) xong**; Phase 3–5 (UI/Android/docs cuối) đang chờ.
 
 ## 1. Bật tính năng (một lần)
 
@@ -89,17 +89,51 @@ Lỗi upload: `401` chưa đăng nhập · `503 storage_unavailable` (chưa cấ
 **Bảo mật:** server luôn tự sinh `path = <uid>/<uuid>.<ext>` (không nhận path từ client), kiểm hạn mức
 bằng RPC trước khi cấp vé, và policy của bucket chặn mọi truy cập ngoài thư mục của chính mình.
 
+## 4b. API đọc/ghi (Phase 2)
+
+| Method | Đường dẫn | Body / query | Trả về |
+|---|---|---|---|
+| GET | `/api/agent/motivation` | `?kind=video&tag=focus&q=...` | snapshot `{items[], stats{}}` |
+| POST | `/api/agent/motivation/items` | `{op:"upsert", title, url?, storagePath?, kind?, provider?, note?, tags?, pinned?}` | `{item, snapshot}` |
+| POST | `/api/agent/motivation/items` | `{op:"archive", id, archived?}` | `{snapshot}` |
+| POST | `/api/agent/motivation/items` | `{op:"pin", id, pinned}` | `{snapshot}` |
+| POST | `/api/agent/motivation/view` | `{itemId}` | `{viewCount, lastViewedAtMs, snapshot}` |
+| GET | `/api/agent/motivation/nudge` | — | `{item, shownToday, nudgeEnabled}` |
+| POST | `/api/agent/motivation/nudge` | `{enabled}` | `{nudgeEnabled, snapshot}` |
+
+```bash
+# Lưu một video YouTube
+curl -s -X POST "$BASE/api/agent/motivation/items" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"op":"upsert","title":"Bài nói truyền cảm hứng",
+       "url":"https://www.youtube.com/watch?v=dQw4w9WgXcQ","kind":"video","provider":"youtube",
+       "note":"Nghe lúc tụt mood","tags":["focus","startup"]}'
+
+# Lưu ảnh (sau khi PUT file lên signedUrl ở mục 4)
+curl -s -X POST "$BASE/api/agent/motivation/items" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"op":"upsert","title":"Ảnh bìa sổ tay","storagePath":"<uid>/<uuid>.jpg",
+       "kind":"image","provider":"upload","tags":["note"]}'
+
+# Thẻ của hôm nay (1 thẻ/ngày, đồng bộ mọi thiết bị)
+curl -s "$BASE/api/agent/motivation/nudge" -H "Authorization: Bearer $TOKEN"
+```
+
+Phía web dùng server actions (`lib/actions/motivation.ts`) thay cho fetch: `motivationLoadAction`,
+`motivationUpsertAction` (validate trước bằng `validateMotivationInput` rồi mới gọi server),
+`motivationArchiveAction`, `motivationPinAction`, `motivationViewedAction`, `motivationRandomAction`,
+`motivationNudgeAction`, `motivationSetNudgeAction`.
+
 ## 5. Kiểm chứng hiện tại
 
 | Lệnh | Kết quả |
 |---|---|
 | `npm run verify:all` | lint + typecheck + test + `db:verify` **332 pass / 0 fail** (22 check motivation) |
-| `npm test -w @focusgate/web` | **366 pass / 0 fail** (5 test hạn mức upload) |
+| `npm test -w @focusgate/web` | **567 pass / 0 fail** (9 test engine link, 5 test hạn mức upload, 5 integration test DB) |
 | `npm run web:build` | OK (`/api/agent/motivation/uploads`, `/api/agent/motivation/file` render động) |
 
 ## 6. Việc còn lại
 
-- Phase 2: engine link + data layer RPC + server actions + 3 route `motivation/items|view|nudge`.
-- Phase 3: tab trong phòng + trang `/motivation` + 3 điểm nhắc + **nút upload ảnh** (dùng route ở mục 4).
+- Phase 3: tab trong phòng + trang `/motivation` + 3 điểm nhắc + **nút upload ảnh** (dùng route ở mục 4, action ở mục 4b).
 - Phase 4: Android engine/client/sheet.
 - Phase 5: tài liệu cuối + PR.

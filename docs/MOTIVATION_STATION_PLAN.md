@@ -5,7 +5,7 @@ Tính năng mới: một nơi để bạn **lưu lại những video / ảnh / c
 mất trong feed. Đi kèm: trạm **tự nhắc** đúng lúc dễ mất động lực nhất — lúc mở phòng, lúc xong
 một phiên focus, và lúc bạn định tiêu xu mua đồ vặt.
 
-Trạng thái: **Phase 1 (DB) + Phase 6 (Storage, phần server) xong** — Phase 2–5 chưa làm. Ngày lập: 2026-12-18.
+Trạng thái: **Phase 1 (DB) + Phase 2 (engine/data/API) + Phase 6 (Storage server) xong** — Phase 3–5 chưa làm. Ngày lập: 2026-12-18.
 
 ---
 
@@ -211,6 +211,25 @@ Nhắc có công tắc: `motivation_settings.nudge_enabled` + toggle trong tab (
 
 Còn lại của Phase 6: **nút upload trong UI** (sẽ nằm trong panel ở Phase 3, gọi 2 route trên).
 
+### Đã làm (Phase 2)
+
+- `apps/web/lib/domain/motivation-station.ts` — `parseMotivationLink` (bỏ tracking params, chỉ `https://`,
+  chặn `javascript:`/`data:`/`file:`, nhận YouTube/TikTok/FB/IG/ảnh/khác; playlist YouTube vẫn lưu nhưng
+  không nhúng), `buildMotivationEmbedSrc`, `motivationThumbnail`, `normalizeTags`, `validateMotivationInput`
+  (khớp CHECK của 0052), `defaultTitleFor`, `pickNudgeCard` (hash + murmur finalizer để thẻ đổi theo ngày),
+  `dayKeyFor`, `formatViewCount`, `formatLastViewed`, `summarizeStation`.
+- `apps/web/tests/motivation-station.test.ts` — **9 test**.
+- `apps/web/lib/data/motivation.ts` — `MotivationError` + 14 code, mappers, `callRpc` dual-mode
+  (Supabase `rpc` / PGlite positional; tags truyền dạng literal `{a,b}` với cast `$7::text[]`),
+  `getMotivationStation`, `upsertMotivationItem`, `archiveMotivationItem`, `setMotivationPinned`,
+  `markMotivationViewed`, `randomMotivationItem`, `getMotivationNudge`, `setMotivationNudge`.
+- `apps/web/lib/actions/motivation.ts` — 8 server action, validate trước khi gọi server (thông báo VI/EN).
+- API: `GET /api/agent/motivation` (kind/tag/q), `POST /api/agent/motivation/items` (`upsert|archive|pin`),
+  `POST /api/agent/motivation/view`, `GET|POST /api/agent/motivation/nudge` (no-store, 401/400 `{error, code}`).
+- `apps/web/tests/motivation-station-db.test.ts` — **5 integration test** chạy migration thật trên PGlite:
+  đúng câu SQL mà data layer phát ra (kể cả `text[]` literal), ghim lên đầu, view +1, random theo kind,
+  nudge 1 thẻ/ngày, tắt nhắc, archive giữ lịch sử, RLS tài khoản khác rỗng.
+
 ---
 
 ## 7. Android
@@ -254,7 +273,7 @@ active · `nudge` lần 2 trong ngày ⇒ `shownToday: true` và không đổi t
 | Phase | Nội dung | File | Ước lượng |
 |---|---|---|---|
 | **1. DB** ✅ | `20260101000052_motivation_station.sql` (2 bảng, RLS, 8 RPC, item JSON) + 12 check `verify-db` + bump `local-migrations` 38 | 3 file (1 mới, 2 sửa) | ~30–40 phút |
-| **2. Engine + data + API (web)** | engine thuần + 10 test, data layer dual-mode, server actions, 4 route API | 6 file mới + 1 test | ~50 phút |
+| **2. Engine + data + API (web)** ✅ | engine thuần + 10 test, data layer dual-mode, server actions, 4 route API | 6 file mới + 1 test | ~50 phút |
 | **3. UI web** | tab trong phòng, panel, trang `/motivation` + loading, nav item, thẻ nhắc (3 điểm chèn) | ~8 file (5 mới, 3 sửa) | ~60–70 phút |
 | **4. Android** | engine + 5 test, client, sheet, nút trong `HomeScreen` | 4 file mới + 1 sửa | ~45 phút |
 | **5. Đóng gói** | `docs/MOTIVATION_STATION.md` (dùng + API + curl), cập nhật `docs/PRD.md`/`ARCHITECTURE.md` nếu cần, PR + CI xanh + squash-merge | 2–3 file | ~25 phút |
