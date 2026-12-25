@@ -376,12 +376,9 @@ export async function runFocusGateAi(
     await createAgentTask(
       {
         title: finalTitle,
-        category: "other",
         kind: intent.kind,
-        priority: "medium",
         estimatedMinutes: intent.estimatedMinutes,
         requiredFocusMinutes: 0,
-        isDailyHabit: false,
         addToTodayPlan: !isFuture,
         dueDate: parsedSchedule.dueDate,
       },

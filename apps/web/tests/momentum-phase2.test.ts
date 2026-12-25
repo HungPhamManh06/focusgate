@@ -308,7 +308,7 @@ test("momentum SQL: all durations, pause, cancel, idempotency, task, daily total
   try {
     await db.exec(await readFile(BOOTSTRAP_SQL, "utf8"));
     const applied = await applyLocalMigrations(db, MIGRATIONS_DIR);
-    assert.equal(applied.applied.length, 50);
+    assert.equal(applied.applied.length, 51);
 
     await db.query(
       `insert into auth.users (id, email, raw_user_meta_data)
