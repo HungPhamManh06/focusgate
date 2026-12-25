@@ -130,7 +130,7 @@ Tất cả nằm trong `apps/web/components/domain/motivation-station/`:
 
 | File | Vai trò |
 |---|---|
-| `motivation-card.tsx` | Một thẻ: **video phát tại chỗ** — YouTube (`/embed/<id>`), TikTok (`embed/v2/<id>`), Facebook (`plugins/video.php`), Instagram (`/embed/`); bấm mới phát, mỗi lúc 1 video, TikTok/reel dùng khung 9:16, thẻ nào cũng có link "Mở trên …" dự phòng. Ảnh mở lightbox, link thường mở tab mới. Ghim / lưu trữ / tag / lượt xem / "xem lần cuối". |
+| `motivation-card.tsx` | Một thẻ: **video phát tại chỗ** — YouTube (`/embed/<id>`), TikTok (`player/v1/<id>`), Facebook (`plugins/video.php`), Instagram (`/embed/`); bấm mới phát, mỗi lúc 1 video, TikTok/reel dùng khung 9:16, thẻ nào cũng có link "Mở trên …" dự phòng. Ảnh mở lightbox, link thường mở tab mới. Ghim / lưu trữ / tag / lượt xem / "xem lần cuối". |
 | `motivation-add-form.tsx` | Dán link → parse ngay trên máy (hiện nhà cung cấp + kind + thumbnail YouTube) rồi mới lưu; kèm tiêu đề, ghi chú, tag, ghim. Có nút **chọn ảnh** để upload. |
 | `motivation-station-panel.tsx` | Tab "Trạm động lực" trong phòng GateBuddy: lọc theo kind/tag, tìm kiếm (debounce 300ms), 🎲 Liều động lực, bật/tắt nhắc 1 thẻ/ngày, link sang thư viện. |
 | `motivation-library-client.tsx` | Trang `/motivation`: cả bảng ảnh/video, cùng bộ lọc + 🎲, thêm thẻ, ghim/lưu trữ. |
@@ -168,9 +168,14 @@ Nhạc nền phòng (`room-music-player.tsx`) **không bị đụng**: player lu
 
 Ghi chú: Android **không** tải thumbnail native và **không** có nút chọn ảnh (repo chưa có
 Coil/picker) — ảnh dán URL, ảnh upload từ web vẫn mở qua link ký sẵn.
-Video **phát ngay trong app** bằng WebView (`MotivationPlayerDialog`): YouTube, TikTok, Facebook,
-Instagram dùng embed chính thức; shortlink `vm./vt.tiktok.com`, link thường và ảnh không nhúng được
-thì WebView mở trang gốc, kèm nút "Mở bằng app …" (`Intent.ACTION_VIEW`) khi nguồn chặn nhúng.
+Video **phát ngay trong app** bằng WebView (`MotivationPlayerDialog`): YouTube, TikTok
+(`player/v1/<id>`), Facebook, Instagram dùng embed chính thức; shortlink `vm./vt.tiktok.com`, link
+thường và ảnh không nhúng được thì WebView mở trang gốc.
+
+Để phát được trên máy thật, WebView được cấu hình: UA Chrome mobile (bỏ đuôi `wv` mà TikTok/Meta chặn),
+gửi `Referer`/`Origin` (thiếu là YouTube báo Error 153), `mediaPlaybackRequiresUserGesture=false`,
+`mixedContentMode`. UI có spinner, thông báo lỗi + "Thử lại", nút "Trang gốc" và "Mở bằng app …"
+(`Intent.ACTION_VIEW`); máy thiếu `Android System WebView` sẽ hiện cảnh báo thay vì khung đen.
 
 ## 5. Kiểm chứng hiện tại
 

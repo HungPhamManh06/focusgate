@@ -82,7 +82,7 @@ describe("motivation station UI wiring", () => {
     assert.doesNotMatch(card, /size-px/);
 
     const engine = read("lib/domain/motivation-station.ts");
-    assert.match(engine, /tiktok\.com\/embed\/v2/);
+    assert.match(engine, /tiktok\.com\/player\/v1/);
     assert.match(engine, /plugins\/video\.php/);
     assert.match(engine, /instagram\.com\/\$\{shortcode\.kind\}/);
   });

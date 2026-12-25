@@ -290,7 +290,7 @@ object MotivationStationEngine {
                 val id = parseLink(url).link?.videoId ?: return null
                 "https://www.youtube.com/embed/$id?rel=0&modestbranding=1&playsinline=1"
             }
-            MotivationProvider.TIKTOK -> tiktokVideoId(url)?.let { "https://www.tiktok.com/embed/v2/$it" }
+            MotivationProvider.TIKTOK -> tiktokVideoId(url)?.let { "https://www.tiktok.com/player/v1/$it" }
             MotivationProvider.FACEBOOK -> {
                 val encoded = runCatching { java.net.URLEncoder.encode(url, "UTF-8") }.getOrNull() ?: return null
                 "https://www.facebook.com/plugins/video.php?href=$encoded&show_text=false&width=560"

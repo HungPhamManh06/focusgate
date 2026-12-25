@@ -384,7 +384,7 @@ ngay trong web. Vì vậy quyết định cũ *"chỉ YouTube nhúng, nguồn kh
 
 | Trước | Sau |
 |---|---|
-| `buildMotivationEmbedSrc` chỉ YouTube, `null` cho mọi nguồn khác | YouTube `/embed/<id>`, TikTok `https://www.tiktok.com/embed/v2/<id>`, Facebook `https://www.facebook.com/plugins/video.php?href=…`, Instagram `/reel|p|tv/<code>/embed/`; chỉ link thường/ảnh/`vm.tiktok.com` mới trả `null` |
+| `buildMotivationEmbedSrc` chỉ YouTube, `null` cho mọi nguồn khác | YouTube `/embed/<id>`, TikTok `https://www.tiktok.com/player/v1/<id>`, Facebook `https://www.facebook.com/plugins/video.php?href=…`, Instagram `/reel|p|tv/<code>/embed/`; chỉ link thường/ảnh/`vm.tiktok.com` mới trả `null` |
 | Khung 16:9 cho tất cả | `motivationEmbedIsVertical` → TikTok và Instagram reel/tv dùng khung 9:16 (`h-[420px]`), còn lại 16:9 |
 | Bấm "Mở" = mở tab mới | Bấm "Phát" = phát ngay trong thẻ, có dòng "Không phát được? Mở trên …" dự phòng |
 | Mỗi lần bấm là +1 lượt xem | Chỉ +1 lượt xem cho mỗi thẻ trong một phiên (không tính khi bấm Dừng/Phát lại) |
@@ -397,7 +397,7 @@ bên thứ ba sẽ không phát được) — vì thế luôn giữ link nguồn
 Chủ app yêu cầu Android cũng phát trong app, không nhảy sang TikTok. Đã làm:
 
 - `util/MotivationStationEngine.kt`: thêm `tiktokVideoId`, `instagramShortcode`, `embedUrl` cho
-  TikTok (`tiktok.com/embed/v2/<id>`), Facebook (`plugins/video.php`), Instagram (`/<reel|p|tv>/<code>/embed/`),
+  TikTok (`tiktok.com/player/v1/<id>`), Facebook (`plugins/video.php`), Instagram (`/<reel|p|tv>/<code>/embed/`),
   `embedIsVertical`, `playerUrl` (embed nếu có, không thì URL gốc) — **cùng luật với web**.
 - `ui/MotivationPlayerDialog.kt`: `Dialog` full-width chứa `AndroidView(WebView)`; bật JS + DOM storage,
   tắt yêu cầu cử chỉ khi phát, khung 9:16 cho TikTok/reel, có nút mở bằng app gốc.
@@ -406,3 +406,18 @@ Chủ app yêu cầu Android cũng phát trong app, không nhảy sang TikTok. �
 - `ui/MotivationStationSheet.kt`: nút thẻ đổi thành **Phát** cho nguồn phát được, mở dialog thay vì
   `Intent.ACTION_VIEW`; lượt xem vẫn chỉ tính khi thực sự mở.
 - Test: `MotivationStationEngineTest` thêm case TikTok/Facebook/Instagram/`playerUrl`/`embedIsVertical`.
+
+### Sửa lỗi "vẫn không phát được" trên máy thật
+
+Ba nguyên nhân khiến video im lặng trong WebView, đã xử lý:
+
+| Nguyên nhân | Cách sửa |
+|---|---|
+| WebView mặc định gửi UA có đuôi `; wv)` → TikTok/Meta trả trang "browser not supported" | Đặt UA Chrome mobile (không có `wv`) cho WebView |
+| YouTube embed trả **Error 153** vì request không có `Referer` | `loadUrl(url, "Referer" → https://focusgate.app/, "Origin" → …)` |
+| TikTok đã ngừng phục vụ `embed/v2` cho phần lớn video | Đổi sang player chính thức `https://www.tiktok.com/player/v1/<id>` (web + Android) |
+
+Thêm: `mediaPlaybackRequiresUserGesture=false` (giữ nguyên), `mixedContentMode`, spinner khi tải, thông báo lỗi + **"Thử lại"**,
+nút **"Trang gốc"** (nạp `card.url` ngay trong WebView), nút **"Mở bằng app …"**, chặn scheme lạ
+(`tiktok://`, `intent://`, `market://`) để đẩy ra app ngoài thay vì im lặng, và cảnh báo khi máy thiếu
+`Android System WebView`.
