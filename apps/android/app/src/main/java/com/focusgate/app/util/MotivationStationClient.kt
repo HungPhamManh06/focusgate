@@ -243,6 +243,14 @@ object MotivationStationClient {
         return parseSnapshotWrapper(request(context, "POST", "/api/agent/motivation/view", body.toString()))
     }
 
+    /** Signed URL for one uploaded image (private bucket, own folder only). */
+    fun fetchFileUrl(context: Context, path: String): String? {
+        val body = JSONObject().apply { put("path", path) }
+        val text = request(context, "POST", "/api/agent/motivation/file", body.toString()) ?: return null
+        val root = FgJson.parseObject(text) ?: return null
+        return (root["url"] as? String)?.takeIf { it.isNotBlank() }
+    }
+
     fun fetchNudge(context: Context): MotivationNudge? =
         parseNudge(request(context, "GET", "/api/agent/motivation/nudge"))
 
