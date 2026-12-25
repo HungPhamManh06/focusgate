@@ -259,7 +259,6 @@ export function FloatingFocusPill() {
       setSession(null);
       broadcastFocusGateSync();
       toast.push("success", isVi ? "Đã hoàn thành phiên tập trung." : "Focus session completed.");
-      router.refresh();
     } finally {
       setBusyAction(null);
     }

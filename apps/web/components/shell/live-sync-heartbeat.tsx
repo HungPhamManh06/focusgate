@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { LIVE_SYNC_CHANNEL, useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
+import { useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
 
 export { broadcastFocusGateSync } from "@/lib/client/focus-session-sync";
 export { LIVE_SYNC_CHANNEL } from "@/lib/client/focus-session-sync";
@@ -32,16 +32,8 @@ export function LiveSyncHeartbeat() {
       }
     };
     document.addEventListener("visibilitychange", onVisibility);
-    let channel: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== "undefined") {
-      try {
-        channel = new BroadcastChannel(LIVE_SYNC_CHANNEL);
-        channel.onmessage = () => router.refresh();
-      } catch { channel = null; }
-    }
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
-      channel?.close();
     };
   }, [router]);
 
