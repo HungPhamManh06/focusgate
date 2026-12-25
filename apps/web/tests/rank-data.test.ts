@@ -219,9 +219,9 @@ test("local: overview aggregates season XP and derives rank from it", async () =
 
   assert.equal(overview.seasonXp, 300);
   assert.equal(overview.rank.xp, 300);
-  assert.equal(overview.rank.tier, "bronze");
-  assert.equal(overview.rank.nextTier, "silver");
-  assert.equal(overview.rank.xpToNextTier, 150);
+  assert.equal(overview.rank.tier, "iron");
+  assert.equal(overview.rank.nextTier, "bronze");
+  assert.equal(overview.rank.xpToNextTier, 367);
   assert.equal(overview.domains.find((domain) => domain.domain === "knowledge")?.xp, 200);
   assert.equal(overview.domains.find((domain) => domain.domain === "english")?.xp, 100);
 });
@@ -255,7 +255,7 @@ test("local: season XP and lifetime XP are separate values", async () => {
   assert.equal(overview.lifetimeXp, 800);
   // The ladder follows the season, not the lifetime total.
   assert.equal(overview.rank.xp, 300);
-  assert.equal(overview.rank.tier, "bronze");
+  assert.equal(overview.rank.tier, "iron");
   // Domain stats are season-scoped too: only the 300 of the active season.
   assert.equal(
     overview.domains.reduce((sum, domain) => sum + domain.xp, 0),
@@ -619,9 +619,9 @@ test("supabase: the RPC payload maps onto the shared contracts", () => {
   assert.equal(overview.lifetimeXp, 2850);
   // Rank follows season XP, never lifetime XP.
   assert.equal(overview.rank.xp, 1250);
-  assert.equal(overview.rank.tier, "platinum");
-  assert.equal(overview.rank.nextTier, "emerald");
-  assert.equal(overview.rank.xpToNextTier, 350);
+  assert.equal(overview.rank.tier, "bronze");
+  assert.equal(overview.rank.nextTier, "silver");
+  assert.equal(overview.rank.xpToNextTier, 83);
 
   assert.deepEqual(
     overview.domains.map((domain) => [domain.domain, domain.xp, domain.eventCount]),
@@ -1018,7 +1018,7 @@ test("local: season recap, equippable rank frame, and avatar upload RPCs work en
   );
   await db.query("update public.profiles set timezone = 'UTC' where id = $1", [userId]);
 
-  // Seed a completed Season 1 at Gold (900 XP)
+  // Seed a completed Season 1 at Gold (2100 XP)
   const completedSeasonId = await asRankWriter(db, async () => {
     const s = await db.query<{ id: string }>(
       `insert into public.rank_seasons
@@ -1030,7 +1030,7 @@ test("local: season recap, equippable rank frame, and avatar upload RPCs work en
     );
     return s.rows[0]!.id;
   });
-  await seedRankXp(userId, completedSeasonId, [{ domain: "knowledge", xp: 900 }]);
+  await seedRankXp(userId, completedSeasonId, [{ domain: "knowledge", xp: 2100 }]);
 
   // Recap includes completed Season 1 (Gold) and active Season 2
   const recap = await withRankUser(db, userId, (tx) => loadRankSeasonRecapsLocal(tx));
@@ -1039,7 +1039,7 @@ test("local: season recap, equippable rank frame, and avatar upload RPCs work en
   const s2 = recap.seasons.find((s) => s.status === "active");
   assert.ok(s1 && s2);
   assert.equal(s1.tier, "gold");
-  assert.equal(s1.seasonXp, 900);
+  assert.equal(s1.seasonXp, 2100);
 
   // Active season cannot be equipped as a frame
   await assert.rejects(

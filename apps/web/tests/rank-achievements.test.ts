@@ -169,7 +169,7 @@ async function completeFirstTask(userId: string, domain = "knowledge"): Promise<
 
 /**
  * Seeds XP directly in the ledger. The evaluator reads the same table the real
- * engine writes; this is the only way to reach 500–3,200 XP thresholds inside a
+ * engine writes; this is the only way to reach high rank XP thresholds inside a
  * test day, because the 120 XP daily cap makes them unreachable in one day.
  *
  * `earnedDaysAgo` defaults to 1 so a large fixture does not consume today's
@@ -392,7 +392,7 @@ test("catalog: the seeded definitions are closed, curated and internally consist
 test("catalog: rank_reached covers the Grandmaster threshold", async () => {
   const grandmaster = RANK_TIERS.find((entry) => entry.tier === "grandmaster");
   assert.ok(grandmaster);
-  assert.equal(grandmaster.minXp, 3200);
+  assert.equal(grandmaster.minXp, 5333);
 
   const row = await db.query<{ target: number }>(
     `select target from public.rank_achievement_definitions where key = 'grandmaster'`,
@@ -529,8 +529,8 @@ test("evaluation: a season achievement unlocks per season, a lifetime one only o
   await completeFirstTask(USER_ROLLOVER);
   const seasonId = await ensureSeasonId(USER_ROLLOVER);
 
-  // 2,100 season XP reaches Diamond under the rebalanced ladder.
-  await seedLedgerXp(USER_ROLLOVER, seasonId, 2100, "knowledge");
+  // 4,000 season XP reaches Diamond under the evenly spaced ladder.
+  await seedLedgerXp(USER_ROLLOVER, seasonId, 4000, "knowledge");
   const before = await readAchievements(USER_ROLLOVER);
 
   const diamond = before.achievements.find((entry) => entry.definition.key === "diamond-path")!;
@@ -545,7 +545,7 @@ test("evaluation: a season achievement unlocks per season, a lifetime one only o
   const grandmaster = before.achievements.find(
     (entry) => entry.definition.key === "grandmaster",
   )!;
-  assert.equal(grandmaster.progress.status, "locked", "3,200 XP is still out of reach");
+  assert.equal(grandmaster.progress.status, "locked", "5,333 XP is still out of reach");
 
   // Close the season and open the next one.
   await asWriter(async () => {
@@ -568,7 +568,7 @@ test("evaluation: a season achievement unlocks per season, a lifetime one only o
   assert.equal(firstStep!.scope_key, "lifetime");
 
   // Reaching Diamond in the new season unlocks it a second time.
-  await seedLedgerXp(USER_ROLLOVER, afterRollover.seasonId, 2100, "knowledge");
+  await seedLedgerXp(USER_ROLLOVER, afterRollover.seasonId, 4000, "knowledge");
   await readAchievements(USER_ROLLOVER);
   const instances = await achievementRow(USER_ROLLOVER, "diamond-path");
   assert.equal(instances.length, 2);
@@ -1038,18 +1038,18 @@ test("net XP: +2,200 with a -300 adjustment stays below Diamond", async () => {
   assert.equal(diamond.progress.progress, null);
 });
 
-test("net XP: +2,400 with a -200 adjustment unlocks Diamond at 2,200 net", async () => {
+test("net XP: +4,200 with a -200 adjustment unlocks Diamond at 4,000 net", async () => {
   const seasonId = await ensureSeasonId(USER_NET_GAIN);
-  await seedLedgerXp(USER_NET_GAIN, seasonId, 2400, "career");
+  await seedLedgerXp(USER_NET_GAIN, seasonId, 4200, "career");
   await seedLedgerXp(USER_NET_GAIN, seasonId, -200, "career");
 
   const totals = await ledgerTotals(USER_NET_GAIN, seasonId, null);
-  assert.equal(totals.net, 2200);
+  assert.equal(totals.net, 4000);
 
   const overview = await readAchievements(USER_NET_GAIN);
   const diamond = overview.achievements.find((entry) => entry.definition.key === "diamond-path")!;
   assert.equal(diamond.progress.status, "unlocked");
-  assert.equal(diamond.progress.progress, 2100, "the snapshot is the tier threshold");
+  assert.equal(diamond.progress.progress, 4000, "the snapshot is the tier threshold");
   assert.ok(diamond.unlock, "the cosmetic is granted with the unlock");
 
   const grandmaster = overview.achievements.find(

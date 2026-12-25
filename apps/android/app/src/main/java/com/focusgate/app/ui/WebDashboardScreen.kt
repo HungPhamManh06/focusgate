@@ -140,24 +140,32 @@ fun WebDashboardScreen(
     val quickRoutes = if (isVi) {
         listOf(
             "Tổng quan" to "$baseUrl/",
+            "Phòng 3D" to "$baseUrl/?view=room",
             "Kế hoạch" to "$baseUrl/planner",
             "Nhiệm vụ" to "$baseUrl/tasks",
-            "Hạng" to "$baseUrl/rank",
             "Tập trung" to "$baseUrl/focus",
-            "Xả hơi" to "$baseUrl/relax",
-            "Thống kê" to "$baseUrl/statistics",
+            "Hạng" to "$baseUrl/rank",
             "Ví thưởng" to "$baseUrl/wallet",
+            "Thống kê" to "$baseUrl/statistics",
+            "Khám phá" to "$baseUrl/discover",
+            "Xả hơi" to "$baseUrl/relax",
+            "Thiết bị" to "$baseUrl/devices",
+            "Cài đặt" to "$baseUrl/settings",
         )
     } else {
         listOf(
             "Home" to "$baseUrl/",
+            "3D Room" to "$baseUrl/?view=room",
             "Planner" to "$baseUrl/planner",
             "Tasks" to "$baseUrl/tasks",
-            "Rank" to "$baseUrl/rank",
             "Focus" to "$baseUrl/focus",
-            "Chill" to "$baseUrl/relax",
-            "Stats" to "$baseUrl/statistics",
+            "Rank" to "$baseUrl/rank",
             "Wallet" to "$baseUrl/wallet",
+            "Stats" to "$baseUrl/statistics",
+            "Discover" to "$baseUrl/discover",
+            "Chill" to "$baseUrl/relax",
+            "Devices" to "$baseUrl/devices",
+            "Settings" to "$baseUrl/settings",
         )
     }
 
