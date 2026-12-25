@@ -1,7 +1,9 @@
 package com.focusgate.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,11 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -26,11 +31,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.focusgate.app.ui.rank.RankCrest
+import com.focusgate.app.ui.rank.rankTierLabel
 
 enum class HubDestination {
     RANK,
@@ -71,6 +80,7 @@ private data class HubFeatureItem(
 private data class HubGroup(
     val titleEn: String,
     val titleVi: String,
+    val accent: Color,
     val items: List<HubFeatureItem>,
 )
 
@@ -78,6 +88,9 @@ private data class HubGroup(
 fun FloatingExploreHubSheetContent(
     isVi: Boolean,
     coinBalance: Int,
+    rankTier: String? = null,
+    rankXp: Int? = null,
+    rankProgressPct: Int = 0,
     onSelect: (HubDestination) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -89,14 +102,15 @@ fun FloatingExploreHubSheetContent(
             HubGroup(
                 titleEn = "Progress & Rewards",
                 titleVi = "Tiến độ & Phần thưởng",
+                accent = Color(0xFFF59E0B),
                 items = listOf(
                     HubFeatureItem(
                         destination = HubDestination.RANK,
                         icon = "🏆",
                         titleEn = "Life Rank",
                         titleVi = "Xếp hạng",
-                        subtitleEn = "6,000 XP ladder & quests",
-                        subtitleVi = "Thang 6,000 XP & nhiệm vụ",
+                        subtitleEn = "6,000 XP ladder",
+                        subtitleVi = "Thang 6,000 XP",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.WALLET,
@@ -104,45 +118,46 @@ fun FloatingExploreHubSheetContent(
                         titleEn = "Reward Wallet",
                         titleVi = "Ví thưởng",
                         subtitleEn = "$coinBalance coins synced",
-                        subtitleVi = "$coinBalance xu đã đồng bộ",
+                        subtitleVi = "$coinBalance xu đồng bộ",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.STATISTICS,
                         icon = "📊",
                         titleEn = "Statistics",
                         titleVi = "Thống kê",
-                        subtitleEn = "Focus hours & health logs",
-                        subtitleVi = "Giờ tập trung & sức khỏe",
+                        subtitleEn = "Focus & health logs",
+                        subtitleVi = "Phút tập trung",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.REWARD_SHOP,
                         icon = "🎁",
                         titleEn = "Reward Shop",
                         titleVi = "Đổi thưởng",
-                        subtitleEn = "Redeem real-life treats",
-                        subtitleVi = "Đổi xu lấy quà ngoài đời",
+                        subtitleEn = "Redeem treats",
+                        subtitleVi = "Đổi quà ngoài đời",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.LUCKY_DICE,
                         icon = "🎲",
                         titleEn = "Lucky Dice",
                         titleVi = "Tài Xỉu ×2",
-                        subtitleEn = "3D bowl mini-game",
-                        subtitleVi = "Lắc bát 3D nhân đôi xu",
+                        subtitleEn = "3D bowl game",
+                        subtitleVi = "Lắc bát 3D",
                     ),
                 ),
             ),
             HubGroup(
                 titleEn = "Space & Recovery",
                 titleVi = "Không gian & Xả hơi",
+                accent = Color(0xFF10B981),
                 items = listOf(
                     HubFeatureItem(
                         destination = HubDestination.ROOM_3D,
                         icon = "🏠",
                         titleEn = "3D Room & Music",
                         titleVi = "Phòng 3D & Nhạc",
-                        subtitleEn = "GateBuddy + YouTube DJ",
-                        subtitleVi = "Phòng GateBuddy & loa YouTube",
+                        subtitleEn = "GateBuddy + DJ",
+                        subtitleVi = "GateBuddy & YouTube",
                         badgeEn = "Web",
                         badgeVi = "Web",
                     ),
@@ -151,102 +166,103 @@ fun FloatingExploreHubSheetContent(
                         icon = "🌬️",
                         titleEn = "Chill Lounge",
                         titleVi = "Trạm xả hơi",
-                        subtitleEn = "2048 Zen, Memory, Breath",
-                        subtitleVi = "2048 Zen, Lật thẻ, Thở sâu",
+                        subtitleEn = "2048, Memory, Breath",
+                        subtitleVi = "2048, Thẻ nhớ, Thở",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.SOUNDSCAPE,
                         icon = "🎧",
                         titleEn = "Soundscapes",
                         titleVi = "Âm thanh nền",
-                        subtitleEn = "Rain, brown noise, cafe",
-                        subtitleVi = "Mưa rơi, ồn nâu, quán cà phê",
+                        subtitleEn = "Rain & brown noise",
+                        subtitleVi = "Mưa rơi, ồn nâu",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.MOOD_RECOVERY,
                         icon = "🔥",
                         titleEn = "Evening Clutch",
                         titleVi = "Lấy lại mood tối",
-                        subtitleEn = "Roulette & 3 micro-steps",
-                        subtitleVi = "Vòng quay & 3 bước siêu nhỏ",
+                        subtitleEn = "Roulette & 3 steps",
+                        subtitleVi = "3 bước siêu nhỏ",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.AI_ASSISTANT,
                         icon = "🤖",
                         titleEn = "GateBot AI",
                         titleVi = "Trợ lý GateBot",
-                        subtitleEn = "Plan, breakdown & coach",
-                        subtitleVi = "Chia nhỏ việc & nhắc tập trung",
+                        subtitleEn = "Break down tasks",
+                        subtitleVi = "Chia nhỏ nhiệm vụ",
                     ),
                 ),
             ),
             HubGroup(
                 titleEn = "Discover & System",
                 titleVi = "Khám phá & Hệ thống",
+                accent = Color(0xFF8B5CF6),
                 items = listOf(
                     HubFeatureItem(
                         destination = HubDestination.DISCOVER_REPLAY,
                         icon = "✨",
                         titleEn = "Daily Replay",
                         titleVi = "Tóm tắt ngày",
-                        subtitleEn = "Review wins & streaks",
-                        subtitleVi = "Nhìn lại chuỗi & thành quả",
+                        subtitleEn = "Review wins",
+                        subtitleVi = "Nhìn lại thành quả",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.DISCOVER_LETTERS,
                         icon = "💌",
                         titleEn = "Time Capsules",
                         titleVi = "Thư tương lai",
-                        subtitleEn = "Letters to unlock later",
-                        subtitleVi = "Gửi thư mở khóa sau",
+                        subtitleEn = "Unlock later",
+                        subtitleVi = "Mở khóa sau",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.DISCOVER_JAR,
                         icon = "🏺",
                         titleEn = "Victory Jar",
                         titleVi = "Hũ chiến thắng",
-                        subtitleEn = "Save & draw small wins",
-                        subtitleVi = "Lưu & rút ghi chú thắng lợi",
+                        subtitleEn = "Save small wins",
+                        subtitleVi = "Lưu chiến thắng",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.SCRATCHPAD,
                         icon = "📝",
                         titleEn = "Brain Dump",
                         titleVi = "Sổ nháp nhanh",
-                        subtitleEn = "Capture ideas mid-focus",
-                        subtitleVi = "Ghi nhanh ý tưởng khi đang làm",
+                        subtitleEn = "Capture ideas",
+                        subtitleVi = "Ghi nhanh ý tưởng",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.DEVICES,
                         icon = "💻",
                         titleEn = "Devices",
                         titleVi = "Thiết bị",
-                        subtitleEn = "Sync Windows & Android",
-                        subtitleVi = "Quản lý máy tính & điện thoại",
+                        subtitleEn = "Windows & Android",
+                        subtitleVi = "Quản lý thiết bị",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.THEME_PICKER,
                         icon = "🎨",
                         titleEn = "Themes",
                         titleVi = "Giao diện",
-                        subtitleEn = "9 presets & OLED night",
-                        subtitleVi = "9 bộ màu & tối ưu OLED",
+                        subtitleEn = "9 presets & OLED",
+                        subtitleVi = "9 bộ màu & OLED",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.SETTINGS_SETUP,
                         icon = "⚙️",
-                        titleEn = "Setup & Permissions",
+                        titleEn = "System Setup",
                         titleVi = "Cài đặt hệ thống",
-                        subtitleEn = "Onboarding & app access",
-                        subtitleVi = "Quyền chặn app & thiết lập",
+                        subtitleEn = "Permissions",
+                        subtitleVi = "Quyền chặn app",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.WEB_HOME,
                         icon = "🌐",
                         titleEn = "Full Web App",
                         titleVi = "Trình duyệt Web",
-                        subtitleEn = "Open full FocusGate web",
-                        subtitleVi = "Mở đầy đủ bản web FocusGate",
+                        subtitleEn = "Open FocusGate Web",
+                        subtitleVi = "Mở toàn bộ Web",
                         badgeEn = "Web",
                         badgeVi = "Web",
                     ),
@@ -255,13 +271,10 @@ fun FloatingExploreHubSheetContent(
         )
     }
 
-    val quickWebShortcuts = listOf(
-        Triple(HubDestination.WEB_HOME, "🌐", tr("Web Home", "Web Tổng quan")),
-        Triple(HubDestination.WEB_TASKS, "📋", tr("Web Tasks", "Web Nhiệm vụ")),
-        Triple(HubDestination.WEB_PLANNER, "📅", tr("Web Planner", "Web Kế hoạch")),
-        Triple(HubDestination.ROOM_3D, "🏠", tr("3D Room", "Phòng 3D")),
-        Triple(HubDestination.WEB_DISCOVER, "🧭", tr("Web Discover", "Web Khám phá")),
-        Triple(HubDestination.WEB_RELAX, "🌿", tr("Web Chill", "Web Xả hơi")),
+    val spotlightCards = listOf(
+        Triple(HubDestination.ROOM_3D, "🏠", tr("3D Room", "Phòng 3D")) to Color(0xFF10B981),
+        Triple(HubDestination.LUCKY_DICE, "🎲", tr("Lucky Dice", "Tài Xỉu ×2")) to Color(0xFFF59E0B),
+        Triple(HubDestination.MOOD_RECOVERY, "🔥", tr("Mood Reset", "Hồi Mood")) to Color(0xFFEC4899),
     )
 
     val q = query.trim().lowercase()
@@ -269,42 +282,74 @@ fun FloatingExploreHubSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 640.dp)
+            .heightIn(max = 660.dp)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
+        // Live Rank & Coin Hero Banner
+        Surface(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onSelect(HubDestination.RANK)
+            },
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = tr("Explore FocusGate", "Khám phá FocusGate"),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = tr(
-                        "All web & mobile tools in one thumb-friendly hub",
-                        "Tất cả tính năng Web & Mobile gom gọn trong tầm tay",
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(
-                    text = "🪙 $coinBalance",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                RankCrest(
+                    tier = rankTier ?: "iron",
+                    modifier = Modifier.size(44.dp),
                 )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = rankTierLabel(rankTier ?: "iron", isVi = isVi),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = "${rankXp ?: 0} XP",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    LinearProgressIndicator(
+                        progress = { (rankProgressPct / 100f).coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp)),
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.75f),
+                ) {
+                    Text(
+                        text = "🪙 $coinBalance",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
             }
         }
 
@@ -321,25 +366,32 @@ fun FloatingExploreHubSheetContent(
 
         if (q.isBlank()) {
             LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
             ) {
-                items(quickWebShortcuts) { (dest, icon, label) ->
+                items(spotlightCards) { (entry, accent) ->
+                    val (dest, icon, label) = entry
                     Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        shape = RoundedCornerShape(16.dp),
+                        color = accent.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onSelect(dest)
                         },
                     ) {
-                        Text(
-                            text = "$icon $label",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(icon, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
@@ -362,7 +414,7 @@ fun FloatingExploreHubSheetContent(
                         text = tr(group.titleEn, group.titleVi),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = group.accent,
                     )
                     filtered.chunked(2).forEach { rowItems ->
                         Row(
@@ -376,7 +428,7 @@ fun FloatingExploreHubSheetContent(
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     border = BorderStroke(
                                         1.dp,
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
                                     ),
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -385,17 +437,25 @@ fun FloatingExploreHubSheetContent(
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.SpaceBetween,
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Text(
-                                                text = item.icon,
-                                                style = MaterialTheme.typography.titleMedium,
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(CircleShape)
+                                                    .background(group.accent.copy(alpha = 0.14f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = item.icon,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                )
+                                            }
                                             val badge = if (isVi) item.badgeVi else item.badgeEn
                                             if (badge != null) {
                                                 Surface(
@@ -422,7 +482,7 @@ fun FloatingExploreHubSheetContent(
                                             text = tr(item.subtitleEn, item.subtitleVi),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 2,
+                                            maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                     }
@@ -437,6 +497,6 @@ fun FloatingExploreHubSheetContent(
             }
         }
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(26.dp))
     }
 }

@@ -254,6 +254,7 @@ fun HomeScreen(
     var showExploreHubSheet by remember { mutableStateOf(false) }
     var showQuickOrbMenu by remember { mutableStateOf(false) }
     var activeHubRoute by remember { mutableStateOf<HubDestination?>(null) }
+    var focusPreselectedTaskId by remember { mutableStateOf<String?>(null) }
     val hubNavigator = rememberAppNavigator(AppRoute.TODAY)
     val hubHost = remember { FgHostState() }
     var showAiSheet by remember { mutableStateOf(false) }
@@ -1081,6 +1082,9 @@ fun HomeScreen(
             FloatingExploreHubSheetContent(
                 isVi = isVi,
                 coinBalance = AgentPreferences.getSanctuaryCoins(context),
+                rankTier = rankState.snapshot?.tier?.tier,
+                rankXp = rankState.snapshot?.seasonXp,
+                rankProgressPct = rankState.snapshot?.tier?.percentToNextTier ?: 0,
                 onSelect = { dest ->
                     showExploreHubSheet = false
                     when (dest) {
@@ -1744,61 +1748,39 @@ fun HomeScreen(
         Crossfade(targetState = bottomTab, label = "home_tab") { activeTab ->
         if (activeTab == HomeBottomTab.FOCUS) {
             CompositionLocalProvider(LocalFgHost provides hubHost) {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
                             top = innerPadding.calculateTopPadding(),
-                            bottom = 90.dp,
+                            bottom = 96.dp,
                         ),
                 ) {
-                    LazyRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        item {
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showSanctuaryFullscreen = true
-                                },
-                                label = { Text(tr("⛶ Sanctuary", "⛶ Toàn màn hình")) },
-                            )
-                        }
-                        item {
-                            FilterChip(
-                                selected = soundscapePlaying,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showSoundscapeSheet = true
-                                },
-                                label = {
-                                    Text(
-                                        if (soundscapePlaying) tr("🎧 Audio ON", "🎧 Âm thanh BẬT")
-                                        else tr("🎧 Soundscape", "🎧 Âm thanh nền"),
-                                    )
-                                },
-                            )
-                        }
-                        item {
-                            FilterChip(
-                                selected = false,
-                                onClick = {
-                                    val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
-                                    requestedWebUrl = "$baseUrl/?view=room"
-                                    requestedWebUrlVersion += 1
-                                    activeHubRoute = HubDestination.ROOM_3D
-                                },
-                                label = { Text(tr("🏠 3D Room & Music", "🏠 Phòng 3D & Nhạc")) },
-                            )
-                        }
-                    }
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        FocusScreen(nav = hubNavigator, isVi = isVi)
-                    }
+                    val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
+                    FocusScreen(
+                        nav = hubNavigator,
+                        isVi = isVi,
+                        plannedTasks = planSnapshot?.plan?.tasks.orEmpty(),
+                        initialTaskId = focusPreselectedTaskId,
+                        soundscapePlaying = soundscapePlaying,
+                        onOpenSanctuary = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showSanctuaryFullscreen = true
+                        },
+                        onOpenSoundscape = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSoundscapeSheet = true
+                        },
+                        onOpenRoom3D = {
+                            requestedWebUrl = "$baseUrl/?view=room"
+                            requestedWebUrlVersion += 1
+                            activeHubRoute = HubDestination.ROOM_3D
+                        },
+                        onSessionChanged = {
+                            coinsRefreshTick += 1
+                            focusSyncVersion += 1
+                        },
+                    )
                 }
             }
         } else {
@@ -4219,210 +4201,49 @@ fun HomeScreen(
 
             if (bottomTab == HomeBottomTab.PLAN) {
                 item {
-                    val currentPlan = planSnapshot?.plan
-                    val openWebTasks = planSnapshot?.openTasks.orEmpty()
                     val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = tr("Today's Plan & Tasks", "Kế hoạch & Việc hôm nay"),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    val doneCount = currentPlan?.allTasksCompleted ?: 0
-                                    val totalCount = currentPlan?.allTasksTotal ?: 0
-                                    Text(
-                                        text = tr(
-                                            "$doneCount/$totalCount planned done · ${openWebTasks.size} backlog",
-                                            "Đã xong $doneCount/$totalCount việc · ${openWebTasks.size} việc chờ",
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Button(
-                                    onClick = { showAddTaskDialog = true },
-                                    shape = RoundedCornerShape(12.dp),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                ) {
-                                    Text(tr("+ Add", "+ Thêm"), maxLines = 1)
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    onClick = {
-                                        requestedWebUrl = "$baseUrl/tasks"
-                                        requestedWebUrlVersion += 1
-                                        activeHubRoute = HubDestination.WEB_TASKS
-                                    },
-                                ) {
-                                    Text(tr("All Web Tasks", "Mở Web Tasks"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                OutlinedButton(
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(12.dp),
-                                    onClick = {
-                                        requestedWebUrl = "$baseUrl/planner"
-                                        requestedWebUrlVersion += 1
-                                        activeHubRoute = HubDestination.WEB_PLANNER
-                                    },
-                                ) {
-                                    Text(tr("Web Planner", "Mở Web Planner"), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                            }
-
-                            if (currentPlan == null || currentPlan.tasks.isEmpty()) {
-                                Text(
-                                    text = tr(
-                                        "No tasks in today's plan yet. Tap + Add or build automatically from habits & Must-Dos.",
-                                        "Chưa có việc trong kế hoạch hôm nay. Chạm + Thêm hoặc lập tự động từ thói quen & Must-do.",
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Button(
-                                    enabled = !planSyncBusy && signedInEmail != null,
-                                    onClick = {
-                                        planSyncBusy = true
-                                        syncError = null
-                                        scope.launch {
-                                            try {
-                                                val snap = withContext(Dispatchers.IO) {
-                                                    PlanSyncManager.buildTodayPlanAndSync(context)
-                                                }
-                                                planSnapshot = snap
-                                                planUnlocked = snap.unlocked
-                                            } catch (t: Throwable) {
-                                                syncError = t.message ?: tr("Could not build plan", "Không thể lập kế hoạch")
-                                            } finally {
-                                                planSyncBusy = false
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    Text(tr("Build Today's Plan", "Lập kế hoạch hôm nay"))
-                                }
-                            } else {
-                                currentPlan.tasks.forEach { task ->
-                                    val isDone = task.status == "completed"
-                                    Surface(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                                        ),
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = task.title,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    textDecoration = if (isDone) TextDecoration.LineThrough else null,
-                                                    color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                val kindLabel = when (task.kind) {
-                                                    "must_do" -> "Must-do"
-                                                    "should_do" -> "Should-do"
-                                                    else -> "Bonus"
-                                                }
-                                                val focusMeta = if (task.requiredFocusMinutes > 0) {
-                                                    " · ${task.focusDone}/${task.requiredFocusMinutes}p"
-                                                } else ""
-                                                Text(
-                                                    text = "$kindLabel$focusMeta",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                            if (!isDone) {
-                                                Button(
-                                                    enabled = completingTaskId == null,
-                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                                    onClick = { completeTaskFromPhone(task.planTaskId) },
-                                                ) {
-                                                    Text(
-                                                        if (completingTaskId == task.planTaskId) "..." else tr("Done", "Xong"),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                    )
-                                                }
-                                            } else {
-                                                Text(
-                                                    "✓",
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = Color(0xFF10B981),
-                                                    fontWeight = FontWeight.Bold,
-                                                )
-                                            }
-                                        }
+                    PlanWorkspaceContent(
+                        isVi = isVi,
+                        planSnapshot = planSnapshot,
+                        planUnlocked = planUnlocked,
+                        signedIn = signedInEmail != null,
+                        planSyncBusy = planSyncBusy,
+                        completingTaskId = completingTaskId,
+                        onAddTask = { showAddTaskDialog = true },
+                        onBuildTodayPlan = {
+                            planSyncBusy = true
+                            syncError = null
+                            scope.launch {
+                                try {
+                                    val snap = withContext(Dispatchers.IO) {
+                                        PlanSyncManager.buildTodayPlanAndSync(context)
                                     }
+                                    planSnapshot = snap
+                                    planUnlocked = snap.unlocked
+                                } catch (t: Throwable) {
+                                    syncError = t.message ?: tr("Could not build plan", "Không thể lập kế hoạch")
+                                } finally {
+                                    planSyncBusy = false
                                 }
                             }
-
-                            if (openWebTasks.isNotEmpty()) {
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                                Text(
-                                    text = tr("Backlog Tasks (${openWebTasks.size})", "Việc đang chờ (${openWebTasks.size})"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                openWebTasks.take(12).forEach { task ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 3.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = "• ${task.title}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            modifier = Modifier.weight(1f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (task.requiredFocusMinutes > 0) {
-                                            Text(
-                                                text = "${task.requiredFocusMinutes}m",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                        },
+                        onCompleteTask = { planTaskId -> completeTaskFromPhone(planTaskId) },
+                        onStartFocusForTask = { taskId ->
+                            focusPreselectedTaskId = taskId
+                            activeHubRoute = null
+                            bottomTab = HomeBottomTab.FOCUS
+                        },
+                        onOpenWebTasks = {
+                            requestedWebUrl = "$baseUrl/tasks"
+                            requestedWebUrlVersion += 1
+                            activeHubRoute = HubDestination.WEB_TASKS
+                        },
+                        onOpenWebPlanner = {
+                            requestedWebUrl = "$baseUrl/planner"
+                            requestedWebUrlVersion += 1
+                            activeHubRoute = HubDestination.WEB_PLANNER
+                        },
+                    )
                 }
             } // end HomeBottomTab.PLAN
 
