@@ -76,6 +76,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000048_victory_jar.sql",
   "supabase/migrations/20260101000049_rank_challenger_6000_focus_mood_xp.sql",
   "supabase/migrations/20260101000050_victory_jar_draw_monotonic.sql",
+  "supabase/migrations/20260101000051_rank_even_ladder_thresholds.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -3528,18 +3529,18 @@ check(
   `${achievementStatus(netOverview, "diamond-path")}`,
 );
 
-// Test 2 — net season XP exactly at the Diamond threshold.
+// Test 2 — net season XP exactly at the Diamond threshold (4,000 XP).
 const gainSeason = await rankSeason(USER_RANK_NET_GAIN);
-await seedNetXp(USER_RANK_NET_GAIN, gainSeason.seasonId, 2400);
+await seedNetXp(USER_RANK_NET_GAIN, gainSeason.seasonId, 4200);
 await seedNetXp(USER_RANK_NET_GAIN, gainSeason.seasonId, -200);
 const gainOverview = await rankAchievements(USER_RANK_NET_GAIN);
 check(
-  "rank net XP: +2,400 with a -200 adjustment unlocks Diamond at 2,200 net",
+  "rank net XP: +4,200 with a -200 adjustment unlocks Diamond at 4,000 net",
   achievementStatus(gainOverview, "diamond-path") === "unlocked",
   `${achievementStatus(gainOverview, "diamond-path")}`,
 );
 check(
-  "rank net XP: Grandmaster stays locked at 2,200 net season XP",
+  "rank net XP: Grandmaster stays locked at 4,000 net season XP",
   achievementStatus(gainOverview, "grandmaster") === "locked",
   `${achievementStatus(gainOverview, "grandmaster")}`,
 );

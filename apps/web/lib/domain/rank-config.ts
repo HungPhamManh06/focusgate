@@ -29,15 +29,15 @@ export interface RankTierConfig {
 }
 
 export const RANK_TIERS: readonly RankTierConfig[] = [
-  { tier: "iron", label: "Iron", minXp: 0, maxXp: 199 },
-  { tier: "bronze", label: "Bronze", minXp: 200, maxXp: 449 },
-  { tier: "silver", label: "Silver", minXp: 450, maxXp: 799 },
-  { tier: "gold", label: "Gold", minXp: 800, maxXp: 1199 },
-  { tier: "platinum", label: "Platinum", minXp: 1200, maxXp: 1599 },
-  { tier: "emerald", label: "Emerald", minXp: 1600, maxXp: 2099 },
-  { tier: "diamond", label: "Diamond", minXp: 2100, maxXp: 2649 },
-  { tier: "master", label: "Master", minXp: 2650, maxXp: 3199 },
-  { tier: "grandmaster", label: "Grandmaster", minXp: 3200, maxXp: 5999 },
+  { tier: "iron", label: "Iron", minXp: 0, maxXp: 666 },
+  { tier: "bronze", label: "Bronze", minXp: 667, maxXp: 1332 },
+  { tier: "silver", label: "Silver", minXp: 1333, maxXp: 1999 },
+  { tier: "gold", label: "Gold", minXp: 2000, maxXp: 2666 },
+  { tier: "platinum", label: "Platinum", minXp: 2667, maxXp: 3332 },
+  { tier: "emerald", label: "Emerald", minXp: 3333, maxXp: 3999 },
+  { tier: "diamond", label: "Diamond", minXp: 4000, maxXp: 4666 },
+  { tier: "master", label: "Master", minXp: 4667, maxXp: 5332 },
+  { tier: "grandmaster", label: "Grandmaster", minXp: 5333, maxXp: 5999 },
   { tier: "challenger", label: "Challenger", minXp: 6000, maxXp: null },
 ];
 

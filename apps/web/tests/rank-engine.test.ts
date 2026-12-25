@@ -99,7 +99,8 @@ describe("getRankFromXp", () => {
 
   it("truncates fractional XP without jumping tiers", () => {
     assert.equal(getRankFromXp(199.9), "iron");
-    assert.equal(getRankFromXp(200.4), "bronze");
+    assert.equal(getRankFromXp(666.9), "iron");
+    assert.equal(getRankFromXp(667.4), "bronze");
     assert.equal(getRankProgress(150.9).xp, 150);
   });
 });
@@ -110,39 +111,39 @@ describe("getRankProgress", () => {
     assert.equal(progress.tier, "iron");
     assert.equal(progress.tierIndex, 0);
     assert.equal(progress.tierXp, 0);
-    assert.equal(progress.tierSpanXp, 200);
+    assert.equal(progress.tierSpanXp, 667);
     assert.equal(progress.nextTier, "bronze");
-    assert.equal(progress.nextTierXp, 200);
-    assert.equal(progress.xpToNextTier, 200);
+    assert.equal(progress.nextTierXp, 667);
+    assert.equal(progress.xpToNextTier, 667);
     assert.equal(progress.percentToNextTier, 0);
     assert.equal(progress.isMaxTier, false);
   });
 
   it("computes percentage inside a tier", () => {
-    assert.equal(getRankProgress(100).percentToNextTier, 50);
-    assert.equal(getRankProgress(199).percentToNextTier, 99);
-    assert.equal(getRankProgress(50).percentToNextTier, 25);
+    assert.equal(getRankProgress(333).percentToNextTier, 49);
+    assert.equal(getRankProgress(666).percentToNextTier, 99);
+    assert.equal(getRankProgress(167).percentToNextTier, 25);
   });
 
   it("restarts percentage at 0 right after a promotion", () => {
-    const bronze = getRankProgress(200);
+    const bronze = getRankProgress(667);
     assert.equal(bronze.tier, "bronze");
     assert.equal(bronze.tierIndex, 1);
     assert.equal(bronze.tierXp, 0);
     assert.equal(bronze.percentToNextTier, 0);
-    assert.equal(bronze.xpToNextTier, 250);
+    assert.equal(bronze.xpToNextTier, 666);
 
-    const gold = getRankProgress(800);
+    const gold = getRankProgress(2000);
     assert.equal(gold.tier, "gold");
-    assert.equal(gold.tierSpanXp, 400);
-    assert.equal(gold.nextTierXp, 1200);
+    assert.equal(gold.tierSpanXp, 667);
+    assert.equal(gold.nextTierXp, 2667);
     assert.equal(gold.percentToNextTier, 0);
   });
 
   it("keeps the last XP of a tier at 99%, not 100%", () => {
-    assert.equal(getRankProgress(449).percentToNextTier, 99);
-    assert.equal(getRankProgress(449).xpToNextTier, 1);
-    assert.equal(getRankProgress(799).percentToNextTier, 99);
+    assert.equal(getRankProgress(666).percentToNextTier, 99);
+    assert.equal(getRankProgress(666).xpToNextTier, 1);
+    assert.equal(getRankProgress(1332).percentToNextTier, 99);
   });
 
   it("caps progress at 100% and exposes no next tier at Challenger", () => {
@@ -164,21 +165,21 @@ describe("getRankProgress", () => {
 
 describe("getNextRankXp", () => {
   it("returns each promotion threshold", () => {
-    assert.equal(getNextRankXp(0), 200);
-    assert.equal(getNextRankXp(199), 200);
-    assert.equal(getNextRankXp(200), 450);
-    assert.equal(getNextRankXp(800), 1200);
-    assert.equal(getNextRankXp(1600), 2100);
-    assert.equal(getNextRankXp(2100), 2650);
-    assert.equal(getNextRankXp(3199), 3200);
-    assert.equal(getNextRankXp(3200), 6000);
+    assert.equal(getNextRankXp(0), 667);
+    assert.equal(getNextRankXp(666), 667);
+    assert.equal(getNextRankXp(667), 1333);
+    assert.equal(getNextRankXp(2000), 2667);
+    assert.equal(getNextRankXp(3333), 4000);
+    assert.equal(getNextRankXp(4000), 4667);
+    assert.equal(getNextRankXp(5333), 6000);
+    assert.equal(getNextRankXp(5999), 6000);
   });
 
   it("returns null at Challenger", () => {
     assert.equal(getNextRankXp(6000), null);
     assert.equal(getNextRankXp(7000), null);
-    assert.equal(getNextRankXp(5000), 6000);
-    assert.equal(getNextRankXp(-100), 200);
+    assert.equal(getNextRankXp(5000), 5333);
+    assert.equal(getNextRankXp(-100), 667);
   });
 });
 
@@ -186,22 +187,22 @@ describe("rank economy (TFT 10-tier ladder)", () => {
   it("maps every documented boundary of the ten-tier ladder", () => {
     const table: Array<[number, string]> = [
       [0, "iron"],
-      [199, "iron"],
-      [200, "bronze"],
-      [449, "bronze"],
-      [450, "silver"],
-      [799, "silver"],
-      [800, "gold"],
-      [1199, "gold"],
-      [1200, "platinum"],
-      [1599, "platinum"],
-      [1600, "emerald"],
-      [2099, "emerald"],
-      [2100, "diamond"],
-      [2649, "diamond"],
-      [2650, "master"],
-      [3199, "master"],
-      [3200, "grandmaster"],
+      [666, "iron"],
+      [667, "bronze"],
+      [1332, "bronze"],
+      [1333, "silver"],
+      [1999, "silver"],
+      [2000, "gold"],
+      [2666, "gold"],
+      [2667, "platinum"],
+      [3332, "platinum"],
+      [3333, "emerald"],
+      [3999, "emerald"],
+      [4000, "diamond"],
+      [4666, "diamond"],
+      [4667, "master"],
+      [5332, "master"],
+      [5333, "grandmaster"],
       [5999, "grandmaster"],
       [6000, "challenger"],
       [6600, "challenger"],
@@ -270,33 +271,33 @@ describe("LoL-style rank divisions (IV -> I)", () => {
     }
   });
 
-  it("maps Bronze 390 XP to Bronze I with 60 XP remaining to Silver IV", () => {
-    const progress = getRankDivisionProgress(390);
+  it("maps Bronze 1230 XP to Bronze I with 103 XP remaining to Silver IV", () => {
+    const progress = getRankDivisionProgress(1230);
     assert.equal(progress.tier, "bronze");
     assert.equal(progress.division, "I");
     assert.equal(progress.nextTier, "silver");
     assert.equal(progress.nextDivision, "IV");
-    assert.equal(progress.nextMinXp, 450);
-    assert.equal(progress.xpToNextStep, 60);
+    assert.equal(progress.nextMinXp, 1333);
+    assert.equal(progress.xpToNextStep, 103);
     assert.equal(progress.isMaxRank, false);
   });
 
-  it("promotes within a tier (Iron IV -> Iron III) and across Diamond I -> Master -> Challenger", () => {
+  it("promotes within divisions and through Diamond, Master, Grandmaster and Challenger", () => {
     const ironStart = getRankDivisionProgress(0);
     assert.equal(ironStart.tier, "iron");
     assert.equal(ironStart.division, "IV");
     assert.equal(ironStart.nextTier, "iron");
     assert.equal(ironStart.nextDivision, "III");
-    assert.equal(ironStart.xpToNextStep, 50);
+    assert.equal(ironStart.xpToNextStep, 167);
 
-    const diamondOne = getRankDivisionProgress(2600);
+    const diamondOne = getRankDivisionProgress(4550);
     assert.equal(diamondOne.tier, "diamond");
     assert.equal(diamondOne.division, "I");
     assert.equal(diamondOne.nextTier, "master");
     assert.equal(diamondOne.nextDivision, null);
-    assert.equal(diamondOne.xpToNextStep, 50);
+    assert.equal(diamondOne.xpToNextStep, 117);
 
-    const master = getRankDivisionProgress(2700);
+    const master = getRankDivisionProgress(4700);
     assert.equal(master.tier, "master");
     assert.equal(master.division, null);
     assert.equal(master.nextTier, "grandmaster");
@@ -378,9 +379,9 @@ describe("calculateDomainStats", () => {
   it("derives each domain's own tier from its XP", () => {
     const stats = calculateDomainStats([
       xpEvent("knowledge", 6000),
-      xpEvent("english", 300),
-      xpEvent("career", 700),
-      xpEvent("health", 1200),
+      xpEvent("english", 700),
+      xpEvent("career", 1400),
+      xpEvent("health", 2700),
       xpEvent("personal", 0),
     ]);
     const byDomain = new Map(stats.map((stat) => [stat.domain, stat]));
