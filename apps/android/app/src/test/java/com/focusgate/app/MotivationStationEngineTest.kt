@@ -81,7 +81,7 @@ class MotivationStationEngineTest {
     }
 
     @Test
-    fun onlyYoutubeGetsAnEmbedAndAThumbnail() {
+    fun buildsAnInlinePlayerForEveryEmbeddableSource() {
         val youtube = card(id = "y", provider = MotivationProvider.YOUTUBE, kind = MotivationKind.VIDEO, url = "https://youtu.be/dQw4w9WgXcQ")
         assertEquals(
             "https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&modestbranding=1&playsinline=1",
@@ -91,14 +91,82 @@ class MotivationStationEngineTest {
             "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
             MotivationStationEngine.thumbnailFor(youtube),
         )
+        assertFalse(MotivationStationEngine.embedIsVertical(youtube.provider, youtube.url))
 
-        val tiktok = card(id = "t", provider = MotivationProvider.TIKTOK, kind = MotivationKind.VIDEO, url = "https://tiktok.com/@a/video/1")
-        assertNull(MotivationStationEngine.embedUrl(tiktok))
+        // TikTok: vertical official player, needs the numeric id from /video/<id>.
+        val tiktok = card(
+            id = "t",
+            provider = MotivationProvider.TIKTOK,
+            kind = MotivationKind.VIDEO,
+            url = "https://www.tiktok.com/@a/video/7301234567890123456",
+        )
+        assertEquals("7301234567890123456", MotivationStationEngine.tiktokVideoId(tiktok.url))
+        assertEquals("https://www.tiktok.com/embed/v2/7301234567890123456", MotivationStationEngine.embedUrl(tiktok))
+        assertTrue(MotivationStationEngine.embedIsVertical(tiktok.provider, tiktok.url))
         assertNull(MotivationStationEngine.thumbnailFor(tiktok))
 
+        // `vm.tiktok.com/...` shortlinks carry no id: the app opens the page itself.
+        val shortlink = card(
+            id = "ts",
+            provider = MotivationProvider.TIKTOK,
+            kind = MotivationKind.VIDEO,
+            url = "https://vm.tiktok.com/ZMabc123/",
+        )
+        assertNull(MotivationStationEngine.tiktokVideoId(shortlink.url))
+        assertNull(MotivationStationEngine.embedUrl(shortlink))
+        assertEquals("https://vm.tiktok.com/ZMabc123/", MotivationStationEngine.playerUrl(shortlink))
+
+        // Facebook uses the plugins player.
+        val facebook = card(
+            id = "f",
+            provider = MotivationProvider.FACEBOOK,
+            kind = MotivationKind.VIDEO,
+            url = "https://www.facebook.com/watch/?v=1234567890",
+        )
+        val fbEmbed = MotivationStationEngine.embedUrl(facebook)!!
+        assertTrue(fbEmbed.startsWith("https://www.facebook.com/plugins/video.php?href="))
+        assertTrue(fbEmbed.contains(java.net.URLEncoder.encode(facebook.url!!, "UTF-8")))
+        assertFalse(MotivationStationEngine.embedIsVertical(facebook.provider, facebook.url))
+
+        // Instagram reels/posts embed; reels are vertical, posts are not.
+        val reel = card(
+            id = "r",
+            provider = MotivationProvider.INSTAGRAM,
+            kind = MotivationKind.VIDEO,
+            url = "https://www.instagram.com/reel/Cxyz123/",
+        )
+        assertEquals(MotivationStationEngine.InstagramCode("reel", "Cxyz123"), MotivationStationEngine.instagramShortcode(reel.url))
+        assertEquals("https://www.instagram.com/reel/Cxyz123/embed/", MotivationStationEngine.embedUrl(reel))
+        assertTrue(MotivationStationEngine.embedIsVertical(reel.provider, reel.url))
+
+        val post = card(
+            id = "p",
+            provider = MotivationProvider.INSTAGRAM,
+            kind = MotivationKind.LINK,
+            url = "https://www.instagram.com/p/Cabc_9/",
+        )
+        assertEquals("https://www.instagram.com/p/Cabc_9/embed/", MotivationStationEngine.embedUrl(post))
+        assertFalse(MotivationStationEngine.embedIsVertical(post.provider, post.url))
+
+        val profile = card(
+            id = "ig",
+            provider = MotivationProvider.INSTAGRAM,
+            kind = MotivationKind.LINK,
+            url = "https://www.instagram.com/someone",
+        )
+        assertNull(MotivationStationEngine.instagramShortcode(profile.url))
+        assertNull(MotivationStationEngine.embedUrl(profile))
+        assertEquals("https://www.instagram.com/someone", MotivationStationEngine.playerUrl(profile))
+
+        // Plain links and images are never embedded, but they still open.
         val image = card(id = "i", provider = MotivationProvider.OTHER, kind = MotivationKind.IMAGE, url = "https://example.com/a.jpg")
         assertNull(MotivationStationEngine.embedUrl(image))
         assertEquals("https://example.com/a.jpg", MotivationStationEngine.thumbnailFor(image))
+        assertEquals("https://example.com/a.jpg", MotivationStationEngine.playerUrl(image))
+
+        val plain = card(id = "pl", provider = MotivationProvider.OTHER, kind = MotivationKind.LINK, url = "https://example.com/post")
+        assertNull(MotivationStationEngine.embedUrl(plain))
+        assertNull(MotivationStationEngine.playerUrl(card(id = "none", url = null)))
     }
 
     @Test
@@ -222,7 +290,7 @@ class MotivationStationEngineTest {
         id: String,
         provider: MotivationProvider = MotivationProvider.YOUTUBE,
         kind: MotivationKind = MotivationKind.VIDEO,
-        url: String = "https://youtu.be/dQw4w9WgXcQ",
+        url: String? = "https://youtu.be/dQw4w9WgXcQ",
     ) = MotivationCard(
         id = id,
         title = "Card $id",

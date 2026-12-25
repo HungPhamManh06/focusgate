@@ -160,14 +160,17 @@ Nhạc nền phòng (`room-music-player.tsx`) **không bị đụng**: player lu
 |---|---|
 | `apps/android/.../util/MotivationStationEngine.kt` | Bản Kotlin thuần của engine web: `parseLink` (chỉ https, bỏ `utm_*`/`si`/`fbclid`…, nhận YouTube `watch`/`youtu.be`/`shorts`/`embed`/`live`, TikTok, Facebook, Instagram, ảnh, còn lại `link`), `embedUrl`, `thumbnailFor`, `normalizeTags`, `validateInput` + `errorMessage` (VI/EN, cùng mã lỗi với web), `pickCardOfDay` (hash + murmur finalizer), `dayKey`, `formatViewCount`, `formatLastViewed`, `summarize`. |
 | `apps/android/.../util/MotivationStationClient.kt` | Gọi 4 endpoint `/api/agent/motivation*` qua `PlanSyncManager.withValidToken` (khuôn `RewardShopClient`). Offline/không đăng nhập ⇒ `null` + `lastSyncError`, UI chỉ hiện "offline". Parser tách riêng (`parseStation`, `parseSnapshotWrapper`, `parseNudge`) để test được trên JVM. |
-| `apps/android/.../ui/MotivationStationSheet.kt` | Sheet trong phòng: thẻ hôm nay + công tắc nhắc 1 thẻ/ngày, lọc Video/Ảnh/Liên kết, 🎲 Liều động lực (ổn định theo ngày), form dán link (hiện ngay nhà cung cấp + kind + videoId hoặc lỗi), tiêu đề/ghi chú/tag/ghim, danh sách thẻ với Mở / Ghim / Ẩn + lượt xem + "xem lần cuối". |
+| `apps/android/.../ui/MotivationStationSheet.kt` | Sheet trong phòng: thẻ hôm nay + công tắc nhắc 1 thẻ/ngày, lọc Video/Ảnh/Liên kết, 🎲 Liều động lực (ổn định theo ngày), form dán link (hiện ngay nhà cung cấp + kind + videoId hoặc lỗi), tiêu đề/ghi chú/tag/ghim, danh sách thẻ với **Phát** / Ghim / Ẩn + lượt xem + "xem lần cuối". |
+| `apps/android/.../ui/MotivationPlayerDialog.kt` | **WebView player trong app**: nạp embed chính thức (YouTube/TikTok/Facebook/Instagram), TikTok & reel dùng khung 9:16 (520dp) còn lại 16:9, JS + DOM storage bật, `mediaPlaybackRequiresUserGesture=false`, có nút "Mở bằng app …" dự phòng khi nguồn chặn nhúng. Ảnh upload lấy URL ký sẵn qua `POST /api/agent/motivation/file` rồi cũng hiển thị trong WebView. |
 | `apps/android/.../ui/HomeScreen.kt` | Nút **"🔥 Trạm động lực (vì sao bạn bắt đầu)"** ngay dưới nút Đổi thưởng ngoài đời trong menu nhanh + `ModalBottomSheet` host. |
 | `apps/android/app/src/test/.../MotivationStationEngineTest.kt` | **11 test**: nhận link YouTube (kèm bỏ tracking), chặn `http://`/`javascript:`/`data:`, nhận TikTok/FB/IG/ảnh/link, thumbnail + embed YouTube (Android mở bằng app, xem mục 4d), chuẩn hoá tag, validate biên + `storagePath`, thông báo VI/EN, thẻ-theo-ngày ổn định, `dayKey`, format. |
 | `apps/android/app/src/test/.../util/MotivationStationClientTest.kt` | **5 test**: parse snapshot đầy đủ, kind/provider lạ ⇒ mặc định an toàn, body rác ⇒ `null`, mở `{snapshot:…}` của endpoint ghi, parse nudge (có/không có thẻ). |
 
 Ghi chú: Android **không** tải thumbnail native và **không** có nút chọn ảnh (repo chưa có
-Coil/picker). Video YouTube mở bằng app YouTube/trình duyệt qua `Intent.ACTION_VIEW`; ảnh dán URL.
-Ảnh upload từ web vẫn mở được trên điện thoại (link ký sẵn từ `/api/agent/motivation/file`).
+Coil/picker) — ảnh dán URL, ảnh upload từ web vẫn mở qua link ký sẵn.
+Video **phát ngay trong app** bằng WebView (`MotivationPlayerDialog`): YouTube, TikTok, Facebook,
+Instagram dùng embed chính thức; shortlink `vm./vt.tiktok.com`, link thường và ảnh không nhúng được
+thì WebView mở trang gốc, kèm nút "Mở bằng app …" (`Intent.ACTION_VIEW`) khi nguồn chặn nhúng.
 
 ## 5. Kiểm chứng hiện tại
 

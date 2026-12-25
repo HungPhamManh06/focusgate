@@ -390,6 +390,19 @@ ngay trong web. Vì vậy quyết định cũ *"chỉ YouTube nhúng, nguồn kh
 | Mỗi lần bấm là +1 lượt xem | Chỉ +1 lượt xem cho mỗi thẻ trong một phiên (không tính khi bấm Dừng/Phát lại) |
 
 Ghi chú: nhúng phụ thuộc chính sách của nền tảng (video riêng tư, chặn theo vùng, chặn cookie
-bên thứ ba sẽ không phát được) — vì thế luôn giữ link nguồn. Android vẫn mở bằng `Intent.ACTION_VIEW`
-(app YouTube/TikTok/trình duyệt) vì sheet không có WebView; nếu muốn phát trong app Android thì cần
-thêm WebView/Media3 ở một phase riêng.
+bên thứ ba sẽ không phát được) — vì thế luôn giữ link nguồn.
+
+### Android WebView (cùng ngày)
+
+Chủ app yêu cầu Android cũng phát trong app, không nhảy sang TikTok. Đã làm:
+
+- `util/MotivationStationEngine.kt`: thêm `tiktokVideoId`, `instagramShortcode`, `embedUrl` cho
+  TikTok (`tiktok.com/embed/v2/<id>`), Facebook (`plugins/video.php`), Instagram (`/<reel|p|tv>/<code>/embed/`),
+  `embedIsVertical`, `playerUrl` (embed nếu có, không thì URL gốc) — **cùng luật với web**.
+- `ui/MotivationPlayerDialog.kt`: `Dialog` full-width chứa `AndroidView(WebView)`; bật JS + DOM storage,
+  tắt yêu cầu cử chỉ khi phát, khung 9:16 cho TikTok/reel, có nút mở bằng app gốc.
+- `util/MotivationStationClient.kt`: thêm `fetchFileUrl(path)` (gọi `/api/agent/motivation/file`) để ảnh
+  upload từ web xem được trong WebView.
+- `ui/MotivationStationSheet.kt`: nút thẻ đổi thành **Phát** cho nguồn phát được, mở dialog thay vì
+  `Intent.ACTION_VIEW`; lượt xem vẫn chỉ tính khi thực sự mở.
+- Test: `MotivationStationEngineTest` thêm case TikTok/Facebook/Instagram/`playerUrl`/`embedIsVertical`.

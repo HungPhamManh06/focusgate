@@ -1,7 +1,5 @@
 package com.focusgate.app.ui
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,6 +71,8 @@ fun MotivationStationSheetContent(
     var tagsInput by remember { mutableStateOf("") }
     var pinned by remember { mutableStateOf(false) }
     var drawn by remember { mutableStateOf<MotivationCard?>(null) }
+    var playerCard by remember { mutableStateOf<MotivationCard?>(null) }
+    var playerTarget by remember { mutableStateOf<String?>(null) }
 
     fun offlineMessage(): String =
         MotivationStationClient.lastSyncError?.let { if (isVi) "Lỗi: $it" else "Error: $it" }
@@ -117,12 +117,37 @@ fun MotivationStationSheetContent(
         }
     }
 
+    /**
+     * Plays the card inside the app (WebView) instead of leaving for TikTok or
+     * the browser. Uploaded images have no public URL, so their signed URL is
+     * resolved first; cards with neither a URL nor a file cannot be opened.
+     */
     fun openCard(card: MotivationCard, markViewed: Boolean = true) {
-        val target = card.url ?: return
-        runCatching {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)))
-        }.onFailure {
-            message = if (isVi) "Không mở được link này." else "Could not open this link."
+        val direct = MotivationStationEngine.playerUrl(card)
+        val path = card.storagePath?.takeIf { it.isNotBlank() }
+        when {
+            direct != null -> {
+                playerTarget = direct
+                playerCard = card
+            }
+            path != null -> {
+                scope.launch {
+                    val signed = withContext(Dispatchers.IO) {
+                        MotivationStationClient.fetchFileUrl(context, path)
+                    }
+                    if (signed != null) {
+                        playerTarget = signed
+                        playerCard = card
+                    } else {
+                        message = if (isVi) {
+                            "Không mở được ảnh này (cần đăng nhập / mạng)."
+                        } else {
+                            "Could not open this image (sign in / network)."
+                        }
+                    }
+                }
+            }
+            else -> return
         }
         if (markViewed) {
             scope.launch {
@@ -518,9 +543,18 @@ fun MotivationStationSheetContent(
                         Button(
                             onClick = { openCard(card) },
                             shape = RoundedCornerShape(10.dp),
-                            enabled = busyKey == null && card.url != null,
+                            enabled = busyKey == null && (card.url != null || card.storagePath != null),
                         ) {
-                            Text(text = if (isVi) "Mở" else "Open", fontSize = 11.sp)
+                            val playable = MotivationStationEngine.embedUrl(card) != null ||
+                                (card.kind != MotivationKind.IMAGE && card.url != null)
+                            Text(
+                                text = if (playable) {
+                                    if (isVi) "Phát" else "Play"
+                                } else {
+                                    if (isVi) "Xem" else "View"
+                                },
+                                fontSize = 11.sp,
+                            )
                         }
                         Button(
                             onClick = {
@@ -576,6 +610,18 @@ fun MotivationStationSheetContent(
             Text(text = if (isVi) "Đóng" else "Close", fontWeight = FontWeight.SemiBold)
         }
         Spacer(Modifier.height(10.dp))
+    }
+
+    playerCard?.let { card ->
+        MotivationPlayerDialog(
+            card = card,
+            isVi = isVi,
+            targetUrl = playerTarget,
+            onDismiss = {
+                playerCard = null
+                playerTarget = null
+            },
+        )
     }
 }
 

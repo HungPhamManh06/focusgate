@@ -248,16 +248,69 @@ object MotivationStationEngine {
         return IMAGE_EXTENSIONS.any { lower.endsWith(it) }
     }
 
-    /** Only YouTube plays inline; the rest open in their own app. */
-    fun embedUrl(card: MotivationCard): String? =
-        embedUrl(card.provider, card.url)
+    // ── Inline players (in-app WebView) ─────────────────────────────────────
+
+    /** Numeric id of a TikTok video: `…/@user/video/7312345678901234567`. */
+    fun tiktokVideoId(url: String?): String? {
+        if (url.isNullOrBlank()) return null
+        val match = TIKTOK_VIDEO_ID.find(url) ?: return null
+        return match.groupValues.getOrNull(1)?.takeIf { it.isNotEmpty() }
+    }
+
+    data class InstagramCode(val kind: String, val code: String)
+
+    /** Instagram shortcode: `/reel/<code>/`, `/p/<code>/`, `/tv/<code>/`. */
+    fun instagramShortcode(url: String?): InstagramCode? {
+        if (url.isNullOrBlank()) return null
+        val match = INSTAGRAM_CODE.find(url) ?: return null
+        val raw = match.groupValues.getOrNull(1)?.lowercase().orEmpty()
+        val code = match.groupValues.getOrNull(2).orEmpty()
+        if (code.isEmpty()) return null
+        val kind = when (raw) {
+            "reel", "reels" -> "reel"
+            "tv" -> "tv"
+            else -> "p"
+        }
+        return InstagramCode(kind, code)
+    }
+
+    private val TIKTOK_VIDEO_ID = Regex("""/video/(\d{6,25})""", RegexOption.IGNORE_CASE)
+    private val INSTAGRAM_CODE = Regex("/(reel|reels|p|tv)/([A-Za-z0-9_-]{5,32})", RegexOption.IGNORE_CASE)
+
+    /**
+     * Official embed URL for every provider we can play in-app, or null when the
+     * only option is opening the source app. Mirrors the web engine.
+     */
+    fun embedUrl(card: MotivationCard): String? = embedUrl(card.provider, card.url)
 
     fun embedUrl(provider: MotivationProvider, url: String?): String? {
-        if (provider != MotivationProvider.YOUTUBE || url.isNullOrBlank()) return null
-        val result = parseLink(url)
-        val id = result.link?.videoId ?: return null
-        return "https://www.youtube.com/embed/$id?rel=0&modestbranding=1&playsinline=1"
+        if (url.isNullOrBlank()) return null
+        return when (provider) {
+            MotivationProvider.YOUTUBE -> {
+                val id = parseLink(url).link?.videoId ?: return null
+                "https://www.youtube.com/embed/$id?rel=0&modestbranding=1&playsinline=1"
+            }
+            MotivationProvider.TIKTOK -> tiktokVideoId(url)?.let { "https://www.tiktok.com/embed/v2/$it" }
+            MotivationProvider.FACEBOOK -> {
+                val encoded = runCatching { java.net.URLEncoder.encode(url, "UTF-8") }.getOrNull() ?: return null
+                "https://www.facebook.com/plugins/video.php?href=$encoded&show_text=false&width=560"
+            }
+            MotivationProvider.INSTAGRAM -> instagramShortcode(url)?.let {
+                "https://www.instagram.com/${it.kind}/${it.code}/embed/"
+            }
+            else -> null
+        }
     }
+
+    /** Vertical players (TikTok, Instagram reels/tv) need a 9:16 frame. */
+    fun embedIsVertical(provider: MotivationProvider, url: String?): Boolean = when (provider) {
+        MotivationProvider.TIKTOK -> tiktokVideoId(url) != null
+        MotivationProvider.INSTAGRAM -> instagramShortcode(url)?.kind.let { it == "reel" || it == "tv" }
+        else -> false
+    }
+
+    /** What the in-app player should load: the embed when available, else the source. */
+    fun playerUrl(card: MotivationCard): String? = embedUrl(card) ?: card.url
 
     /** Poster frame for link cards (uploaded images resolve through the server). */
     fun thumbnailFor(card: MotivationCard): String? = thumbnailFor(card.provider, card.kind, card.url)
