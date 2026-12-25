@@ -2,6 +2,7 @@ import {
   BarChart3,
   CalendarClock,
   Compass,
+  Flame,
   LayoutDashboard,
   ListTodo,
   Timer,
@@ -42,6 +43,7 @@ export const navItems: NavItem[] = [
   { href: "/statistics", label: "Statistics", labelVi: "Thống kê", shortLabel: "Stats", shortLabelVi: "Thống kê", icon: BarChart3, group: "rewards" },
   { href: "/discover", label: "Discover", labelVi: "Khám phá", shortLabel: "Discover", shortLabelVi: "Khám phá", icon: Compass, group: "discover" },
   { href: "/relax", label: "Chill Lounge", labelVi: "Trạm xả hơi", shortLabel: "Chill", shortLabelVi: "Xả hơi", icon: Wind, group: "discover" },
+  { href: "/motivation", label: "Motivation", labelVi: "Trạm động lực", shortLabel: "Spark", shortLabelVi: "Động lực", icon: Flame, group: "discover" },
 ];
 
 export const mobilePrimaryNavItems = ["/", "/tasks", "/focus", "/planner"].flatMap((href) =>

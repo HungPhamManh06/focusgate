@@ -5,7 +5,7 @@ Tính năng mới: một nơi để bạn **lưu lại những video / ảnh / c
 mất trong feed. Đi kèm: trạm **tự nhắc** đúng lúc dễ mất động lực nhất — lúc mở phòng, lúc xong
 một phiên focus, và lúc bạn định tiêu xu mua đồ vặt.
 
-Trạng thái: **Phase 1 (DB) + Phase 2 (engine/data/API) + Phase 6 (Storage server) xong** — Phase 3–5 chưa làm. Ngày lập: 2026-12-18.
+Trạng thái: **Phase 1 (DB) + Phase 2 (engine/data/API) + Phase 3 (UI web) + Phase 6 (Storage server) xong** — Phase 4–5 chưa làm. Ngày lập: 2026-12-18.
 
 ---
 
@@ -209,7 +209,7 @@ Nhắc có công tắc: `motivation_settings.nudge_enabled` + toggle trong tab (
 - `apps/web/lib/data/motivation-storage.ts` — signed upload URL + signed download URL + delete, khoá theo thư mục của chính mình.
 - `apps/web/app/api/agent/motivation/uploads/route.ts`, `app/api/agent/motivation/file/route.ts` — API cho web + Android (no-store, 401/400 `{error, code}`).
 
-Còn lại của Phase 6: **nút upload trong UI** (sẽ nằm trong panel ở Phase 3, gọi 2 route trên).
+Còn lại của Phase 6: ~~nút upload trong UI~~ → **đã xong ở Phase 3** (`motivation-add-form.tsx` gọi 2 route trên).
 
 ### Đã làm (Phase 2)
 
@@ -229,6 +229,30 @@ Còn lại của Phase 6: **nút upload trong UI** (sẽ nằm trong panel ở P
 - `apps/web/tests/motivation-station-db.test.ts` — **5 integration test** chạy migration thật trên PGlite:
   đúng câu SQL mà data layer phát ra (kể cả `text[]` literal), ghim lên đầu, view +1, random theo kind,
   nudge 1 thẻ/ngày, tắt nhắc, archive giữ lịch sử, RLS tài khoản khác rỗng.
+
+### Đã làm (Phase 3 — UI web)
+
+- `components/domain/motivation-station/motivation-card.tsx` — thẻ dùng chung cho tab + trang riêng:
+  YouTube nhúng tại chỗ (bấm mới phát, mỗi lúc 1 video, **không** ẩn iframe bằng `display:none`),
+  ảnh mở lightbox (`/api/agent/motivation/file` cho ảnh đã upload), link khác mở tab mới,
+  ghim / lưu trữ / tag / lượt xem / lần xem cuối, `onViewed` bắn khi mở.
+- `motivation-add-form.tsx` — dán link → parse tại máy (hiện nhà cung cấp + kind + thumbnail + lỗi
+  `insecure_url`/`invalid_url` ngay), tiêu đề/ghi chú/tag/ghim; nút chọn ảnh dùng vé ký sẵn Phase 6
+  (uploads → PUT → upsert `storagePath`), giới hạn JPG/PNG/WEBP/GIF/AVIF ≤ 5 MB.
+- `motivation-station-panel.tsx` — tab thứ 9 của phòng: lọc kind + tag + tìm kiếm (debounce 300ms),
+  🎲 Liều động lực, toggle nhắc 1 thẻ/ngày, link sang thư viện; nhạc nền phòng vẫn chạy vì
+  `RoomMusicPlayer` giữ nguyên chỗ mount.
+- `motivation-library-client.tsx` + `app/(app)/motivation/{page,loading}.tsx` — trang riêng (server đọc
+  snapshot trước, client lọc lại qua action), có skeleton.
+- `motivation-nudge-card.tsx` (đầu phòng, 1 thẻ/ngày từ `rpc_motivation_nudge`, "Ẩn hôm nay" chỉ ghi
+  `localStorage` để không đốt thẻ server) + `motivation-break-card.tsx` (trong `session-debrief-modal.tsx`).
+- `reward-shop-panel.tsx` — link "Thèm mua gì đó? → Xem lại vì sao bạn bắt đầu trước đã" → `/motivation`.
+- `components/shell/nav-items.ts` — `/motivation` (icon `Flame`) ở nhóm Khám phá; test đếm mục mobile
+  phụ 5 → 6.
+- `apps/web/tests/motivation-station-ui.test.ts` — **8 test** khoá lại việc nối dây (tab phòng, nav,
+  trang + skeleton, 3 điểm nhắc, luồng upload, không ẩn iframe, panel lọc qua server).
+- Kết quả: `npm run verify:all` → **575 test pass / 0 fail**, `db:verify` **412 / 0**, typecheck sạch;
+  `npm run web:build` OK (`/motivation` 3.75 kB).
 
 ---
 

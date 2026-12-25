@@ -5,7 +5,7 @@ sau phiên focus, và từ nút "Thèm mua gì đó?" trong Đổi thưởng ngo
 
 - Kế hoạch đầy đủ: `docs/MOTIVATION_STATION_PLAN.md`
 - Migration: `supabase/migrations/20260101000052_motivation_station.sql`
-- Trạng thái: **Phase 1 (DB) + Phase 2 (engine/data/API web) + Phase 6 (Storage server) xong**; Phase 3–5 (UI/Android/docs cuối) đang chờ.
+- Trạng thái: **Phase 1 (DB) + Phase 2 (engine/data/API web) + Phase 3 (UI web) + Phase 6 (Storage server) xong**; Phase 4–5 (Android, tài liệu cuối) đang chờ.
 
 ## 1. Bật tính năng (một lần)
 
@@ -124,16 +124,41 @@ Phía web dùng server actions (`lib/actions/motivation.ts`) thay cho fetch: `mo
 `motivationArchiveAction`, `motivationPinAction`, `motivationViewedAction`, `motivationRandomAction`,
 `motivationNudgeAction`, `motivationSetNudgeAction`.
 
+## 4c. UI web (Phase 3)
+
+Tất cả nằm trong `apps/web/components/domain/motivation-station/`:
+
+| File | Vai trò |
+|---|---|
+| `motivation-card.tsx` | Một thẻ: YouTube nhúng tại chỗ (bấm mới phát, mỗi lần 1 video), ảnh mở lightbox, link khác mở tab mới. Ghim / lưu trữ / tag / lượt xem / "xem lần cuối". |
+| `motivation-add-form.tsx` | Dán link → parse ngay trên máy (hiện nhà cung cấp + kind + thumbnail YouTube) rồi mới lưu; kèm tiêu đề, ghi chú, tag, ghim. Có nút **chọn ảnh** để upload. |
+| `motivation-station-panel.tsx` | Tab "Trạm động lực" trong phòng GateBuddy: lọc theo kind/tag, tìm kiếm (debounce 300ms), 🎲 Liều động lực, bật/tắt nhắc 1 thẻ/ngày, link sang thư viện. |
+| `motivation-library-client.tsx` | Trang `/motivation`: cả bảng ảnh/video, cùng bộ lọc + 🎲, thêm thẻ, ghim/lưu trữ. |
+| `motivation-nudge-card.tsx` | Nhắc đầu phòng: 1 thẻ/ngày lấy từ `rpc_motivation_nudge()`; "Đổi thẻ" lấy thẻ khác, "Ẩn hôm nay" chỉ ghi `localStorage` (không đốt thẻ phía server). |
+| `motivation-break-card.tsx` | Nhắc sau phiên focus, nằm trong `session-debrief-modal.tsx`. |
+
+Điểm nhắc thứ ba: cuối `reward-shop-panel.tsx` có link **"Thèm mua gì đó? → Xem lại vì sao bạn bắt đầu trước đã"** dẫn sang `/motivation`.
+
+Luồng upload ảnh (dùng vé ký sẵn của Phase 6):
+
+1. `POST /api/agent/motivation/uploads` `{contentType, sizeBytes}` → `{signedUrl, token, path}` (kiểm MIME + ≤ 5 MB + hạn mức 500 MB).
+2. `PUT signedUrl` với đúng `Content-Type` để đẩy file lên bucket `motivation-media`.
+3. `motivationUpsertAction({storagePath: path, kind: "image", provider: "upload"})`.
+4. Khi hiển thị: `POST /api/agent/motivation/file` `{path}` → `{url}` (URL ký 1 giờ, chỉ chủ sở hữu).
+
+Menu: `/motivation` nằm ở nhóm **Khám phá** với icon `Flame`, cạnh Trạm xả hơi.
+Nhạc nền phòng (`room-music-player.tsx`) **không bị đụng**: player luôn mount, panel motivation chỉ render khi tab mở.
+
 ## 5. Kiểm chứng hiện tại
 
 | Lệnh | Kết quả |
 |---|---|
-| `npm run verify:all` | lint + typecheck + test + `db:verify` **332 pass / 0 fail** (22 check motivation) |
-| `npm test -w @focusgate/web` | **567 pass / 0 fail** (9 test engine link, 5 test hạn mức upload, 5 integration test DB) |
-| `npm run web:build` | OK (`/api/agent/motivation/uploads`, `/api/agent/motivation/file` render động) |
+| `npm run verify:all` | lint + typecheck + test + `db:verify` **412 pass / 0 fail** (22 check motivation) |
+| `npm test -w @focusgate/web` | **575 pass / 0 fail** (9 test engine link, 5 test hạn mức upload, 5 integration test DB, 8 test nối dây UI Phase 3) |
+| `npm run web:build` | OK (`/motivation` + 6 route `/api/agent/motivation/*` render động) |
 
 ## 6. Việc còn lại
 
-- Phase 3: tab trong phòng + trang `/motivation` + 3 điểm nhắc + **nút upload ảnh** (dùng route ở mục 4, action ở mục 4b).
+- Phase 3 ✅ (tab trong phòng, trang `/motivation`, 3 điểm nhắc, nút upload ảnh).
 - Phase 4: Android engine/client/sheet.
 - Phase 5: tài liệu cuối + PR.

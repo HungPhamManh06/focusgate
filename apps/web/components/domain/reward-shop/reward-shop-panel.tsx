@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import {
   Check,
   Coins,
+  Flame,
   History,
   Minus,
   Plus,
@@ -508,6 +510,20 @@ export function RewardShopPanel({ isVi, todayIso }: { isVi: boolean; todayIso: s
           ) : null}
         </div>
       ) : null}
+
+      {/* Impulse pause: check the motivation station before spending on a want */}
+      <Link
+        href="/motivation"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-accent/30 bg-accent-soft/30 px-2.5 py-2 text-[11px] transition-colors hover:border-accent/55 hover:bg-accent-soft/50"
+      >
+        <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+          <Flame className="size-3.5 text-accent" aria-hidden="true" />
+          {isVi ? "Thèm mua gì đó?" : "Craving a purchase?"}
+        </span>
+        <span className="inline-flex items-center gap-1 text-accent">
+          {isVi ? "Xem lại vì sao bạn bắt đầu trước đã →" : "Revisit why you started first →"}
+        </span>
+      </Link>
     </div>
   );
 }

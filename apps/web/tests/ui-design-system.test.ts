@@ -205,7 +205,7 @@ test("mobile dock exposes four primary destinations plus More, desktop keeps all
     mobilePrimaryNavItems.map((item) => item.href),
     ["/", "/tasks", "/focus", "/planner"],
   );
-  assert.equal(mobileSecondaryNavItems.length, 5);
+  assert.equal(mobileSecondaryNavItems.length, 6);
   assert.equal(navGroupsMeta.length, 3);
   const grouped = navGroupsMeta.flatMap((group) => itemsInNavGroup(group.id).map((item) => item.href));
   assert.equal(grouped.length, navItems.length);
