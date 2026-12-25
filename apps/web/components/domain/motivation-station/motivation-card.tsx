@@ -1,12 +1,13 @@
 "use client";
 
 import { Archive, ExternalLink, Loader2, Pin, PinOff, Play } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   buildMotivationEmbedSrc,
   formatLastViewed,
   formatViewCount,
   kindLabel,
+  motivationEmbedIsVertical,
   motivationThumbnail,
   providerLabel,
   type MotivationItem,
@@ -14,10 +15,13 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * One motivation card. YouTube plays inline (one iframe at a time, only after a
- * click); direct image links open a lightbox; uploaded images are resolved to a
- * signed URL from the private bucket on demand. Everything else opens the source
- * in a new tab — TikTok/Facebook/Instagram cannot be embedded reliably.
+ * One motivation card. Videos play inline in the card (YouTube, TikTok,
+ * Facebook, Instagram), one iframe at a time and only after a click so the page
+ * stays light; direct image links open a lightbox; uploaded images are resolved
+ * to a signed URL from the private bucket on demand. Plain links open the source.
+ *
+ * Embeds can still be refused by the source (private post, tracking protection),
+ * so every playable card keeps a "open source" fallback next to the player.
  */
 export function MotivationCardTile({
   item,
@@ -39,8 +43,10 @@ export function MotivationCardTile({
   const [uploadUrl, setUploadUrl] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState(false);
   const [thumbBroken, setThumbBroken] = useState(false);
+  const viewed = useRef(false);
 
   const embedSrc = buildMotivationEmbedSrc(item);
+  const vertical = motivationEmbedIsVertical(item);
   const thumbnail = motivationThumbnail(item);
 
   const loadUploadUrl = useCallback(async () => {
@@ -72,23 +78,32 @@ export function MotivationCardTile({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [lightbox]);
 
+  /** Counts one real open per card (not every play/pause toggle). */
+  const countView = useCallback(() => {
+    if (viewed.current) return;
+    viewed.current = true;
+    onViewed?.(item);
+  }, [item, onViewed]);
+
   const open = useCallback(() => {
     if (embedSrc) {
-      setPlaying((value) => !value);
-      onViewed?.(item);
+      setPlaying((value) => {
+        if (!value) countView();
+        return !value;
+      });
       return;
     }
     if (item.kind === "image" && (item.url || item.storagePath)) {
       void loadUploadUrl();
       setLightbox(true);
-      onViewed?.(item);
+      countView();
       return;
     }
     if (item.url) {
       window.open(item.url, "_blank", "noopener,noreferrer");
-      onViewed?.(item);
+      countView();
     }
-  }, [embedSrc, item, loadUploadUrl, onViewed]);
+  }, [countView, embedSrc, item, loadUploadUrl]);
 
   const imageSrc = item.storagePath ? uploadUrl : thumbnail;
 
@@ -99,13 +114,19 @@ export function MotivationCardTile({
         item.pinned ? "border-accent/50" : "border-line hover:border-accent/35",
       )}
     >
-      <div className="relative aspect-video w-full overflow-hidden bg-[#080b14]">
+      <div
+        className={cn(
+          "relative w-full overflow-hidden bg-[#080b14]",
+          vertical ? "h-[420px] max-h-[62vh]" : "aspect-video",
+        )}
+      >
         {playing && embedSrc ? (
           <iframe
             src={embedSrc}
             title={item.title}
-            className="absolute inset-0 h-full w-full"
-            allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            className="absolute inset-0 h-full w-full border-0"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            referrerPolicy="strict-origin-when-cross-origin"
             allowFullScreen
             loading="lazy"
           />
@@ -179,13 +200,42 @@ export function MotivationCardTile({
           {formatViewCount(item.viewCount, isVi)} · {formatLastViewed(item.lastViewedAtMs, Date.now(), isVi)}
         </p>
 
+        {playing && embedSrc && item.provider !== "youtube" ? (
+          <p className="text-[10px] leading-relaxed text-muted">
+            {isVi ? "Không phát được? " : "Player blocked? "}
+            <a
+              href={item.url ?? "#"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-accent underline decoration-dotted"
+            >
+              {isVi ? "Mở trên " : "Open on "}
+              {providerLabel(item.provider, isVi)}
+            </a>
+          </p>
+        ) : null}
+
         <div className="mt-auto flex items-center gap-1 pt-1">
           <button
             type="button"
             onClick={open}
             className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg border border-accent/40 bg-accent/15 px-2 py-1 text-[11px] font-semibold text-accent transition-colors hover:bg-accent/25"
           >
-            {embedSrc && playing ? (isVi ? "Dừng" : "Stop") : isVi ? "Mở" : "Open"}
+            {embedSrc
+              ? playing
+                ? isVi
+                  ? "Dừng"
+                  : "Stop"
+                : isVi
+                  ? "Phát"
+                  : "Play"
+              : item.kind === "image"
+                ? isVi
+                  ? "Xem ảnh"
+                  : "View image"
+                : isVi
+                  ? "Mở"
+                  : "Open"}
           </button>
           {onPin ? (
             <button
