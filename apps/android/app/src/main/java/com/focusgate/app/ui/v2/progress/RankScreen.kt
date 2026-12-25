@@ -11,15 +11,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,12 +51,12 @@ import com.focusgate.app.ui.v2.nav.AppNavigator
 import com.focusgate.app.ui.v2.nav.AppTab
 import com.focusgate.app.ui.v2.nav.AppRoute
 import com.focusgate.app.util.AgentPreferences
+import com.focusgate.app.ui.v2.data.AgentRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.focusgate.app.ui.v2.design.FgScreenContent
 import com.focusgate.app.ui.v2.FgSheet
-import com.focusgate.app.ui.v2.data.AgentMobileApi
 import com.focusgate.app.util.PlanSyncManager
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,18 +82,18 @@ fun RankScreen(
     val host = LocalFgHost.current
     val scope = rememberCoroutineScope()
 
-    // Load rank snapshot from API
-    var snapshot by remember { mutableStateOf<RemotePlanSnapshot?>(null) }
+    // Load rank snapshot from API using AgentRepository.rank()
+    var rank by remember { mutableStateOf<JSONObject?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         try {
-            val fresh = withContext(Dispatchers.IO) { PlanSyncManager.syncNow(context) }
-            snapshot = fresh
-            host.updatePlanTasks(fresh)
+            rank = AgentRepository.rank(context)
+            loading = false
         } catch (e: Exception) {
             error = e.message ?: "Không tải hạng"
+            rank = null
         } finally {
             loading = false
         }
@@ -122,7 +121,7 @@ fun RankScreen(
             FgHeroCard(contentPadding = 20.dp) {
                 Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                     // Tier badge
-                    val tier = snapshot?.plan?.let { p -> "Tier ${p.status?.takeIf { it.isNotBlank() } ?: "1"}".trim() } ?: "---"
+                    val tier = rank?.optString("tier") ?: "---"
                     Text(
                         text = if (isVi) "Hạng ${tier}" else "Tier ${tier}",
                         style = MaterialTheme.typography.displayMedium,
@@ -131,7 +130,7 @@ fun RankScreen(
                     )
                     Spacer(Modifier.height(4.dp))
                     // XP bar
-                    val lifetimeXp = snapshot?.plan?.tasks?.sumOf { it.requiredFocusMinutes } ?: 0
+                    val lifetimeXp = rank?.optInt("lifetimeXp") ?: 0
                     val seasonXp = lifetimeXp
                     val progress = if (lifetimeXp + 100 > 0) lifetimeXp.coerceAtMost(100) else 0
                     Row(horizontalArrangement = Arrangement.SpaceBetween) {
@@ -156,15 +155,13 @@ fun RankScreen(
             // --- Domains card grid (5 domains) ---
             FgSectionHeader(title = if (isVi) "Lộ trình" else "Domains")
             FgCard(contentPadding = 12.dp) {
-                // We'll show 5 domain cards with server XP if available
-                // Using simple grid via Row inside Column
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     // Domain 1: Knowledge
                     FgCard(contentPadding = 12.dp) {
                         Column(verticalArrangement = Arrangement.Center) {
                             Text(text = if (isVi) "Tri thức" else "Knowledge", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
                             androidx.compose.material3.Slider(
-                                value = 0.75f, // placeholder
+                                value = 0.75f,
                                 onValueChange = {},
                                 valueRange = 0f..1f,
                             )
@@ -294,9 +291,7 @@ fun RankScreen(
                     onRetry = {
                         scope.launch {
                             try {
-                                val fresh = withContext(Dispatchers.IO) { PlanSyncManager.syncNow(context) }
-                                snapshot = fresh
-                                host.updatePlanTasks(fresh)
+                                rank = AgentRepository.rank(context)
                             } catch (e: Exception) {
                                 error = e.message ?: "Không tải được"
                             }

@@ -93,6 +93,45 @@ export async function getEnergyHistory(
   });
 }
 
+/**
+ * Coins granted for the energy check-in on a given local date.
+ * The check-in reward is recorded once in `coin_ledger` with
+ * `reason = 'checkin_bonus'` and `ref_id = 'energy_checkin:<localDate>'`, so
+ * this stays accurate across idempotent re-submits and reloads.
+ */
+export async function getEnergyCoinsEarnedToday(
+  localDate: string,
+  request?: Request,
+): Promise<number> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(localDate)) return 0;
+  const refId = `energy_checkin:${localDate}`;
+  const ctx = await getSupabaseContext(request);
+  if (ctx) {
+    const rows = unwrapSupabase(
+      await ctx.supabase
+        .from("coin_ledger")
+        .select("delta")
+        .eq("user_id", ctx.userId)
+        .eq("reason", "checkin_bonus")
+        .eq("ref_id", refId),
+    ) as Array<{ delta: number }>;
+    return rows.reduce(
+      (sum, row) => sum + Math.max(0, Math.trunc(Number(row.delta) || 0)),
+      0,
+    );
+  }
+
+  return withUser(async (db) => {
+    const result = await db.query<{ total: number }>(
+      `select coalesce(sum(delta), 0)::int as total
+       from public.coin_ledger
+       where user_id = $1 and reason = 'checkin_bonus' and ref_id = $2 and delta > 0`,
+      [LOCAL_USER_ID, refId],
+    );
+    return Math.max(0, Math.trunc(result.rows[0]?.total ?? 0));
+  });
+}
+
 export async function setTodayEnergyCheckin(
   energyLevel: EnergyLevelValue,
   request?: Request,
