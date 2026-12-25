@@ -55,11 +55,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -403,29 +405,45 @@ private fun BreathingLotusSection(isVi: Boolean) {
     var completedCycles by remember { mutableIntStateOf(0) }
 
     val currentStep = mode.steps[phaseIndex % mode.steps.size]
-    val lotusScale = remember { Animatable(0.56f) }
+    val outerBloom = remember { Animatable(0.22f) }
+    val mainBloom = remember { Animatable(0.18f) }
+    val innerBloom = remember { Animatable(0.14f) }
     val phaseProgress = remember { Animatable(0f) }
 
-    // Continuous smooth orbital rotation (never jumps or stutters between phases)
+    // Continuous smooth orbital rotation + subtle alive shimmer during Hold
     val infiniteTransition = rememberInfiniteTransition(label = "lotus_orbit")
     val continuousOrbit by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = if (running) 28_000 else 60_000, easing = LinearEasing),
+            animation = tween(durationMillis = if (running) 34_000 else 68_000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "orbit_deg",
     )
+    val holdPulse by infiniteTransition.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.03f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "hold_pulse",
+    )
 
-    val breathEase = remember { CubicBezierEasing(0.42f, 0f, 0.58f, 1f) }
+    val inhaleEase = remember { CubicBezierEasing(0.22f, 0.85f, 0.36f, 1f) }
+    val exhaleEase = remember { CubicBezierEasing(0.45f, 0.05f, 0.55f, 0.95f) }
 
     LaunchedEffect(running, mode) {
         if (!running) {
             phaseIndex = 0
             secondsLeft = mode.steps.first().seconds
             phaseProgress.snapTo(0f)
-            lotusScale.animateTo(0.56f, animationSpec = tween(550, easing = breathEase))
+            coroutineScope {
+                launch { outerBloom.animateTo(0.22f, animationSpec = tween(550, easing = exhaleEase)) }
+                launch { mainBloom.animateTo(0.18f, animationSpec = tween(550, easing = exhaleEase)) }
+                launch { innerBloom.animateTo(0.14f, animationSpec = tween(550, easing = exhaleEase)) }
+            }
             return@LaunchedEffect
         }
         var idx = 0
@@ -434,13 +452,29 @@ private fun BreathingLotusSection(isVi: Boolean) {
             val step = mode.steps[idx]
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             val durMs = step.seconds * 1000
+            val targetBloom = ((step.targetScale - 0.46f) / (1.0f - 0.46f)).coerceIn(0.08f, 1f)
+            val isInhale = step.kind == BreathPhaseKind.INHALE
+            val phaseEase = if (isInhale) inhaleEase else exhaleEase
             coroutineScope {
                 launch {
                     phaseProgress.snapTo(0f)
                     phaseProgress.animateTo(1f, animationSpec = tween(durMs, easing = LinearEasing))
                 }
+                // Staggered realistic petal unfurling: outer sepals lead on inhale, inner crown leads on exhale
                 launch {
-                    lotusScale.animateTo(step.targetScale, animationSpec = tween(durMs, easing = breathEase))
+                    val delayMs = if (isInhale) 0 else (durMs * 0.12f).toInt()
+                    if (delayMs > 0) delay(delayMs.toLong())
+                    outerBloom.animateTo(targetBloom, animationSpec = tween((durMs - delayMs).coerceAtLeast(250), easing = phaseEase))
+                }
+                launch {
+                    val delayMs = (durMs * 0.07f).toInt()
+                    if (delayMs > 0) delay(delayMs.toLong())
+                    mainBloom.animateTo(targetBloom, animationSpec = tween((durMs - delayMs).coerceAtLeast(250), easing = phaseEase))
+                }
+                launch {
+                    val delayMs = if (isInhale) (durMs * 0.15f).toInt() else 0
+                    if (delayMs > 0) delay(delayMs.toLong())
+                    innerBloom.animateTo(targetBloom, animationSpec = tween((durMs - delayMs).coerceAtLeast(250), easing = phaseEase))
                 }
                 for (sec in step.seconds downTo 1) {
                     secondsLeft = sec
@@ -525,28 +559,52 @@ private fun BreathingLotusSection(isVi: Boolean) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        val coreSurfaceColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f)
+        val coreTextColor = MaterialTheme.colorScheme.onSurface
+
         Box(
-            modifier = Modifier.size(226.dp),
+            modifier = Modifier.size(234.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Canvas(modifier = Modifier.size(226.dp)) {
+            Canvas(modifier = Modifier.size(234.dp)) {
                 val center = Offset(size.width / 2f, size.height / 2f)
-                val scale = lotusScale.value
-                val maxR = size.minDimension * 0.44f * scale
+                val pulseMult = if (running && currentStep.kind == BreathPhaseKind.HOLD) holdPulse else 1f
+                val maxBaseR = size.minDimension * 0.43f * pulseMult
 
-                // Soft multi-halo aura glow
+                fun lotusPetalPath(baseOffset: Float, length: Float, halfWidth: Float): Path {
+                    val tipY = center.y - baseOffset - length
+                    val rootY = center.y - baseOffset
+                    val midY = center.y - baseOffset - length * 0.46f
+                    return Path().apply {
+                        moveTo(center.x, rootY)
+                        cubicTo(
+                            center.x - halfWidth * 1.15f, midY,
+                            center.x - halfWidth * 0.72f, tipY + length * 0.18f,
+                            center.x, tipY,
+                        )
+                        cubicTo(
+                            center.x + halfWidth * 0.72f, tipY + length * 0.18f,
+                            center.x + halfWidth * 1.15f, midY,
+                            center.x, rootY,
+                        )
+                        close()
+                    }
+                }
+
+                // Soft atmospheric aura glow
+                val auraR = maxBaseR * (0.72f + 0.65f * mainBloom.value)
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(phaseAccent.copy(alpha = 0.28f), Color.Transparent),
+                        colors = listOf(phaseAccent.copy(alpha = 0.26f), Color.Transparent),
                         center = center,
-                        radius = maxR * 1.45f,
+                        radius = auraR,
                     ),
-                    radius = maxR * 1.45f,
+                    radius = auraR,
                     center = center,
                 )
 
                 // Breath guide ring around the lotus
-                val ringR = size.minDimension * 0.45f
+                val ringR = size.minDimension * 0.46f
                 drawCircle(
                     color = phaseAccent.copy(alpha = 0.14f),
                     radius = ringR,
@@ -555,7 +613,7 @@ private fun BreathingLotusSection(isVi: Boolean) {
                 )
                 if (running) {
                     drawArc(
-                        color = phaseAccent.copy(alpha = 0.85f),
+                        color = phaseAccent.copy(alpha = 0.88f),
                         startAngle = -90f,
                         sweepAngle = (phaseProgress.value * 360f).coerceIn(4f, 360f),
                         useCenter = false,
@@ -563,86 +621,104 @@ private fun BreathingLotusSection(isVi: Boolean) {
                         size = Size(ringR * 2f, ringR * 2f),
                         style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round),
                     )
+                    // Calming exhale mist ripple
+                    if (currentStep.kind == BreathPhaseKind.EXHALE) {
+                        val rippleR = maxBaseR * (0.55f + 0.50f * phaseProgress.value)
+                        drawCircle(
+                            color = phaseAccent.copy(alpha = (1f - phaseProgress.value) * 0.35f),
+                            radius = rippleR,
+                            center = center,
+                            style = Stroke(width = 2.dp.toPx()),
+                        )
+                    }
                 }
 
-                // Layer 1 (Outer): 12 soft sepals rotating slowly clockwise
-                rotate(degrees = continuousOrbit * 0.45f, pivot = center) {
-                    val sepalW = maxR * 0.50f
-                    val sepalH = maxR * 1.18f
-                    for (i in 0 until 12) {
-                        rotate(degrees = i * 30f, pivot = center) {
-                            drawOval(
+                // Layer 1 (Outer): 10 pointed sepals fanning out smoothly on Inhale
+                val outerLen = maxBaseR * (0.42f + 0.52f * outerBloom.value)
+                val outerW = maxBaseR * (0.16f + 0.14f * outerBloom.value)
+                val outerRoot = maxBaseR * (0.10f + 0.08f * outerBloom.value)
+                rotate(degrees = continuousOrbit * 0.35f, pivot = center) {
+                    val path = lotusPetalPath(outerRoot, outerLen, outerW)
+                    for (i in 0 until 10) {
+                        rotate(degrees = i * 36f, pivot = center) {
+                            drawPath(
+                                path = path,
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        secondaryAccent.copy(alpha = 0.20f),
-                                        Color.Transparent,
+                                        secondaryAccent.copy(alpha = 0.34f),
+                                        phaseAccent.copy(alpha = 0.08f),
                                     ),
-                                    startY = center.y - sepalH,
-                                    endY = center.y,
+                                    startY = center.y - outerRoot - outerLen,
+                                    endY = center.y - outerRoot,
                                 ),
-                                topLeft = Offset(center.x - sepalW / 2f, center.y - sepalH),
-                                size = Size(sepalW, sepalH),
                             )
                         }
                     }
                 }
 
-                // Layer 2 (Middle): 8 main lotus petals
-                rotate(degrees = continuousOrbit, pivot = center) {
-                    val petalW = maxR * 0.62f
-                    val petalH = maxR * 1.08f
+                // Layer 2 (Middle): 8 main curved lotus petals with luminous rim highlights
+                val mainLen = maxBaseR * (0.38f + 0.48f * mainBloom.value)
+                val mainW = maxBaseR * (0.20f + 0.15f * mainBloom.value)
+                val mainRoot = maxBaseR * (0.08f + 0.07f * mainBloom.value)
+                rotate(degrees = continuousOrbit * 0.75f + 18f, pivot = center) {
+                    val path = lotusPetalPath(mainRoot, mainLen, mainW)
                     for (i in 0 until 8) {
                         rotate(degrees = i * 45f, pivot = center) {
-                            drawOval(
+                            drawPath(
+                                path = path,
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        phaseAccent.copy(alpha = if (i % 2 == 0) 0.44f else 0.30f),
-                                        secondaryAccent.copy(alpha = 0.14f),
+                                        phaseAccent.copy(alpha = if (i % 2 == 0) 0.54f else 0.38f),
+                                        secondaryAccent.copy(alpha = 0.16f),
                                     ),
-                                    startY = center.y - petalH,
-                                    endY = center.y,
+                                    startY = center.y - mainRoot - mainLen,
+                                    endY = center.y - mainRoot,
                                 ),
-                                topLeft = Offset(center.x - petalW / 2f, center.y - petalH),
-                                size = Size(petalW, petalH),
+                            )
+                            drawPath(
+                                path = path,
+                                color = Color.White.copy(alpha = 0.18f),
+                                style = Stroke(width = 1.dp.toPx()),
                             )
                         }
                     }
                 }
 
                 // Layer 3 (Inner): 6 glowing crown petals counter-rotating gently
-                rotate(degrees = -continuousOrbit * 0.7f, pivot = center) {
-                    val innerW = maxR * 0.44f
-                    val innerH = maxR * 0.78f
+                val innerLen = maxBaseR * (0.30f + 0.36f * innerBloom.value)
+                val innerW = maxBaseR * (0.14f + 0.11f * innerBloom.value)
+                val innerRoot = maxBaseR * 0.06f
+                rotate(degrees = -continuousOrbit * 0.55f, pivot = center) {
+                    val path = lotusPetalPath(innerRoot, innerLen, innerW)
                     for (i in 0 until 6) {
                         rotate(degrees = i * 60f, pivot = center) {
-                            drawOval(
+                            drawPath(
+                                path = path,
                                 brush = Brush.verticalGradient(
                                     colors = listOf(
-                                        Color.White.copy(alpha = 0.30f),
-                                        phaseAccent.copy(alpha = 0.22f),
+                                        Color.White.copy(alpha = 0.40f),
+                                        phaseAccent.copy(alpha = 0.24f),
                                     ),
-                                    startY = center.y - innerH,
-                                    endY = center.y,
+                                    startY = center.y - innerRoot - innerLen,
+                                    endY = center.y - innerRoot,
                                 ),
-                                topLeft = Offset(center.x - innerW / 2f, center.y - innerH),
-                                size = Size(innerW, innerH),
                             )
                         }
                     }
                 }
 
-                // Luminous core orb
+                // High-contrast frosted medallion behind countdown text so seconds are always crystal clear
+                val coreR = size.minDimension * 0.185f
                 drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.26f),
-                            phaseAccent.copy(alpha = 0.30f),
-                        ),
-                        center = center,
-                        radius = maxR * 0.46f,
-                    ),
-                    radius = maxR * 0.46f,
+                    color = coreSurfaceColor,
+                    radius = coreR,
                     center = center,
+                )
+                drawCircle(
+                    color = phaseAccent.copy(alpha = 0.72f),
+                    radius = coreR,
+                    center = center,
+                    style = Stroke(width = 1.6.dp.toPx()),
                 )
             }
 
@@ -653,15 +729,16 @@ private fun BreathingLotusSection(isVi: Boolean) {
                     } else {
                         tr("Ready", "Sẵn sàng")
                     },
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = phaseAccent,
                 )
                 Text(
-                    text = if (running) "${secondsLeft}s" else tr("Tap Start", "Bấm Bắt đầu"),
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = if (running) "${secondsLeft}s" else tr("Start", "Bắt đầu"),
+                    fontFamily = if (running) FontFamily.Monospace else FontFamily.Default,
+                    style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.ExtraBold,
-                    color = phaseAccent,
+                    color = coreTextColor,
                 )
             }
         }
