@@ -148,6 +148,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 
+private const val PASSIVE_WEB_SYNC_INTERVAL_MS = 60_000L
+
 private enum class AppTab { RESTRICT, EXEMPT }
 private enum class HomeBottomTab { TODAY, WEB, GUARD }
 
@@ -527,7 +529,7 @@ fun HomeScreen(
             rankState.refresh()
             while (true) {
                 syncPlanFromWeb(silent = true)
-                delay(15_000L)
+                delay(PASSIVE_WEB_SYNC_INTERVAL_MS)
             }
         } else {
             rankState.clear()
