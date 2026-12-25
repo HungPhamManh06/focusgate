@@ -63,7 +63,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private enum class ChillTab { BREATHE, BUBBLES, WOODBLOCK, WORRY }
 
@@ -431,20 +433,19 @@ private fun BreathingLotusSection(isVi: Boolean) {
             phaseIndex = idx
             val step = mode.steps[idx]
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            phaseProgress.snapTo(0f)
-            // Launch smooth phase scale + ring progress in parallel with second countdown
             val durMs = step.seconds * 1000
-            for (sec in step.seconds downTo 1) {
-                secondsLeft = sec
-                val targetFrac = (step.seconds - sec + 1).toFloat() / step.seconds.toFloat()
-                phaseProgress.animateTo(targetFrac, animationSpec = tween(980, easing = LinearEasing))
-                // Smoothly interpolate scale toward step.targetScale across the phase
-                val startS = lotusScale.value
-                val nextS = startS + (step.targetScale - startS) * (1f / sec.toFloat())
-                lotusScale.animateTo(nextS, animationSpec = tween(1000, easing = breathEase))
-            }
-            if (durMs > 0) {
-                lotusScale.animateTo(step.targetScale, animationSpec = tween(120, easing = breathEase))
+            coroutineScope {
+                launch {
+                    phaseProgress.snapTo(0f)
+                    phaseProgress.animateTo(1f, animationSpec = tween(durMs, easing = LinearEasing))
+                }
+                launch {
+                    lotusScale.animateTo(step.targetScale, animationSpec = tween(durMs, easing = breathEase))
+                }
+                for (sec in step.seconds downTo 1) {
+                    secondsLeft = sec
+                    delay(1000L)
+                }
             }
             idx = (idx + 1) % mode.steps.size
             if (idx == 0) completedCycles += 1
