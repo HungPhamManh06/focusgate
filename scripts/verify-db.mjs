@@ -77,6 +77,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000049_rank_challenger_6000_focus_mood_xp.sql",
   "supabase/migrations/20260101000050_victory_jar_draw_monotonic.sql",
   "supabase/migrations/20260101000051_rank_even_ladder_thresholds.sql",
+  "supabase/migrations/20260101000052_motivation_station.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -5165,6 +5166,187 @@ await expectError(
   "permission denied",
 );
 await db.exec("reset role;");
+
+// ---------------------------------------------------------------- motivation
+const motivationSeed = await asUser(USER_A, async () => {
+  const empty = (await db.query("select public.rpc_motivation_get() as r")).rows[0]?.r ?? {};
+  check(
+    "motivation: an empty station reports zero stats",
+    (empty.items ?? []).length === 0 && empty.stats?.total === 0 && empty.stats?.views === 0,
+    JSON.stringify(empty).slice(0, 160),
+  );
+
+  const youtube = (await db.query(
+    "select public.rpc_motivation_upsert_item(null, 'Bài nói truyền cảm hứng', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'video', 'youtube', 'Nghe lúc tụt mood', array['focus','startup'], false, null) as r",
+  )).rows[0]?.r ?? {};
+  check(
+    "motivation: a YouTube link is stored as a video card",
+    youtube.kind === "video" &&
+      youtube.provider === "youtube" &&
+      youtube.viewCount === 0 &&
+      youtube.url === "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    JSON.stringify(youtube).slice(0, 200),
+  );
+
+  await expectError(
+    "motivation: http:// links are refused",
+    () => db.query(
+      "select public.rpc_motivation_upsert_item(null, 'Không bảo mật', 'http://example.com/clip', 'link', 'other', null, '{}', false, null) as r",
+    ),
+    "invalid_url",
+  );
+
+  await expectError(
+    "motivation: javascript: links are refused",
+    () => db.query(
+      "select public.rpc_motivation_upsert_item(null, 'Xấu', 'javascript:alert(1)', 'link', 'other', null, '{}', false, null) as r",
+    ),
+    "invalid_url",
+  );
+
+  await expectError(
+    "motivation: the same link cannot be saved twice",
+    () => db.query(
+      "select public.rpc_motivation_upsert_item(null, 'Trùng', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'video', 'youtube', null, '{}', false, null) as r",
+    ),
+    "duplicate_url",
+  );
+
+  await expectError(
+    "motivation: titles over 120 characters are refused",
+    () => db.query(
+      "select public.rpc_motivation_upsert_item(null, repeat('x', 121), 'https://example.com/long', 'link', 'other', null, '{}', false, null) as r",
+    ),
+    "invalid_title",
+  );
+
+  await expectError(
+    "motivation: a ninth tag is refused",
+    () => db.query(
+      "select public.rpc_motivation_upsert_item(null, 'Nhiều tag', 'https://example.com/tags', 'link', 'other', null, array['a','b','c','d','e','f','g','h','i'], false, null) as r",
+    ),
+    "too_many_tags",
+  );
+
+  const upload = (await db.query(
+    "select public.rpc_motivation_upsert_item(null, 'Ảnh bìa sổ tay', null, 'image', 'upload', 'Ảnh tự chụp', array['note'], false, $1) as r",
+    [`${USER_A}/cover-1.png`],
+  )).rows[0]?.r ?? {};
+  check(
+    "motivation: an uploaded image keeps its own storage path",
+    upload.storagePath === `${USER_A}/cover-1.png` && upload.url === null && upload.kind === "image",
+    JSON.stringify(upload).slice(0, 200),
+  );
+
+  await expectError(
+    "motivation: writing into another account's media folder is refused",
+    () => db.query(
+      "select public.rpc_motivation_upsert_item(null, 'Trộm thư mục', null, 'image', 'upload', null, '{}', false, $1) as r",
+      [`${USER_B}/stolen.png`],
+    ),
+    "invalid_storage_path",
+  );
+
+  await expectError(
+    "motivation: clients cannot insert rows directly",
+    () => db.query(
+      "insert into public.motivation_items (user_id, title, url, kind) values ($1, 'Chèn tay', 'https://example.com/direct', 'link')",
+      [USER_A],
+    ),
+    "permission denied",
+  );
+
+  const pinned = (await db.query("select public.rpc_motivation_set_pinned($1, true) as r", [upload.id]))
+    .rows[0]?.r ?? {};
+  const listed = (await db.query("select public.rpc_motivation_get() as r")).rows[0]?.r ?? {};
+  check(
+    "motivation: pinned cards come first",
+    pinned.pinned === true && (listed.items ?? [])[0]?.id === upload.id,
+    JSON.stringify({ first: listed.items?.[0]?.id, pinnedId: upload.id }).slice(0, 200),
+  );
+  check(
+    "motivation: the list counts videos, images and tags",
+    listed.stats?.total === 2 && listed.stats?.videos === 1 && listed.stats?.images === 1 &&
+      (listed.stats?.tags ?? []).includes("focus"),
+    JSON.stringify(listed.stats).slice(0, 200),
+  );
+
+  const viewed = (await db.query("select public.rpc_motivation_mark_viewed($1) as r", [youtube.id]))
+    .rows[0]?.r ?? {};
+  check(
+    "motivation: opening a card counts exactly one view",
+    viewed.viewCount === 1 && typeof viewed.lastViewedAtMs === "number",
+    JSON.stringify(viewed).slice(0, 160),
+  );
+
+  const randomVideo = (await db.query("select public.rpc_motivation_random('video') as r"))
+    .rows[0]?.r ?? {};
+  check(
+    "motivation: the random card honours the kind filter",
+    randomVideo?.id === youtube.id,
+    JSON.stringify(randomVideo).slice(0, 160),
+  );
+
+  const usage = (await db.query("select public.rpc_motivation_storage_usage() as r")).rows[0]?.r ?? {};
+  check(
+    "motivation: storage usage reports the 5 MB file and 500 MB total limits",
+    usage.usedBytes === 0 && usage.maxFileBytes === 5242880 && usage.capBytes === 524288000,
+    JSON.stringify(usage).slice(0, 160),
+  );
+
+  const firstNudge = (await db.query("select public.rpc_motivation_nudge() as r")).rows[0]?.r ?? {};
+  const secondNudge = (await db.query("select public.rpc_motivation_nudge() as r")).rows[0]?.r ?? {};
+  check(
+    "motivation: the first nudge of the day picks a card",
+    Boolean(firstNudge.item?.id) && firstNudge.shownToday === false && firstNudge.nudgeEnabled === true,
+    JSON.stringify(firstNudge).slice(0, 200),
+  );
+  check(
+    "motivation: a second nudge in the same day repeats that card",
+    secondNudge.shownToday === true && secondNudge.item?.id === firstNudge.item?.id,
+    JSON.stringify(secondNudge).slice(0, 200),
+  );
+
+  const disabled = (await db.query("select public.rpc_motivation_set_nudge(false) as r")).rows[0]?.r ?? {};
+  const quietNudge = (await db.query("select public.rpc_motivation_nudge() as r")).rows[0]?.r ?? {};
+  check(
+    "motivation: turning the nudge off hides the card",
+    disabled.nudgeEnabled === false &&
+      quietNudge.item === null &&
+      quietNudge.shownToday === false &&
+      quietNudge.nudgeEnabled === false,
+    JSON.stringify(quietNudge).slice(0, 160),
+  );
+  await db.query("select public.rpc_motivation_set_nudge(true) as r");
+
+  const archived = (await db.query("select public.rpc_motivation_archive_item($1, true) as r", [youtube.id]))
+    .rows[0]?.r ?? {};
+  const afterArchive = (await db.query("select public.rpc_motivation_get() as r")).rows[0]?.r ?? {};
+  check(
+    "motivation: archived cards leave the list but keep their history",
+    archived.id === youtube.id &&
+      !(afterArchive.items ?? []).some((entry) => entry.id === youtube.id) &&
+      afterArchive.stats?.total === 1,
+    JSON.stringify({ total: afterArchive.stats?.total, archivedId: archived.id }).slice(0, 200),
+  );
+
+  return upload.id;
+});
+
+await asUser(USER_B, async () => {
+  const station = (await db.query("select public.rpc_motivation_get() as r")).rows[0]?.r ?? {};
+  const rows = await db.query("select count(*)::int as n from public.motivation_items");
+  const nudge = (await db.query("select public.rpc_motivation_nudge() as r")).rows[0]?.r ?? {};
+  check(
+    "RLS: another account sees an empty motivation station",
+    (station.items ?? []).length === 0 &&
+      station.stats?.total === 0 &&
+      rows.rows[0]?.n === 0 &&
+      nudge.item === null,
+    JSON.stringify({ items: station.items?.length, rows: rows.rows[0]?.n }).slice(0, 160),
+  );
+});
+check("motivation: seeded card still exists for its owner", Boolean(motivationSeed), motivationSeed);
 
 await db.close();
 
