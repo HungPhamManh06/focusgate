@@ -101,7 +101,7 @@ class MotivationStationEngineTest {
             url = "https://www.tiktok.com/@a/video/7301234567890123456",
         )
         assertEquals("7301234567890123456", MotivationStationEngine.tiktokVideoId(tiktok.url))
-        assertEquals("https://www.tiktok.com/embed/v2/7301234567890123456", MotivationStationEngine.embedUrl(tiktok))
+        assertEquals("https://www.tiktok.com/player/v1/7301234567890123456", MotivationStationEngine.embedUrl(tiktok))
         assertTrue(MotivationStationEngine.embedIsVertical(tiktok.provider, tiktok.url))
         assertNull(MotivationStationEngine.thumbnailFor(tiktok))
 

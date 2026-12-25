@@ -123,11 +123,11 @@ fun MotivationStationSheetContent(
      * resolved first; cards with neither a URL nor a file cannot be opened.
      */
     fun openCard(card: MotivationCard, markViewed: Boolean = true) {
-        val direct = MotivationStationEngine.playerUrl(card)
         val path = card.storagePath?.takeIf { it.isNotBlank() }
         when {
-            direct != null -> {
-                playerTarget = direct
+            // Normal cards: the dialog picks the embed / page URL itself.
+            card.url != null -> {
+                playerTarget = null
                 playerCard = card
             }
             path != null -> {

@@ -126,7 +126,7 @@ test("motivation link: embed and thumbnail only where they actually work", () =>
   // TikTok plays inline through the official vertical player (needs the numeric id).
   const tiktok = item({ provider: "tiktok", url: "https://www.tiktok.com/@x/video/7301234567890123456" });
   assert.equal(tiktokVideoId(tiktok.url), "7301234567890123456");
-  assert.equal(buildMotivationEmbedSrc(tiktok), "https://www.tiktok.com/embed/v2/7301234567890123456");
+  assert.equal(buildMotivationEmbedSrc(tiktok), "https://www.tiktok.com/player/v1/7301234567890123456");
   assert.equal(motivationEmbedIsVertical(tiktok), true);
   assert.equal(motivationThumbnail(tiktok), null);
 

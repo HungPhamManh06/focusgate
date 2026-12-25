@@ -280,7 +280,7 @@ export function instagramShortcode(url: string | null | undefined): { kind: "ree
  * option is opening the source.
  *
  * - YouTube: the official `/embed/<id>` player.
- * - TikTok: the official `embed/v2/<id>` player (works for public videos);
+ * - TikTok: the official `player/v1/<id>` player (works for public videos);
  *   short `vm./vt.tiktok.com` links resolve to a page URL with the id, so a
  *   shortlink alone cannot be embedded.
  * - Facebook: the `plugins/video.php` player for the public post URL.
@@ -300,7 +300,9 @@ export function buildMotivationEmbedSrc(item: Pick<MotivationItem, "provider" | 
   if (item.provider === "tiktok") {
     const id = tiktokVideoId(item.url);
     if (!id) return null;
-    return `https://www.tiktok.com/embed/v2/${id}`;
+    // The current official TikTok player (`player/v1`); the older `embed/v2`
+    // endpoint is refused for most videos since 2025.
+    return `https://www.tiktok.com/player/v1/${id}`;
   }
 
   if (item.provider === "facebook") {
