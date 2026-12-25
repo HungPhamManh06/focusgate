@@ -109,9 +109,12 @@ async function optionalLocalQuery<T>(
   }
 }
 
-export async function getFocusReplay(periodDays: ReplayPeriodDays): Promise<FocusReplayResult> {
+export async function getFocusReplay(
+  periodDays: ReplayPeriodDays,
+  request?: Request,
+): Promise<FocusReplayResult> {
   const period = normalizeReplayPeriod(periodDays);
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
 
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);

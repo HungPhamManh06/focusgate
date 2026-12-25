@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
     private val openAddTaskState = mutableStateOf(false)
     private val startQuickFocusState = mutableStateOf(false)
     private val openScratchpadState = mutableStateOf(false)
+    private val openDiscoverState = mutableStateOf<String?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_SCRATCHPAD, false)) {
             openScratchpadState.value = true
         }
+        intent.getStringExtra(EXTRA_OPEN_DISCOVER)?.let { openDiscoverState.value = it }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,6 +58,7 @@ class MainActivity : ComponentActivity() {
         openAddTaskState.value = intent?.getBooleanExtra(EXTRA_OPEN_ADD_TASK, false) == true
         startQuickFocusState.value = intent?.getBooleanExtra(EXTRA_START_QUICK_FOCUS, false) == true
         openScratchpadState.value = intent?.getBooleanExtra(EXTRA_OPEN_SCRATCHPAD, false) == true
+        openDiscoverState.value = intent?.getStringExtra(EXTRA_OPEN_DISCOVER)
         installPersonalLauncherShortcuts()
         setContent {
             val context = LocalContext.current
@@ -87,6 +90,7 @@ class MainActivity : ComponentActivity() {
                             openAddTaskOnLaunch = openAddTaskState.value,
                             startQuickFocusOnLaunch = startQuickFocusState.value,
                             openScratchpadOnLaunch = openScratchpadState.value,
+                            openDiscoverOnLaunch = openDiscoverState.value,
                             themePreset = effectivePreset,
                             onThemePresetChange = { next ->
                                 // Explicit user theme pick overrides AutoNightOled immediately
@@ -153,6 +157,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_OPEN_ADD_TASK = "open_add_task"
         const val EXTRA_START_QUICK_FOCUS = "start_quick_focus"
         const val EXTRA_OPEN_SCRATCHPAD = "open_scratchpad"
+        const val EXTRA_OPEN_DISCOVER = "open_discover"
     }
 }
 
@@ -195,6 +200,7 @@ private fun FocusGateRoot(
     openAddTaskOnLaunch: Boolean = false,
     startQuickFocusOnLaunch: Boolean = false,
     openScratchpadOnLaunch: Boolean = false,
+    openDiscoverOnLaunch: String? = null,
     themePreset: String = "auto",
     onThemePresetChange: (String) -> Unit = {},
 ) {
@@ -204,7 +210,7 @@ private fun FocusGateRoot(
     }
 
     if (onboardingComplete) {
-        com.focusgate.app.ui.v2.FocusGateAppShell(
+        HomeScreen(
             onOpenSetup = {
                 AgentPreferences.setOnboardingComplete(context, false)
                 onboardingComplete = false
@@ -212,6 +218,7 @@ private fun FocusGateRoot(
             openAddTaskOnLaunch = openAddTaskOnLaunch,
             startQuickFocusOnLaunch = startQuickFocusOnLaunch,
             openScratchpadOnLaunch = openScratchpadOnLaunch,
+            openDiscoverOnLaunch = openDiscoverOnLaunch,
             themePreset = themePreset,
             onThemePresetChange = onThemePresetChange,
         )

@@ -125,9 +125,11 @@ import com.focusgate.app.policy.ProtectionLevel
 import com.focusgate.app.policy.RemotePlanSnapshot
 import com.focusgate.app.service.AppUsageMonitorService
 import com.focusgate.app.service.GuardReminderWorker
+import com.focusgate.app.service.VictoryNoteReminderWorker
 import com.focusgate.app.ui.rank.RankSummaryCard
 import com.focusgate.app.ui.rank.rememberRankSummaryState
 import com.focusgate.app.util.AgentPreferences
+import com.focusgate.app.util.DiscoverClient
 import com.focusgate.app.util.AppUpdateInfo
 import com.focusgate.app.util.AppUpdater
 import com.focusgate.app.util.EmergencyAccess
@@ -171,6 +173,7 @@ fun HomeScreen(
     openAddTaskOnLaunch: Boolean = false,
     startQuickFocusOnLaunch: Boolean = false,
     openScratchpadOnLaunch: Boolean = false,
+    openDiscoverOnLaunch: String? = null,
     themePreset: String = "auto",
     onThemePresetChange: (String) -> Unit = {},
 ) {
@@ -250,6 +253,10 @@ fun HomeScreen(
     var showCompletedTodayTasks by remember { mutableStateOf(false) }
 
     val rankState = rememberRankSummaryState(context)
+
+    LaunchedEffect(Unit) {
+        VictoryNoteReminderWorker.scheduleDaily(context)
+    }
 
     LaunchedEffect(Unit) {
         availableUpdate = AppUpdater.checkForUpdate()
@@ -368,6 +375,22 @@ fun HomeScreen(
                     ?.joinToString("\n") { "• ${it.title}" }
                     .orEmpty()
                 AgentPreferences.setWidgetTasksPreview(context, topMustDos)
+                val now = System.currentTimeMillis()
+                if (now - AgentPreferences.getDiscoverSummaryLastAt(context) > 6 * 60 * 60 * 1000L) {
+                    runCatching {
+                        withContext(Dispatchers.IO) {
+                            DiscoverClient.fetchDiscoverSummary(context)
+                        }?.let { summary ->
+                            val text = if (isVi) {
+                                "Hũ: ${summary.victoryNotes} · Thư: ${summary.timeCapsules} · Replay: ${if (summary.replayHasActivity) "có" else "chưa"}"
+                            } else {
+                                "Jar: ${summary.victoryNotes} · Capsules: ${summary.timeCapsules} · Replay: ${if (summary.replayHasActivity) "active" else "none"}"
+                            }
+                            AgentPreferences.setDiscoverSummaryText(context, text)
+                            AgentPreferences.setDiscoverSummaryLastAt(context, now)
+                        }
+                    }
+                }
                 FocusGateWidgetProvider.updateAll(context)
                 if (!silent) {
                     launch { rankState.refresh() }
@@ -423,6 +446,7 @@ fun HomeScreen(
                 planUnlocked = snapshot.unlocked
                 earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
                 coinsRefreshTick += 1
+                AgentPreferences.recordStreakShieldActivity(context)
                 val coinTag = if (snapshot.coinsEarned > 0) " · +${snapshot.coinsEarned} 🪙" else ""
                 gateBotCheerText = if (snapshot.unlocked) {
                     tr("Gate unlocked!$coinTag 🎉", "Cổng đã mở!$coinTag 🎉")
@@ -983,6 +1007,7 @@ fun HomeScreen(
             onComplete = {
                 AgentPreferences.setActiveFocusRunning(context, false)
                 AgentPreferences.setActiveFocusEndsAt(context, 0L)
+                AgentPreferences.recordStreakShieldActivity(context)
                 Notifications.cancelLiveFocusNotification(context)
                 showSanctuaryFullscreen = false
                 coinsRefreshTick += 1
@@ -1893,12 +1918,26 @@ fun HomeScreen(
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             val gained = AgentPreferences.claimDailyChest(context, todayKey)
                                             if (gained > 0) {
+                                                val shieldReward = AgentPreferences.grantStreakShieldDailyChestReward(
+                                                    context = context,
+                                                    todayKey = todayKey,
+                                                    hasActivityToday = mustDoDone > 0 ||
+                                                        AgentPreferences.isStreakShieldActiveToday(context, todayKey),
+                                                )
+                                                if (shieldReward.grantShield || shieldReward.overflowCoins > 0) {
+                                                    coinsRefreshTick += 1
+                                                }
                                                 sanctuaryCoins = AgentPreferences.getSanctuaryCoins(context)
                                                 chestClaimedToday = true
+                                                val shieldNote = when {
+                                                    shieldReward.grantShield -> if (isVi) " · +1 🛡️" else " · +1 shield"
+                                                    shieldReward.overflowCoins > 0 -> " · +${shieldReward.overflowCoins} 🪙"
+                                                    else -> ""
+                                                }
                                                 gameFeedback = if (isVi) {
-                                                    "🎁 Đã mở Rương Ngày $chestDay: +$gained 🪙!"
+                                                    "🎁 Đã mở Rương Ngày $chestDay: +$gained 🪙$shieldNote!"
                                                 } else {
-                                                    "🎁 Claimed Day $chestDay Chest: +$gained 🪙!"
+                                                    "🎁 Claimed Day $chestDay Chest: +$gained 🪙$shieldNote!"
                                                 }
                                                 scope.launch {
                                                     val claim = withContext(Dispatchers.IO) {
@@ -2700,6 +2739,24 @@ fun HomeScreen(
                             }
                         }
                     }
+                    Spacer(Modifier.height(10.dp))
+                    StreakShieldCard(
+                        todayKey = todayKey,
+                        hasActivityToday = mustDoDone > 0 ||
+                            AgentPreferences.isStreakShieldActiveToday(context, todayKey),
+                        refreshTick = coinsRefreshTick,
+                        isVi = isVi,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                                         DiscoverCard(
+                         isVi = isVi,
+                         initialTab = when (openDiscoverOnLaunch) {
+                             "jar" -> DiscoverTab.JAR
+                             "letters" -> DiscoverTab.LETTERS
+                             "replay" -> DiscoverTab.REPLAY
+                             else -> null
+                         },
+                     )
                     Spacer(Modifier.height(8.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -3880,6 +3937,12 @@ fun HomeScreen(
                         guardNotifyPartner = checked
                         AgentPreferences.setGuardNotifyPartner(context, checked)
                     },
+                )
+            }
+            item {
+                PartnersCard(
+                    isVi = isVi,
+                    refreshKey = lastSyncedAtMs,
                 )
             }
             item {

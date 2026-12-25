@@ -288,6 +288,7 @@ class AppUsageMonitorService : Service() {
         focusCompletionJob?.cancel()
         val plannedMins = AgentPreferences.getActiveFocusPlannedMinutes(this).coerceAtLeast(5)
         MobileRpgEngine.recordFocusWin(this, plannedMins)
+        AgentPreferences.recordStreakShieldActivity(this)
         AgentPreferences.setActiveFocusRunning(this, false)
         AgentPreferences.setFlipFocusSessionActive(this, false)
         AgentPreferences.setActiveFocusEndsAt(this, 0L)

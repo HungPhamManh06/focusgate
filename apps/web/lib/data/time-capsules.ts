@@ -115,8 +115,8 @@ async function withSupabase<T>(ctx: SupabaseSessionContext, run: () => Promise<T
   }
 }
 
-export async function listTimeCapsules(): Promise<TimeCapsuleSummary[]> {
-  const ctx = await getSupabaseContext();
+export async function listTimeCapsules(request?: Request): Promise<TimeCapsuleSummary[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     return withSupabase(ctx, async () => {
       const { data, error } = await ctx.supabase.rpc("rpc_list_time_capsules");
@@ -137,8 +137,11 @@ export async function listTimeCapsules(): Promise<TimeCapsuleSummary[]> {
   }
 }
 
-export async function createTimeCapsule(input: CreateTimeCapsuleInput): Promise<TimeCapsuleSummary> {
-  const ctx = await getSupabaseContext();
+export async function createTimeCapsule(
+  input: CreateTimeCapsuleInput,
+  request?: Request,
+): Promise<TimeCapsuleSummary> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     return withSupabase(ctx, async () => {
       const { data, error } = await ctx.supabase.rpc("rpc_create_time_capsule", {
@@ -169,8 +172,8 @@ export async function createTimeCapsule(input: CreateTimeCapsuleInput): Promise<
   }
 }
 
-export async function openTimeCapsule(id: string): Promise<OpenedTimeCapsule> {
-  const ctx = await getSupabaseContext();
+export async function openTimeCapsule(id: string, request?: Request): Promise<OpenedTimeCapsule> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     return withSupabase(ctx, async () => {
       const { data, error } = await ctx.supabase.rpc("rpc_open_time_capsule", { p_id: id });
@@ -196,8 +199,8 @@ export async function openTimeCapsule(id: string): Promise<OpenedTimeCapsule> {
   }
 }
 
-export async function deleteTimeCapsule(id: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function deleteTimeCapsule(id: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     await withSupabase(ctx, async () => {
       const { error } = await ctx.supabase.rpc("rpc_delete_time_capsule", { p_id: id });

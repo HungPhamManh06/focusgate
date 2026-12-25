@@ -66,8 +66,8 @@ async function withSupabase<T>(ctx: SupabaseSessionContext, run: () => Promise<T
   }
 }
 
-export async function listVictoryNotes(): Promise<VictoryNote[]> {
-  const ctx = await getSupabaseContext();
+export async function listVictoryNotes(request?: Request): Promise<VictoryNote[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     return withSupabase(ctx, async () => {
       const { data, error } = await ctx.supabase.rpc("rpc_list_victory_notes");
@@ -88,8 +88,8 @@ export async function listVictoryNotes(): Promise<VictoryNote[]> {
   }
 }
 
-export async function addVictoryNote(body: string): Promise<VictoryNote> {
-  const ctx = await getSupabaseContext();
+export async function addVictoryNote(body: string, request?: Request): Promise<VictoryNote> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     return withSupabase(ctx, async () => {
       const { data, error } = await ctx.supabase.rpc("rpc_add_victory_note", {
@@ -117,8 +117,8 @@ export async function addVictoryNote(body: string): Promise<VictoryNote> {
   }
 }
 
-export async function drawVictoryNote(): Promise<VictoryNote | null> {
-  const ctx = await getSupabaseContext();
+export async function drawVictoryNote(request?: Request): Promise<VictoryNote | null> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     return withSupabase(ctx, async () => {
       const { data, error } = await ctx.supabase.rpc("rpc_draw_victory_note");
@@ -146,8 +146,8 @@ export async function drawVictoryNote(): Promise<VictoryNote | null> {
   }
 }
 
-export async function toggleVictoryPin(id: string): Promise<VictoryNote> {
-  const ctx = await getSupabaseContext();
+export async function toggleVictoryPin(id: string, request?: Request): Promise<VictoryNote> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     return withSupabase(ctx, async () => {
       const { data, error } = await ctx.supabase.rpc("rpc_toggle_victory_pin", { p_id: id });
@@ -173,8 +173,8 @@ export async function toggleVictoryPin(id: string): Promise<VictoryNote> {
   }
 }
 
-export async function deleteVictoryNote(id: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function deleteVictoryNote(id: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     await withSupabase(ctx, async () => {
       const { error } = await ctx.supabase.rpc("rpc_delete_victory_note", { p_id: id });

@@ -65,9 +65,11 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
             } else {
                 "📱 Pickups: ${rpg.pickupsToday}/${rpg.pickupGoal} · 🛡️ ${rpg.resistStreakToday} · ${rpg.bossSpec.emoji} ${rpg.bossHp}HP"
             }
+            val discoverSummary = AgentPreferences.getDiscoverSummaryText(context)
             val combinedPreview = if (preview.isNotBlank()) "$rpgStrip\n$preview" else rpgStrip
+            val widgetPreview = if (discoverSummary.isNotBlank()) "$combinedPreview\n$discoverSummary" else combinedPreview
             views.setTextViewText(R.id.widget_status, "$statusPrefix$summary$syncTag")
-            views.setTextViewText(R.id.widget_tasks_preview, combinedPreview)
+            views.setTextViewText(R.id.widget_tasks_preview, widgetPreview)
             views.setTextViewText(
                 R.id.widget_focus_btn,
                 if (focusRunning) {

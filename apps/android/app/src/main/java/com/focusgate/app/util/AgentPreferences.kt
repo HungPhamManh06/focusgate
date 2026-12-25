@@ -2,6 +2,7 @@ package com.focusgate.app.util
 
 import android.content.Context
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -372,6 +373,20 @@ object AgentPreferences {
         prefs(context).edit().putString("widget_tasks_preview", text).apply()
     }
 
+    fun getDiscoverSummaryText(context: Context): String =
+        prefs(context).getString("discover_summary_text", "") ?: ""
+
+    fun setDiscoverSummaryText(context: Context, text: String) {
+        prefs(context).edit().putString("discover_summary_text", text).apply()
+    }
+
+    fun getDiscoverSummaryLastAt(context: Context): Long =
+        prefs(context).getLong("discover_summary_last_at", 0L)
+
+    fun setDiscoverSummaryLastAt(context: Context, timestampMs: Long) {
+        prefs(context).edit().putLong("discover_summary_last_at", timestampMs).apply()
+    }
+
     fun getQuickScratchpad(context: Context): String =
         prefs(context).getString("quick_scratchpad", "") ?: ""
 
@@ -645,5 +660,99 @@ object AgentPreferences {
 
     fun markEntertainmentExhaustedNotified(context: Context, date: String) {
         prefs(context).edit().putString("ent_budget_exhausted_date", date).apply()
+    }
+
+    // FocusGate: Streak Shield ("Khiên Giữ Chuỗi") — local state driven by the pure
+    // logic ported from apps/web/lib/domain/streak-shield.ts.
+
+    fun getStreakShieldCount(context: Context): Int =
+        StreakShield.clampShieldCount(prefs(context).getInt("streak_shield_count", 0))
+
+    private fun setStreakShieldCount(context: Context, count: Int) {
+        prefs(context).edit()
+            .putInt("streak_shield_count", StreakShield.clampShieldCount(count))
+            .apply()
+    }
+
+    /** Last local date key (YYYY-MM-DD) that had activity OR was shielded. */
+    fun getStreakShieldLastActiveKey(context: Context): String? =
+        prefs(context).getString("streak_shield_last_active_key", null)
+
+    private fun setStreakShieldLastActiveKey(context: Context, dateKey: String?) {
+        prefs(context).edit().putString("streak_shield_last_active_key", dateKey).apply()
+    }
+
+    /** True when activity was already recorded today (anchor reached today). */
+    fun isStreakShieldActiveToday(context: Context, todayKey: String): Boolean =
+        getStreakShieldLastActiveKey(context) == todayKey
+
+    /** Date keys recently protected by a shield (oldest first). */
+    fun getStreakShieldFrozenDates(context: Context): List<String> =
+        prefs(context).getString("streak_shield_frozen_dates", null)
+            ?.split(",")
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+
+    /**
+     * Reconciles missed days with shields, then records today's activity.
+     * The gap is always computed from the old anchor first, so recording
+     * today's activity cannot hide a missed day a shield should protect.
+     */
+    fun reconcileStreakShield(
+        context: Context,
+        todayKey: String,
+        hasActivityToday: Boolean,
+    ): StreakShield.ReconciliationPlan {
+        val anchor = getStreakShieldLastActiveKey(context)
+        val count = getStreakShieldCount(context)
+        val plan = StreakShield.planReconciliation(todayKey, anchor, count)
+        var nextAnchor = anchor
+        if (plan.shieldsUsed > 0) {
+            setStreakShieldCount(context, plan.shieldCountAfter)
+            saveStreakShieldFrozenDates(context, plan.usedDates)
+            nextAnchor = plan.usedDates.lastOrNull() ?: nextAnchor
+        }
+        if (hasActivityToday && (nextAnchor == null || nextAnchor < todayKey)) {
+            nextAnchor = todayKey
+        }
+        if (nextAnchor != anchor) setStreakShieldLastActiveKey(context, nextAnchor)
+        return plan
+    }
+
+    /** Records today's activity (completed task or finished focus session). */
+    fun recordStreakShieldActivity(context: Context) {
+        reconcileStreakShield(context, LocalDate.now().toString(), hasActivityToday = true)
+    }
+
+    private fun saveStreakShieldFrozenDates(context: Context, usedDates: List<String>) {
+        val merged = (getStreakShieldFrozenDates(context) + usedDates)
+            .distinct()
+            .sorted()
+            .takeLast(14)
+        prefs(context).edit()
+            .putString("streak_shield_frozen_dates", merged.joinToString(","))
+            .apply()
+    }
+
+    /**
+     * Daily chest shield reward: grants 1 shield on an active day, or 20 overflow
+     * coins when the shield cap is reached. Granted at most once per day.
+     */
+    fun grantStreakShieldDailyChestReward(
+        context: Context,
+        todayKey: String,
+        hasActivityToday: Boolean,
+    ): StreakShield.DailyChestShieldResult {
+        if (prefs(context).getString("streak_shield_chest_date", null) == todayKey) {
+            return StreakShield.DailyChestShieldResult(grantShield = false, overflowCoins = 0)
+        }
+        val current = getStreakShieldCount(context)
+        val reward = StreakShield.dailyChestShieldReward(hasActivityToday, current)
+        if (reward.grantShield) setStreakShieldCount(context, current + 1)
+        if (reward.overflowCoins > 0) addSanctuaryCoins(context, reward.overflowCoins)
+        if (reward.grantShield || reward.overflowCoins > 0) {
+            prefs(context).edit().putString("streak_shield_chest_date", todayKey).apply()
+        }
+        return reward
     }
 }

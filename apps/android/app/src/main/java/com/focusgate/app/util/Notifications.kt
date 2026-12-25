@@ -27,6 +27,7 @@ object NotificationIds {
     const val BREAK_CYCLE_ALERT = 1007
     const val GUARD_REMINDER = 1008
     const val BUDGET_ALERT = 1009
+    const val VICTORY_NOTE_REMINDER = 1010
 }
 
 object Notifications {
@@ -353,6 +354,35 @@ object Notifications {
             .setAutoCancel(true)
             .build()
         post(context, NotificationIds.BUDGET_ALERT, notification)
+    }
+
+    fun notifyVictoryNoteReminder(context: Context) {
+        val isVi = AgentPreferences.getLanguage(context) == "vi"
+        val title = if (isVi) "Ghi một chiến thắng nhỏ hôm nay" else "Write down one small win today"
+        val body = if (isVi) {
+            "Mở Hũ Chiến Thắng và lưu lại một điều bạn vừa làm được."
+        } else {
+            "Open the Victory Jar and save one thing you just did well."
+        }
+        val openIntent = PendingIntent.getActivity(
+            context,
+            10100,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_OPEN_DISCOVER, "jar")
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, NotificationIds.CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_input_add)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(openIntent)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .build()
+        post(context, NotificationIds.VICTORY_NOTE_REMINDER, notification)
     }
 
     fun cancelGuardNotifications(context: Context) {

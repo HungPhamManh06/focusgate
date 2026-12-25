@@ -26,6 +26,7 @@ class FocusNotificationActionReceiver : BroadcastReceiver() {
                     ACTION_COMPLETE_FOCUS -> {
                         AgentPreferences.setActiveFocusRunning(context, false)
                         AgentPreferences.setActiveFocusEndsAt(context, 0L)
+                        AgentPreferences.recordStreakShieldActivity(context)
                         Notifications.cancelLiveFocusNotification(context)
                         if (!sessionId.isNullOrBlank()) {
                             runCatching {
