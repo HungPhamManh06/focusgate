@@ -1776,6 +1776,10 @@ fun HomeScreen(
                             requestedWebUrlVersion += 1
                             activeHubRoute = HubDestination.ROOM_3D
                         },
+                        onOpenMoodRestart = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showMoodRecoverySheet = true
+                        },
                         onSessionChanged = {
                             coinsRefreshTick += 1
                             focusSyncVersion += 1
@@ -4232,6 +4236,10 @@ fun HomeScreen(
                             focusPreselectedTaskId = taskId
                             activeHubRoute = null
                             bottomTab = HomeBottomTab.FOCUS
+                        },
+                        onOpenMoodRestart = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showMoodRecoverySheet = true
                         },
                         onOpenWebTasks = {
                             requestedWebUrl = "$baseUrl/tasks"
