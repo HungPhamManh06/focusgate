@@ -248,6 +248,7 @@ fun HomeScreen(
     var showMoodRecoverySheet by remember { mutableStateOf(false) }
     var showLuckyDiceSheet by remember { mutableStateOf(false) }
     var showRewardShopSheet by remember { mutableStateOf(false) }
+    var showMotivationSheet by remember { mutableStateOf(false) }
     var coinsRefreshTick by remember { mutableIntStateOf(0) }
     var showThemePickerSheet by remember { mutableStateOf(false) }
     var showLockScreenThemeSheet by remember { mutableStateOf(false) }
@@ -1461,6 +1462,20 @@ fun HomeScreen(
         }
     }
 
+    if (showMotivationSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showMotivationSheet = false },
+            containerColor = Color(0xFF0C0705),
+            contentColor = Color(0xFFF3E1BD),
+            dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFFB68947)) },
+        ) {
+            MotivationStationSheetContent(
+                isVi = isVi,
+                onDismiss = { showMotivationSheet = false },
+            )
+        }
+    }
+
     if (showScratchpadSheet) {
         ModalBottomSheet(onDismissRequest = { showScratchpadSheet = false }) {
             ScratchpadSheetContent(
@@ -2362,6 +2377,21 @@ fun HomeScreen(
                             ) {
                                 Text(
                                     text = if (isVi) "🛍️ Đổi xu lấy món ngoài đời (snack, trà sữa…)" else "🛍️ Real-life rewards (snack, bubble tea…)",
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showMotivationSheet = true
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = if (isVi) "🔥 Trạm động lực (vì sao bạn bắt đầu)" else "🔥 Inspiration station (why you started)",
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                 )

@@ -5,7 +5,7 @@ sau phiên focus, và từ nút "Thèm mua gì đó?" trong Đổi thưởng ngo
 
 - Kế hoạch đầy đủ: `docs/MOTIVATION_STATION_PLAN.md`
 - Migration: `supabase/migrations/20260101000052_motivation_station.sql`
-- Trạng thái: **Phase 1 (DB) + Phase 2 (engine/data/API web) + Phase 3 (UI web) + Phase 6 (Storage server) xong**; Phase 4–5 (Android, tài liệu cuối) đang chờ.
+- Trạng thái: **Phase 1 (DB) + Phase 2 (engine/data/API web) + Phase 3 (UI web) + Phase 4 (Android) + Phase 6 (Storage server) xong**; Phase 5 (tài liệu cuối) đang chờ.
 
 ## 1. Bật tính năng (một lần)
 
@@ -149,6 +149,21 @@ Luồng upload ảnh (dùng vé ký sẵn của Phase 6):
 Menu: `/motivation` nằm ở nhóm **Khám phá** với icon `Flame`, cạnh Trạm xả hơi.
 Nhạc nền phòng (`room-music-player.tsx`) **không bị đụng**: player luôn mount, panel motivation chỉ render khi tab mở.
 
+## 4d. Android (Phase 4)
+
+| File | Vai trò |
+|---|---|
+| `apps/android/.../util/MotivationStationEngine.kt` | Bản Kotlin thuần của engine web: `parseLink` (chỉ https, bỏ `utm_*`/`si`/`fbclid`…, nhận YouTube `watch`/`youtu.be`/`shorts`/`embed`/`live`, TikTok, Facebook, Instagram, ảnh, còn lại `link`), `embedUrl`, `thumbnailFor`, `normalizeTags`, `validateInput` + `errorMessage` (VI/EN, cùng mã lỗi với web), `pickCardOfDay` (hash + murmur finalizer), `dayKey`, `formatViewCount`, `formatLastViewed`, `summarize`. |
+| `apps/android/.../util/MotivationStationClient.kt` | Gọi 4 endpoint `/api/agent/motivation*` qua `PlanSyncManager.withValidToken` (khuôn `RewardShopClient`). Offline/không đăng nhập ⇒ `null` + `lastSyncError`, UI chỉ hiện "offline". Parser tách riêng (`parseStation`, `parseSnapshotWrapper`, `parseNudge`) để test được trên JVM. |
+| `apps/android/.../ui/MotivationStationSheet.kt` | Sheet trong phòng: thẻ hôm nay + công tắc nhắc 1 thẻ/ngày, lọc Video/Ảnh/Liên kết, 🎲 Liều động lực (ổn định theo ngày), form dán link (hiện ngay nhà cung cấp + kind + videoId hoặc lỗi), tiêu đề/ghi chú/tag/ghim, danh sách thẻ với Mở / Ghim / Ẩn + lượt xem + "xem lần cuối". |
+| `apps/android/.../ui/HomeScreen.kt` | Nút **"🔥 Trạm động lực (vì sao bạn bắt đầu)"** ngay dưới nút Đổi thưởng ngoài đời trong menu nhanh + `ModalBottomSheet` host. |
+| `apps/android/app/src/test/.../MotivationStationEngineTest.kt` | **11 test**: nhận link YouTube (kèm bỏ tracking), chặn `http://`/`javascript:`/`data:`, nhận TikTok/FB/IG/ảnh/link, embed + thumbnail chỉ YouTube, chuẩn hoá tag, validate biên + `storagePath`, thông báo VI/EN, thẻ-theo-ngày ổn định, `dayKey`, format. |
+| `apps/android/app/src/test/.../util/MotivationStationClientTest.kt` | **5 test**: parse snapshot đầy đủ, kind/provider lạ ⇒ mặc định an toàn, body rác ⇒ `null`, mở `{snapshot:…}` của endpoint ghi, parse nudge (có/không có thẻ). |
+
+Ghi chú: Android **không** tải thumbnail native và **không** có nút chọn ảnh (repo chưa có
+Coil/picker). Video YouTube mở bằng app YouTube/trình duyệt qua `Intent.ACTION_VIEW`; ảnh dán URL.
+Ảnh upload từ web vẫn mở được trên điện thoại (link ký sẵn từ `/api/agent/motivation/file`).
+
 ## 5. Kiểm chứng hiện tại
 
 | Lệnh | Kết quả |
@@ -160,5 +175,5 @@ Nhạc nền phòng (`room-music-player.tsx`) **không bị đụng**: player lu
 ## 6. Việc còn lại
 
 - Phase 3 ✅ (tab trong phòng, trang `/motivation`, 3 điểm nhắc, nút upload ảnh).
-- Phase 4: Android engine/client/sheet.
+- Phase 4 ✅ (Android: engine + client + sheet + nút "🔥 Trạm động lực" trong menu nhanh).
 - Phase 5: tài liệu cuối + PR.
