@@ -99,6 +99,7 @@ fun FocusScreen(
     onOpenSanctuary: (() -> Unit)? = null,
     onOpenSoundscape: (() -> Unit)? = null,
     onOpenRoom3D: (() -> Unit)? = null,
+    onOpenMoodRestart: (() -> Unit)? = null,
     onSessionChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -177,11 +178,11 @@ fun FocusScreen(
         verticalArrangement = Arrangement.spacedBy(FgSpace.md),
     ) {
         // Hero Timer Studio Card
-        FgHeroCard(contentPadding = 20.dp) {
+        FgHeroCard(contentPadding = 16.dp) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
@@ -205,11 +206,11 @@ fun FocusScreen(
                 }
 
                 Box(
-                    modifier = Modifier.size(204.dp),
+                    modifier = Modifier.size(176.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokePx = 12.dp.toPx()
+                        val strokePx = 11.dp.toPx()
                         val arcSize = Size(size.width - strokePx, size.height - strokePx)
                         val topLeft = Offset(strokePx / 2f, strokePx / 2f)
                         drawArc(
@@ -236,7 +237,7 @@ fun FocusScreen(
                         Text(
                             text = timeText,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 42.sp,
+                            fontSize = 38.sp,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
@@ -312,6 +313,20 @@ fun FocusScreen(
                             },
                             fontWeight = FontWeight.Bold,
                         )
+                    }
+                    if (onOpenMoodRestart != null) {
+                        OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+                            onClick = onOpenMoodRestart,
+                        ) {
+                            Text(
+                                text = tr("🎲 Low mood? Spin 2m Restart Mood", "🎲 Mất hứng? Quay Restart Mood 2p"),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 } else {
                     Row(
@@ -495,68 +510,123 @@ fun FocusScreen(
             }
         }
 
-        // Atmosphere & Energy Card
+        // Atmosphere, Mood Restart & Energy Card
         FgCard {
-            Text(
-                text = tr("Energy & Atmosphere", "Năng lượng & Không gian"),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                FgPill(
-                    text = tr("🔋 High", "🔋 Cao"),
-                    selected = energyLevel == "high",
-                    onClick = { energyLevel = "high" },
-                    modifier = Modifier.weight(1f),
-                )
-                FgPill(
-                    text = tr("⚡ Medium", "⚡ Vừa"),
-                    selected = energyLevel == "medium",
-                    onClick = { energyLevel = "medium" },
-                    modifier = Modifier.weight(1f),
-                )
-                FgPill(
-                    text = tr("🪫 Low", "🪫 Thấp"),
-                    selected = energyLevel == "low",
-                    onClick = { energyLevel = "low" },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            if (rewardApplied && todayCoins > 0) {
                 Text(
-                    text = tr("✓ Checked in today (+$todayCoins 🪙)", "✓ Đã điểm danh năng lượng (+$todayCoins 🪙)"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF10B981),
+                    text = tr("Energy & Atmosphere", "Năng lượng & Không gian"),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
                 )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (onOpenSoundscape != null) {
-                    OutlinedButton(
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FgPill(
+                        text = tr("🔋 High", "🔋 Cao"),
+                        selected = energyLevel == "high",
+                        onClick = { energyLevel = "high" },
                         modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        onClick = onOpenSoundscape,
-                    ) {
-                        Text(
-                            text = if (soundscapePlaying) tr("🎧 Audio ON", "🎧 Âm thanh BẬT") else tr("🎧 Soundscape", "🎧 Âm thanh"),
-                            maxLines = 1,
-                        )
+                    )
+                    FgPill(
+                        text = tr("⚡ Med", "⚡ Vừa"),
+                        selected = energyLevel == "medium",
+                        onClick = { energyLevel = "medium" },
+                        modifier = Modifier.weight(1f),
+                    )
+                    FgPill(
+                        text = tr("🪫 Low", "🪫 Thấp"),
+                        selected = energyLevel == "low",
+                        onClick = { energyLevel = "low" },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (rewardApplied && todayCoins > 0) {
+                    Text(
+                        text = tr("✓ Checked in today (+$todayCoins 🪙)", "✓ Đã điểm danh năng lượng (+$todayCoins 🪙)"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFF10B981),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (onOpenSoundscape != null) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            onClick = onOpenSoundscape,
+                        ) {
+                            Text(
+                                text = if (soundscapePlaying) tr("🎧 Audio ON", "🎧 Âm thanh BẬT") else tr("🎧 Soundscape", "🎧 Âm thanh"),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    if (onOpenRoom3D != null) {
+                        OutlinedButton(
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            onClick = onOpenRoom3D,
+                        ) {
+                            Text(
+                                text = tr("🏠 3D Room", "🏠 Phòng 3D"),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
-                if (onOpenRoom3D != null) {
-                    OutlinedButton(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        onClick = onOpenRoom3D,
+                if (onOpenMoodRestart != null) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (energyLevel == "low") {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (energyLevel == "low") MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        ),
+                        onClick = onOpenMoodRestart,
                     ) {
-                        Text(tr("🏠 3D Room", "🏠 Phòng 3D"), maxLines = 1)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("🎲", style = MaterialTheme.typography.titleMedium)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = tr("Restart Mood · Anti-Inertia", "Restart Mood · Phá sức ỳ"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    text = tr(
+                                        "Spin a 2–3 min challenge to get back in flow",
+                                        "Quay thử thách 2–3 phút để vào nhịp ngay",
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Text("›", style = MaterialTheme.typography.titleLarge)
+                        }
                     }
                 }
             }
@@ -567,25 +637,30 @@ fun FocusScreen(
         val totalSessions = overview?.optInt("validSessions", 0) ?: 0
         if (signedIn && (totalMins > 0 || totalSessions > 0)) {
             FgCard {
-                Text(
-                    text = tr("30-Day Focus Summary", "Tổng kết 30 ngày"),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FgStat(
-                        value = "${totalMins}m",
-                        label = tr("Credited Focus", "Phút hợp lệ"),
-                        modifier = Modifier.weight(1f),
+                    Text(
+                        text = tr("30-Day Focus Summary", "Tổng kết 30 ngày"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    FgStat(
-                        value = "$totalSessions",
-                        label = tr("Valid Sessions", "Phiên đạt chuẩn"),
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        FgStat(
+                            value = "${totalMins}m",
+                            label = tr("Credited Focus", "Phút hợp lệ"),
+                            modifier = Modifier.weight(1f),
+                        )
+                        FgStat(
+                            value = "$totalSessions",
+                            label = tr("Valid Sessions", "Phiên đạt chuẩn"),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }

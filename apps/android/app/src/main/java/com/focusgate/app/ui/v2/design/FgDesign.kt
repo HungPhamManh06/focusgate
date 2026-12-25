@@ -148,7 +148,12 @@ fun FgCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp,
     ) {
-        Box(modifier = Modifier.padding(contentPadding)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(FgSpace.sm),
+        ) {
             content()
         }
     }
@@ -184,10 +189,12 @@ fun FgHeroCard(
         border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.22f)),
         tonalElevation = 0.dp,
     ) {
-        Box(
+        Column(
             modifier = Modifier
+                .fillMaxWidth()
                 .background(brush)
                 .padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(FgSpace.sm),
         ) {
             content()
         }

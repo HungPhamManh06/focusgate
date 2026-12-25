@@ -53,6 +53,7 @@ fun PlanWorkspaceContent(
     onBuildTodayPlan: () -> Unit,
     onCompleteTask: (String) -> Unit,
     onStartFocusForTask: (String) -> Unit,
+    onOpenMoodRestart: () -> Unit = {},
     onOpenWebTasks: () -> Unit,
     onOpenWebPlanner: () -> Unit,
 ) {
@@ -187,6 +188,41 @@ fun PlanWorkspaceContent(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+        }
+
+        if (totalDone == 0 && allTasks.isNotEmpty()) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.52f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                onClick = onOpenMoodRestart,
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("🎲", style = MaterialTheme.typography.titleMedium)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = tr("Stuck starting? Spin 2m Restart Mood", "Ngại bắt đầu? Quay Restart Mood 2p"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Text(
+                            text = tr("Break inertia before tackling your list", "Phá sức ỳ trước khi xử lý danh sách"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text("›", style = MaterialTheme.typography.titleLarge)
                 }
             }
         }
@@ -352,7 +388,7 @@ fun PlanWorkspaceContent(
                                     shape = RoundedCornerShape(10.dp),
                                     onClick = { onStartFocusForTask(task.taskId) },
                                 ) {
-                                    Text("▶", style = MaterialTheme.typography.labelMedium)
+                                    Text(tr("▶ Focus", "▶ Focus"), style = MaterialTheme.typography.labelMedium)
                                 }
                                 Button(
                                     enabled = completingTaskId == null,
