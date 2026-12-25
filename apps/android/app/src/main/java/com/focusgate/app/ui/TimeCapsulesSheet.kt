@@ -37,7 +37,7 @@ import java.time.LocalDate
 // ---- Time Capsules / Lá thư tương lai ----
 
 @Composable
-internal fun TimeCapsulesSheetContent(isVi: Boolean) {
+fun TimeCapsulesSheetContent(isVi: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var capsules by remember { mutableStateOf<List<TimeCapsuleInfo>?>(null) }
