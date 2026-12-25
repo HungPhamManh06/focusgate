@@ -417,6 +417,20 @@ Ba nguyên nhân khiến video im lặng trong WebView, đã xử lý:
 | YouTube embed trả **Error 153** vì request không có `Referer` | `loadUrl(url, "Referer" → https://focusgate.app/, "Origin" → …)` |
 | TikTok đã ngừng phục vụ `embed/v2` cho phần lớn video | Đổi sang player chính thức `https://www.tiktok.com/player/v1/<id>` (web + Android) |
 
+### TikTok lỗi dù YouTube chạy (WebView)
+
+YouTube chạy được nhưng TikTok đen/thử lại không ăn vì ba thứ riêng của TikTok:
+
+| Nguyên nhân | Cách sửa |
+|---|---|
+| WebView **tắt third-party cookie** mặc định → CDN video TikTok trả `403`, player báo `3001 PLAYBACK_ERROR` / `1004` | `CookieManager.setAcceptThirdPartyCookies(view, true)` + `setAcceptCookie(true)` + `flush()` cho mọi WebView của player |
+| `player/v1` không tự phát khi là **document gốc** và không báo lỗi ra ngoài | Nạp qua **host page** (`loadDataWithBaseURL` + `<iframe>`), nghe `postMessage`: `onPlayerReady` → gửi `play`, `onPlayerError` → báo về native qua `@JavascriptInterface` (`MotivJsBridge`) |
+| Ua/referer | UA Chrome (bỏ `wv`) + `Referer` theo từng nguồn (`MotivationStationEngine.playerReferer`: tiktok.com, facebook.com, instagram.com, focusgate.app) |
+
+Chuỗi dự phòng tự động: **`player/v1` (host page) → `embed/v2` → trang gốc**, không hiện lỗi khi còn bước tiếp theo;
+hết bước thì hiện mã lỗi + "Thử lại" + "Mở bằng app …". WebView còn lại (YouTube/Facebook/Instagram) được
+probe bằng JS sau 3s/7s/11s: có `<video>` chạy thì giữ, lỗi thì nhảy bước kế tiếp.
+
 Thêm: `mediaPlaybackRequiresUserGesture=false` (giữ nguyên), `mixedContentMode`, spinner khi tải, thông báo lỗi + **"Thử lại"**,
 nút **"Trang gốc"** (nạp `card.url` ngay trong WebView), nút **"Mở bằng app …"**, chặn scheme lạ
 (`tiktok://`, `intent://`, `market://`) để đẩy ra app ngoài thay vì im lặng, và cảnh báo khi máy thiếu

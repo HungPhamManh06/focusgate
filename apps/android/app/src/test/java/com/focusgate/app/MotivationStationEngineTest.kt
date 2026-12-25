@@ -286,6 +286,36 @@ class MotivationStationEngineTest {
         assertEquals("▶️", MotivationProvider.YOUTUBE.emoji)
     }
 
+    @Test
+    fun tiktokGetsASecondEmbedAndEachProviderItsOwnReferer() {
+        val tiktok = card(
+            id = "t1",
+            provider = MotivationProvider.TIKTOK,
+            url = "https://www.tiktok.com/@focus/video/7301234567890123456",
+        )
+        // player/v1 is the official player, embed/v2 is the retry after a 3001 error.
+        assertEquals(
+            "https://www.tiktok.com/player/v1/7301234567890123456",
+            MotivationStationEngine.embedUrl(tiktok),
+        )
+        assertEquals(
+            "https://www.tiktok.com/embed/v2/7301234567890123456",
+            MotivationStationEngine.tiktokEmbedFallback(tiktok),
+        )
+        assertNull(
+            MotivationStationEngine.tiktokEmbedFallback(
+                card(id = "y1", provider = MotivationProvider.YOUTUBE, url = "https://youtu.be/dQw4w9WgXcQ"),
+            ),
+        )
+
+        // A top-level WebView request has no referer; the player refuses that, so each
+        // provider gets its own origin (YouTube error 153, TikTok CDN 403 without one).
+        assertEquals("https://www.tiktok.com/", MotivationStationEngine.playerReferer(MotivationProvider.TIKTOK))
+        assertEquals("https://www.facebook.com/", MotivationStationEngine.playerReferer(MotivationProvider.FACEBOOK))
+        assertEquals("https://www.instagram.com/", MotivationStationEngine.playerReferer(MotivationProvider.INSTAGRAM))
+        assertEquals("https://focusgate.app/", MotivationStationEngine.playerReferer(MotivationProvider.YOUTUBE))
+    }
+
     private fun card(
         id: String,
         provider: MotivationProvider = MotivationProvider.YOUTUBE,

@@ -312,6 +312,33 @@ object MotivationStationEngine {
     /** What the in-app player should load: the embed when available, else the source. */
     fun playerUrl(card: MotivationCard): String? = embedUrl(card) ?: card.url
 
+    /**
+     * TikTok's second embed (`embed/v2`). `player/v1` is the official one but it
+     * throws PLAYBACK_ERROR (3001) on Chromium when the video CDN refuses the
+     * cookie-less request, so the player retries with this one before giving up.
+     */
+    fun tiktokEmbedFallback(card: MotivationCard): String? =
+        tiktokEmbedFallback(card.provider, card.url)
+
+    fun tiktokEmbedFallback(provider: MotivationProvider, url: String?): String? =
+        if (provider == MotivationProvider.TIKTOK) {
+            tiktokVideoId(url)?.let { "https://www.tiktok.com/embed/v2/$it" }
+        } else {
+            null
+        }
+
+    /**
+     * `Referer` each provider expects on an embed request. YouTube refuses to
+     * start without one (error 153) and TikTok only trusts its own origin, so the
+     * header is per provider instead of a single constant.
+     */
+    fun playerReferer(provider: MotivationProvider): String = when (provider) {
+        MotivationProvider.TIKTOK -> "https://www.tiktok.com/"
+        MotivationProvider.FACEBOOK -> "https://www.facebook.com/"
+        MotivationProvider.INSTAGRAM -> "https://www.instagram.com/"
+        else -> "https://focusgate.app/"
+    }
+
     /** Poster frame for link cards (uploaded images resolve through the server). */
     fun thumbnailFor(card: MotivationCard): String? = thumbnailFor(card.provider, card.kind, card.url)
 
