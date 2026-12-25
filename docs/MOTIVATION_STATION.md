@@ -173,8 +173,10 @@ Video **phát ngay trong app** bằng WebView (`MotivationPlayerDialog`): YouTub
 thường và ảnh không nhúng được thì WebView mở trang gốc.
 
 Để phát được trên máy thật, WebView được cấu hình: UA Chrome mobile (bỏ đuôi `wv` mà TikTok/Meta chặn),
-gửi `Referer`/`Origin` (thiếu là YouTube báo Error 153), `mediaPlaybackRequiresUserGesture=false`,
-`mixedContentMode`. UI có spinner, thông báo lỗi + "Thử lại", nút "Trang gốc" và "Mở bằng app …"
+gửi `Referer`/`Origin` theo từng nguồn (thiếu là YouTube báo Error 153), `mediaPlaybackRequiresUserGesture=false`,
+`mixedContentMode` và **third-party cookie** (TikTok trả 403 cho CDN video nếu thiếu). TikTok còn được nạp
+trong một host page (`loadDataWithBaseURL` + iframe) để gửi `play` và nhận `onPlayerError`; khi lỗi thì
+tự chuyển `player/v1` → `embed/v2` → trang gốc. UI có spinner, thông báo lỗi + "Thử lại", nút "Trang gốc" và "Mở bằng app …"
 (`Intent.ACTION_VIEW`); máy thiếu `Android System WebView` sẽ hiện cảnh báo thay vì khung đen.
 
 ## 5. Kiểm chứng hiện tại
