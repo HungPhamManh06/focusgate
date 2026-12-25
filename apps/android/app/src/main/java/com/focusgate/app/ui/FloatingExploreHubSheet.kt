@@ -39,7 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.focusgate.app.ui.rank.RankCrest
-import com.focusgate.app.ui.rank.rankTierLabel
+import com.focusgate.app.ui.rank.RankLabels
 
 enum class HubDestination {
     RANK,
@@ -319,7 +319,7 @@ fun FloatingExploreHubSheetContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = rankTierLabel(rankTier ?: "iron", isVi = isVi),
+                            text = RankLabels.tierWithDivision(rankTier ?: "iron", rankProgressPct, isVi),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
