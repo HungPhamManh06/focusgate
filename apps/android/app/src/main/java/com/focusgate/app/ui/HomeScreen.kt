@@ -1,16 +1,19 @@
 package com.focusgate.app.ui
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -128,6 +131,19 @@ import com.focusgate.app.service.GuardReminderWorker
 import com.focusgate.app.service.VictoryNoteReminderWorker
 import com.focusgate.app.ui.rank.RankSummaryCard
 import com.focusgate.app.ui.rank.rememberRankSummaryState
+import com.focusgate.app.ui.v2.FgHostState
+import com.focusgate.app.ui.v2.FgSheet
+import com.focusgate.app.ui.v2.LocalFgHost
+import com.focusgate.app.ui.v2.discover.DiscoverJarScreen
+import com.focusgate.app.ui.v2.discover.DiscoverLettersScreen
+import com.focusgate.app.ui.v2.discover.DiscoverReplayScreen
+import com.focusgate.app.ui.v2.focus.FocusScreen
+import com.focusgate.app.ui.v2.nav.AppRoute
+import com.focusgate.app.ui.v2.nav.rememberAppNavigator
+import com.focusgate.app.ui.v2.progress.RankScreen
+import com.focusgate.app.ui.v2.progress.StatisticsScreen
+import com.focusgate.app.ui.v2.progress.WalletScreen
+import com.focusgate.app.ui.v2.settings.DevicesScreen
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.DiscoverClient
 import com.focusgate.app.util.AppUpdateInfo
@@ -153,7 +169,7 @@ import kotlin.math.ceil
 private const val PASSIVE_WEB_SYNC_INTERVAL_MS = 60_000L
 
 private enum class AppTab { RESTRICT, EXEMPT }
-private enum class HomeBottomTab { TODAY, WEB, GUARD }
+private enum class HomeBottomTab { TODAY, PLAN, FOCUS, GUARD, MORE }
 
 private fun matchesAppCategory(packageName: String, label: String, category: String): Boolean {
     if (category == "all") return true
@@ -166,7 +182,7 @@ private fun matchesAppCategory(packageName: String, label: String, category: Str
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     onOpenSetup: () -> Unit,
@@ -234,6 +250,11 @@ fun HomeScreen(
     var coinsRefreshTick by remember { mutableIntStateOf(0) }
     var showThemePickerSheet by remember { mutableStateOf(false) }
     var showLockScreenThemeSheet by remember { mutableStateOf(false) }
+    var showExploreHubSheet by remember { mutableStateOf(false) }
+    var showQuickOrbMenu by remember { mutableStateOf(false) }
+    var activeHubRoute by remember { mutableStateOf<HubDestination?>(null) }
+    val hubNavigator = rememberAppNavigator(AppRoute.TODAY)
+    val hubHost = remember { FgHostState() }
     var showAiSheet by remember { mutableStateOf(false) }
     var aiSheetAutoVoice by remember { mutableStateOf(false) }
     var gateBotCheerText by remember { mutableStateOf<String?>(null) }
@@ -991,6 +1012,192 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(hubHost.sheet) {
+        when (hubHost.sheet) {
+            FgSheet.AI -> showAiSheet = true
+            FgSheet.SCRATCHPAD -> showScratchpadSheet = true
+            FgSheet.MOOD -> showMoodRecoverySheet = true
+            FgSheet.SOUNDSCAPE -> showSoundscapeSheet = true
+            FgSheet.REWARD_SHOP -> showRewardShopSheet = true
+            FgSheet.DICE -> showLuckyDiceSheet = true
+            FgSheet.THEME -> showThemePickerSheet = true
+            null -> {}
+        }
+        if (hubHost.sheet != null) {
+            hubHost.sheet = null
+        }
+    }
+
+    LaunchedEffect(hubNavigator.current) {
+        when (hubNavigator.current) {
+            AppRoute.RANK -> activeHubRoute = HubDestination.RANK
+            AppRoute.WALLET -> activeHubRoute = HubDestination.WALLET
+            AppRoute.STATISTICS -> activeHubRoute = HubDestination.STATISTICS
+            AppRoute.DEVICES -> activeHubRoute = HubDestination.DEVICES
+            AppRoute.DISCOVER_REPLAY -> activeHubRoute = HubDestination.DISCOVER_REPLAY
+            AppRoute.DISCOVER_LETTERS -> activeHubRoute = HubDestination.DISCOVER_LETTERS
+            AppRoute.DISCOVER_JAR -> activeHubRoute = HubDestination.DISCOVER_JAR
+            AppRoute.CHILL -> {
+                showChillSheet = true
+                hubNavigator.replace(AppRoute.TODAY)
+            }
+            AppRoute.THEMES -> {
+                showThemePickerSheet = true
+                hubNavigator.replace(AppRoute.TODAY)
+            }
+            AppRoute.WEB_FALLBACK -> activeHubRoute = HubDestination.WEB_HOME
+            AppRoute.PLAN -> {
+                activeHubRoute = null
+                bottomTab = HomeBottomTab.PLAN
+            }
+            AppRoute.FOCUS -> {
+                activeHubRoute = null
+                bottomTab = HomeBottomTab.FOCUS
+            }
+            AppRoute.GUARD -> {
+                activeHubRoute = null
+                bottomTab = HomeBottomTab.GUARD
+            }
+            AppRoute.EXPLORE -> {
+                showExploreHubSheet = true
+                hubNavigator.replace(AppRoute.TODAY)
+            }
+            else -> {}
+        }
+    }
+
+    BackHandler(enabled = activeHubRoute != null) {
+        activeHubRoute = null
+    }
+
+    if (showExploreHubSheet) {
+        val hubSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            sheetState = hubSheetState,
+            onDismissRequest = { showExploreHubSheet = false },
+        ) {
+            val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
+            FloatingExploreHubSheetContent(
+                isVi = isVi,
+                coinBalance = AgentPreferences.getSanctuaryCoins(context),
+                onSelect = { dest ->
+                    showExploreHubSheet = false
+                    when (dest) {
+                        HubDestination.REWARD_SHOP -> showRewardShopSheet = true
+                        HubDestination.LUCKY_DICE -> showLuckyDiceSheet = true
+                        HubDestination.CHILL -> showChillSheet = true
+                        HubDestination.SOUNDSCAPE -> showSoundscapeSheet = true
+                        HubDestination.MOOD_RECOVERY -> showMoodRecoverySheet = true
+                        HubDestination.AI_ASSISTANT -> showAiSheet = true
+                        HubDestination.SCRATCHPAD -> showScratchpadSheet = true
+                        HubDestination.THEME_PICKER -> showThemePickerSheet = true
+                        HubDestination.SETTINGS_SETUP -> onOpenSetup()
+                        HubDestination.ROOM_3D -> {
+                            requestedWebUrl = "$baseUrl/?view=room"
+                            requestedWebUrlVersion += 1
+                            activeHubRoute = dest
+                        }
+                        HubDestination.WEB_HOME -> {
+                            requestedWebUrl = "$baseUrl/"
+                            requestedWebUrlVersion += 1
+                            activeHubRoute = dest
+                        }
+                        HubDestination.WEB_TASKS -> {
+                            requestedWebUrl = "$baseUrl/tasks"
+                            requestedWebUrlVersion += 1
+                            activeHubRoute = dest
+                        }
+                        HubDestination.WEB_PLANNER -> {
+                            requestedWebUrl = "$baseUrl/planner"
+                            requestedWebUrlVersion += 1
+                            activeHubRoute = dest
+                        }
+                        HubDestination.WEB_DISCOVER -> {
+                            requestedWebUrl = "$baseUrl/discover"
+                            requestedWebUrlVersion += 1
+                            activeHubRoute = dest
+                        }
+                        HubDestination.WEB_RELAX -> {
+                            requestedWebUrl = "$baseUrl/relax"
+                            requestedWebUrlVersion += 1
+                            activeHubRoute = dest
+                        }
+                        else -> activeHubRoute = dest
+                    }
+                },
+            )
+        }
+    }
+
+    if (showQuickOrbMenu) {
+        ModalBottomSheet(onDismissRequest = { showQuickOrbMenu = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    text = tr("Quick Actions", "Thao tác nhanh"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        onClick = {
+                            showQuickOrbMenu = false
+                            showAddTaskDialog = true
+                        },
+                    ) {
+                        Text(tr("+ Add Task", "+ Thêm việc"), maxLines = 1)
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        onClick = {
+                            showQuickOrbMenu = false
+                            activeHubRoute = null
+                            bottomTab = HomeBottomTab.FOCUS
+                        },
+                    ) {
+                        Text(tr("▶ Focus 25m", "▶ Tập trung"), maxLines = 1)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        onClick = {
+                            showQuickOrbMenu = false
+                            showAiSheet = true
+                        },
+                    ) {
+                        Text("🤖 GateBot", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        onClick = {
+                            showQuickOrbMenu = false
+                            showScratchpadSheet = true
+                        },
+                    ) {
+                        Text(tr("📝 Brain Dump", "📝 Sổ nháp"), maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+    }
+
     if (showSanctuaryFullscreen) {
         val endsAt = AgentPreferences.getActiveFocusEndsAt(context)
             .takeIf { it > System.currentTimeMillis() }
@@ -1467,21 +1674,132 @@ fun HomeScreen(
         },
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
+        val currentHubRoute = activeHubRoute
+        if (currentHubRoute != null) {
+            CompositionLocalProvider(LocalFgHost provides hubHost) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            top = innerPadding.calculateTopPadding(),
+                            bottom = 90.dp,
+                        ),
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    activeHubRoute = null
+                                },
+                            ) {
+                                Text(tr("← Back to Hub", "← Quay lại Khám phá"))
+                            }
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showExploreHubSheet = true
+                                },
+                            ) {
+                                Text(tr("All features", "Tất cả"))
+                            }
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when (currentHubRoute) {
+                            HubDestination.RANK -> RankScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.WALLET -> WalletScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.STATISTICS -> StatisticsScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.DEVICES -> DevicesScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.DISCOVER_REPLAY -> DiscoverReplayScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.DISCOVER_LETTERS -> DiscoverLettersScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.DISCOVER_JAR -> DiscoverJarScreen(nav = hubNavigator, isVi = isVi)
+                            else -> WebDashboardScreen(
+                                isVi = isVi,
+                                requestedUrl = requestedWebUrl,
+                                requestedUrlVersion = requestedWebUrlVersion,
+                                onSyncToNative = {
+                                    if (signedInEmail != null) syncPlanFromWeb()
+                                    activeHubRoute = null
+                                    bottomTab = HomeBottomTab.TODAY
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
         Crossfade(targetState = bottomTab, label = "home_tab") { activeTab ->
-        if (activeTab == HomeBottomTab.WEB) {
-            WebDashboardScreen(
-                isVi = isVi,
-                requestedUrl = requestedWebUrl,
-                requestedUrlVersion = requestedWebUrlVersion,
-                onSyncToNative = {
-                    if (signedInEmail != null) syncPlanFromWeb()
-                    bottomTab = HomeBottomTab.TODAY
-                },
-                modifier = Modifier.padding(
-                    top = innerPadding.calculateTopPadding(),
-                    bottom = 86.dp,
-                ),
-            )
+        if (activeTab == HomeBottomTab.FOCUS) {
+            CompositionLocalProvider(LocalFgHost provides hubHost) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            top = innerPadding.calculateTopPadding(),
+                            bottom = 90.dp,
+                        ),
+                ) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showSanctuaryFullscreen = true
+                                },
+                                label = { Text(tr("⛶ Sanctuary", "⛶ Toàn màn hình")) },
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = soundscapePlaying,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showSoundscapeSheet = true
+                                },
+                                label = {
+                                    Text(
+                                        if (soundscapePlaying) tr("🎧 Audio ON", "🎧 Âm thanh BẬT")
+                                        else tr("🎧 Soundscape", "🎧 Âm thanh nền"),
+                                    )
+                                },
+                            )
+                        }
+                        item {
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
+                                    requestedWebUrl = "$baseUrl/?view=room"
+                                    requestedWebUrlVersion += 1
+                                    activeHubRoute = HubDestination.ROOM_3D
+                                },
+                                label = { Text(tr("🏠 3D Room & Music", "🏠 Phòng 3D & Nhạc")) },
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        FocusScreen(nav = hubNavigator, isVi = isVi)
+                    }
+                }
+            }
         } else {
         PullToRefreshBox(
             isRefreshing = userPullRefreshing,
@@ -3774,9 +4092,7 @@ fun HomeScreen(
                         statusKind = rankState.statusKind,
                         onRefresh = { scope.launch { rankState.refresh() } },
                         onOpenWeb = {
-                            requestedWebUrl = "${AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')}/rank"
-                            requestedWebUrlVersion += 1
-                            bottomTab = HomeBottomTab.WEB
+                            activeHubRoute = HubDestination.RANK
                         },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                     )
@@ -3899,6 +4215,215 @@ fun HomeScreen(
                 }
             }
             } // end HomeBottomTab.TODAY
+
+            if (bottomTab == HomeBottomTab.PLAN) {
+                item {
+                    val currentPlan = planSnapshot?.plan
+                    val openWebTasks = planSnapshot?.openTasks.orEmpty()
+                    val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tr("Today's Plan & Tasks", "Kế hoạch & Việc hôm nay"),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    val doneCount = currentPlan?.allTasksCompleted ?: 0
+                                    val totalCount = currentPlan?.allTasksTotal ?: 0
+                                    Text(
+                                        text = tr(
+                                            "$doneCount/$totalCount planned done · ${openWebTasks.size} backlog",
+                                            "Đã xong $doneCount/$totalCount việc · ${openWebTasks.size} việc chờ",
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Button(
+                                    onClick = { showAddTaskDialog = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                                ) {
+                                    Text(tr("+ Add", "+ Thêm"), maxLines = 1)
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    onClick = {
+                                        requestedWebUrl = "$baseUrl/tasks"
+                                        requestedWebUrlVersion += 1
+                                        activeHubRoute = HubDestination.WEB_TASKS
+                                    },
+                                ) {
+                                    Text(tr("All Web Tasks", "Mở Web Tasks"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    onClick = {
+                                        requestedWebUrl = "$baseUrl/planner"
+                                        requestedWebUrlVersion += 1
+                                        activeHubRoute = HubDestination.WEB_PLANNER
+                                    },
+                                ) {
+                                    Text(tr("Web Planner", "Mở Web Planner"), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+
+                            if (currentPlan == null || currentPlan.tasks.isEmpty()) {
+                                Text(
+                                    text = tr(
+                                        "No tasks in today's plan yet. Tap + Add or build automatically from habits & Must-Dos.",
+                                        "Chưa có việc trong kế hoạch hôm nay. Chạm + Thêm hoặc lập tự động từ thói quen & Must-do.",
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Button(
+                                    enabled = !planSyncBusy && signedInEmail != null,
+                                    onClick = {
+                                        planSyncBusy = true
+                                        syncError = null
+                                        scope.launch {
+                                            try {
+                                                val snap = withContext(Dispatchers.IO) {
+                                                    PlanSyncManager.buildTodayPlanAndSync(context)
+                                                }
+                                                planSnapshot = snap
+                                                planUnlocked = snap.unlocked
+                                            } catch (t: Throwable) {
+                                                syncError = t.message ?: tr("Could not build plan", "Không thể lập kế hoạch")
+                                            } finally {
+                                                planSyncBusy = false
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Text(tr("Build Today's Plan", "Lập kế hoạch hôm nay"))
+                                }
+                            } else {
+                                currentPlan.tasks.forEach { task ->
+                                    val isDone = task.status == "completed"
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                        ),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = task.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    textDecoration = if (isDone) TextDecoration.LineThrough else null,
+                                                    color = if (isDone) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                val kindLabel = when (task.kind) {
+                                                    "must_do" -> "Must-do"
+                                                    "should_do" -> "Should-do"
+                                                    else -> "Bonus"
+                                                }
+                                                val focusMeta = if (task.requiredFocusMinutes > 0) {
+                                                    " · ${task.focusDone}/${task.requiredFocusMinutes}p"
+                                                } else ""
+                                                Text(
+                                                    text = "$kindLabel$focusMeta",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            if (!isDone) {
+                                                Button(
+                                                    enabled = completingTaskId == null,
+                                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                    onClick = { completeTaskFromPhone(task.planTaskId) },
+                                                ) {
+                                                    Text(
+                                                        if (completingTaskId == task.planTaskId) "..." else tr("Done", "Xong"),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                    )
+                                                }
+                                            } else {
+                                                Text(
+                                                    "✓",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    color = Color(0xFF10B981),
+                                                    fontWeight = FontWeight.Bold,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (openWebTasks.isNotEmpty()) {
+                                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                Text(
+                                    text = tr("Backlog Tasks (${openWebTasks.size})", "Việc đang chờ (${openWebTasks.size})"),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                openWebTasks.take(12).forEach { task ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 3.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "• ${task.title}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (task.requiredFocusMinutes > 0) {
+                                            Text(
+                                                text = "${task.requiredFocusMinutes}m",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } // end HomeBottomTab.PLAN
 
             if (bottomTab == HomeBottomTab.GUARD) {
             if (!monitorEnabled) {
@@ -5161,42 +5686,60 @@ fun HomeScreen(
         } // end PullToRefreshBox
         }
         } // end Crossfade
+        } // end activeHubRoute == null
 
-        // FocusGate 35.0: True Liquid Glass Floating Bottom Dock (content scrolls smoothly underneath)
+        // Subtle bottom gradient scrim so scrolling content fades cleanly before hitting the dock
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(112.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
+                            MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
+                        ),
+                    ),
+                ),
+        )
+
+        // FocusGate 35.0: High-readability Frosted Liquid Glass Floating Bottom Dock
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
             val glassFill = Brush.verticalGradient(
                 colors = if (isDarkSurface) {
                     listOf(
-                        Color(0xFF282426).copy(alpha = 0.58f),
-                        Color(0xFF141112).copy(alpha = 0.68f),
+                        Color(0xFF222024).copy(alpha = 0.92f),
+                        Color(0xFF131215).copy(alpha = 0.96f),
                     )
                 } else {
                     listOf(
-                        Color.White.copy(alpha = 0.68f),
-                        Color(0xFFF3EFEA).copy(alpha = 0.76f),
+                        Color.White.copy(alpha = 0.94f),
+                        Color(0xFFF3EFEA).copy(alpha = 0.97f),
                     )
                 },
             )
             val glassBorder = Brush.verticalGradient(
                 colors = if (isDarkSurface) {
                     listOf(
-                        Color.White.copy(alpha = 0.36f),
+                        Color.White.copy(alpha = 0.28f),
                         Color.White.copy(alpha = 0.08f),
-                        Color.White.copy(alpha = 0.22f),
+                        Color.White.copy(alpha = 0.16f),
                     )
                 } else {
                     listOf(
-                        Color.White.copy(alpha = 0.90f),
+                        Color.White.copy(alpha = 0.95f),
                         Color.Black.copy(alpha = 0.08f),
-                        Color.Black.copy(alpha = 0.14f),
+                        Color.Black.copy(alpha = 0.12f),
                     )
                 },
             )
@@ -5269,7 +5812,10 @@ fun HomeScreen(
                             ) {
                                 Text(tr("Full", "Toàn MH"))
                             }
-                            TextButton(onClick = { bottomTab = HomeBottomTab.WEB }) {
+                            TextButton(onClick = {
+                                activeHubRoute = null
+                                bottomTab = HomeBottomTab.FOCUS
+                            }) {
                                 Text(tr("Open", "Mở"))
                             }
                         }
@@ -5288,28 +5834,34 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Main Liquid Glass 3-tab Capsule
+                // Main Liquid Glass 5-tab Capsule (All Web features 1-2 taps away)
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(34.dp))
+                        .clip(RoundedCornerShape(32.dp))
                         .background(glassFill)
-                        .border(1.dp, glassBorder, RoundedCornerShape(34.dp))
-                        .padding(horizontal = 5.dp, vertical = 5.dp),
+                        .border(1.dp, glassBorder, RoundedCornerShape(32.dp))
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val navTabs = listOf(
                         Triple(HomeBottomTab.TODAY, tr("Today", "Hôm nay"), mustDoRemaining),
-                        Triple(HomeBottomTab.WEB, tr("Web", "Web"), 0),
+                        Triple(HomeBottomTab.PLAN, tr("Tasks", "Việc"), planSnapshot?.openTasks?.size ?: 0),
+                        Triple(HomeBottomTab.FOCUS, tr("Focus", "Tập trung"), if (activeFocusRunning) 1 else 0),
                         Triple(HomeBottomTab.GUARD, tr("Guard", "Bảo vệ"), pendingBlocked.size),
+                        Triple(HomeBottomTab.MORE, tr("Explore", "Khám phá"), 0),
                     )
                     navTabs.forEach { (itemTab, itemLabel, badgeCount) ->
-                        val selected = bottomTab == itemTab
+                        val selected = when {
+                            activeHubRoute != null -> itemTab == HomeBottomTab.MORE
+                            showExploreHubSheet -> itemTab == HomeBottomTab.MORE
+                            else -> bottomTab == itemTab
+                        }
                         val bubbleFill by animateColorAsState(
                             targetValue = when {
-                                selected && isDarkSurface -> Color.White.copy(alpha = 0.14f)
-                                selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                selected && isDarkSurface -> Color.White.copy(alpha = 0.16f)
+                                selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                                 else -> Color.Transparent
                             },
                             animationSpec = tween(durationMillis = 220),
@@ -5328,7 +5880,7 @@ fun HomeScreen(
                             targetValue = when {
                                 selected && isDarkSurface -> Color.White
                                 selected -> MaterialTheme.colorScheme.primary
-                                isDarkSurface -> Color.White.copy(alpha = 0.76f)
+                                isDarkSurface -> Color.White.copy(alpha = 0.78f)
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             },
                             animationSpec = tween(durationMillis = 220),
@@ -5338,32 +5890,39 @@ fun HomeScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(28.dp))
+                                .clip(RoundedCornerShape(26.dp))
                                 .background(bubbleFill)
-                                .border(0.8.dp, bubbleBorder, RoundedCornerShape(28.dp))
+                                .border(0.8.dp, bubbleBorder, RoundedCornerShape(26.dp))
                                 .semantics {
                                     this.selected = selected
                                     stateDescription = if (selected) tr("Selected", "Đang chọn") else tr("Not selected", "Chưa chọn")
                                 }
                                 .clickable(role = Role.Tab) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (itemTab == HomeBottomTab.TODAY && bottomTab != HomeBottomTab.TODAY) {
-                                        bottomTab = HomeBottomTab.TODAY
-                                        if (signedInEmail != null) syncPlanFromWeb(silent = true)
+                                    if (itemTab == HomeBottomTab.MORE) {
+                                        showExploreHubSheet = true
                                     } else {
-                                        bottomTab = itemTab
+                                        activeHubRoute = null
+                                        if (itemTab == HomeBottomTab.TODAY && bottomTab != HomeBottomTab.TODAY) {
+                                            bottomTab = HomeBottomTab.TODAY
+                                            if (signedInEmail != null) syncPlanFromWeb(silent = true)
+                                        } else {
+                                            bottomTab = itemTab
+                                        }
                                     }
                                 }
-                                .padding(vertical = 7.dp, horizontal = 4.dp),
+                                .padding(vertical = 6.dp, horizontal = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                         ) {
                             Box(contentAlignment = Alignment.TopEnd) {
-                                Box(modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)) {
+                                Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)) {
                                     when (itemTab) {
                                         HomeBottomTab.TODAY -> NavHomeIcon(active = selected)
-                                        HomeBottomTab.WEB -> NavWebIcon(active = selected)
+                                        HomeBottomTab.PLAN -> NavPlanIcon(active = selected)
+                                        HomeBottomTab.FOCUS -> NavFocusIcon(active = selected)
                                         HomeBottomTab.GUARD -> NavGuardIcon(active = selected)
+                                        HomeBottomTab.MORE -> NavExploreIcon(active = selected)
                                     }
                                 }
                                 if (badgeCount > 0) {
@@ -5378,13 +5937,13 @@ fun HomeScreen(
                                                     Color(0xFF34D399)
                                                 },
                                             )
-                                            .padding(horizontal = 4.5.dp, vertical = 0.5.dp),
+                                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
                                             text = if (badgeCount > 99) "99+" else badgeCount.toString(),
-                                            fontSize = 9.sp,
-                                            lineHeight = 10.sp,
+                                            fontSize = 8.sp,
+                                            lineHeight = 9.sp,
                                             fontWeight = FontWeight.Bold,
                                             color = Color.White,
                                             maxLines = 1,
@@ -5394,35 +5953,43 @@ fun HomeScreen(
                             }
                             Text(
                                 text = itemLabel,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = labelColor,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
                 }
 
-                // Companion Liquid Glass Quick-Add Orb (+)
+                // Companion Liquid Glass Quick-Add Orb (+ tap = Add task, long press = Quick Actions)
                 Box(
                     modifier = Modifier
-                        .size(58.dp)
+                        .size(54.dp)
                         .clip(CircleShape)
                         .background(glassFill)
                         .border(1.dp, glassBorder, CircleShape)
                         .semantics {
-                            contentDescription = tr("Add task", "Thêm việc")
+                            contentDescription = tr("Add task or quick actions", "Thêm việc hoặc thao tác nhanh")
                         }
-                        .clickable(role = Role.Button) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            showAddTaskDialog = true
-                        },
+                        .combinedClickable(
+                            role = Role.Button,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                showAddTaskDialog = true
+                            },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                showQuickOrbMenu = true
+                            },
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "+",
-                        fontSize = 26.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.Light,
                         color = if (isDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
                     )
@@ -5500,6 +6067,52 @@ private fun NavWebIcon(active: Boolean) {
         drawCircle(color = color, radius = r, center = Offset(w / 2f, h / 2f), style = stroke)
         drawLine(color = color, start = Offset(w / 2f - r, h / 2f), end = Offset(w / 2f + r, h / 2f), strokeWidth = stroke.width)
         drawLine(color = color, start = Offset(w / 2f, h / 2f - r), end = Offset(w / 2f, h / 2f + r), strokeWidth = stroke.width)
+    }
+}
+
+@Composable
+private fun NavPlanIcon(active: Boolean) {
+    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = if (active) 2.2.dp.toPx() else 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawLine(color = color, start = Offset(w * 0.22f, h * 0.28f), end = Offset(w * 0.80f, h * 0.28f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+        drawLine(color = color, start = Offset(w * 0.22f, h * 0.52f), end = Offset(w * 0.80f, h * 0.52f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+        drawLine(color = color, start = Offset(w * 0.22f, h * 0.76f), end = Offset(w * 0.60f, h * 0.76f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun NavFocusIcon(active: Boolean) {
+    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val r = w * 0.36f
+        val stroke = Stroke(width = if (active) 2.2.dp.toPx() else 1.8.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(color = color, radius = r, center = Offset(w / 2f, h * 0.54f), style = stroke)
+        drawLine(color = color, start = Offset(w * 0.38f, h * 0.14f), end = Offset(w * 0.62f, h * 0.14f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+        drawLine(color = color, start = Offset(w / 2f, h * 0.54f), end = Offset(w * 0.66f, h * 0.40f), strokeWidth = stroke.width, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+private fun NavExploreIcon(active: Boolean) {
+    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val w = size.width
+        val h = size.height
+        val r = w * 0.12f
+        val stroke = Stroke(width = if (active) 2.0.dp.toPx() else 1.6.dp.toPx(), cap = StrokeCap.Round)
+        listOf(
+            Offset(w * 0.32f, h * 0.32f),
+            Offset(w * 0.68f, h * 0.32f),
+            Offset(w * 0.32f, h * 0.68f),
+            Offset(w * 0.68f, h * 0.68f),
+        ).forEach { c ->
+            drawCircle(color = color, radius = r, center = c, style = stroke)
+        }
     }
 }
 
