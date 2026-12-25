@@ -151,12 +151,15 @@ export interface AdaptiveFocusHistoryEntry {
   isValid: boolean;
 }
 
-export async function getAdaptiveFocusHistory(input?: {
-  days?: number;
-}): Promise<AdaptiveFocusHistoryEntry[]> {
+export async function getAdaptiveFocusHistory(
+  input?: {
+    days?: number;
+  },
+  request?: Request,
+): Promise<AdaptiveFocusHistoryEntry[]> {
   const days = Math.max(1, Math.min(90, input?.days ?? 30));
   const cutoffIso = new Date(Date.now() - days * 24 * 3600_000).toISOString();
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const rows = unwrapSupabase(
       await ctx.supabase
@@ -232,8 +235,11 @@ export async function getAdaptiveFocusHistory(input?: {
   });
 }
 
-export async function getTodaySessions(limit = 12): Promise<FocusSession[]> {
-  const ctx = await getSupabaseContext();
+export async function getTodaySessions(
+  limit = 12,
+  request?: Request,
+): Promise<FocusSession[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
     const today = localDateInTimezone(timezone);
@@ -267,8 +273,11 @@ export async function getTodaySessions(limit = 12): Promise<FocusSession[]> {
   });
 }
 
-export async function getRecentSessions(limit = 6): Promise<FocusSession[]> {
-  const ctx = await getSupabaseContext();
+export async function getRecentSessions(
+  limit = 6,
+  request?: Request,
+): Promise<FocusSession[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const rows = unwrapSupabase(
       await ctx.supabase
@@ -319,9 +328,11 @@ function mapFocusSummaryRow(row: FocusSummaryRow): FocusTrackingRecord {
   };
 }
 
-export async function getTodayFocusSummary(): Promise<FocusSummary> {
+export async function getTodayFocusSummary(
+  request?: Request,
+): Promise<FocusSummary> {
   const nowMs = Date.now();
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
     const today = localDateKeyInTimezone(timezone, nowMs);
@@ -374,8 +385,10 @@ const PRIORITY_ORDER: Record<string, number> = {
   low: 3,
 };
 
-export async function getFocusCandidates(): Promise<FocusCandidate[]> {
-  const ctx = await getSupabaseContext();
+export async function getFocusCandidates(
+  request?: Request,
+): Promise<FocusCandidate[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
     const today = localDateInTimezone(timezone);
@@ -901,14 +914,15 @@ async function loadRelayBaseLocal(
  */
 export async function getFocusRelayState(
   sessionId: string,
+  request?: Request,
 ): Promise<FocusRelayState | null> {
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   const base = ctx
     ? await loadRelayBaseSupabase(ctx, sessionId)
     : await withUser((db) => loadRelayBaseLocal(db, sessionId));
   if (!base) return null;
 
-  const candidates = await getFocusCandidates().catch(() => []);
+  const candidates = await getFocusCandidates(request).catch(() => []);
   const next = candidates.find((candidate) => candidate.id !== base.currentTask?.id) ?? null;
 
   return {
