@@ -374,3 +374,22 @@ một commit khổng lồ** (bài học PR #11: 1 PR nhưng commit rõ ràng, CI
 `motivation-media`, policy `auth.uid() = owner`, route `/api/agent/motivation/upload` cấp **signed
 upload URL** để browser PUT thẳng lên Storage (tránh giới hạn body của Next), DB chỉ lưu `storage_path`
 + hiển thị qua signed download URL. Hạn mức: ảnh ≤ 5 MB, tổng ≤ 500 MB, chỉ `image/*`.
+
+---
+
+## 10. Cập nhật sau Phase 4 — nhúng đa nguồn (2026-12-18)
+
+Chủ app báo: bấm "Mở" trên thẻ TikTok thì video mở ở tab mới, lượt xem tăng mà không xem được
+ngay trong web. Vì vậy quyết định cũ *"chỉ YouTube nhúng, nguồn khác mở app"* được đổi:
+
+| Trước | Sau |
+|---|---|
+| `buildMotivationEmbedSrc` chỉ YouTube, `null` cho mọi nguồn khác | YouTube `/embed/<id>`, TikTok `https://www.tiktok.com/embed/v2/<id>`, Facebook `https://www.facebook.com/plugins/video.php?href=…`, Instagram `/reel|p|tv/<code>/embed/`; chỉ link thường/ảnh/`vm.tiktok.com` mới trả `null` |
+| Khung 16:9 cho tất cả | `motivationEmbedIsVertical` → TikTok và Instagram reel/tv dùng khung 9:16 (`h-[420px]`), còn lại 16:9 |
+| Bấm "Mở" = mở tab mới | Bấm "Phát" = phát ngay trong thẻ, có dòng "Không phát được? Mở trên …" dự phòng |
+| Mỗi lần bấm là +1 lượt xem | Chỉ +1 lượt xem cho mỗi thẻ trong một phiên (không tính khi bấm Dừng/Phát lại) |
+
+Ghi chú: nhúng phụ thuộc chính sách của nền tảng (video riêng tư, chặn theo vùng, chặn cookie
+bên thứ ba sẽ không phát được) — vì thế luôn giữ link nguồn. Android vẫn mở bằng `Intent.ACTION_VIEW`
+(app YouTube/TikTok/trình duyệt) vì sheet không có WebView; nếu muốn phát trong app Android thì cần
+thêm WebView/Media3 ở một phase riêng.

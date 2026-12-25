@@ -258,12 +258,80 @@ export function parseMotivationLink(raw: string): ParsedMotivationLink {
   return { url: normalized, provider: "other", kind: "link", videoId: null };
 }
 
-/** Only YouTube is embedded inline; TikTok/FB/IG open in their own app. */
+/** Numeric id of a TikTok video: `…/@user/video/7312345678901234567`. */
+export function tiktokVideoId(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = /\/video\/(\d{6,25})/i.exec(url);
+  return match ? match[1] ?? null : null;
+}
+
+/** Instagram shortcode: `/reel/<code>/`, `/p/<code>/`, `/tv/<code>/`. */
+export function instagramShortcode(url: string | null | undefined): { kind: "reel" | "p" | "tv"; code: string } | null {
+  if (!url) return null;
+  const match = /\/(reel|reels|p|tv)\/([A-Za-z0-9_-]{5,32})/i.exec(url);
+  if (!match) return null;
+  const raw = (match[1] ?? "").toLowerCase();
+  const kind = raw === "reels" || raw === "reel" ? "reel" : raw === "tv" ? "tv" : "p";
+  return { kind, code: match[2] ?? "" };
+}
+
+/**
+ * Inline player URL for every provider we can embed, or null when the only
+ * option is opening the source.
+ *
+ * - YouTube: the official `/embed/<id>` player.
+ * - TikTok: the official `embed/v2/<id>` player (works for public videos);
+ *   short `vm./vt.tiktok.com` links resolve to a page URL with the id, so a
+ *   shortlink alone cannot be embedded.
+ * - Facebook: the `plugins/video.php` player for the public post URL.
+ * - Instagram: the `/embed/` player for reels/posts/tv.
+ *
+ * Plain links and images are never embedded.
+ */
 export function buildMotivationEmbedSrc(item: Pick<MotivationItem, "provider" | "url">): string | null {
-  if (item.provider !== "youtube" || !item.url) return null;
-  const parsed = parseYouTubeUrl(item.url);
-  if (!parsed || parsed.videoId.startsWith("PL_")) return null;
-  return `https://www.youtube.com/embed/${parsed.videoId}?rel=0&modestbranding=1&playsinline=1`;
+  if (!item.url) return null;
+
+  if (item.provider === "youtube") {
+    const parsed = parseYouTubeUrl(item.url);
+    if (!parsed || parsed.videoId.startsWith("PL_")) return null;
+    return `https://www.youtube.com/embed/${parsed.videoId}?rel=0&modestbranding=1&playsinline=1`;
+  }
+
+  if (item.provider === "tiktok") {
+    const id = tiktokVideoId(item.url);
+    if (!id) return null;
+    return `https://www.tiktok.com/embed/v2/${id}`;
+  }
+
+  if (item.provider === "facebook") {
+    const params = new URLSearchParams({
+      href: item.url,
+      show_text: "false",
+      width: "560",
+    });
+    return `https://www.facebook.com/plugins/video.php?${params.toString()}`;
+  }
+
+  if (item.provider === "instagram") {
+    const shortcode = instagramShortcode(item.url);
+    if (!shortcode) return null;
+    return `https://www.instagram.com/${shortcode.kind}/${shortcode.code}/embed/`;
+  }
+
+  return null;
+}
+
+/** Vertical providers need a 9:16 frame; everything else uses 16:9. */
+export function motivationEmbedIsVertical(
+  item: Pick<MotivationItem, "provider" | "url">,
+): boolean {
+  if (!item.url) return false;
+  if (item.provider === "tiktok") return tiktokVideoId(item.url) !== null;
+  if (item.provider === "instagram") {
+    const shortcode = instagramShortcode(item.url);
+    return shortcode?.kind === "reel" || shortcode?.kind === "tv";
+  }
+  return false;
 }
 
 /** Thumbnail for link cards. Uploaded images resolve through a signed URL instead. */

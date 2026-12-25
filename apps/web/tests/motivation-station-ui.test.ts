@@ -69,12 +69,22 @@ describe("motivation station UI wiring", () => {
     assert.match(form, /MOTIVATION_MAX_FILE_BYTES/);
   });
 
-  it("embeds only YouTube and never hides the player to fake a thumbnail", () => {
+  it("plays videos inline and never hides the player to fake a thumbnail", () => {
     const card = read(`${station}/motivation-card.tsx`);
     assert.match(card, /buildMotivationEmbedSrc/);
+    // YouTube, TikTok, Facebook and Instagram all embed; vertical players get a
+    // 9:16 frame and every non-YouTube player keeps a "open source" fallback.
+    assert.match(card, /motivationEmbedIsVertical/);
+    assert.match(card, /<iframe/);
+    assert.match(card, /Mở trên|Open on/);
     assert.match(card, /\/api\/agent\/motivation\/file/);
     assert.doesNotMatch(card, /display:\s*none|hidden"\)/);
     assert.doesNotMatch(card, /size-px/);
+
+    const engine = read("lib/domain/motivation-station.ts");
+    assert.match(engine, /tiktok\.com\/embed\/v2/);
+    assert.match(engine, /plugins\/video\.php/);
+    assert.match(engine, /instagram\.com\/\$\{shortcode\.kind\}/);
   });
 
   it("keeps the panel filters server-driven (kind, tag, query)", () => {

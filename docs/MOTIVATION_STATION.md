@@ -130,7 +130,7 @@ Tất cả nằm trong `apps/web/components/domain/motivation-station/`:
 
 | File | Vai trò |
 |---|---|
-| `motivation-card.tsx` | Một thẻ: YouTube nhúng tại chỗ (bấm mới phát, mỗi lần 1 video), ảnh mở lightbox, link khác mở tab mới. Ghim / lưu trữ / tag / lượt xem / "xem lần cuối". |
+| `motivation-card.tsx` | Một thẻ: **video phát tại chỗ** — YouTube (`/embed/<id>`), TikTok (`embed/v2/<id>`), Facebook (`plugins/video.php`), Instagram (`/embed/`); bấm mới phát, mỗi lúc 1 video, TikTok/reel dùng khung 9:16, thẻ nào cũng có link "Mở trên …" dự phòng. Ảnh mở lightbox, link thường mở tab mới. Ghim / lưu trữ / tag / lượt xem / "xem lần cuối". |
 | `motivation-add-form.tsx` | Dán link → parse ngay trên máy (hiện nhà cung cấp + kind + thumbnail YouTube) rồi mới lưu; kèm tiêu đề, ghi chú, tag, ghim. Có nút **chọn ảnh** để upload. |
 | `motivation-station-panel.tsx` | Tab "Trạm động lực" trong phòng GateBuddy: lọc theo kind/tag, tìm kiếm (debounce 300ms), 🎲 Liều động lực, bật/tắt nhắc 1 thẻ/ngày, link sang thư viện. |
 | `motivation-library-client.tsx` | Trang `/motivation`: cả bảng ảnh/video, cùng bộ lọc + 🎲, thêm thẻ, ghim/lưu trữ. |
@@ -146,6 +146,11 @@ Luồng upload ảnh (dùng vé ký sẵn của Phase 6):
 3. `motivationUpsertAction({storagePath: path, kind: "image", provider: "upload"})`.
 4. Khi hiển thị: `POST /api/agent/motivation/file` `{path}` → `{url}` (URL ký 1 giờ, chỉ chủ sở hữu).
 
+Nhúng đa nguồn (bổ sung sau Phase 4): `buildMotivationEmbedSrc` trả URL player cho YouTube, TikTok,
+Facebook, Instagram; `motivationEmbedIsVertical` quyết định khung 9:16 hay 16:9. Link `vm./vt.tiktok.com`
+(shortlink không có id) và link thường vẫn mở tab mới. Mọi thẻ phát được đều có thêm dòng
+"Không phát được? Mở trên TikTok/Facebook/Instagram" vì trình duyệt có thể chặn nhúng.
+
 Menu: `/motivation` nằm ở nhóm **Khám phá** với icon `Flame`, cạnh Trạm xả hơi.
 Nhạc nền phòng (`room-music-player.tsx`) **không bị đụng**: player luôn mount, panel motivation chỉ render khi tab mở.
 
@@ -157,7 +162,7 @@ Nhạc nền phòng (`room-music-player.tsx`) **không bị đụng**: player lu
 | `apps/android/.../util/MotivationStationClient.kt` | Gọi 4 endpoint `/api/agent/motivation*` qua `PlanSyncManager.withValidToken` (khuôn `RewardShopClient`). Offline/không đăng nhập ⇒ `null` + `lastSyncError`, UI chỉ hiện "offline". Parser tách riêng (`parseStation`, `parseSnapshotWrapper`, `parseNudge`) để test được trên JVM. |
 | `apps/android/.../ui/MotivationStationSheet.kt` | Sheet trong phòng: thẻ hôm nay + công tắc nhắc 1 thẻ/ngày, lọc Video/Ảnh/Liên kết, 🎲 Liều động lực (ổn định theo ngày), form dán link (hiện ngay nhà cung cấp + kind + videoId hoặc lỗi), tiêu đề/ghi chú/tag/ghim, danh sách thẻ với Mở / Ghim / Ẩn + lượt xem + "xem lần cuối". |
 | `apps/android/.../ui/HomeScreen.kt` | Nút **"🔥 Trạm động lực (vì sao bạn bắt đầu)"** ngay dưới nút Đổi thưởng ngoài đời trong menu nhanh + `ModalBottomSheet` host. |
-| `apps/android/app/src/test/.../MotivationStationEngineTest.kt` | **11 test**: nhận link YouTube (kèm bỏ tracking), chặn `http://`/`javascript:`/`data:`, nhận TikTok/FB/IG/ảnh/link, embed + thumbnail chỉ YouTube, chuẩn hoá tag, validate biên + `storagePath`, thông báo VI/EN, thẻ-theo-ngày ổn định, `dayKey`, format. |
+| `apps/android/app/src/test/.../MotivationStationEngineTest.kt` | **11 test**: nhận link YouTube (kèm bỏ tracking), chặn `http://`/`javascript:`/`data:`, nhận TikTok/FB/IG/ảnh/link, thumbnail + embed YouTube (Android mở bằng app, xem mục 4d), chuẩn hoá tag, validate biên + `storagePath`, thông báo VI/EN, thẻ-theo-ngày ổn định, `dayKey`, format. |
 | `apps/android/app/src/test/.../util/MotivationStationClientTest.kt` | **5 test**: parse snapshot đầy đủ, kind/provider lạ ⇒ mặc định an toàn, body rác ⇒ `null`, mở `{snapshot:…}` của endpoint ghi, parse nudge (có/không có thẻ). |
 
 Ghi chú: Android **không** tải thumbnail native và **không** có nút chọn ảnh (repo chưa có

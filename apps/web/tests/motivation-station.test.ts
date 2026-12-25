@@ -6,6 +6,9 @@ import {
   MotivationLinkError,
   buildMotivationEmbedSrc,
   dayKeyFor,
+  instagramShortcode,
+  motivationEmbedIsVertical,
+  tiktokVideoId,
   defaultTitleFor,
   formatLastViewed,
   formatViewCount,
@@ -118,14 +121,46 @@ test("motivation link: embed and thumbnail only where they actually work", () =>
     "https://www.youtube.com/embed/dQw4w9WgXcQ?rel=0&modestbranding=1&playsinline=1",
   );
   assert.equal(motivationThumbnail(youtube), "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+  assert.equal(motivationEmbedIsVertical(youtube), false);
 
+  // TikTok plays inline through the official vertical player (needs the numeric id).
   const tiktok = item({ provider: "tiktok", url: "https://www.tiktok.com/@x/video/7301234567890123456" });
-  assert.equal(buildMotivationEmbedSrc(tiktok), null);
+  assert.equal(tiktokVideoId(tiktok.url), "7301234567890123456");
+  assert.equal(buildMotivationEmbedSrc(tiktok), "https://www.tiktok.com/embed/v2/7301234567890123456");
+  assert.equal(motivationEmbedIsVertical(tiktok), true);
   assert.equal(motivationThumbnail(tiktok), null);
+
+  // `vm.tiktok.com/...` shortlinks carry no id: keep opening the app/browser.
+  const shortlink = item({ provider: "tiktok", url: "https://vm.tiktok.com/ZMabc123/" });
+  assert.equal(tiktokVideoId(shortlink.url), null);
+  assert.equal(buildMotivationEmbedSrc(shortlink), null);
+
+  // Facebook public videos use the plugins player.
+  const facebook = item({ provider: "facebook", url: "https://www.facebook.com/watch/?v=1234567890" });
+  assert.ok(buildMotivationEmbedSrc(facebook)?.startsWith("https://www.facebook.com/plugins/video.php?"));
+  assert.ok(buildMotivationEmbedSrc(facebook)?.includes(encodeURIComponent(facebook.url!)));
+  assert.equal(motivationEmbedIsVertical(facebook), false);
+
+  // Instagram reels/posts embed; a profile URL cannot.
+  assert.deepEqual(instagramShortcode("https://www.instagram.com/reel/Cxyz123/"), { kind: "reel", code: "Cxyz123" });
+  assert.deepEqual(instagramShortcode("https://www.instagram.com/p/Cabc_9/"), { kind: "p", code: "Cabc_9" });
+  assert.equal(instagramShortcode("https://www.instagram.com/someone"), null);
+  const reel = item({ provider: "instagram", url: "https://www.instagram.com/reel/Cxyz123/" });
+  assert.equal(buildMotivationEmbedSrc(reel), "https://www.instagram.com/reel/Cxyz123/embed/");
+  assert.equal(motivationEmbedIsVertical(reel), true);
+  const post = item({ provider: "instagram", kind: "link", url: "https://www.instagram.com/p/Cabc_9/" });
+  assert.equal(buildMotivationEmbedSrc(post), "https://www.instagram.com/p/Cabc_9/embed/");
+  assert.equal(motivationEmbedIsVertical(post), false);
+  assert.equal(buildMotivationEmbedSrc(item({ provider: "instagram", url: "https://www.instagram.com/someone" })), null);
 
   const image = item({ kind: "image", provider: "other", url: "https://i.imgur.com/abc.png" });
   assert.equal(buildMotivationEmbedSrc(image), null);
   assert.equal(motivationThumbnail(image), "https://i.imgur.com/abc.png");
+
+  // A plain link has nothing to embed.
+  const plain = item({ kind: "link", provider: "other", url: "https://example.com/post" });
+  assert.equal(buildMotivationEmbedSrc(plain), null);
+  assert.equal(motivationEmbedIsVertical(plain), false);
 
   const upload = item({ kind: "image", provider: "upload", url: null, storagePath: `${USER_A}/x.png` });
   assert.equal(motivationThumbnail(upload), null);
