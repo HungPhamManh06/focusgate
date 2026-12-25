@@ -38,7 +38,7 @@ import kotlinx.coroutines.withContext
 // ---- Victory Jar / Hũ Chiến Thắng ----
 
 @Composable
-internal fun VictoryJarSheetContent(isVi: Boolean) {
+fun VictoryJarSheetContent(isVi: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var notes by remember { mutableStateOf<List<VictoryNote>?>(null) }

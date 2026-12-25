@@ -44,7 +44,7 @@ import kotlinx.coroutines.withContext
 // ---- 7-Day Replay / Thước phim 7 ngày ----
 
 @Composable
-internal fun ReplaySheetContent(isVi: Boolean) {
+fun ReplaySheetContent(isVi: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var period by remember { mutableStateOf(7) }
