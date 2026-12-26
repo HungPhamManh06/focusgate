@@ -361,6 +361,7 @@ fun HomeScreen(
     var guardOverviewSummary by remember { mutableStateOf(AgentPreferences.getGuardOverviewSummary(context)) }
     var strongGateEnabled by remember { mutableStateOf(AgentPreferences.isStrongGateEnabled(context)) }
     var guardNotifyPartner by remember { mutableStateOf(AgentPreferences.isGuardNotifyPartner(context)) }
+    var guardFlipToFocusEnabled by remember { mutableStateOf(AgentPreferences.isFlipToFocusEnabled(context)) }
     var entertainmentBudgetMinutes by remember { mutableIntStateOf(AgentPreferences.getEntertainmentBudgetMinutes(context)) }
     var entertainmentRemainingMinutes by remember { mutableIntStateOf(EntertainmentBudgetTracker.remainingMinutes(context)) }
     var entertainmentSpentMinutes by remember { mutableIntStateOf(EntertainmentBudgetTracker.spentMinutesToday(context)) }
@@ -4314,6 +4315,7 @@ fun HomeScreen(
                     isVi = isVi,
                     strongGateEnabled = strongGateEnabled,
                     notifyPartner = guardNotifyPartner,
+                    flipToFocusEnabled = guardFlipToFocusEnabled,
                     onStrongGateChange = { checked ->
                         strongGateEnabled = checked
                         AgentPreferences.setStrongGateEnabled(context, checked)
@@ -4321,6 +4323,11 @@ fun HomeScreen(
                     onNotifyPartnerChange = { checked ->
                         guardNotifyPartner = checked
                         AgentPreferences.setGuardNotifyPartner(context, checked)
+                    },
+                    onFlipToFocusChange = { checked ->
+                        guardFlipToFocusEnabled = checked
+                        AgentPreferences.setFlipToFocusEnabled(context, checked)
+                        com.focusgate.app.service.AppUsageMonitorService.syncFlipToFocusSetting(context)
                     },
                 )
             }

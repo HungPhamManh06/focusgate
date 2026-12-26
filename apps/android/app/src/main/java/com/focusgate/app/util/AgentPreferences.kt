@@ -531,7 +531,7 @@ object AgentPreferences {
 
     // FocusGate v92.0: Anti-Distraction Fortress settings (Flip-to-Focus, 5s Intent Gate, Pickup Goal)
     fun isFlipToFocusEnabled(context: Context): Boolean =
-        prefs(context).getBoolean("v92_flip_to_focus_enabled", true)
+        prefs(context).getBoolean("v92_flip_to_focus_enabled", false)
 
     fun setFlipToFocusEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean("v92_flip_to_focus_enabled", enabled).apply()
