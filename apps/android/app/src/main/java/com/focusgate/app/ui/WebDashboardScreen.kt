@@ -2,6 +2,9 @@ package com.focusgate.app.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -50,6 +53,22 @@ private fun isAllowedWebHost(host: String?): Boolean {
     val h = host?.lowercase() ?: return false
     val appHost = runCatching { java.net.URI(AgentPreferences.DEFAULT_API_BASE_URL).host?.lowercase() }.getOrNull()
     return h == appHost || h == "localhost" || h == "127.0.0.1" || h == "10.0.2.2"
+}
+
+/** External media stays out of the app WebView, which cannot reliably host every provider player. */
+private fun isExternalMediaHost(host: String?): Boolean {
+    val value = host?.lowercase()?.trimEnd('.') ?: return false
+    return value == "youtu.be" ||
+        value == "youtube.com" || value.endsWith(".youtube.com") ||
+        value == "tiktok.com" || value.endsWith(".tiktok.com")
+}
+
+private fun openExternalMedia(context: Context, uri: Uri): Boolean {
+    if (!isExternalMediaHost(uri.host)) return false
+    return runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
+    }.getOrDefault(false)
 }
 
 /** Two-way wallet bridge between the web game loop and native Android coins. */
@@ -286,6 +305,9 @@ fun WebDashboardScreen(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
+                        // Keep video surfaces on the GPU. Compose overlays can otherwise leave
+                        // embedded players audible while their video layer stays black.
+                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
@@ -303,6 +325,9 @@ fun WebDashboardScreen(
                                 val uri = request?.url ?: return false
                                 val scheme = uri.scheme?.lowercase()
                                 if (scheme != "http" && scheme != "https") return true
+                                if (request.isForMainFrame && isExternalMediaHost(uri.host)) {
+                                    return openExternalMedia(ctx, uri)
+                                }
                                 // Block other sites so only the FocusGate app can reach the coin bridge.
                                 return !isAllowedWebHost(uri.host)
                             }
