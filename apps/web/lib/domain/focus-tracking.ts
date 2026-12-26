@@ -63,6 +63,19 @@ export function sanitizeFocusSessionType(value: unknown): FocusSessionType {
   return isFocusSessionType(value) ? value : "standard_focus";
 }
 
+/**
+ * True when a focus-session mutation was rejected because the server row is
+ * already closed (completed or cancelled) — for example when another device or
+ * an earlier auto-complete closed it first.
+ */
+export function isClosedFocusSessionError(message: string | null | undefined): boolean {
+  if (!message) return false;
+  return (
+    /focus_session_closed/i.test(message) ||
+    /session (?:was|is) (?:already )?(?:cancelled|completed|closed)/i.test(message)
+  );
+}
+
 export function isShortFocusSessionType(
   value: FocusSessionType,
 ): boolean {

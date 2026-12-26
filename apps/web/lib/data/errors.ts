@@ -12,5 +12,14 @@ export function friendlyDbError(error: unknown): string {
   if (cleaned.includes("permission denied")) {
     return "You do not have permission to do that.";
   }
+  if (cleaned.includes("focus_session_closed")) {
+    if (/cancelled/i.test(cleaned)) {
+      return "This session was already cancelled. No time was counted.";
+    }
+    if (/completed/i.test(cleaned)) {
+      return "This session is already completed.";
+    }
+    return "This focus session is already closed.";
+  }
   return cleaned;
 }

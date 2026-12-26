@@ -52,6 +52,7 @@ import { trackFocusSessionEvent } from "@/lib/domain/focus-session-analytics";
 import {
   computeActiveFocusSeconds,
   formatFocusDuration,
+  isClosedFocusSessionError,
 } from "@/lib/domain/focus-tracking";
 import {
   restoreShortFocusFromActiveSession,
@@ -651,6 +652,26 @@ export function MoodRecoveryModal({
     toast.push("error", text);
   }
 
+  // The server row was already closed (cancelled or completed) by another
+  // device or an earlier auto-complete. Drop the stale local timer so the UI
+  // does not stay stuck at 00:00 with a raw database error.
+  function handleClosedShortFocus(message: string) {
+    const cancelled = /cancel/i.test(message);
+    setShortFocusState(null);
+    clearShortFocusMeta();
+    setShortFocusNowMs(Date.now());
+    autoCompleteAttemptedRef.current = false;
+    const text = isVi
+      ? cancelled
+        ? "Phiên này đã bị hủy ở nơi khác nên không có thời gian nào được tính."
+        : "Phiên này đã kết thúc ở nơi khác."
+      : cancelled
+        ? "This session was already cancelled elsewhere, so no time was counted."
+        : "This session was already ended elsewhere.";
+    setMicroError(text);
+    toast.push("info", text);
+  }
+
   async function startTrackedShortFocus(options: {
     sessionType: ShortFocusSessionType;
     plannedMinutes: number;
@@ -870,6 +891,10 @@ export function MoodRecoveryModal({
     try {
       const result = await pauseFocusAction(current.sessionId);
       if (result.error) {
+        if (isClosedFocusSessionError(result.error)) {
+          handleClosedShortFocus(result.error);
+          return;
+        }
         reportShortFocusError(
           result.error,
           "Không thể tạm dừng phiên. Vui lòng thử lại.",
@@ -922,6 +947,10 @@ export function MoodRecoveryModal({
     try {
       const result = await resumeFocusAction(current.sessionId);
       if (result.error) {
+        if (isClosedFocusSessionError(result.error)) {
+          handleClosedShortFocus(result.error);
+          return;
+        }
         reportShortFocusError(
           result.error,
           "Không thể tiếp tục phiên. Vui lòng thử lại.",
@@ -973,6 +1002,10 @@ export function MoodRecoveryModal({
     try {
       const result = await completeFocusAction(current.sessionId);
       if (result.error) {
+        if (isClosedFocusSessionError(result.error)) {
+          handleClosedShortFocus(result.error);
+          return;
+        }
         reportShortFocusError(
           result.error,
           "Không thể lưu phiên tập trung ngắn. Vui lòng thử lại.",
@@ -1092,6 +1125,13 @@ export function MoodRecoveryModal({
       );
       const result = await cancelFocusAction(current.sessionId);
       if (result.error) {
+        if (isClosedFocusSessionError(result.error)) {
+          handleClosedShortFocus(result.error);
+          setCompletedShortFocusState(null);
+          setChainReachedMinutes(0);
+          setMicroStageMinutes(1);
+          return;
+        }
         reportShortFocusError(
           result.error,
           "Không thể hủy phiên. Vui lòng thử lại.",
