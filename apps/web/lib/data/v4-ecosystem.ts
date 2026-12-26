@@ -1,11 +1,16 @@
 import "server-only";
 
 import { LOCAL_USER_ID, withUser } from "@/lib/db";
+import { AgentApiError } from "@/lib/domain/agent-api-error";
+import { selectRecurringRulesForDay } from "@/lib/domain/agent-planner";
 import {
   getSupabaseContext,
   getSupabaseUserTimezone,
   localDateInTimezone,
 } from "@/lib/supabase/data-client";
+import { resolveUserToday } from "./agent-context";
+import { addPlanTask, ensureTodayPlan, getTodayPlan } from "./planner";
+import { createTask } from "./tasks";
 import type { TaskCategory, TaskKind } from "./types";
 import {
   BUILT_IN_PLAN_TEMPLATES,
@@ -57,7 +62,10 @@ export interface WeeklyReviewRecord {
   triagedCount: number;
 }
 
-export async function listPlanTemplates(locale: "en" | "vi" = "en"): Promise<PlanTemplateRecord[]> {
+export async function listPlanTemplates(
+  locale: "en" | "vi" = "en",
+  request?: Request,
+): Promise<PlanTemplateRecord[]> {
   const systemTemplates: PlanTemplateRecord[] = BUILT_IN_PLAN_TEMPLATES.map((t) => ({
     id: t.id,
     name: locale === "vi" ? t.nameVi : t.name,
@@ -66,7 +74,7 @@ export async function listPlanTemplates(locale: "en" | "vi" = "en"): Promise<Pla
     isSystem: true,
   }));
 
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     try {
       const { data, error } = await ctx.supabase
@@ -118,8 +126,27 @@ export async function listPlanTemplates(locale: "en" | "vi" = "en"): Promise<Pla
   });
 }
 
-export async function listRecurringRules(): Promise<RecurringRuleRecord[]> {
-  const ctx = await getSupabaseContext();
+function mapRecurringRuleRow(r: Record<string, unknown>): RecurringRuleRecord {
+  return {
+    id: String(r.id),
+    title: String(r.title),
+    category: (r.category as TaskCategory) ?? "work",
+    kind: (r.kind as TaskKind) ?? "must_do",
+    estimatedMinutes: Number(r.estimated_minutes ?? 30),
+    recurrenceType:
+      r.recurrence_type === "weekdays" || r.recurrence_type === "custom"
+        ? r.recurrence_type
+        : "daily",
+    daysOfWeek: Array.isArray(r.days_of_week)
+      ? (r.days_of_week as number[]).map(Number).filter((day) => Number.isInteger(day))
+      : [1, 2, 3, 4, 5],
+    active: Boolean(r.active ?? true),
+    lastGeneratedDate: (r.last_generated_date as string | null) ?? null,
+  };
+}
+
+export async function listRecurringRules(request?: Request): Promise<RecurringRuleRecord[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     try {
       const { data, error } = await ctx.supabase
@@ -129,20 +156,7 @@ export async function listRecurringRules(): Promise<RecurringRuleRecord[]> {
         .order("created_at", { ascending: false })
         .limit(30);
       if (error || !data) return [];
-      return data.map((r) => ({
-        id: String(r.id),
-        title: String(r.title),
-        category: (r.category as TaskCategory) ?? "work",
-        kind: (r.kind as TaskKind) ?? "must_do",
-        estimatedMinutes: Number(r.estimated_minutes ?? 30),
-        recurrenceType:
-          r.recurrence_type === "weekdays" || r.recurrence_type === "custom"
-            ? r.recurrence_type
-            : "daily",
-        daysOfWeek: Array.isArray(r.days_of_week) ? (r.days_of_week as number[]) : [1, 2, 3, 4, 5],
-        active: Boolean(r.active ?? true),
-        lastGeneratedDate: (r.last_generated_date as string | null) ?? null,
-      }));
+      return (data as Array<Record<string, unknown>>).map(mapRecurringRuleRow);
     } catch {
       return [];
     }
@@ -155,86 +169,186 @@ export async function listRecurringRules(): Promise<RecurringRuleRecord[]> {
          where user_id = $1 order by created_at desc limit 30`,
         [LOCAL_USER_ID],
       );
-      return res.rows.map((r) => ({
-        id: String(r.id),
-        title: String(r.title),
-        category: (r.category as TaskCategory) ?? "work",
-        kind: (r.kind as TaskKind) ?? "must_do",
-        estimatedMinutes: Number(r.estimated_minutes ?? 30),
-        recurrenceType:
-          r.recurrence_type === "weekdays" || r.recurrence_type === "custom"
-            ? r.recurrence_type
-            : "daily",
-        daysOfWeek: Array.isArray(r.days_of_week) ? (r.days_of_week as number[]) : [1, 2, 3, 4, 5],
-        active: Boolean(r.active ?? true),
-        lastGeneratedDate: (r.last_generated_date as string | null) ?? null,
-      }));
+      return res.rows.map(mapRecurringRuleRow);
     } catch {
       return [];
     }
   });
 }
 
-export async function createRecurringRule(input: {
+export interface RecurringRuleCreateInput {
   title: string;
   category: TaskCategory;
   kind: TaskKind;
   estimatedMinutes: number;
   recurrenceType: "daily" | "weekdays" | "custom";
   daysOfWeek: number[];
-}): Promise<void> {
-  const ctx = await getSupabaseContext();
+}
+
+export async function createRecurringRule(
+  input: RecurringRuleCreateInput,
+  request?: Request,
+): Promise<RecurringRuleRecord> {
+  const estimatedMinutes = Math.max(5, Math.min(240, input.estimatedMinutes));
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
-    const { error } = await ctx.supabase.from("recurring_task_rules").insert({
-      user_id: ctx.userId,
-      title: input.title.trim(),
-      category: input.category,
-      kind: input.kind,
-      estimated_minutes: Math.max(5, Math.min(240, input.estimatedMinutes)),
-      recurrence_type: input.recurrenceType,
-      days_of_week: input.daysOfWeek,
-      active: true,
-    });
+    const { data, error } = await ctx.supabase
+      .from("recurring_task_rules")
+      .insert({
+        user_id: ctx.userId,
+        title: input.title.trim(),
+        category: input.category,
+        kind: input.kind,
+        estimated_minutes: estimatedMinutes,
+        recurrence_type: input.recurrenceType,
+        days_of_week: input.daysOfWeek,
+        active: true,
+      })
+      .select("*")
+      .single();
     if (error) throw new Error(error.message);
-    return;
+    if (!data) throw new Error("Routine was not created.");
+    return mapRecurringRuleRow(data as Record<string, unknown>);
   }
 
-  await withUser(async (db) => {
-    await db.query(
+  return withUser(async (db) => {
+    const res = await db.query<Record<string, unknown>>(
       `insert into public.recurring_task_rules
        (user_id, title, category, kind, estimated_minutes, recurrence_type, days_of_week, active)
-       values ($1, $2, $3, $4, $5, $6, $7, true)`,
+       values ($1, $2, $3, $4, $5, $6, $7, true)
+       returning *`,
       [
         LOCAL_USER_ID,
         input.title.trim(),
         input.category,
         input.kind,
-        Math.max(5, Math.min(240, input.estimatedMinutes)),
+        estimatedMinutes,
         input.recurrenceType,
         input.daysOfWeek,
       ],
     );
+    const row = res.rows[0];
+    if (!row) throw new Error("Routine was not created.");
+    return mapRecurringRuleRow(row);
   });
 }
 
-export async function deleteRecurringRule(ruleId: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function deleteRecurringRule(ruleId: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
-    const { error } = await ctx.supabase
+    const { data, error } = await ctx.supabase
       .from("recurring_task_rules")
       .delete()
       .eq("id", ruleId)
-      .eq("user_id", ctx.userId);
+      .eq("user_id", ctx.userId)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!data || data.length === 0) throw new AgentApiError("Routine not found.", 404);
     return;
   }
 
   await withUser(async (db) => {
-    await db.query(
-      `delete from public.recurring_task_rules where id = $1 and user_id = $2`,
+    const res = await db.query<{ id: string }>(
+      `delete from public.recurring_task_rules
+       where id = $1::uuid and user_id = $2
+       returning id`,
       [ruleId, LOCAL_USER_ID],
     );
+    if (res.rows.length === 0) throw new AgentApiError("Routine not found.", 404);
   });
+}
+
+async function assertTodayPlanEditable(request?: Request): Promise<void> {
+  const current = await getTodayPlan(request);
+  if (
+    current &&
+    current.status !== "draft" &&
+    current.status !== "confirmed" &&
+    current.status !== "active"
+  ) {
+    throw new AgentApiError("This plan is already closed and cannot be edited.", 400);
+  }
+}
+
+export interface SpawnRecurringResult {
+  created: number;
+  planId: string | null;
+  titles: string[];
+}
+
+/** Creates today's tasks from active recurring rules whose schedule matches today. */
+export async function spawnTodayRecurringTasks(
+  request?: Request,
+): Promise<SpawnRecurringResult> {
+  const { isoDay } = await resolveUserToday(request);
+  const rules = await listRecurringRules(request);
+  const matching = selectRecurringRulesForDay(rules, isoDay);
+  if (matching.length === 0) {
+    return { created: 0, planId: null, titles: [] };
+  }
+  await assertTodayPlanEditable(request);
+  const planId = await ensureTodayPlan(request);
+  const titles: string[] = [];
+  for (const rule of matching) {
+    const created = await createTask(
+      {
+        title: rule.title,
+        description: null,
+        category: rule.category,
+        rankDomain: null,
+        priority: rule.kind === "must_do" ? "high" : "medium",
+        kind: rule.kind,
+        estimatedMinutes: rule.estimatedMinutes,
+        requiredFocusMinutes: rule.kind === "must_do" ? Math.min(rule.estimatedMinutes, 30) : 0,
+        dueDate: null,
+      },
+      request,
+    );
+    await addPlanTask(planId, created.id, rule.kind, { request });
+    titles.push(rule.title);
+  }
+  return { created: titles.length, planId, titles };
+}
+
+export interface ApplyTemplateResult {
+  templateId: string;
+  name: string;
+  applied: number;
+  planId: string;
+}
+
+/** Applies a built-in or custom plan template to today's plan. */
+export async function applyPlanTemplateToToday(
+  templateId: string,
+  locale: "en" | "vi" = "en",
+  request?: Request,
+): Promise<ApplyTemplateResult> {
+  const templates = await listPlanTemplates(locale, request);
+  const template = templates.find((tpl) => tpl.id === templateId);
+  if (!template) throw new AgentApiError("Template not found.", 404);
+  await assertTodayPlanEditable(request);
+  const planId = await ensureTodayPlan(request);
+  let applied = 0;
+  for (const item of template.items) {
+    const title = locale === "vi" && item.titleVi ? item.titleVi : item.title;
+    const created = await createTask(
+      {
+        title,
+        description: null,
+        category: item.category,
+        rankDomain: null,
+        priority: item.kind === "must_do" ? "high" : "medium",
+        kind: item.kind,
+        estimatedMinutes: item.estimatedMinutes,
+        requiredFocusMinutes: item.kind === "must_do" ? Math.min(item.estimatedMinutes, 45) : 0,
+        dueDate: null,
+      },
+      request,
+    );
+    await addPlanTask(planId, created.id, item.kind, { request });
+    applied += 1;
+  }
+  return { templateId: template.id, name: template.name, applied, planId };
 }
 
 export async function getStalledTasks(): Promise<StalledTaskItem[]> {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { LOCAL_USER_ID, withUser } from "@/lib/db";
+import { AgentApiError } from "@/lib/domain/agent-api-error";
 import { getSupabaseContext } from "@/lib/supabase/data-client";
 
 export interface GoalRecord {
@@ -11,6 +12,39 @@ export interface GoalRecord {
   currentValue: number;
   unit: string;
   status: "active" | "completed" | "archived";
+}
+
+interface GoalRow {
+  id: string;
+  title: string;
+  period_type: string;
+  target_value: string | number;
+  current_value: string | number;
+  unit: string;
+  status: string;
+}
+
+const GOAL_COLUMNS = "id, title, period_type, target_value, current_value, unit, status";
+
+function mapGoalRow(row: GoalRow): GoalRecord {
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    periodType: row.period_type === "monthly" ? "monthly" : "weekly",
+    targetValue: Number(row.target_value ?? 1),
+    currentValue: Number(row.current_value ?? 0),
+    unit: String(row.unit ?? "hours"),
+    status:
+      row.status === "completed"
+        ? "completed"
+        : row.status === "archived"
+          ? "archived"
+          : "active",
+  };
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
 }
 
 export interface PlanScheduleItem {
@@ -29,13 +63,13 @@ export interface FocusNoteItem {
   note: string | null;
 }
 
-export async function listGoals(): Promise<GoalRecord[]> {
-  const ctx = await getSupabaseContext();
+export async function listGoals(request?: Request): Promise<GoalRecord[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     try {
       const { data, error } = await ctx.supabase
         .from("goals")
-        .select("id, title, period_type, target_value, current_value, unit, status")
+        .select(GOAL_COLUMNS)
         .eq("user_id", ctx.userId)
         .neq("status", "archived")
         .order("created_at", { ascending: false })
@@ -44,102 +78,90 @@ export async function listGoals(): Promise<GoalRecord[]> {
         console.error("[v3] listGoals failed:", error.message);
         return [];
       }
-      return (data ?? []).map((r) => ({
-        id: String(r.id),
-        title: String(r.title),
-        periodType: r.period_type === "monthly" ? "monthly" : "weekly",
-        targetValue: Number(r.target_value ?? 1),
-        currentValue: Number(r.current_value ?? 0),
-        unit: String(r.unit ?? "hours"),
-        status:
-          r.status === "completed"
-            ? "completed"
-            : r.status === "archived"
-              ? "archived"
-              : "active",
-      }));
+      return ((data ?? []) as GoalRow[]).map(mapGoalRow);
     } catch {
       return [];
     }
   }
 
   return withUser(async (db) => {
-    const res = await db.query<{
-      id: string;
-      title: string;
-      period_type: string;
-      target_value: string | number;
-      current_value: string | number;
-      unit: string;
-      status: string;
-    }>(
-      `select id, title, period_type, target_value, current_value, unit, status
+    const res = await db.query<GoalRow>(
+      `select ${GOAL_COLUMNS}
        from public.goals
        where user_id = $1 and status <> 'archived'
        order by created_at desc
        limit 30`,
       [LOCAL_USER_ID],
     );
-    return res.rows.map((r) => ({
-      id: r.id,
-      title: r.title,
-      periodType: r.period_type === "monthly" ? "monthly" : "weekly",
-      targetValue: Number(r.target_value),
-      currentValue: Number(r.current_value),
-      unit: r.unit,
-      status:
-        r.status === "completed"
-          ? "completed"
-          : r.status === "archived"
-            ? "archived"
-            : "active",
-    }));
+    return res.rows.map(mapGoalRow);
   });
 }
 
-export async function createGoal(input: {
+export interface GoalCreateInput {
   title: string;
   periodType: "weekly" | "monthly";
   targetValue: number;
   unit: string;
-}): Promise<void> {
-  const ctx = await getSupabaseContext();
-  if (ctx) {
-    const { error } = await ctx.supabase.from("goals").insert({
-      user_id: ctx.userId,
-      title: input.title.trim(),
-      period_type: input.periodType,
-      target_value: Math.max(1, input.targetValue),
-      current_value: 0,
-      unit: input.unit.trim() || "hours",
-    });
-    if (error) throw new Error(error.message);
-    return;
-  }
-
-  await withUser(async (db) => {
-    await db.query(
-      `insert into public.goals (user_id, title, period_type, target_value, current_value, unit)
-       values ($1, $2, $3, $4, 0, $5)`,
-      [LOCAL_USER_ID, input.title.trim(), input.periodType, Math.max(1, input.targetValue), input.unit.trim() || "hours"],
-    );
-  });
 }
 
-export async function incrementGoalProgress(goalId: string, delta: number): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function createGoal(
+  input: GoalCreateInput,
+  request?: Request,
+): Promise<GoalRecord> {
+  const title = input.title.trim();
+  const target = round2(Math.max(1, input.targetValue));
+  const unit = input.unit.trim() || "hours";
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase
       .from("goals")
-      .select("current_value, target_value")
+      .insert({
+        user_id: ctx.userId,
+        title,
+        period_type: input.periodType,
+        target_value: target,
+        current_value: 0,
+        unit,
+      })
+      .select(GOAL_COLUMNS)
+      .single();
+    if (error) throw new Error(error.message);
+    if (!data) throw new Error("Goal was not created.");
+    return mapGoalRow(data as GoalRow);
+  }
+
+  return withUser(async (db) => {
+    const res = await db.query<GoalRow>(
+      `insert into public.goals (user_id, title, period_type, target_value, current_value, unit)
+       values ($1, $2, $3, $4, 0, $5)
+       returning ${GOAL_COLUMNS}`,
+      [LOCAL_USER_ID, title, input.periodType, target, unit],
+    );
+    const row = res.rows[0];
+    if (!row) throw new Error("Goal was not created.");
+    return mapGoalRow(row);
+  });
+}
+
+export async function incrementGoalProgress(
+  goalId: string,
+  delta: number,
+  request?: Request,
+): Promise<GoalRecord> {
+  const safeDelta = round2(delta);
+  const ctx = await getSupabaseContext(request);
+  if (ctx) {
+    const { data, error } = await ctx.supabase
+      .from("goals")
+      .select("id, current_value, target_value")
       .eq("id", goalId)
       .eq("user_id", ctx.userId)
       .maybeSingle();
     if (error) throw new Error(error.message);
-    if (!data) throw new Error("Goal not found.");
-    const next = Math.max(0, Number(data.current_value ?? 0) + delta);
+    if (!data) throw new AgentApiError("Goal not found.", 404);
+    const next = Math.max(0, round2(Number(data.current_value ?? 0) + safeDelta));
     const completed = next >= Number(data.target_value ?? 1);
-    const { error: upErr } = await ctx.supabase
+    const { data: updated, error: upErr } = await ctx.supabase
       .from("goals")
       .update({
         current_value: next,
@@ -147,39 +169,149 @@ export async function incrementGoalProgress(goalId: string, delta: number): Prom
         updated_at: new Date().toISOString(),
       })
       .eq("id", goalId)
-      .eq("user_id", ctx.userId);
+      .eq("user_id", ctx.userId)
+      .select(GOAL_COLUMNS)
+      .maybeSingle();
     if (upErr) throw new Error(upErr.message);
-    return;
+    if (!updated) throw new AgentApiError("Goal not found.", 404);
+    return mapGoalRow(updated as GoalRow);
   }
 
-  await withUser(async (db) => {
-    await db.query(
+  return withUser(async (db) => {
+    const res = await db.query<GoalRow>(
       `update public.goals
-       set current_value = greatest(0, current_value + $1),
-           status = case when greatest(0, current_value + $1) >= target_value then 'completed' else 'active' end,
+       set current_value = greatest(0, round(current_value + $1::numeric, 2)),
+           status = case
+             when greatest(0, round(current_value + $1::numeric, 2)) >= target_value then 'completed'
+             else 'active'
+           end,
            updated_at = now()
-       where id = $2 and user_id = $3`,
-      [delta, goalId, LOCAL_USER_ID],
+       where id = $2::uuid and user_id = $3
+       returning ${GOAL_COLUMNS}`,
+      [safeDelta, goalId, LOCAL_USER_ID],
     );
+    const row = res.rows[0];
+    if (!row) throw new AgentApiError("Goal not found.", 404);
+    return mapGoalRow(row);
   });
 }
 
-export async function deleteGoal(goalId: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export interface GoalUpdateInput {
+  title?: string;
+  periodType?: "weekly" | "monthly";
+  targetValue?: number;
+  unit?: string;
+  status?: "active" | "completed" | "archived";
+}
+
+export async function updateGoal(
+  goalId: string,
+  input: GoalUpdateInput,
+  request?: Request,
+): Promise<GoalRecord> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
-    const { error } = await ctx.supabase
+    const { data: existingRow, error } = await ctx.supabase
+      .from("goals")
+      .select(GOAL_COLUMNS)
+      .eq("id", goalId)
+      .eq("user_id", ctx.userId)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    if (!existingRow) throw new AgentApiError("Goal not found.", 404);
+    const existing = mapGoalRow(existingRow as GoalRow);
+    const nextTarget =
+      input.targetValue !== undefined ? round2(Math.max(1, input.targetValue)) : existing.targetValue;
+    const nextStatus =
+      input.status ??
+      (input.targetValue !== undefined && existing.status !== "archived"
+        ? existing.currentValue >= nextTarget
+          ? "completed"
+          : "active"
+        : existing.status);
+    const { data: updated, error: upErr } = await ctx.supabase
+      .from("goals")
+      .update({
+        title: input.title !== undefined ? input.title.trim() : existing.title,
+        period_type: input.periodType ?? existing.periodType,
+        target_value: nextTarget,
+        unit: input.unit !== undefined ? input.unit.trim() || existing.unit : existing.unit,
+        status: nextStatus,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", goalId)
+      .eq("user_id", ctx.userId)
+      .select(GOAL_COLUMNS)
+      .maybeSingle();
+    if (upErr) throw new Error(upErr.message);
+    if (!updated) throw new AgentApiError("Goal not found.", 404);
+    return mapGoalRow(updated as GoalRow);
+  }
+
+  return withUser(async (db) => {
+    const cur = await db.query<GoalRow>(
+      `select ${GOAL_COLUMNS} from public.goals
+       where id = $1::uuid and user_id = $2
+       for update`,
+      [goalId, LOCAL_USER_ID],
+    );
+    const existingRow = cur.rows[0];
+    if (!existingRow) throw new AgentApiError("Goal not found.", 404);
+    const existing = mapGoalRow(existingRow);
+    const nextTarget =
+      input.targetValue !== undefined ? round2(Math.max(1, input.targetValue)) : existing.targetValue;
+    const nextStatus =
+      input.status ??
+      (input.targetValue !== undefined && existing.status !== "archived"
+        ? existing.currentValue >= nextTarget
+          ? "completed"
+          : "active"
+        : existing.status);
+    const upd = await db.query<GoalRow>(
+      `update public.goals
+       set title = $3, period_type = $4, target_value = $5, unit = $6,
+           status = $7, updated_at = now()
+       where id = $1::uuid and user_id = $2
+       returning ${GOAL_COLUMNS}`,
+      [
+        goalId,
+        LOCAL_USER_ID,
+        input.title !== undefined ? input.title.trim() : existing.title,
+        input.periodType ?? existing.periodType,
+        nextTarget,
+        input.unit !== undefined ? input.unit.trim() || existing.unit : existing.unit,
+        nextStatus,
+      ],
+    );
+    const row = upd.rows[0];
+    if (!row) throw new AgentApiError("Goal not found.", 404);
+    return mapGoalRow(row);
+  });
+}
+
+export async function archiveGoal(goalId: string, request?: Request): Promise<GoalRecord> {
+  return updateGoal(goalId, { status: "archived" }, request);
+}
+
+export async function deleteGoal(goalId: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
+  if (ctx) {
+    const { data, error } = await ctx.supabase
       .from("goals")
       .delete()
       .eq("id", goalId)
-      .eq("user_id", ctx.userId);
+      .eq("user_id", ctx.userId)
+      .select("id");
     if (error) throw new Error(error.message);
+    if (!data || data.length === 0) throw new AgentApiError("Goal not found.", 404);
     return;
   }
   await withUser(async (db) => {
-    await db.query("delete from public.goals where id = $1 and user_id = $2", [
-      goalId,
-      LOCAL_USER_ID,
-    ]);
+    const res = await db.query<{ id: string }>(
+      "delete from public.goals where id = $1::uuid and user_id = $2 returning id",
+      [goalId, LOCAL_USER_ID],
+    );
+    if (res.rows.length === 0) throw new AgentApiError("Goal not found.", 404);
   });
 }
 
@@ -187,8 +319,9 @@ export async function setPlanTaskSchedule(
   planTaskId: string,
   start: string | null,
   end: string | null,
+  request?: Request,
 ): Promise<void> {
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { error } = await ctx.supabase.rpc("rpc_set_plan_task_schedule", {
       p_plan_task_id: planTaskId,
@@ -207,9 +340,12 @@ export async function setPlanTaskSchedule(
   });
 }
 
-export async function listPlanSchedules(planId: string | null): Promise<PlanScheduleItem[]> {
+export async function listPlanSchedules(
+  planId: string | null,
+  request?: Request,
+): Promise<PlanScheduleItem[]> {
   if (!planId) return [];
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     try {
       const { data, error } = await ctx.supabase
@@ -257,8 +393,12 @@ export async function listPlanSchedules(planId: string | null): Promise<PlanSche
   });
 }
 
-export async function saveFocusSessionNote(sessionId: string, note: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function saveFocusSessionNote(
+  sessionId: string,
+  note: string,
+  request?: Request,
+): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { error } = await ctx.supabase.rpc("rpc_save_focus_session_note", {
       p_session_id: sessionId,
@@ -272,8 +412,11 @@ export async function saveFocusSessionNote(sessionId: string, note: string): Pro
   });
 }
 
-export async function listRecentFocusNotes(limit = 5): Promise<FocusNoteItem[]> {
-  const ctx = await getSupabaseContext();
+export async function listRecentFocusNotes(
+  limit = 5,
+  request?: Request,
+): Promise<FocusNoteItem[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     try {
       const { data, error } = await ctx.supabase

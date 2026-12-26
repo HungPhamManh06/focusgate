@@ -106,11 +106,12 @@ function buildDayKeys(timezone: string, period: number): string[] {
 export async function getStatistics(
   periodDays: number,
   locale: "en" | "vi" = "en",
+  request?: Request,
 ): Promise<Statistics> {
   const period = [7, 30, 90].includes(periodDays) ? periodDays : 7;
   const dateLocale = locale === "vi" ? "vi-VN" : "en-GB";
 
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
     const dayKeys = buildDayKeys(timezone, period);
@@ -144,7 +145,7 @@ export async function getStatistics(
         .select("identifier")
         .eq("user_id", ctx.userId)
         .eq("rule_type", "block"),
-      getV2Settings(),
+      getV2Settings(request),
     ]);
 
     if (focusRes.error) console.error("[stats] focus_sessions query failed:", focusRes.error.message);

@@ -65,9 +65,9 @@ function resolveSeasonZone(timeZone: string | undefined): string {
 /**
  * Hard ceiling for any single XP amount produced by this engine.
  *
- * It is far above anything a real season can reach (the top tier starts at
- * 3200 XP and a day is capped at 120 XP), and it keeps arithmetic safe: a
- * malicious or corrupted payload such as `Number.MAX_VALUE` cannot turn an
+ * It is far above anything a real season can reach (Challenger starts at
+ * 6,000 XP). It keeps arithmetic safe: a malicious or corrupted payload such
+ * as `Number.MAX_VALUE` cannot turn an
  * aggregate into `Infinity`/`NaN`. The database enforces the same idea with a
  * per-row magnitude check.
  */
@@ -122,7 +122,7 @@ export function getRankFromXp(xp: number): RankTier {
  * Full progression snapshot for an XP balance.
  *
  * `percentToNextTier` is floored, so 299 XP in Iron reports 99% and only a real
- * promotion reports 100%. Grandmaster is open-ended: it has no next tier, and
+ * promotion reports 100%. Challenger is open-ended: it has no next tier, and
  * reports 100% with null `nextTier` / `nextTierXp` / `xpToNextTier`.
  */
 export function getRankProgress(xp: number): RankProgress {

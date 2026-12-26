@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { listBlockRules } from "@/lib/data/devices";
 import { friendlyDbError } from "@/lib/data/errors";
 import { isAuthorizedApiRequest } from "@/lib/supabase/api-auth";
 import { assertSupabaseOk, getSupabaseContext } from "@/lib/supabase/data-client";
+
+export const dynamic = "force-dynamic";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 
 const syncRulesSchema = z.object({
   deviceId: z.string().uuid(),
@@ -15,6 +20,30 @@ const syncRulesSchema = z.object({
     )
     .max(200),
 });
+
+/**
+ * `GET /api/agent/rules` — read-only list of the caller's remote block rules
+ * across their devices, for native rule-management UI.
+ *
+ * NOTE: `POST /api/agent/rules` keeps its existing device-sync semantics
+ * (replaces that device's `block` rules with the pushed selection). Callers of
+ * GET must not round-trip arbitrary rule sets through POST; local Guard rules
+ * on the device are owned by the enforcement layer.
+ */
+export async function GET(request: Request) {
+  if (!(await isAuthorizedApiRequest(request))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE_HEADERS });
+  }
+
+  try {
+    const rules = await listBlockRules(request);
+    return NextResponse.json({ rules }, { headers: NO_STORE_HEADERS });
+  } catch (error) {
+    const message = friendlyDbError(error);
+    const status = /unauthor/i.test(message) ? 401 : 400;
+    return NextResponse.json({ error: message }, { status, headers: NO_STORE_HEADERS });
+  }
+}
 
 export async function POST(request: Request) {
   if (!(await isAuthorizedApiRequest(request))) {

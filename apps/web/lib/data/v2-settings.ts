@@ -1,6 +1,11 @@
 import "server-only";
 
-import { LOCAL_USER_ID, withUser } from "@/lib/db";
+import { LOCAL_USER_EMAIL, LOCAL_USER_ID, withUser } from "@/lib/db";
+import {
+  buildNativeSettingsResponse,
+  type NativeProfileSummary,
+  type NativeSettingsResponse,
+} from "@/lib/domain/agent-settings";
 import {
   assertSupabaseOk,
   getSupabaseContext,
@@ -151,7 +156,10 @@ export async function updateV2Settings(
     strictModeEnabled: boolean;
     bedtimeEnabled: boolean;
     displayName: string | null;
+    gateTheme: "stone" | "bronze" | "obsidian" | "emerald" | "gold";
+    onboardingCompleted: boolean;
   }>,
+  request?: Request,
 ): Promise<void> {
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (input.whitelistFocusMode !== undefined) patch.whitelist_focus_mode = input.whitelistFocusMode;
@@ -185,8 +193,12 @@ export async function updateV2Settings(
   if (input.displayName !== undefined) {
     patch.display_name = input.displayName ? input.displayName.trim().slice(0, 48) : null;
   }
+  if (input.gateTheme !== undefined) patch.gate_theme = input.gateTheme;
+  if (input.onboardingCompleted !== undefined) {
+    patch.onboarding_completed = input.onboardingCompleted;
+  }
 
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     if (input.timezone && input.timezone.trim()) {
       assertSupabaseOk(
@@ -242,6 +254,20 @@ export async function updateV2Settings(
           p_strict_mode_enabled: input.strictModeEnabled ?? null,
           p_bedtime_enabled: input.bedtimeEnabled ?? null,
           p_display_name: input.displayName !== undefined ? (input.displayName ?? "") : null,
+        }),
+      );
+    }
+    if (input.gateTheme !== undefined || input.onboardingCompleted !== undefined) {
+      assertSupabaseOk(
+        await ctx.supabase.rpc("rpc_update_v5_settings", {
+          p_calendar_ics_url: null,
+          p_clear_calendar_ics_url: false,
+          p_calendar_auto_lock: null,
+          p_telegram_chat_id: null,
+          p_discord_webhook_url: null,
+          p_clear_discord_webhook: false,
+          p_gate_theme: input.gateTheme ?? null,
+          p_onboarding_completed: input.onboardingCompleted ?? null,
         }),
       );
     }
@@ -450,8 +476,57 @@ export async function upsertDiscoveredApps(
   });
 }
 
-export async function listDiscoveredApps(): Promise<DiscoveredAppRecord[]> {
-  const ctx = await getSupabaseContext();
+export async function getNativeProfile(request?: Request): Promise<NativeProfileSummary> {
+  const ctx = await getSupabaseContext(request);
+  if (ctx) {
+    let displayName: string | null = null;
+    let timezone = "UTC";
+    try {
+      const { data, error } = await ctx.supabase
+        .from("profiles")
+        .select("display_name, timezone")
+        .eq("id", ctx.userId)
+        .maybeSingle();
+      if (!error && data) {
+        const row = data as { display_name?: unknown; timezone?: unknown };
+        displayName = typeof row.display_name === "string" ? row.display_name : null;
+        timezone =
+          typeof row.timezone === "string" && row.timezone.trim() ? row.timezone : "UTC";
+      }
+    } catch {
+      // Profile metadata is optional; fall back to safe defaults.
+    }
+    return { email: ctx.user.email ?? null, displayName, timezone };
+  }
+
+  return withUser(async (db) => {
+    const res = await db.query<{ display_name: string | null; timezone: string | null }>(
+      "select display_name, timezone from public.profiles where id = $1 limit 1",
+      [LOCAL_USER_ID],
+    );
+    const row = res.rows[0];
+    return {
+      email: LOCAL_USER_EMAIL,
+      displayName: row?.display_name ?? null,
+      timezone: row?.timezone ?? "UTC",
+    };
+  });
+}
+
+/**
+ * Curated safe settings payload for the native Settings screen. Exposes the
+ * safe subset + profile summary; never integration secrets.
+ */
+export async function getNativeSettings(request?: Request): Promise<NativeSettingsResponse> {
+  const [settings, profile] = await Promise.all([
+    getV2Settings(request),
+    getNativeProfile(request),
+  ]);
+  return buildNativeSettingsResponse(settings, profile);
+}
+
+export async function listDiscoveredApps(request?: Request): Promise<DiscoveredAppRecord[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     try {
       const { data, error } = await ctx.supabase

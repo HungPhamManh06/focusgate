@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { upsertDailyHealthMetrics } from "@/lib/data/health";
+import { friendlyDbError } from "@/lib/data/errors";
+import { getHealthSummary, upsertDailyHealthMetrics } from "@/lib/data/health";
+import {
+  AGENT_STATS_NO_STORE_HEADERS,
+  parseHealthDays,
+} from "@/lib/domain/agent-stats-api";
 import { isAuthorizedApiRequest } from "@/lib/supabase/api-auth";
 
 const bodySchema = z.object({
@@ -19,6 +24,38 @@ const bodySchema = z.object({
     )
     .max(31),
 });
+
+export const dynamic = "force-dynamic";
+
+/**
+ * `GET /api/agent/health?days=30`
+ * Existing `HealthSummary` for the bearer-authenticated caller. `days` is
+ * normalized to 1..365 (default 30) and bounds the returned `days` array;
+ * aggregate/comparison buckets still use the existing 730-day window.
+ */
+export async function GET(request: Request) {
+  if (!(await isAuthorizedApiRequest(request))) {
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: AGENT_STATS_NO_STORE_HEADERS },
+    );
+  }
+
+  const days = parseHealthDays(new URL(request.url).searchParams.get("days"));
+
+  try {
+    const summary = await getHealthSummary(days, "UTC", request);
+    return NextResponse.json(
+      { ...summary, days: summary.days.slice(0, days) },
+      { headers: AGENT_STATS_NO_STORE_HEADERS },
+    );
+  } catch (error) {
+    return NextResponse.json(
+      { error: friendlyDbError(error) },
+      { status: 500, headers: AGENT_STATS_NO_STORE_HEADERS },
+    );
+  }
+}
 
 export async function POST(request: Request) {
   if (!(await isAuthorizedApiRequest(request))) {
