@@ -9,6 +9,7 @@ import {
   Coffee,
   Crown,
   Dices,
+  Flame,
   Gift,
   Lamp,
   Lock,
@@ -54,6 +55,8 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { GateBuddyDiceGame } from "./gatebuddy-dice-game";
 import { LootCrateModal } from "./loot-crate-modal";
+import { MotivationNudgeCard } from "./motivation-station/motivation-nudge-card";
+import { MotivationStationPanel } from "./motivation-station/motivation-station-panel";
 import { RewardShopPanel } from "./reward-shop/reward-shop-panel";
 import { RoomMusicPlayer } from "./room-music-player";
 import { LootVaultPanel, SkillTreePanel, SoloLevelingStatsPanel } from "./rpg-progression-tabs";
@@ -109,7 +112,7 @@ export function GateBuddySanctuaryRoom({
   const toast = useToast();
   const [state, setState] = useState<GameLoopState>(() => createDefaultGameLoopState());
   const [activeTab, setActiveTab] = useState<
-    "none" | "decor" | "music" | "stats" | "skills" | "vault" | "dice" | "rewards"
+    "none" | "decor" | "music" | "stats" | "skills" | "vault" | "dice" | "rewards" | "motivation"
   >("none");
   const [openingCrate, setOpeningCrate] = useState<UnopenedLootCrate | null>(null);
   const [pettedMood, setPettedMood] = useState(false);
@@ -279,6 +282,9 @@ export function GateBuddySanctuaryRoom({
       </CardHeader>
 
       <CardContent className="space-y-3 pt-2">
+        {/* Daily motivation nudge: one card a day, dismissible for the day */}
+        <MotivationNudgeCard isVi={isVi} />
+
         {/* True 3D Isometric Chill Corner Room Canvas */}
         <div className="relative">
           <GateBuddyRoomDiorama
@@ -302,6 +308,7 @@ export function GateBuddySanctuaryRoom({
                   { id: "dice", icon: Dices, vi: "Xúc Xắc May Rủi", en: "Lucky Dice" },
                   { id: "rewards", icon: Coins, vi: "Đổi thưởng ngoài đời", en: "Real Rewards" },
                   { id: "music", icon: Music, vi: "Âm nhạc YouTube", en: "YouTube Music" },
+                  { id: "motivation", icon: Flame, vi: "Trạm động lực", en: "Motivation" },
                   { id: "stats", icon: Swords, vi: "Chỉ số RPG", en: "RPG Stats" },
                   {
                     id: "skills",
@@ -488,6 +495,9 @@ export function GateBuddySanctuaryRoom({
 
         {/* Tab 6: Real-Life Reward Shop — đổi xu lấy món ngoài đời */}
         {activeTab === "rewards" ? <RewardShopPanel isVi={isVi} todayIso={todayIso} /> : null}
+
+        {/* Tab 7: Trạm động lực — video/ảnh truyền cảm hứng của riêng bạn */}
+        {activeTab === "motivation" ? <MotivationStationPanel isVi={isVi} /> : null}
 
         {/* Tab 5: Loot Crates & 3D Exclusive Relics Vault */}
         {activeTab === "vault" ? (

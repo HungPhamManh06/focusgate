@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { MotivationBreakCard } from "./motivation-station/motivation-break-card";
 import { getFocusRelayAction, startFocusAction } from "@/lib/actions/focus";
 import { formatMinutes } from "@/lib/data/format";
 import {
@@ -367,6 +368,9 @@ export function SessionDebriefModal() {
               </div>
             </section>
           ) : null}
+
+          {/* Post-session motivation nudge: 30 seconds back on why this matters */}
+          <MotivationBreakCard isVi={isVi} />
 
           {/* Visual Boss Slash Hit Banner */}
           {bossHit ? (
