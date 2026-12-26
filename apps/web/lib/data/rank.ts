@@ -50,8 +50,8 @@ export type { RankXpHistoryPage } from "./rank-local";
  */
 
 /** The season currently open for the signed-in user, if any. */
-export async function getCurrentRankSeason(): Promise<RankSeason | null> {
-  const ctx = await getSupabaseContext();
+export async function getCurrentRankSeason(request?: Request): Promise<RankSeason | null> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_ensure_current_rank_season");
     if (error) throw createRankRpcError(error);
@@ -253,11 +253,12 @@ interface RankHistoryRow {
 export async function getRankXpHistory(
   limit?: number | null,
   cursor?: string | null,
+  request?: Request,
 ): Promise<RankXpHistoryPage> {
   const pageSize = normalizeRankHistoryLimit(limit);
   const position = decodeRankHistoryCursor(cursor);
 
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     let query = ctx.supabase
       .from("rank_xp_ledger")

@@ -137,6 +137,7 @@ export async function upsertDailyHealthMetrics(
 export async function getHealthSummary(
   _periodDays: number,
   timezone = "UTC",
+  request?: Request,
 ): Promise<HealthSummary> {
   const todayStr = localDateInTimezone(timezone);
   const startDate = new Date(
@@ -145,7 +146,7 @@ export async function getHealthSummary(
     .toISOString()
     .slice(0, 10);
 
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     try {
       const { data, error } = await ctx.supabase

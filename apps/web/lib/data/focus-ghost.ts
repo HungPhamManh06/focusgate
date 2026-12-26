@@ -16,16 +16,19 @@ export interface FocusGhostSnapshot {
   todayKey: string;
 }
 
-export async function getFocusGhostSnapshot(locale: "en" | "vi" = "en"): Promise<FocusGhostSnapshot> {
+export async function getFocusGhostSnapshot(
+  locale: "en" | "vi" = "en",
+  request?: Request,
+): Promise<FocusGhostSnapshot> {
   let stats = null;
   let todaySummary = null;
   try {
-    stats = await getStatistics(30, locale);
+    stats = await getStatistics(30, locale, request);
   } catch {
     stats = null;
   }
   try {
-    todaySummary = await getTodayFocusSummary();
+    todaySummary = await getTodayFocusSummary(request);
   } catch {
     todaySummary = null;
   }

@@ -289,10 +289,10 @@ async function loadPlanSupabase(
   };
 }
 
-export async function getTodayPlan(): Promise<Plan | null> {
-  await resetStaleDailyHabitsForNewDay().catch(() => 0);
-  await ensureAutoRolloverForToday().catch(() => null);
-  const ctx = await getSupabaseContext();
+export async function getTodayPlan(request?: Request): Promise<Plan | null> {
+  await resetStaleDailyHabitsForNewDay(request).catch(() => 0);
+  await ensureAutoRolloverForToday(request).catch(() => null);
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
     const today = localDateInTimezone(timezone);
@@ -321,14 +321,17 @@ export async function getTodayPlan(): Promise<Plan | null> {
   });
 }
 
-export async function getPlanById(planId: string): Promise<Plan | null> {
-  const ctx = await getSupabaseContext();
+export async function getPlanById(planId: string, request?: Request): Promise<Plan | null> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) return loadPlanSupabase(ctx.supabase, ctx.userId, planId);
   return withUser((db) => loadPlan(db, planId));
 }
 
-export async function getPlannerBacklog(planId: string | null): Promise<Task[]> {
-  const ctx = await getSupabaseContext();
+export async function getPlannerBacklog(
+  planId: string | null,
+  request?: Request,
+): Promise<Task[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     let excludedIds = new Set<string>();
     if (planId) {
@@ -455,9 +458,9 @@ export async function getPlannerBacklog(planId: string | null): Promise<Task[]> 
   });
 }
 
-export async function ensureTodayPlan(): Promise<string> {
-  await resetStaleDailyHabitsForNewDay().catch(() => 0);
-  const ctx = await getSupabaseContext();
+export async function ensureTodayPlan(request?: Request): Promise<string> {
+  await resetStaleDailyHabitsForNewDay(request).catch(() => 0);
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const payload = unwrapSupabase(
       await ctx.supabase.rpc("rpc_create_daily_plan", { p_plan_date: null }),
@@ -497,35 +500,56 @@ export async function ensureTodayPlan(): Promise<string> {
   });
 }
 
+export interface AddPlanTaskResult {
+  planTaskId: string | null;
+  created: boolean;
+}
+
+export interface AddPlanTaskOptions {
+  plannedStart?: string | null;
+  plannedMinutes?: number | null;
+  request?: Request;
+}
+
 export async function addPlanTask(
   planId: string,
   taskId: string,
-  kind: TaskKind,
-): Promise<void> {
-  const ctx = await getSupabaseContext();
+  kind: TaskKind | null,
+  options: AddPlanTaskOptions = {},
+): Promise<AddPlanTaskResult> {
+  const request = options.request;
+  const plannedStart = options.plannedStart ?? null;
+  const plannedMinutes = options.plannedMinutes ?? null;
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
-    assertSupabaseOk(
-      await ctx.supabase.rpc("rpc_add_plan_task", {
-        p_plan_id: planId,
-        p_task_id: taskId,
-        p_kind: kind,
-        p_planned_start: null,
-        p_planned_minutes: null,
-      }),
-    );
-    return;
+    const res = await ctx.supabase.rpc("rpc_add_plan_task", {
+      p_plan_id: planId,
+      p_task_id: taskId,
+      p_kind: kind,
+      p_planned_start: plannedStart,
+      p_planned_minutes: plannedMinutes,
+    });
+    assertSupabaseOk(res);
+    const data = (res.data ?? {}) as { planTaskId?: string; created?: boolean };
+    return { planTaskId: data.planTaskId ?? null, created: Boolean(data.created) };
   }
 
-  await withUser(async (db) => {
-    await db.query(
-      "select public.rpc_add_plan_task($1, $2, $3::public.task_kind, null, null)",
-      [planId, taskId, kind],
+  return withUser(async (db) => {
+    const res = await db.query<{ result: { planTaskId?: string; created?: boolean } }>(
+      `select public.rpc_add_plan_task($1::uuid, $2::uuid, $3::public.task_kind,
+              $4::timestamptz, $5::integer) as result`,
+      [planId, taskId, kind, plannedStart, plannedMinutes],
     );
+    const result = res.rows[0]?.result;
+    return {
+      planTaskId: result?.planTaskId ?? null,
+      created: Boolean(result?.created),
+    };
   });
 }
 
-export async function removePlanTask(planTaskId: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function removePlanTask(planTaskId: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     assertSupabaseOk(
       await ctx.supabase.rpc("rpc_remove_plan_task", { p_plan_task_id: planTaskId }),
@@ -542,8 +566,9 @@ export async function amendPlanTask(
   planTaskId: string,
   newKind: TaskKind,
   reason: string | null = null,
+  request?: Request,
 ): Promise<{ changed: boolean; exception: boolean }> {
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const res = await ctx.supabase.rpc("rpc_amend_plan_task", {
       p_plan_task_id: planTaskId,
@@ -566,8 +591,8 @@ export async function amendPlanTask(
   });
 }
 
-export async function confirmPlan(planId: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function confirmPlan(planId: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     assertSupabaseOk(await ctx.supabase.rpc("rpc_confirm_plan", { p_plan_id: planId }));
     return;
@@ -578,8 +603,8 @@ export async function confirmPlan(planId: string): Promise<void> {
   });
 }
 
-export async function activatePlan(planId: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function activatePlan(planId: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     assertSupabaseOk(await ctx.supabase.rpc("rpc_activate_plan", { p_plan_id: planId }));
     return;
@@ -590,8 +615,8 @@ export async function activatePlan(planId: string): Promise<void> {
   });
 }
 
-export async function completePlan(planId: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function completePlan(planId: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     assertSupabaseOk(await ctx.supabase.rpc("rpc_complete_plan", { p_plan_id: planId }));
     return;
@@ -602,8 +627,8 @@ export async function completePlan(planId: string): Promise<void> {
   });
 }
 
-export async function completePlanTask(planTaskId: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function completePlanTask(planTaskId: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data: ptRow } = await ctx.supabase
       .from("daily_plan_tasks")
@@ -642,8 +667,11 @@ export async function completePlanTask(planTaskId: string): Promise<void> {
   });
 }
 
-export async function populateTodayHabits(planId: string): Promise<number> {
-  const ctx = await getSupabaseContext();
+export async function populateTodayHabits(
+  planId: string,
+  request?: Request,
+): Promise<number> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const res = await ctx.supabase.rpc("rpc_populate_today_habits", { p_plan_id: planId });
     assertSupabaseOk(res);

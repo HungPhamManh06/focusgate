@@ -39,8 +39,9 @@ export async function getRankSeasonRecaps(
 
 export async function equipRankFrame(
   seasonId: string | null,
+  request?: Request,
 ): Promise<RankEquippedFrame | null> {
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_equip_rank_frame", {
       p_season_id: seasonId,

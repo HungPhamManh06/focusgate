@@ -50,8 +50,8 @@ function mapDevice(row: DeviceTableRow): DeviceRecord {
   };
 }
 
-export async function listDevices(): Promise<DeviceRecord[]> {
-  const ctx = await getSupabaseContext();
+export async function listDevices(request?: Request): Promise<DeviceRecord[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const rows = unwrapSupabase(
       await ctx.supabase
@@ -125,8 +125,12 @@ export async function registerDevice(input: {
   });
 }
 
-export async function renameDevice(deviceId: string, name: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function renameDevice(
+  deviceId: string,
+  name: string,
+  request?: Request,
+): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const rows = unwrapSupabase(
       await ctx.supabase
@@ -154,8 +158,11 @@ export async function renameDevice(deviceId: string, name: string): Promise<void
   });
 }
 
-export async function revokeDevice(deviceId: string): Promise<{ revokedGrants: number }> {
-  const ctx = await getSupabaseContext();
+export async function revokeDevice(
+  deviceId: string,
+  request?: Request,
+): Promise<{ revokedGrants: number }> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const res = await ctx.supabase.rpc("rpc_revoke_device", { p_device_id: deviceId });
     assertSupabaseOk(res);
@@ -475,8 +482,8 @@ export interface BlockRuleRecord {
   isEnabled: boolean;
 }
 
-export async function listBlockRules(): Promise<BlockRuleRecord[]> {
-  const ctx = await getSupabaseContext();
+export async function listBlockRules(request?: Request): Promise<BlockRuleRecord[]> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const rows = unwrapSupabase(
       await ctx.supabase
@@ -621,45 +628,58 @@ export async function createBlockRule(input: {
   });
 }
 
-export async function toggleBlockRule(ruleId: string, isEnabled: boolean): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function toggleBlockRule(
+  ruleId: string,
+  isEnabled: boolean,
+  request?: Request,
+): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
-    assertSupabaseOk(
+    const rows = unwrapSupabase(
       await ctx.supabase
         .from("block_rules")
         .update({ is_enabled: isEnabled })
         .eq("id", ruleId)
-        .eq("user_id", ctx.userId),
-    );
+        .eq("user_id", ctx.userId)
+        .select("id"),
+    ) as Array<{ id: string }>;
+    if (rows.length === 0) throw new Error("Rule not found.");
     return;
   }
 
   await withUser(async (db) => {
-    await db.query(
-      "update public.block_rules set is_enabled = $1 where id = $2 and user_id = $3",
+    const result = await db.query<{ id: string }>(
+      `update public.block_rules
+       set is_enabled = $1
+       where id = $2 and user_id = $3
+       returning id`,
       [isEnabled, ruleId, LOCAL_USER_ID],
     );
+    if (result.rows.length === 0) throw new Error("Rule not found.");
   });
 }
 
-export async function deleteBlockRule(ruleId: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function deleteBlockRule(ruleId: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
-    assertSupabaseOk(
+    const rows = unwrapSupabase(
       await ctx.supabase
         .from("block_rules")
         .delete()
         .eq("id", ruleId)
-        .eq("user_id", ctx.userId),
-    );
+        .eq("user_id", ctx.userId)
+        .select("id"),
+    ) as Array<{ id: string }>;
+    if (rows.length === 0) throw new Error("Rule not found.");
     return;
   }
 
   await withUser(async (db) => {
-    await db.query("delete from public.block_rules where id = $1 and user_id = $2", [
-      ruleId,
-      LOCAL_USER_ID,
-    ]);
+    const result = await db.query<{ id: string }>(
+      "delete from public.block_rules where id = $1 and user_id = $2 returning id",
+      [ruleId, LOCAL_USER_ID],
+    );
+    if (result.rows.length === 0) throw new Error("Rule not found.");
   });
 }
 

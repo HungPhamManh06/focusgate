@@ -10,6 +10,7 @@ import {
   unwrapSupabase,
 } from "@/lib/supabase/data-client";
 import { toIso } from "./format";
+import { AgentApiError } from "@/lib/domain/agent-api-error";
 import type { TaskCompletionOutcome } from "@/lib/domain/rank-award-feedback";
 import { resolveTaskCompletionOutcome } from "@/lib/domain/rank-award-feedback";
 import type { Task, TaskCategory, TaskKind, TaskPriority, TaskStatus } from "./types";
@@ -18,6 +19,8 @@ export interface TaskFilters {
   kind?: TaskKind | null;
   view?: "open" | "done" | "all";
   search?: string | null;
+  /** Optional cap (used by agent payloads to stay bounded). */
+  limit?: number;
 }
 
 export interface TaskCounts {
@@ -167,9 +170,18 @@ export async function resetStaleDailyHabitsForNewDay(request?: Request): Promise
   });
 }
 
-export async function listTasks(filters: TaskFilters = {}): Promise<Task[]> {
-  await resetStaleDailyHabitsForNewDay().catch(() => 0);
-  const ctx = await getSupabaseContext();
+function resolveTaskLimit(limit: number | undefined): number | null {
+  if (limit === undefined) return null;
+  if (!Number.isFinite(limit)) return null;
+  return Math.max(1, Math.min(500, Math.floor(limit)));
+}
+
+export async function listTasks(
+  filters: TaskFilters = {},
+  request?: Request,
+): Promise<Task[]> {
+  await resetStaleDailyHabitsForNewDay(request).catch(() => 0);
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     let query = ctx.supabase
       .from("tasks")
@@ -193,6 +205,9 @@ export async function listTasks(filters: TaskFilters = {}): Promise<Task[]> {
       const escaped = search.replace(/[%_]/g, "\\$&");
       query = query.or(`title.ilike.%${escaped}%,description.ilike.%${escaped}%`);
     }
+
+    const limit = resolveTaskLimit(filters.limit);
+    if (limit !== null) query = query.limit(limit);
 
     const rows = unwrapSupabase(await query) as TaskRow[];
     return rows.map(mapTask).sort(compareTasks);
@@ -225,13 +240,45 @@ export async function listTasks(filters: TaskFilters = {}): Promise<Task[]> {
       case priority when 'urgent' then 0 when 'high' then 1 when 'medium' then 2 else 3 end,
       due_date asc nulls last, created_at desc`;
 
+    const limit = resolveTaskLimit(filters.limit);
+    if (limit !== null) {
+      params.push(limit);
+      sql += ` limit $${params.length}`;
+    }
+
     const result = await db.query<TaskRow>(sql, params);
     return result.rows.map(mapTask);
   });
 }
 
-export async function getTaskCounts(): Promise<TaskCounts> {
-  const ctx = await getSupabaseContext();
+export async function getTaskById(id: string, request?: Request): Promise<Task | null> {
+  const ctx = await getSupabaseContext(request);
+  if (ctx) {
+    const { data, error } = await ctx.supabase
+      .from("tasks")
+      .select(TASK_COLUMNS)
+      .eq("id", id)
+      .eq("user_id", ctx.userId)
+      .neq("status", "cancelled")
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? mapTask(data as TaskRow) : null;
+  }
+
+  return withUser(async (db) => {
+    const result = await db.query<TaskRow>(
+      `select ${TASK_COLUMNS} from public.tasks
+       where id = $1 and user_id = $2 and status <> 'cancelled'
+       limit 1`,
+      [id, LOCAL_USER_ID],
+    );
+    const row = result.rows[0];
+    return row ? mapTask(row) : null;
+  });
+}
+
+export async function getTaskCounts(request?: Request): Promise<TaskCounts> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const rows = unwrapSupabase(
       await ctx.supabase
@@ -291,8 +338,8 @@ export async function getTaskCounts(): Promise<TaskCounts> {
   });
 }
 
-export async function createTask(input: TaskInput): Promise<Task> {
-  const ctx = await getSupabaseContext();
+export async function createTask(input: TaskInput, request?: Request): Promise<Task> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const row = unwrapSupabase(
       await ctx.supabase
@@ -345,30 +392,36 @@ export async function createTask(input: TaskInput): Promise<Task> {
   });
 }
 
-export async function updateTask(id: string, input: TaskInput): Promise<Task> {
-  const ctx = await getSupabaseContext();
+export async function updateTask(
+  id: string,
+  input: TaskInput,
+  request?: Request,
+): Promise<Task> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
-    const row = unwrapSupabase(
-      await ctx.supabase
-        .from("tasks")
-        .update({
-          title: input.title,
-          description: input.description,
-          category: input.category,
-          rank_domain: input.rankDomain ?? null,
-          kind: input.kind,
-          priority: input.priority,
-          estimated_minutes: input.estimatedMinutes,
-          required_focus_minutes: input.requiredFocusMinutes,
-          due_date: input.dueDate,
-          is_daily_habit: Boolean(input.isDailyHabit),
-        })
-        .eq("id", id)
-        .eq("user_id", ctx.userId)
-        .select(TASK_COLUMNS)
-        .single(),
-      "Task not found.",
-    ) as TaskRow;
+    const { data: updated, error: updateErr } = await ctx.supabase
+      .from("tasks")
+      .update({
+        title: input.title,
+        description: input.description,
+        category: input.category,
+        rank_domain: input.rankDomain ?? null,
+        kind: input.kind,
+        priority: input.priority,
+        estimated_minutes: input.estimatedMinutes,
+        required_focus_minutes: input.requiredFocusMinutes,
+        due_date: input.dueDate,
+        is_daily_habit: Boolean(input.isDailyHabit),
+      })
+      .eq("id", id)
+      .eq("user_id", ctx.userId)
+      .select(TASK_COLUMNS)
+      .maybeSingle();
+    if (!updated) {
+      if (updateErr && updateErr.code !== "PGRST116") throw new Error(updateErr.message);
+      throw new AgentApiError("Task not found.", 404);
+    }
+    const row = updated as TaskRow;
 
     // Sync updated kind & focus target to today's and upcoming unfinished daily_plan_tasks
     // so Dashboard / Gate / Planner reflect Task edits immediately.
@@ -422,7 +475,7 @@ export async function updateTask(id: string, input: TaskInput): Promise<Task> {
       ],
     );
     const row = result.rows[0];
-    if (!row) throw new Error("Task not found.");
+    if (!row) throw new AgentApiError("Task not found.", 404);
 
     await db.query(
       `update public.daily_plan_tasks pt
@@ -443,8 +496,11 @@ export async function updateTask(id: string, input: TaskInput): Promise<Task> {
   });
 }
 
-export async function deleteTask(id: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function deleteTask(id: string, request?: Request): Promise<void> {
+  const existing = await getTaskById(id, request);
+  if (!existing) throw new AgentApiError("Task not found.", 404);
+
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const delRes = await ctx.supabase
       .from("tasks")
@@ -527,8 +583,11 @@ export async function deleteTask(id: string): Promise<void> {
  * this plan task, or `capped` when the daily allowance swallowed the award. The
  * caller never guesses XP — a task outside today's plan reports no award.
  */
-export async function completeTask(id: string): Promise<TaskCompletionOutcome> {
-  const ctx = await getSupabaseContext();
+export async function completeTask(
+  id: string,
+  request?: Request,
+): Promise<TaskCompletionOutcome> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
     const today = localDateInTimezone(timezone);
@@ -664,8 +723,8 @@ export async function completeTask(id: string): Promise<TaskCompletionOutcome> {
   });
 }
 
-export async function reopenTask(id: string): Promise<void> {
-  const ctx = await getSupabaseContext();
+export async function reopenTask(id: string, request?: Request): Promise<void> {
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     assertSupabaseOk(
       await ctx.supabase

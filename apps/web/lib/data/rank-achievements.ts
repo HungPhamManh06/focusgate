@@ -69,6 +69,7 @@ export async function getRankAchievementOverview(
 export async function equipRankUnlock(
   unlockId: string | null,
   slot: RankEquipSlot,
+  request?: Request,
 ): Promise<RankEquipResult> {
   if (slot !== "badge" && slot !== "title") {
     throw new Error("Invalid cosmetic slot.");
@@ -77,7 +78,7 @@ export async function equipRankUnlock(
     throw new Error("Invalid unlock id.");
   }
 
-  const ctx = await getSupabaseContext();
+  const ctx = await getSupabaseContext(request);
   if (ctx) {
     const { data, error } = await ctx.supabase.rpc("rpc_equip_rank_unlock", {
       p_unlock_id: unlockId,
