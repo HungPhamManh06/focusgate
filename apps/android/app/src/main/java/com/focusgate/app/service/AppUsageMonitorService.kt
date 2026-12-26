@@ -513,6 +513,14 @@ class AppUsageMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_FLIP_SETTING_CHANGED) {
+            if (AgentPreferences.isFlipToFocusEnabled(this)) {
+                flipToFocusController?.start()
+            } else {
+                flipToFocusController?.stop()
+                AgentPreferences.setFlipFocusSessionActive(this, false)
+            }
+        }
         if (!started) {
             started = true
             scope.launch { monitorLoop() }
@@ -1254,6 +1262,7 @@ class AppUsageMonitorService : Service() {
             type == UsageEvents.Event.ACTIVITY_STOPPED
 
     companion object {
+        const val ACTION_FLIP_SETTING_CHANGED = "com.focusgate.app.ACTION_FLIP_SETTING_CHANGED"
         private const val TAG = "FocusGateMonitor"
         private const val POLL_INTERVAL_MS = 350L
         private const val RESTART_DELAY_MS = 600L
@@ -1284,5 +1293,16 @@ class AppUsageMonitorService : Service() {
         @Volatile
         var appliedExemptPackages: Set<String> = emptySet()
             private set
+
+        /** Applies a Flip-to-Focus switch change immediately while monitoring runs. */
+        fun syncFlipToFocusSetting(context: Context) {
+            if (!isRunning) return
+            runCatching {
+                context.startService(
+                    Intent(context, AppUsageMonitorService::class.java)
+                        .setAction(ACTION_FLIP_SETTING_CHANGED),
+                )
+            }
+        }
     }
 }

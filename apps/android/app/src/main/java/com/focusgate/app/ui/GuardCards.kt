@@ -261,8 +261,10 @@ fun GuardSettingsCard(
     isVi: Boolean,
     strongGateEnabled: Boolean,
     notifyPartner: Boolean,
+    flipToFocusEnabled: Boolean,
     onStrongGateChange: (Boolean) -> Unit,
     onNotifyPartnerChange: (Boolean) -> Unit,
+    onFlipToFocusChange: (Boolean) -> Unit,
 ) {
     Card(
         modifier = Modifier
@@ -270,6 +272,36 @@ fun GuardSettingsCard(
             .padding(horizontal = 16.dp, vertical = 6.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(if (isVi) "Úp máy để tập trung" else "Flip to focus")
+                    Text(
+                        text = if (flipToFocusEnabled) {
+                            if (isVi) {
+                                "Đang bật: úp điện thoại xuống 25 phút sẽ tự bắt đầu phiên tập trung"
+                            } else {
+                                "On: placing the phone face down starts a 25-minute focus session"
+                            }
+                        } else {
+                            if (isVi) {
+                                "Đang tắt: chỉ bật khi bạn muốn"
+                            } else {
+                                "Off: turn it on only when you want it"
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = flipToFocusEnabled,
+                    onCheckedChange = onFlipToFocusChange,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
