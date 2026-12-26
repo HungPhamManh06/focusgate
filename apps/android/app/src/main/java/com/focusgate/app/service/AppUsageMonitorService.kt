@@ -16,6 +16,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.ContextCompat
 import com.focusgate.app.FocusGateApp
 import com.focusgate.app.admin.EmergencyPresentationState
 import com.focusgate.app.admin.EmergencyStatusEvaluator
@@ -111,7 +112,6 @@ class AppUsageMonitorService : Service() {
     private val syncWakeChannel = Channel<Unit>(Channel.CONFLATED)
     private var screenReceiverRegistered = false
     private var flipToFocusController: FlipToFocusController? = null
-    private var screenOffFlipPauseJob: kotlinx.coroutines.Job? = null
     private var timedPauseResumeJob: kotlinx.coroutines.Job? = null
     private var focusCompletionJob: kotlinx.coroutines.Job? = null
     private var breakCompletionJob: kotlinx.coroutines.Job? = null
@@ -121,23 +121,11 @@ class AppUsageMonitorService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenInteractive = false
-                    // NEVER stop Flip-to-Focus while a focus session, pending break, or 5m break is active!
-                    screenOffFlipPauseJob?.cancel()
-                    screenOffFlipPauseJob = scope.launch {
-                        delay(12_000L)
-                        val busyCycle = AgentPreferences.isActiveFocusRunning(this@AppUsageMonitorService) ||
-                            AgentPreferences.isPendingBreakAfterFocus(this@AppUsageMonitorService) ||
-                            AgentPreferences.getBreakEndsAtMs(this@AppUsageMonitorService) > System.currentTimeMillis()
-                        if (!screenInteractive && !busyCycle) {
-                            withContext(Dispatchers.Main.immediate) {
-                                flipToFocusController?.stop()
-                            }
-                        }
-                    }
+                    // Keep Flip-to-Focus registered: the wake-up accelerometer still
+                    // delivers face-down samples while the screen is off.
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     screenInteractive = true
-                    screenOffFlipPauseJob?.cancel()
                     if (AgentPreferences.isFlipToFocusEnabled(this@AppUsageMonitorService)) {
                         flipToFocusController?.start()
                     }
@@ -159,7 +147,6 @@ class AppUsageMonitorService : Service() {
                 }
                 Intent.ACTION_USER_PRESENT -> {
                     screenInteractive = true
-                    screenOffFlipPauseJob?.cancel()
                     if (AgentPreferences.isFlipToFocusEnabled(this@AppUsageMonitorService)) {
                         flipToFocusController?.start()
                     }
@@ -470,6 +457,64 @@ class AppUsageMonitorService : Service() {
         }
     }
 
+    /**
+     * Stops an active Flip-to-Focus session cleanly: focus state, alerts, DND and timer jobs.
+     */
+    private fun disableFlipToFocusSession() {
+        val hadFlipFocus = AgentPreferences.isFlipFocusSessionActive(this)
+        val inFlipBreak = AgentPreferences.isPendingBreakAfterFocus(this) ||
+            AgentPreferences.getBreakEndsAtMs(this) > System.currentTimeMillis()
+        if (hadFlipFocus || inFlipBreak) {
+            focusCompletionJob?.cancel()
+            timedPauseResumeJob?.cancel()
+            breakCompletionJob?.cancel()
+            if (hadFlipFocus) {
+                AgentPreferences.setActiveFocusRunning(this, false)
+                AgentPreferences.setActiveFocusEndsAt(this, 0L)
+                AgentPreferences.setActiveFocusTitle(this, null)
+            }
+            AgentPreferences.setPendingBreakAfterFocus(this, false)
+            AgentPreferences.setBreakEndsAtMs(this, 0L)
+            Notifications.cancelLiveFocusNotification(this)
+            Notifications.cancelFlipUpWarningNotification(this)
+            runCatching { hideOverlayNow() }
+            restoreNormalDnd()
+            FocusGateWidgetProvider.updateAll(this)
+            if (hadFlipFocus) {
+                scope.launch(Dispatchers.IO) {
+                    runCatching {
+                        PlanSyncManager.updateActiveRemoteFocusSession(
+                            this@AppUsageMonitorService,
+                            "cancel",
+                        )
+                    }
+                }
+            }
+        }
+        AgentPreferences.setFlipFocusSessionActive(this, false)
+    }
+
+    /** Re-arms the wall-clock focus completion timer after a service restart. */
+    private fun restoreActiveFocusTimerIfNeeded() {
+        if (!AgentPreferences.isActiveFocusRunning(this)) return
+        if (AgentPreferences.getActiveFocusMode(this) == "open_ended") return
+        val plannedMs = AgentPreferences.getActiveFocusPlannedMinutes(this).coerceAtLeast(1) * 60_000L
+        val startedAt = AgentPreferences.getActiveFocusStartedAt(this)
+        val storedEndsAt = AgentPreferences.getActiveFocusEndsAt(this)
+        val endsAt = when {
+            storedEndsAt > 0L -> storedEndsAt
+            startedAt > 0L -> startedAt + plannedMs
+            else -> return
+        }
+        if (System.currentTimeMillis() >= endsAt) {
+            completeFocusAndEnterBreakFlow(
+                phoneIsFaceUp = flipToFocusController?.isCurrentlyFaceDown() != true,
+            )
+        } else {
+            scheduleFocusCompletionTimer(endsAt)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         overlayController = BlockOverlayController(this)
@@ -518,13 +563,14 @@ class AppUsageMonitorService : Service() {
                 flipToFocusController?.start()
             } else {
                 flipToFocusController?.stop()
-                AgentPreferences.setFlipFocusSessionActive(this, false)
+                disableFlipToFocusSession()
             }
         }
         if (!started) {
             started = true
             scope.launch { monitorLoop() }
             scope.launch(Dispatchers.IO) { liveSurfaceSyncLoop() }
+            restoreActiveFocusTimerIfNeeded()
         }
         return START_STICKY
     }
@@ -542,7 +588,11 @@ class AppUsageMonitorService : Service() {
             runCatching { unregisterReceiver(screenStateReceiver) }
             screenReceiverRegistered = false
         }
-        screenOffFlipPauseJob?.cancel()
+        if (AgentPreferences.isFlipFocusSessionActive(this) ||
+            AgentPreferences.isPendingBreakAfterFocus(this)
+        ) {
+            disableFlipToFocusSession()
+        }
         timedPauseResumeJob?.cancel()
         focusCompletionJob?.cancel()
         breakCompletionJob?.cancel()
@@ -1296,7 +1346,20 @@ class AppUsageMonitorService : Service() {
 
         /** Applies a Flip-to-Focus switch change immediately while monitoring runs. */
         fun syncFlipToFocusSetting(context: Context) {
-            if (!isRunning) return
+            val enabled = AgentPreferences.isFlipToFocusEnabled(context)
+            if (!isRunning) {
+                // Starting the service brings up the sensor listener when monitoring is armed.
+                if (enabled && AgentPreferences.isMonitorEnabled(context)) {
+                    runCatching {
+                        ContextCompat.startForegroundService(
+                            context,
+                            Intent(context, AppUsageMonitorService::class.java)
+                                .setAction(ACTION_FLIP_SETTING_CHANGED),
+                        )
+                    }
+                }
+                return
+            }
             runCatching {
                 context.startService(
                     Intent(context, AppUsageMonitorService::class.java)

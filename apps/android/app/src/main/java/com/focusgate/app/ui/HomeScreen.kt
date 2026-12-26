@@ -293,6 +293,12 @@ fun HomeScreen(
     var notificationsGranted by remember {
         mutableStateOf(PermissionChecks.hasNotificationPermission(context))
     }
+    var notificationPolicyGranted by remember {
+        mutableStateOf(
+            context.getSystemService(android.app.NotificationManager::class.java)
+                ?.isNotificationPolicyAccessGranted == true,
+        )
+    }
     var monitorEnabled by remember { mutableStateOf(AgentPreferences.isMonitorEnabled(context)) }
     var managedEnabled by remember {
         mutableStateOf(AgentPreferences.isManagedEnforcementEnabled(context))
@@ -324,6 +330,9 @@ fun HomeScreen(
     var language by remember { mutableStateOf(AgentPreferences.getLanguage(context)) }
     val isVi = language == "vi"
     fun tr(en: String, vi: String): String = if (isVi) vi else en
+    val flipToFocusSupported = remember(context) {
+        com.focusgate.app.service.FlipToFocusController.hasAccelerometer(context)
+    }
     var healthStepsInput by remember { mutableStateOf("8000") }
     var healthCaloriesInput by remember { mutableStateOf("300") }
     var healthSleepInput by remember { mutableStateOf("7.5") }
@@ -549,6 +558,9 @@ fun HomeScreen(
         usageGranted = PermissionChecks.hasUsageAccess(context)
         overlayGranted = PermissionChecks.hasOverlayAccess(context)
         notificationsGranted = PermissionChecks.hasNotificationPermission(context)
+        notificationPolicyGranted = context
+            .getSystemService(android.app.NotificationManager::class.java)
+            ?.isNotificationPolicyAccessGranted == true
         val prevEssential = deviceEssential
         scope.launch {
             val outcome = withContext(Dispatchers.IO) { coordinator.auditCurrentPolicy() }
@@ -602,6 +614,7 @@ fun HomeScreen(
 
     LaunchedEffect(Unit) {
         var wasEmergency = EmergencyAccess.remainingMillis(context) > 0L
+        var wasFocusRunning = AgentPreferences.isActiveFocusRunning(context)
         while (true) {
             val nextRemaining = EmergencyAccess.remainingMillis(context)
             emergencyRemaining = nextRemaining
@@ -612,6 +625,22 @@ fun HomeScreen(
             serviceRunning = AppUsageMonitorService.isRunning
             monitorAppliedBlocked = AppUsageMonitorService.appliedBlockedPackages
             monitorAppliedExempt = AppUsageMonitorService.appliedExemptPackages
+            notificationPolicyGranted = context
+                .getSystemService(android.app.NotificationManager::class.java)
+                ?.isNotificationPolicyAccessGranted == true
+            val nowFocusRunning = AgentPreferences.isActiveFocusRunning(context)
+            if (nowFocusRunning && !wasFocusRunning) {
+                focusSyncVersion += 1
+                if (AgentPreferences.isFlipFocusSessionActive(context)) {
+                    banner = tr(
+                        "📱 Flip to focus started a 25-minute session",
+                        "📱 Úp máy đã bắt đầu phiên tập trung 25 phút",
+                    )
+                }
+            } else if (!nowFocusRunning && wasFocusRunning) {
+                focusSyncVersion += 1
+            }
+            wasFocusRunning = nowFocusRunning
             val nowEmergency = nextRemaining > 0L
             if (wasEmergency && !nowEmergency) {
                 refreshRuntime()
@@ -711,6 +740,26 @@ fun HomeScreen(
             }
         }
         runPolicyOperation { coordinator.setMonitoring(enabled) }
+    }
+
+    fun applyFlipToFocusEnabled(checked: Boolean) {
+        if (checked && !flipToFocusSupported) {
+            banner = tr(
+                "This device has no motion sensor for Flip to focus",
+                "Thiết bị không có cảm biến chuyển động cho Úp máy",
+            )
+            return
+        }
+        if (checked && !monitorEnabled) {
+            banner = tr(
+                "Turn on Guard first to use Flip to focus",
+                "Hãy bật Bảo vệ trước khi dùng Úp máy để tập trung",
+            )
+            return
+        }
+        guardFlipToFocusEnabled = checked
+        AgentPreferences.setFlipToFocusEnabled(context, checked)
+        AppUsageMonitorService.syncFlipToFocusSetting(context)
     }
 
     fun requestDisableMonitoring() {
@@ -2429,49 +2478,12 @@ fun HomeScreen(
                     var intentGateEnabled by remember {
                         mutableStateOf(AgentPreferences.isIntentGateEnabled(context))
                     }
-                    var flipToFocusEnabled by remember {
-                        mutableStateOf(AgentPreferences.isFlipToFocusEnabled(context))
-                    }
                     var sessionAlertMode by remember {
                         mutableStateOf(AgentPreferences.getSessionEndAlertMode(context))
                     }
                     val pendingBreak = AgentPreferences.isPendingBreakAfterFocus(context)
                     val activeBreakEndsAt = AgentPreferences.getBreakEndsAtMs(context)
                     val isBreakingNow = activeBreakEndsAt > System.currentTimeMillis()
-                    DisposableEffect(context, flipToFocusEnabled) {
-                        if (!flipToFocusEnabled) {
-                            onDispose {}
-                        } else {
-                            val homeFlip = com.focusgate.app.service.FlipToFocusController(context) { faceDown ->
-                                if (faceDown && !AgentPreferences.isActiveFocusRunning(context)) {
-                                    val endsAt = System.currentTimeMillis() + 25 * 60_000L
-                                    val flipTitle = if (isVi) "📱 Úp máy Tập Trung 25p" else "📱 Flip-to-Focus 25m"
-                                    AgentPreferences.setActiveFocusRunning(context, true)
-                                    AgentPreferences.setFlipFocusSessionActive(context, true)
-                                    AgentPreferences.setActiveFocusEndsAt(context, endsAt)
-                                    AgentPreferences.setActiveFocusTitle(context, flipTitle)
-                                    com.focusgate.app.service.FlipToFocusController.vibrateConfirm(context)
-                                    Notifications.showLiveFocusNotification(
-                                        context = context,
-                                        taskTitle = flipTitle,
-                                        endsAtEpochMs = endsAt,
-                                        isPaused = false,
-                                    )
-                                    FocusGateWidgetProvider.updateAll(context)
-                                    scope.launch(Dispatchers.IO) {
-                                        runCatching { PlanSyncManager.startRemoteFocusSession(context, 25) }
-                                    }
-                                    gameFeedback = if (isVi) {
-                                        "📱 Đã tự bật Focus 25p khi úp máy!"
-                                    } else {
-                                        "📱 Auto-started 25m Flip-to-Focus!"
-                                    }
-                                }
-                            }
-                            homeFlip.start()
-                            onDispose { homeFlip.stop() }
-                        }
-                    }
                     Spacer(Modifier.height(10.dp))
                     Card(
                         shape = RoundedCornerShape(18.dp),
@@ -2607,18 +2619,16 @@ fun HomeScreen(
                                     )
                                 }
                                 OutlinedButton(
-                                    onClick = {
-                                        flipToFocusEnabled = !flipToFocusEnabled
-                                        AgentPreferences.setFlipToFocusEnabled(context, flipToFocusEnabled)
-                                    },
+                                    onClick = { applyFlipToFocusEnabled(!guardFlipToFocusEnabled) },
+                                    enabled = flipToFocusSupported && monitorEnabled,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f),
                                 ) {
                                     Text(
                                         text = if (isVi) {
-                                            if (flipToFocusEnabled) "📱 Úp máy Focus ✓" else "📱 Úp máy: Tắt"
+                                            if (guardFlipToFocusEnabled) "📱 Úp máy Focus ✓" else "📱 Úp máy: Tắt"
                                         } else {
-                                            if (flipToFocusEnabled) "📱 Flip Focus ✓" else "📱 Flip: Off"
+                                            if (guardFlipToFocusEnabled) "📱 Flip Focus ✓" else "📱 Flip: Off"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         maxLines = 1,
@@ -4311,11 +4321,35 @@ fun HomeScreen(
                 )
             }
             item {
+                val flipBlockedReason = when {
+                    !flipToFocusSupported -> tr(
+                        "Unavailable: this device has no motion sensor",
+                        "Không dùng được: thiết bị không có cảm biến chuyển động",
+                    )
+                    !monitorEnabled -> tr(
+                        "Turn on Guard first to use Flip to focus",
+                        "Cần bật Bảo vệ trước khi dùng Úp máy để tập trung",
+                    )
+                    else -> null
+                }
+                val flipHint = when {
+                    !notificationsGranted -> tr(
+                        "Notifications are off: session notifications will not show",
+                        "Thông báo đang tắt: sẽ không thấy thông báo phiên",
+                    )
+                    !notificationPolicyGranted -> tr(
+                        "Do Not Disturb access missing: priority mode stays off",
+                        "Chưa cấp quyền Không làm phiền: phiên sẽ không bật chế độ ưu tiên",
+                    )
+                    else -> null
+                }
                 GuardSettingsCard(
                     isVi = isVi,
                     strongGateEnabled = strongGateEnabled,
                     notifyPartner = guardNotifyPartner,
-                    flipToFocusEnabled = guardFlipToFocusEnabled,
+                    flipToFocusEnabled = guardFlipToFocusEnabled && flipBlockedReason == null,
+                    flipToFocusBlockedReason = flipBlockedReason,
+                    flipToFocusHint = flipHint,
                     onStrongGateChange = { checked ->
                         strongGateEnabled = checked
                         AgentPreferences.setStrongGateEnabled(context, checked)
@@ -4325,9 +4359,7 @@ fun HomeScreen(
                         AgentPreferences.setGuardNotifyPartner(context, checked)
                     },
                     onFlipToFocusChange = { checked ->
-                        guardFlipToFocusEnabled = checked
-                        AgentPreferences.setFlipToFocusEnabled(context, checked)
-                        com.focusgate.app.service.AppUsageMonitorService.syncFlipToFocusSetting(context)
+                        applyFlipToFocusEnabled(checked)
                     },
                 )
             }

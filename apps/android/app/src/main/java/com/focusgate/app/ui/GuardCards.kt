@@ -262,6 +262,8 @@ fun GuardSettingsCard(
     strongGateEnabled: Boolean,
     notifyPartner: Boolean,
     flipToFocusEnabled: Boolean,
+    flipToFocusBlockedReason: String?,
+    flipToFocusHint: String?,
     onStrongGateChange: (Boolean) -> Unit,
     onNotifyPartnerChange: (Boolean) -> Unit,
     onFlipToFocusChange: (Boolean) -> Unit,
@@ -279,14 +281,14 @@ fun GuardSettingsCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(if (isVi) "Úp máy để tập trung" else "Flip to focus")
                     Text(
-                        text = if (flipToFocusEnabled) {
-                            if (isVi) {
+                        text = when {
+                            flipToFocusBlockedReason != null -> flipToFocusBlockedReason
+                            flipToFocusEnabled -> if (isVi) {
                                 "Đang bật: úp điện thoại xuống 25 phút sẽ tự bắt đầu phiên tập trung"
                             } else {
                                 "On: placing the phone face down starts a 25-minute focus session"
                             }
-                        } else {
-                            if (isVi) {
+                            else -> if (isVi) {
                                 "Đang tắt: chỉ bật khi bạn muốn"
                             } else {
                                 "Off: turn it on only when you want it"
@@ -295,9 +297,17 @@ fun GuardSettingsCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (flipToFocusBlockedReason == null && flipToFocusHint != null) {
+                        Text(
+                            text = flipToFocusHint,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
                 Switch(
                     checked = flipToFocusEnabled,
+                    enabled = flipToFocusBlockedReason == null,
                     onCheckedChange = onFlipToFocusChange,
                 )
             }
