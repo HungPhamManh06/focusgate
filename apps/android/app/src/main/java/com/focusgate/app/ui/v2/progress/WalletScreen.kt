@@ -1,4 +1,4 @@
-﻿package com.focusgate.app.ui.v2.progress
+package com.focusgate.app.ui.v2.progress
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

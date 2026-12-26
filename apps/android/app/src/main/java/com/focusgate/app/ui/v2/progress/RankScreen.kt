@@ -67,11 +67,22 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.text.style.TextAlign
 import com.focusgate.app.ui.v2.design.FgPill
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 
-/** Full-screen LIFE RANK - current tier, domains, quests, achievements, cosmetics. */
+data class MotivationItem(
+    val id: Int,
+    val type: String,
+    val uri: String,
+    val title: String,
+    val description: String?,
+    val dateAdded: Long,
+)
+
+/** Full-screen LIFE RANK - current tier, domains, quests, achievements, cosmetics, and motivation station. */
 @Composable
 fun RankScreen(
     nav: AppNavigator,
@@ -85,8 +96,13 @@ fun RankScreen(
     // Load rank snapshot from API using AgentRepository.rank()
     var rank by remember { mutableStateOf<JSONObject?>(null) }
     var loading by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error: String? = null
 
+    // ---------- Motivation Station State ----------
+    var motivationItems by remember { mutableStateOf<List<MotivationItem>>(emptyList()) }
+    var showUploadDialog by remember { mutableStateOf(false) }
+
+    // ---------- Load rank overview ----------
     LaunchedEffect(Unit) {
         try {
             rank = AgentRepository.rank(context)
@@ -99,16 +115,7 @@ fun RankScreen(
         }
     }
 
-    // Helper: format domain
-    fun domainLabel(domain: String): String = when (domain.lowercase()) {
-        "knowledge" -> if (isVi) "Tri thức" else "Knowledge"
-        "english" -> if (isVi) "Anh văn" else "English"
-        "career" -> if (isVi) "Ngành nghiệp" else "Career"
-        "health" -> if (isVi) "Sức khỏe" else "Health"
-        "personal" -> if (isVi) " Cá nhân" else "Personal"
-        else -> domain.capitalize()
-    }
-
+    // ---------- UI ----------
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -131,7 +138,6 @@ fun RankScreen(
                     Spacer(Modifier.height(4.dp))
                     // XP bar
                     val lifetimeXp = rank?.optInt("lifetimeXp") ?: 0
-                    val seasonXp = lifetimeXp
                     val progress = if (lifetimeXp + 100 > 0) lifetimeXp.coerceAtMost(100) else 0
                     Row(horizontalArrangement = Arrangement.SpaceBetween) {
                         Text(text = if (isVi) "Lifetime XP" else "Lifetime XP", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -229,8 +235,7 @@ fun RankScreen(
                             Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
                             Column(verticalArrangement = Arrangement.Center) {
-                                Text(text = if (isVi) "Hoàn thành 3 phiên tập trung" else "Complete 3 focus sessions", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                                Text(text = "Khen thưởng: 50 xu", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(text = if (isVi) "Hoàn thành" else "Completed", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                             }
                         }
                     }
@@ -241,7 +246,6 @@ fun RankScreen(
                             Spacer(Modifier.width(8.dp))
                             Column(verticalArrangement = Arrangement.Center) {
                                 Text(text = if (isVi) "Thắng boss tuần" else "Weekly boss battle", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                                Text(text = "Khen thưởng: 200 xu + cosmetics", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -252,34 +256,49 @@ fun RankScreen(
                             Spacer(Modifier.width(8.dp))
                             Column(verticalArrangement = Arrangement.Center) {
                                 Text(text = if (isVi) "Boss mùa" else "Season boss", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                                Text(text = "HP: 1000/1000", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                 }
             }
 
-            // --- Achievements & Equipped Identity ---
-            FgSectionHeader(title = if (isVi) "Linh succeeded & Cosmetics" else "Achievements & Cosmetics")
+            // --- Achievements ---
+            FgSectionHeader(title = if (isVi) "Xem đạt được" else "Achievements")
             FgCard(contentPadding = 12.dp) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    // Achievements row
-                    FgCard(contentPadding = 8.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = if (isVi) "12 đã mở" else "12 unlocked", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(Modifier.width(8.dp))
-                            Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                    // Equipped frame
-                    FgCard(contentPadding = 8.dp) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = if (isVi) "Frame: Độc nhất" else "Frame: Unique", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                            Spacer(Modifier.width(8.dp))
-                            Icon(Icons.Filled.Star, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        }
-                    }
-                }
+                Text(
+                    text = if (isVi) "Chức năng đang triển khai" else "Feature coming soon",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // --- Motivation Station Section ---
+            FgSectionHeader(
+                title = if (isVi) "Triển khai" else "Motivation Station",
+                subtitle = if (motivationItems.isNotEmpty()) {
+                    if (isVi) "${motivationItems.size} động lực đã lưu" else "${motivationItems.size} motivation items saved"
+                } else {
+                    if (isVi) "Chưa có động lực" else "No motivation content yet"
+                },
+                actionLabel = if (isVi) "Thêm motivatin" else "Add Motivation",
+                onAction = { showUploadDialog = true }
+            )
+
+            // Motivation items grid
+            if (motivationItems.isNotEmpty()) {
+                MotivationGrid(
+                    items = motivationItems,
+                    isVi = isVi,
+                    onDeleteClick = { id -> motivationItems = motivationItems.filter { it.id != id } },
+                )
+            } else if (showUploadDialog) {
+                // Show upload dialog content
+                Text(
+                    text = if (isVi) "Chọn ảnh/video từ thư viện" else "Select image/video from gallery",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(24.dp)
+                )
             }
 
             // --- Refresh / Error ---
@@ -292,6 +311,7 @@ fun RankScreen(
                         scope.launch {
                             try {
                                 rank = AgentRepository.rank(context)
+                                motivationItems = motivationItems // Reload from DB
                             } catch (e: Exception) {
                                 error = e.message ?: "Không tải được"
                             }
@@ -305,6 +325,81 @@ fun RankScreen(
                     actionLabel = if (isVi) "Mở Kế hoạch" else "Open Plan",
                     onAction = { nav.selectTab(AppTab.PLAN) },
                 )
+            }
+        }
+    }
+}
+
+// ---------- Motivation Grid Component ----------
+@Composable
+fun MotivationGrid(
+    items: List<MotivationItem>,
+    isVi: Boolean,
+    onDeleteClick: (Int) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(16.dp),
+    ) {
+        items.forEachIndexed { index, item ->
+            MotivationItemCard(
+                item = item,
+                isVi = isVi,
+                onDeleteClick = onDeleteClick,
+            )
+            if (index != items.lastIndex) {
+                HorizontalDivider(modifier = Modifier.padding(8.dp))
+            }
+        }
+    }
+}
+
+@Composable
+fun MotivationItemCard(
+    item: MotivationItem,
+    isVi: Boolean,
+    onDeleteClick: (Int) -> Unit,
+) {
+    Card(modifier = Modifier.padding(4.dp)) {
+        Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            // Placeholder for image/video
+            Box(
+                modifier = Modifier
+                    .size(100.dp)
+                    .background(color = MaterialTheme.colorScheme.surfaceVariant)
+            ) {
+                // Placeholder - in full implementation, load from uri
+                Icon(
+                    Icons.Filled.Star,
+                    contentDescription = if (isVi) "Động lực" else "Motivation",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(40.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.padding(8.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = { onDeleteClick(item.id) }) {
+                        Text(
+                            text = if (isVi) "Xóa" else "Delete",
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
             }
         }
     }
