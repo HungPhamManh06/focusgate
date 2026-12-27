@@ -79,6 +79,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000051_rank_even_ladder_thresholds.sql",
   "supabase/migrations/20260101000052_motivation_station.sql",
   "supabase/migrations/20260101000053_rank_boss_unlinked_focus_damage.sql",
+  "supabase/migrations/20260101000054_rank_boss_short_focus_damage.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";

@@ -35,7 +35,7 @@ async function createMigratedDb(): Promise<PGlite> {
   const db = new PGlite();
   await db.exec(await readFile(BOOTSTRAP_SQL, "utf8"));
   const applied = await applyLocalMigrations(db, MIGRATIONS_DIR);
-  assert.equal(applied.applied.length, 53);
+  assert.equal(applied.applied.length, 54);
   return db;
 }
 
@@ -331,6 +331,35 @@ test("unified tracking SQL: short session types, pause exclusion, idempotent com
     assert.equal(standardDone.actualMinutes, 10);
     assert.equal(standardDone.isValid, true);
     assert.equal(standardDone.creditedMinutes, 10);
+
+    // Completed short sessions damage the Season Boss from active seconds.
+    const bossRow = await db.query<{ id: string; domain: string }>(
+      "select id, domain from public.rank_bosses where user_id = $1 order by created_at desc limit 1",
+      [USER_ID],
+    );
+    assert.equal(bossRow.rows.length, 1, "a Season Boss is active for the user");
+    const bossDomain = bossRow.rows[0]!.domain;
+    const expectedDamage = (minutes: number) =>
+      bossDomain === "personal" ? Math.max(minutes, Math.round(minutes * 1.5)) : minutes;
+    const contributions = await db.query<{ source_key: string; amount: number }>(
+      "select source_key, amount from public.rank_boss_contributions where boss_id = $1",
+      [bossRow.rows[0]!.id],
+    );
+    const amountFor = (sessionId: string) =>
+      contributions.rows.find((row) => row.source_key === `focus:${sessionId}`)?.amount;
+    for (const done of [microDone, quickDone, momentumDone, pausedDone]) {
+      const minutes = Math.max(1, Math.ceil((done.activeSeconds ?? 0) / 60));
+      assert.equal(
+        amountFor(done.sessionId),
+        expectedDamage(minutes),
+        `short session ${done.sessionType} damages the Boss`,
+      );
+    }
+    assert.equal(
+      amountFor(standardDone.sessionId),
+      expectedDamage(standardDone.creditedMinutes ?? 0),
+      "standard session still damages the Boss",
+    );
 
     // One canonical daily aggregation: sum of distinct session rows equals sum of parts.
     const rows = await db.query<{
