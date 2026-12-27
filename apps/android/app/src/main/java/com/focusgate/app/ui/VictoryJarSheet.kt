@@ -30,7 +30,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.focusgate.app.util.AgentApi
 import com.focusgate.app.util.DiscoverClient
-import com.focusgate.app.util.PlanSyncManager
 import com.focusgate.app.util.VictoryNote
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,7 +42,6 @@ fun VictoryJarSheetContent(isVi: Boolean) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var notes by remember { mutableStateOf<List<VictoryNote>?>(null) }
-    var completedToday by remember { mutableStateOf<List<String>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var newBody by remember { mutableStateOf("") }
@@ -58,9 +56,6 @@ fun VictoryJarSheetContent(isVi: Boolean) {
                 error = null
             } else {
                 error = AgentApi.lastErrorOrNetwork()
-            }
-            completedToday = withContext(Dispatchers.IO) {
-                runCatching { PlanSyncManager.fetchTodayCompletedTaskTitles(context) }.getOrDefault(emptyList())
             }
         }
     }
@@ -215,29 +210,10 @@ fun VictoryJarSheetContent(isVi: Boolean) {
         }
 
         Spacer(Modifier.height(12.dp))
-        if (completedToday.isNotEmpty()) {
-            Text(
-                text = if (isVi) "✅ Việc đã xong hôm nay" else "✅ Done today",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.height(6.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                completedToday.forEach { title ->
-                    DiscoverRow {
-                        Text(text = "✓ $title", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-
         val list = notes
         when {
             list == null -> SheetHint(if (isVi) "Đang tải…" else "Loading…")
-            list.isEmpty() && completedToday.isEmpty() ->
-                SheetHint(if (isVi) "Hũ đang trống." else "The jar is empty.")
-            list.isEmpty() -> Unit
+            list.isEmpty() -> SheetHint(if (isVi) "Hũ đang trống." else "The jar is empty.")
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 list.forEach { note ->
                     DiscoverRow {

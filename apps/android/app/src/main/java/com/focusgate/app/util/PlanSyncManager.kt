@@ -96,17 +96,6 @@ object PlanSyncManager {
         FocusGateWidgetProvider.updateAll(context)
     }
 
-    /** Titles of today's plan tasks that are already completed, for the Victory Jar. */
-    fun fetchTodayCompletedTaskTitles(context: Context): List<String> {
-        return withValidToken(context) { token ->
-            client.fetchTodayPlan(AgentPreferences.DEFAULT_API_BASE_URL, token)
-                .plan?.tasks.orEmpty()
-                .filter { it.status.equals("completed", ignoreCase = true) }
-                .map { it.title }
-                .filter { it.isNotBlank() }
-        }
-    }
-
     fun buildTodayPlanAndSync(context: Context): RemotePlanSnapshot {
         return withValidToken(context) { token ->
             val snap = client.buildTodayPlan(AgentPreferences.DEFAULT_API_BASE_URL, token)

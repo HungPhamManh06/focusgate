@@ -80,6 +80,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000052_motivation_station.sql",
   "supabase/migrations/20260101000053_rank_boss_unlinked_focus_damage.sql",
   "supabase/migrations/20260101000054_rank_boss_short_focus_damage.sql",
+  "supabase/migrations/20260101000055_victory_jar_completed_tasks.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -5026,6 +5027,10 @@ await expectError(
   () => asUser(USER_B, () => db.query("select id from public.victory_jar_entries")),
   "permission denied",
 );
+
+// Fixtures above completed plan tasks, and migration 0055 saves every completed
+// task into the jar. Reset the jar so the empty-jar checks below start clean.
+await asSuperuser(() => db.query("delete from public.victory_jar_entries"));
 
 await asUser(USER_A, async () => {
   const emptyDraw = await db.query("select public.rpc_draw_victory_note() as r");
