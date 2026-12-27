@@ -218,7 +218,8 @@ interface SessionResult {
 /**
  * Starts a session through the production RPC, moves the session's start time
  * back so it has real elapsed minutes, then completes it through the RPC.
- * `linked: false` starts a session with no task, which must never earn XP.
+ * `taskId: null` starts an unlinked session, which uses the personal domain for
+ * focus XP and Season Boss damage.
  */
 async function runSession(
   userId: string,
@@ -577,7 +578,7 @@ test("journey: a replayed session adds no XP, progress or achievement", async ()
   );
 });
 
-test("journey: invalid and cancelled sessions never count; unlinked sessions earn personal XP only", async () => {
+test("journey: invalid and cancelled sessions never count; unlinked sessions earn personal XP and damage the boss as personal focus", async () => {
   const before = await ledgerRows(U_FOCUS);
   const beforeChallenges = await readChallenges(U_FOCUS);
 
@@ -602,8 +603,8 @@ test("journey: invalid and cancelled sessions never count; unlinked sessions ear
     cancelInstead: true,
   });
 
-  // Valid and long, but not linked to a task: personal-domain focus XP, no
-  // task-linked quest or boss progress.
+  // Valid and long, but not linked to a task: personal-domain focus XP and
+  // personal-domain Season Boss damage (1.5x when personal is the weakness).
   const unlinked = await runSession(U_FOCUS, {
     plannedMinutes: 50,
     elapsedMinutes: 50,
@@ -619,7 +620,12 @@ test("journey: invalid and cancelled sessions never count; unlinked sessions ear
   assert.equal(unlinkedRow!.domain, "personal");
   assert.equal(unlinkedRow!.xp, 10);
   const after = await readChallenges(U_FOCUS);
-  assert.equal(after.boss!.progress, beforeChallenges.boss!.progress);
+  const expectedDamage = beforeChallenges.boss!.domain === "personal" ? 75 : 50;
+  assert.equal(
+    after.boss!.progress,
+    beforeChallenges.boss!.progress + expectedDamage,
+    "unlinked verified minutes damage the boss as personal focus",
+  );
 });
 
 // ---------------------------------------------------------------------------
