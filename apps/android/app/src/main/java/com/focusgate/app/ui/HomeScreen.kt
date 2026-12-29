@@ -167,7 +167,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
 
-private const val PASSIVE_WEB_SYNC_INTERVAL_MS = 60_000L
+// Remote plan sync fans out to focus-session, commands, plan, policy, wallet,
+// protection, and rules endpoints. Keep the passive cadence low; resume and
+// explicit user refreshes still sync immediately.
+private const val PASSIVE_WEB_SYNC_INTERVAL_MS = 120_000L
 
 private enum class AppTab { RESTRICT, EXEMPT }
 private enum class HomeBottomTab { TODAY, PLAN, FOCUS, GUARD, MORE }

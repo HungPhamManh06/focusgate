@@ -609,7 +609,7 @@ export async function runFocusGateAi(
   // Read live state for status_summary, next_move, or general conversation
   const [snapshot, activeSession] = await Promise.all([
     getAgentTodayPlan(request),
-    getActiveSession(request),
+    intent.type === "next_move" ? Promise.resolve(null) : getActiveSession(request),
   ]);
 
   const tasks = snapshot.plan?.tasks ?? [];
