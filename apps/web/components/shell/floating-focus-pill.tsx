@@ -53,6 +53,10 @@ function computeElapsedSeconds(session: ActiveSessionPayload): number {
   );
 }
 
+// Secondary controls stay dimmed on desktop until the pill is hovered or focused.
+const PILL_BUTTON_REVEAL =
+  "opacity-100 transition-all duration-150 active:scale-90 sm:opacity-75 sm:group-hover/pill:opacity-100 sm:group-focus-within/pill:opacity-100";
+
 function buildPipSource(session: ActiveSessionPayload, isVi: boolean): FocusPipSource {
   return {
     title: session.taskTitle || (isVi ? "Đang tập trung" : "Focusing"),
@@ -86,8 +90,10 @@ export function FloatingFocusPill() {
   const [elapsedSec, setElapsedSec] = useState(0);
   const [pipSupported, setPipSupported] = useState(false);
   const [busyAction, setBusyAction] = useState<"pause" | "complete" | null>(null);
+  const [dismissing, setDismissing] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(true);
   const pipRef = useRef<FocusPipController | null>(null);
+  const exitTimerRef = useRef<number | null>(null);
   const actionsRef = useRef<{ togglePause: () => void; quickComplete: () => void }>({
     togglePause: () => {},
     quickComplete: () => {},
@@ -117,6 +123,7 @@ export function FloatingFocusPill() {
   useEffect(() => {
     setPipSupported(isFocusPipSupported());
     return () => {
+      if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
       pipRef.current?.close();
       pipRef.current = null;
     };
@@ -262,7 +269,7 @@ export function FloatingFocusPill() {
   }
 
   async function quickComplete() {
-    if (!session || busyAction) return;
+    if (!session || busyAction || dismissing) return;
     setBusyAction("complete");
     try {
       const res = await fetch("/api/agent/focus-session", {
@@ -287,7 +294,17 @@ export function FloatingFocusPill() {
       } catch {
         // Ignore storage errors
       }
-      setSession(null);
+      const finish = () => {
+        setSession(null);
+        setDismissing(false);
+      };
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (reduceMotion) {
+        finish();
+      } else {
+        setDismissing(true);
+        exitTimerRef.current = window.setTimeout(finish, 320);
+      }
       broadcastFocusGateSync();
       toast.push("success", isVi ? "Đã hoàn thành phiên tập trung." : "Focus session completed.");
     } finally {
@@ -320,8 +337,13 @@ export function FloatingFocusPill() {
   actionsRef.current = { togglePause, quickComplete };
 
   return (
-    <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+68px)] right-3 z-40 lg:bottom-5 lg:right-5">
-      <div className="fg-animate-in relative flex items-center gap-1.5 overflow-hidden rounded-full border border-line/90 bg-surface/85 py-1.5 pl-3 pr-2.5 shadow-2xl ring-1 ring-inset ring-white/15 backdrop-blur-2xl sm:gap-2 sm:py-2">
+    <div className="group/pill fixed bottom-[calc(env(safe-area-inset-bottom)+68px)] right-3 z-40 lg:bottom-5 lg:right-5">
+      <div
+        className={cn(
+          "fg-animate-in relative flex items-center gap-1.5 overflow-hidden rounded-full border border-line/90 bg-surface/85 py-1.5 pl-3 pr-2.5 shadow-2xl ring-1 ring-inset ring-white/15 backdrop-blur-2xl transition-transform duration-200 ease-out group-hover/pill:-translate-y-0.5 group-active/pill:scale-[0.98] sm:gap-2 sm:py-2",
+          dismissing && "fg-pill-exit",
+        )}
+      >
         <div className="relative flex size-7 shrink-0 items-center justify-center">
           <svg className="size-7 -rotate-90" viewBox="0 0 28 28" aria-hidden>
             <circle
@@ -367,10 +389,13 @@ export function FloatingFocusPill() {
         <button
           type="button"
           onClick={togglePause}
-          disabled={busyAction !== null}
+          disabled={busyAction !== null || dismissing}
           title={isPaused ? (isVi ? "Tiếp tục" : "Resume") : isVi ? "Tạm dừng" : "Pause"}
           aria-label={isPaused ? (isVi ? "Tiếp tục" : "Resume") : isVi ? "Tạm dừng" : "Pause"}
-          className="flex size-10 items-center justify-center rounded-full border border-line bg-surface-2 text-ink-soft transition-colors hover:border-accent/40 hover:text-accent disabled:opacity-50 pointer-coarse:size-11 sm:size-7 sm:pointer-coarse:size-11"
+          className={cn(
+            "flex size-10 items-center justify-center rounded-full border border-line bg-surface-2 text-ink-soft hover:border-accent/40 hover:text-accent disabled:opacity-50 pointer-coarse:size-11 sm:size-7 sm:pointer-coarse:size-11",
+            PILL_BUTTON_REVEAL,
+          )}
         >
           {isPaused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
         </button>
@@ -378,10 +403,13 @@ export function FloatingFocusPill() {
         <button
           type="button"
           onClick={quickComplete}
-          disabled={busyAction !== null}
+          disabled={busyAction !== null || dismissing}
           title={isVi ? "Hoàn thành phiên" : "Complete session"}
           aria-label={isVi ? "Hoàn thành phiên" : "Complete session"}
-          className="flex size-10 items-center justify-center rounded-full border border-success/35 bg-success-soft text-success transition-colors hover:bg-success hover:text-white disabled:opacity-50 pointer-coarse:size-11 sm:size-7 sm:pointer-coarse:size-11"
+          className={cn(
+            "flex size-10 items-center justify-center rounded-full border border-success/35 bg-success-soft text-success hover:bg-success hover:text-white disabled:opacity-50 pointer-coarse:size-11 sm:size-7 sm:pointer-coarse:size-11",
+            PILL_BUTTON_REVEAL,
+          )}
         >
           <Check className="size-3.5" strokeWidth={2.6} />
         </button>
@@ -392,7 +420,10 @@ export function FloatingFocusPill() {
             onClick={openPictureInPicture}
             title={isVi ? "Mở cửa sổ nổi (PiP)" : "Open Picture-in-Picture"}
             aria-label={isVi ? "Mở cửa sổ nổi" : "Open Picture-in-Picture"}
-            className="hidden size-7 items-center justify-center rounded-full border border-line bg-surface-2 text-muted transition-colors hover:border-accent/40 hover:text-accent pointer-coarse:size-11 sm:flex"
+            className={cn(
+              "hidden size-7 items-center justify-center rounded-full border border-line bg-surface-2 text-muted hover:border-accent/40 hover:text-accent pointer-coarse:size-11 sm:flex",
+              PILL_BUTTON_REVEAL,
+            )}
           >
             <PictureInPicture2 className="size-3.5" />
           </button>
@@ -401,7 +432,7 @@ export function FloatingFocusPill() {
         <Link
           href="/focus"
           aria-label={isVi ? "Mở phòng tập trung" : "Open Focus Studio"}
-          className="flex size-10 items-center justify-center rounded-full bg-accent text-accent-ink transition-transform hover:scale-105 pointer-coarse:size-11 sm:size-7 sm:pointer-coarse:size-11"
+          className="flex size-10 items-center justify-center rounded-full bg-accent text-accent-ink transition-transform hover:scale-105 active:scale-90 pointer-coarse:size-11 sm:size-7 sm:pointer-coarse:size-11"
         >
           <ArrowUpRight className="size-3.5" />
         </Link>

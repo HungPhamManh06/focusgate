@@ -58,6 +58,7 @@ export function TaskRow({
   const [displayTitle, setDisplayTitle] = useState(task.title);
   const [priority, setPriority] = useState(task.priority);
   const [subtaskSummary, setSubtaskSummary] = useState<{ done: number; total: number } | null>(null);
+  const [justCompleted, setJustCompleted] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
@@ -169,6 +170,7 @@ export function TaskRow({
   function toggleComplete() {
     const prevCompleted = completed;
     setOptimisticCompleted(!prevCompleted);
+    setJustCompleted(!prevCompleted);
     startTransition(async () => {
       const result = prevCompleted
         ? await reopenTaskAction(task.id)
@@ -280,7 +282,11 @@ export function TaskRow({
         className={cn(
           "group relative flex items-start gap-3 border-b border-line px-5 py-4 transition-colors last:border-b-0 hover:bg-surface-2/55 sm:px-6",
           kindAccentBorder,
+          justCompleted && "fg-task-settle",
         )}
+        onAnimationEnd={(event) => {
+          if (event.target === event.currentTarget) setJustCompleted(false);
+        }}
       >
         {focusProgressPct > 0 && !completed && (
           <div
@@ -321,7 +327,7 @@ export function TaskRow({
         {pending ? (
           <Loader2 className="size-3 animate-spin" />
         ) : completed ? (
-          <Check className="size-3.5" strokeWidth={3} />
+          <Check className="fg-animate-check size-3.5" strokeWidth={3} />
         ) : null}
       </button>
 
@@ -357,7 +363,7 @@ export function TaskRow({
               title={isVi ? "Bấm để xem chi tiết · Nháy đúp để đổi tên nhanh" : "Click to inspect · Double-click to rename"}
               className={cn(
                 "text-left text-[14px] font-medium leading-snug transition-colors hover:text-accent",
-                completed && "text-muted line-through",
+                completed && "fg-task-strike text-muted",
               )}
             >
               {displayTitle}

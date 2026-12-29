@@ -109,6 +109,21 @@ function buildRankFocusHint(
     : `LIFE RANK value: +${xp} XP (unlimited daily XP).`;
 }
 
+function AnimatedClock({ value }: { value: string }) {
+  return (
+    <span aria-hidden="true" className="inline-flex items-baseline tabular-nums">
+      {value.split("").map((ch, index) => (
+        <span
+          key={`${index}-${ch}`}
+          className={ch === ":" ? "inline-block" : "fg-clock-digit inline-block"}
+        >
+          {ch}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export function FocusTimer({
   session,
   minValidMinutes,
@@ -878,7 +893,7 @@ export function FocusTimer({
               {timerState.clockDisplay.split(":").map((part, idx) => (
                 <div key={idx} className="flex items-center gap-2.5">
                   <div className="relative flex h-[112px] w-[96px] items-center justify-center overflow-hidden rounded-2xl border border-line bg-[#181113] font-display text-[56px] leading-none text-[#faf7f5] shadow-lg tabular-nums">
-                    <span>{part}</span>
+                    <AnimatedClock value={part} />
                     <span
                       aria-hidden
                       className="pointer-events-none absolute inset-x-0 top-1/2 h-[1.5px] bg-black/45"
@@ -917,7 +932,7 @@ export function FocusTimer({
               aria-label={`${timerState.ringLabel}: ${timerState.clockDisplay}`}
               className="mt-2 font-display text-[84px] leading-none tracking-[-0.04em] tabular-nums sm:text-[96px]"
             >
-              {timerState.clockDisplay}
+              <AnimatedClock value={timerState.clockDisplay} />
             </p>
             <p className="mt-3 text-[12.5px] font-medium text-ink-soft tabular-nums">
               {timerState.subLabel}
@@ -954,20 +969,33 @@ export function FocusTimer({
               );
             })}
           </svg>
-          <ProgressRing
-            value={timerState.ringProgress}
-            size={252}
-            stroke={9}
-            label={`${timerState.ringLabel}: ${timerState.clockDisplay}`}
+          <div
+            className={cn(
+              "relative inline-flex items-center justify-center rounded-full transition-opacity duration-500",
+              timerState.isPaused ? "opacity-75" : "fg-focus-ring-active",
+            )}
           >
-            <p className="label-xs text-muted">{timerState.ringLabel}</p>
-            <p className="mt-2 font-display text-[60px] leading-none tracking-[-0.03em] tabular-nums">
-              {timerState.clockDisplay}
-            </p>
-            <p className="mt-2 text-[11.5px] font-medium text-ink-soft tabular-nums">
-              {timerState.subLabel}
-            </p>
-          </ProgressRing>
+            {!timerState.isPaused ? (
+              <span
+                aria-hidden="true"
+                className="fg-focus-ring-start pointer-events-none absolute inset-2 rounded-full border-2 border-accent/60"
+              />
+            ) : null}
+            <ProgressRing
+              value={timerState.ringProgress}
+              size={252}
+              stroke={9}
+              label={`${timerState.ringLabel}: ${timerState.clockDisplay}`}
+            >
+              <p className="label-xs text-muted">{timerState.ringLabel}</p>
+              <p className="mt-2 font-display text-[60px] leading-none tracking-[-0.03em] tabular-nums">
+                <AnimatedClock value={timerState.clockDisplay} />
+              </p>
+              <p className="mt-2 text-[11.5px] font-medium text-ink-soft tabular-nums">
+                {timerState.subLabel}
+              </p>
+            </ProgressRing>
+          </div>
         </div>
         )}
 
