@@ -53,6 +53,19 @@ function computeElapsedSeconds(session: ActiveSessionPayload): number {
   );
 }
 
+function buildPipSource(session: ActiveSessionPayload, isVi: boolean): FocusPipSource {
+  return {
+    title: session.taskTitle || (isVi ? "Đang tập trung" : "Focusing"),
+    isVi,
+    startedAtMs: new Date(session.startedAt).getTime(),
+    plannedSeconds: Math.max(60, session.plannedMinutes * 60),
+    status: session.status === "paused" ? "paused" : "running",
+    pausedAtMs: session.pausedAt ? new Date(session.pausedAt).getTime() : null,
+    pausedSeconds: session.pausedSeconds ?? 0,
+    openEnded: session.mode === "open_ended",
+  };
+}
+
 function formatClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
   const hrs = Math.floor(safe / 3600);
@@ -144,6 +157,17 @@ export function FloatingFocusPill() {
       document.title = prevTitle;
     };
   }, [pathname, session, elapsedSec, isVi]);
+
+  // The floating HUD reads the session timestamps on every tick and receives
+  // every state change here, so pausing or completing from any surface keeps
+  // the progress in sync instead of running its own stopwatch. This hook must
+  // stay above the early returns so the hook order never changes.
+  useEffect(() => {
+    const pip = pipRef.current;
+    if (!pip || pip.win.closed) return;
+    if (session) pip.update(buildPipSource(session, isVi));
+    else pip.close();
+  });
 
   if (pathname === "/focus") return null;
 
@@ -271,35 +295,10 @@ export function FloatingFocusPill() {
     }
   }
 
-  function buildPipSource(): FocusPipSource | null {
-    if (!session) return null;
-    return {
-      title: session.taskTitle || (isVi ? "Đang tập trung" : "Focusing"),
-      isVi,
-      startedAtMs: new Date(session.startedAt).getTime(),
-      plannedSeconds: Math.max(60, session.plannedMinutes * 60),
-      status: isPaused ? "paused" : "running",
-      pausedAtMs: session.pausedAt ? new Date(session.pausedAt).getTime() : null,
-      pausedSeconds: session.pausedSeconds ?? 0,
-      openEnded: isOpenEnded,
-    };
-  }
-
-  // The floating HUD reads the session timestamps on every tick and receives
-  // every state change here, so pausing or completing from any surface keeps
-  // the progress in sync instead of running its own stopwatch.
-  useEffect(() => {
-    const pip = pipRef.current;
-    if (!pip || pip.win.closed) return;
-    const source = buildPipSource();
-    if (source) pip.update(source);
-    else pip.close();
-  });
-
   async function openPictureInPicture() {
     if (!session || pipRef.current) return;
-    const source = buildPipSource();
-    if (!source || !isFocusPipSupported()) return;
+    const source = buildPipSource(session, isVi);
+    if (!isFocusPipSupported()) return;
     try {
       const controller = await openFocusPipWindow({
         source,
@@ -312,8 +311,7 @@ export function FloatingFocusPill() {
       });
       if (!controller) return;
       pipRef.current = controller;
-      const latest = buildPipSource();
-      if (latest) controller.update(latest);
+      if (session) controller.update(buildPipSource(session, isVi));
     } catch {
       // User dismissed or browser blocked PiP
     }
