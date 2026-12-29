@@ -46,6 +46,8 @@ public sealed class TrayAgentContext : ApplicationContext
     private WindowsUpdateInfo? _pendingUpdate;
     private EnforcementAction? _enforcementMode = EnforcementAction.Overlay;
     private string? _lastBlockedKey;
+    private string? _lastDiscoveredAppsFingerprint;
+    private bool _syncInFlight;
     private bool _disposed;
 
     public TrayAgentContext(
@@ -169,7 +171,9 @@ public sealed class TrayAgentContext : ApplicationContext
             if (e.Button == MouseButtons.Left) ShowDesktopWindow();
         };
 
-        _syncTimer = new System.Windows.Forms.Timer { Interval = 15_000 };
+        // Policy and remote-command changes may take up to one minute to arrive.
+        // Local foreground enforcement still runs on its separate 600 ms timer.
+        _syncTimer = new System.Windows.Forms.Timer { Interval = 60_000 };
         _syncTimer.Tick += async (_, _) => await SyncPolicyAsync();
 
         _enforceTimer = new System.Windows.Forms.Timer { Interval = 600 };
@@ -231,12 +235,13 @@ public sealed class TrayAgentContext : ApplicationContext
     private async Task SyncPolicyAsync()
     {
         var creds = _credentials;
-        if (creds is null)
+        if (creds is null || _syncInFlight)
         {
-            UpdateMenuLabels();
+            if (creds is null) UpdateMenuLabels();
             return;
         }
 
+        _syncInFlight = true;
         try
         {
             var policy = await _syncClient.PullPolicyAsync(
@@ -274,13 +279,15 @@ public sealed class TrayAgentContext : ApplicationContext
                     g.Key))
                 .Take(40)
                 .ToList();
-            if (apps.Count > 0)
+            var appsFingerprint = string.Join("\n", apps.Select(app => $"{app.Identifier}\0{app.DisplayName}"));
+            if (apps.Count > 0 && !string.Equals(appsFingerprint, _lastDiscoveredAppsFingerprint, StringComparison.Ordinal))
             {
                 await _syncClient.PushDiscoveredAppsAsync(
                     creds.ApiBaseUrl,
                     creds.AccessToken,
                     creds.DeviceId,
                     apps);
+                _lastDiscoveredAppsFingerprint = appsFingerprint;
             }
 
             // Poll & execute remote AI device commands queued from Web or Android
@@ -316,6 +323,10 @@ public sealed class TrayAgentContext : ApplicationContext
                 ["error"] = ex.Message,
                 ["queuedEvents"] = _usageQueue.Count,
             });
+        }
+        finally
+        {
+            _syncInFlight = false;
         }
 
         UpdateMenuLabels();
