@@ -32,7 +32,7 @@ test("victory jar: a completed plan task becomes a jar note that can be drawn", 
   try {
     await db.exec(await readFile(BOOTSTRAP_SQL, "utf8"));
     const applied = await applyLocalMigrations(db, MIGRATIONS_DIR);
-    assert.equal(applied.applied.length, 55);
+    assert.equal(applied.applied.length, 56);
 
     await db.query(
       `insert into auth.users (id, email, raw_user_meta_data)
