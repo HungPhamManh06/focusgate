@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/newsreader";
+import "@fontsource/instrument-serif/latin-400.css";
 import { FrostgateBackdrop } from "@/components/shell/frostgate-backdrop";
 import { MatchaVideoBackdrop } from "@/components/shell/matcha-video-backdrop";
 import { MossTerrariumBackdrop } from "@/components/shell/moss-terrarium-backdrop";
@@ -37,10 +38,6 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&display=swap"
-        />
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
       </head>
       <body>

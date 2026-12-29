@@ -26,7 +26,7 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type RobotMood } from "@/components/ui/ai-robot-avatar";
 import {
   buyOrToggleDecor,
@@ -117,6 +117,8 @@ export function GateBuddySanctuaryRoom({
   const [openingCrate, setOpeningCrate] = useState<UnopenedLootCrate | null>(null);
   const [pettedMood, setPettedMood] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [roomVisible, setRoomVisible] = useState(false);
+  const roomStageRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setState(loadGameLoopState(todayIso));
@@ -139,6 +141,28 @@ export function GateBuddySanctuaryRoom({
       document.removeEventListener("visibilitychange", onFocusSync);
     };
   }, [todayIso]);
+
+  // The 3D diorama pulls in three.js (~600 KB). Load it only when the room is
+  // close to the viewport so the first dashboard paint stays light.
+  useEffect(() => {
+    const node = roomStageRef.current;
+    if (!mounted || !node || roomVisible) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setRoomVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setRoomVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "400px 0px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [mounted, roomVisible]);
 
   if (!mounted) return null;
 
@@ -286,18 +310,24 @@ export function GateBuddySanctuaryRoom({
         <MotivationNudgeCard isVi={isVi} />
 
         {/* True 3D Isometric Chill Corner Room Canvas */}
-        <div className="relative">
-          <GateBuddyRoomDiorama
-            activeDecorIds={state.activeDecorIds}
-            activeRelicIds={state.activeRelicIds}
-            roomTheme={state.activeRoomTheme}
-            hasDroneAlly={state.unlockedSkills.includes("drone_ally")}
-            isAwakened={completedToday > 0 || state.comboCount > 0}
-            buddyMood={buddyMood}
-            buddyStageLevel={stage.level}
-            isVi={isVi}
-            onBuddyInteract={handleBuddyTap}
-          />
+        <div ref={roomStageRef} className="relative">
+          {roomVisible ? (
+            <GateBuddyRoomDiorama
+              activeDecorIds={state.activeDecorIds}
+              activeRelicIds={state.activeRelicIds}
+              roomTheme={state.activeRoomTheme}
+              hasDroneAlly={state.unlockedSkills.includes("drone_ally")}
+              isAwakened={completedToday > 0 || state.comboCount > 0}
+              buddyMood={buddyMood}
+              buddyStageLevel={stage.level}
+              isVi={isVi}
+              onBuddyInteract={handleBuddyTap}
+            />
+          ) : (
+          <div className="flex h-[400px] w-full items-center justify-center rounded-2xl border border-white/10 bg-[#06091b] text-xs text-white/60 sm:h-[460px] lg:h-[500px]">
+            {isVi ? "Đang chuẩn bị không gian 3D Chill Corner..." : "Preparing the 3D Chill Corner..."}
+          </div>
+        )}
 
           {/* Compact RPG Tab Strip & Evolution Progress */}
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-line/70 bg-surface-2/55 px-3 py-2 text-[11.5px]">
