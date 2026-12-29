@@ -72,6 +72,12 @@ import type { SoundPreset } from "@/lib/domain/soundscapes";
 import { ProgressRing } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import {
+  isFocusPipSupported,
+  openFocusPipWindow,
+  type FocusPipController,
+  type FocusPipSource,
+} from "@/lib/client/focus-pip-window";
 
 /**
  * What LIFE RANK will pay for a verified session, using the same rule as the
@@ -154,13 +160,7 @@ export function FocusTimer({
   const [clockStyle, setClockStyle] = useState<"dial" | "flip" | "minimal">("dial");
   const [pipSupported, setPipSupported] = useState(false);
   const [pipActive, setPipActive] = useState(false);
-  const pipDomRef = useRef<{
-    win: Window;
-    clockEl: HTMLDivElement;
-    subEl: HTMLDivElement;
-    barEl: HTMLDivElement;
-    pauseBtn: HTMLButtonElement;
-  } | null>(null);
+  const pipDomRef = useRef<FocusPipController | null>(null);
 
   useEffect(() => {
     setPipSupported(
@@ -169,7 +169,8 @@ export function FocusTimer({
     );
     return () => {
       try {
-        pipDomRef.current?.win.close();
+        pipDomRef.current?.close();
+        pipDomRef.current = null;
       } catch {
         // ignore
       }
@@ -400,7 +401,8 @@ export function FocusTimer({
           if (tone === "success") {
             broadcastFocusGateSync();
             try {
-              pipDomRef.current?.win.close();
+              pipDomRef.current?.close();
+              pipDomRef.current = null;
             } catch {
               // ignore
             }
@@ -557,124 +559,58 @@ export function FocusTimer({
     endSession();
   };
 
+  function buildPipSource(): FocusPipSource {
+    return {
+      title: session.taskTitle || (isVi ? "Tập trung tự do" : "Free focus"),
+      isVi,
+      startedAtMs: new Date(session.startedAt).getTime(),
+      plannedSeconds: Math.max(60, session.plannedMinutes * 60),
+      status: optimisticSession.status === "paused" ? "paused" : "running",
+      pausedAtMs: optimisticSession.pausedAt ? new Date(optimisticSession.pausedAt).getTime() : null,
+      pausedSeconds: optimisticSession.pausedSeconds ?? 0,
+      openEnded: session.mode === "open_ended",
+    };
+  }
+
   async function toggleFloatingPip() {
     if (pipDomRef.current && !pipDomRef.current.win.closed) {
-      pipDomRef.current.win.close();
+      pipDomRef.current.close();
       pipDomRef.current = null;
       setPipActive(false);
       return;
     }
-    const pipApi = (
-      window as Window & {
-        documentPictureInPicture?: {
-          requestWindow: (opts: { width: number; height: number }) => Promise<Window>;
-        };
-      }
-    ).documentPictureInPicture;
-    if (!pipApi) return;
+    if (!isFocusPipSupported()) return;
     try {
-      const pipWin = await pipApi.requestWindow({ width: 316, height: 162 });
-      const doc = pipWin.document;
-      const accentHex =
-        getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#86efac";
-      doc.body.style.margin = "0";
-      doc.body.style.background = "#101214";
-      doc.body.style.color = "#f5f5f4";
-      doc.body.style.fontFamily = "system-ui, -apple-system, sans-serif";
-      doc.body.style.display = "flex";
-      doc.body.style.flexDirection = "column";
-      doc.body.style.justifyContent = "space-between";
-      doc.body.style.padding = "12px 14px";
-      doc.body.style.boxSizing = "border-box";
-      doc.body.style.height = "100vh";
-      doc.body.style.userSelect = "none";
-
-      const titleEl = doc.createElement("div");
-      titleEl.textContent = session.taskTitle || (isVi ? "Tập trung tự do" : "Free focus");
-      titleEl.style.cssText =
-        "font-size:12px;font-weight:600;opacity:0.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;";
-
-      const clockRow = doc.createElement("div");
-      clockRow.style.cssText = "display:flex;align-items:baseline;justify-content:space-between;gap:8px;";
-
-      const clockEl = doc.createElement("div");
-      clockEl.textContent = timerState.clockDisplay;
-      clockEl.style.cssText =
-        "font-size:38px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;";
-
-      const subEl = doc.createElement("div");
-      subEl.textContent = `${Math.round(timerState.ringProgress)}%`;
-      subEl.style.cssText =
-        "font-size:11.5px;font-weight:600;opacity:0.65;font-variant-numeric:tabular-nums;";
-
-      clockRow.appendChild(clockEl);
-      clockRow.appendChild(subEl);
-
-      const trackEl = doc.createElement("div");
-      trackEl.style.cssText =
-        "height:4px;border-radius:999px;background:rgba(255,255,255,0.12);overflow:hidden;";
-      const barEl = doc.createElement("div");
-      barEl.style.cssText = `height:100%;background:${accentHex};width:${Math.min(100, Math.round(timerState.ringProgress))}%;transition:width 0.4s ease;`;
-      trackEl.appendChild(barEl);
-
-      const controlsEl = doc.createElement("div");
-      controlsEl.style.cssText = "display:flex;gap:8px;margin-top:6px;";
-
-      const pauseBtn = doc.createElement("button");
-      pauseBtn.type = "button";
-      pauseBtn.textContent = timerState.isPaused
-        ? isVi
-          ? "Tiếp tục"
-          : "Resume"
-        : isVi
-          ? "Tạm dừng"
-          : "Pause";
-      pauseBtn.style.cssText =
-        "flex:1;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(255,255,255,0.08);color:#fff;padding:5px 10px;font-size:11.5px;font-weight:600;cursor:pointer;";
-      pauseBtn.onclick = () => togglePauseResumeRef.current();
-
-      const doneBtn = doc.createElement("button");
-      doneBtn.type = "button";
-      doneBtn.textContent = isVi ? "Kết thúc" : "Finish";
-      doneBtn.style.cssText = `flex:1;border-radius:999px;border:none;background:${accentHex};color:#08120c;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;`;
-      doneBtn.onclick = () => {
-        window.focus();
-        endSessionRef.current();
-      };
-
-      controlsEl.appendChild(pauseBtn);
-      controlsEl.appendChild(doneBtn);
-
-      doc.body.appendChild(titleEl);
-      doc.body.appendChild(clockRow);
-      doc.body.appendChild(trackEl);
-      doc.body.appendChild(controlsEl);
-
-      pipDomRef.current = { win: pipWin, clockEl, subEl, barEl, pauseBtn };
-      setPipActive(true);
-      pipWin.addEventListener("pagehide", () => {
-        pipDomRef.current = null;
-        setPipActive(false);
+      const controller = await openFocusPipWindow({
+        source: buildPipSource(),
+        finishLabel: isVi ? "Kết thúc" : "Finish",
+        onTogglePause: () => togglePauseResumeRef.current(),
+        onFinish: () => {
+          window.focus();
+          endSessionRef.current();
+        },
+        onClosed: () => {
+          pipDomRef.current = null;
+          setPipActive(false);
+        },
       });
+      if (!controller) return;
+      pipDomRef.current = controller;
+      setPipActive(true);
+      // Re-sync once the window exists, in case the session moved while it opened.
+      controller.update(buildPipSource());
     } catch {
       // Ignored if dismissed or unsupported
     }
   }
 
+  // The floating HUD is a live view of the session: every render pushes the
+  // current pause/resume state and timestamps, so its progress never drifts.
   useEffect(() => {
-    const dom = pipDomRef.current;
-    if (!dom || dom.win.closed) return;
-    dom.clockEl.textContent = timerState.clockDisplay;
-    dom.subEl.textContent = `${Math.round(timerState.ringProgress)}%`;
-    dom.barEl.style.width = `${Math.min(100, Math.round(timerState.ringProgress))}%`;
-    dom.pauseBtn.textContent = timerState.isPaused
-      ? isVi
-        ? "Tiếp tục"
-        : "Resume"
-      : isVi
-        ? "Tạm dừng"
-        : "Pause";
-  }, [timerState.clockDisplay, timerState.ringProgress, timerState.isPaused, isVi]);
+    const pip = pipDomRef.current;
+    if (!pip || pip.win.closed) return;
+    pip.update(buildPipSource());
+  });
 
   useEffect(() => {
     if (!pipSupported) return;

@@ -13,13 +13,19 @@ import {
   Timer,
   Wind,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { DEBRIEF_STORAGE_KEY } from "@/components/domain/session-debrief-modal";
 import { broadcastFocusGateSync } from "@/components/shell/live-sync-heartbeat";
 import { useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import {
+  isFocusPipSupported,
+  openFocusPipWindow,
+  type FocusPipController,
+  type FocusPipSource,
+} from "@/lib/client/focus-pip-window";
 
 type ActiveSessionPayload = {
   id: string;
@@ -33,11 +39,6 @@ type ActiveSessionPayload = {
   remainingSeconds?: number;
 };
 
-type DocumentPiPWindow = Window & {
-  documentPictureInPicture?: {
-    requestWindow: (opts: { width: number; height: number }) => Promise<Window>;
-  };
-};
 
 function computeElapsedSeconds(session: ActiveSessionPayload): number {
   const startedMs = new Date(session.startedAt).getTime();
@@ -73,6 +74,11 @@ export function FloatingFocusPill() {
   const [pipSupported, setPipSupported] = useState(false);
   const [busyAction, setBusyAction] = useState<"pause" | "complete" | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(true);
+  const pipRef = useRef<FocusPipController | null>(null);
+  const actionsRef = useRef<{ togglePause: () => void; quickComplete: () => void }>({
+    togglePause: () => {},
+    quickComplete: () => {},
+  });
 
   useEffect(() => {
     try {
@@ -96,10 +102,11 @@ export function FloatingFocusPill() {
   }
 
   useEffect(() => {
-    setPipSupported(
-      typeof window !== "undefined" &&
-        Boolean((window as DocumentPiPWindow).documentPictureInPicture),
-    );
+    setPipSupported(isFocusPipSupported());
+    return () => {
+      pipRef.current?.close();
+      pipRef.current = null;
+    };
   }, []);
 
   const remoteSession = useFocusSessionSnapshot();
@@ -264,118 +271,55 @@ export function FloatingFocusPill() {
     }
   }
 
+  function buildPipSource(): FocusPipSource | null {
+    if (!session) return null;
+    return {
+      title: session.taskTitle || (isVi ? "Đang tập trung" : "Focusing"),
+      isVi,
+      startedAtMs: new Date(session.startedAt).getTime(),
+      plannedSeconds: Math.max(60, session.plannedMinutes * 60),
+      status: isPaused ? "paused" : "running",
+      pausedAtMs: session.pausedAt ? new Date(session.pausedAt).getTime() : null,
+      pausedSeconds: session.pausedSeconds ?? 0,
+      openEnded: isOpenEnded,
+    };
+  }
+
+  // The floating HUD reads the session timestamps on every tick and receives
+  // every state change here, so pausing or completing from any surface keeps
+  // the progress in sync instead of running its own stopwatch.
+  useEffect(() => {
+    const pip = pipRef.current;
+    if (!pip || pip.win.closed) return;
+    const source = buildPipSource();
+    if (source) pip.update(source);
+    else pip.close();
+  });
+
   async function openPictureInPicture() {
-    const pip = (window as DocumentPiPWindow).documentPictureInPicture;
-    if (!pip || !session) return;
+    if (!session || pipRef.current) return;
+    const source = buildPipSource();
+    if (!source || !isFocusPipSupported()) return;
     try {
-      const pipWin = await pip.requestWindow({ width: 310, height: 156 });
-      const doc = pipWin.document;
-      const accentHex =
-        getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#86efac";
-      doc.body.style.margin = "0";
-      doc.body.style.background = "#101214";
-      doc.body.style.color = "#f5f5f4";
-      doc.body.style.fontFamily = "system-ui, -apple-system, sans-serif";
-      doc.body.style.display = "flex";
-      doc.body.style.flexDirection = "column";
-      doc.body.style.justifyContent = "space-between";
-      doc.body.style.padding = "12px 14px";
-      doc.body.style.boxSizing = "border-box";
-      doc.body.style.height = "100vh";
-      doc.body.style.userSelect = "none";
-
-      const titleEl = doc.createElement("div");
-      titleEl.textContent = session.taskTitle || (isVi ? "Đang tập trung" : "Focusing");
-      titleEl.style.fontSize = "12px";
-      titleEl.style.fontWeight = "600";
-      titleEl.style.opacity = "0.82";
-      titleEl.style.overflow = "hidden";
-      titleEl.style.textOverflow = "ellipsis";
-      titleEl.style.whiteSpace = "nowrap";
-
-      const clockEl = doc.createElement("div");
-      clockEl.style.fontSize = "38px";
-      clockEl.style.fontWeight = "700";
-      clockEl.style.lineHeight = "1.05";
-      clockEl.style.fontVariantNumeric = "tabular-nums";
-      let localSec = elapsedSec;
-      let localPaused = isPaused;
-      const renderClock = () => {
-        const displaySec = isOpenEnded ? localSec : Math.max(0, totalSec - localSec);
-        clockEl.textContent = formatClock(displaySec);
-      };
-      renderClock();
-
-      const trackEl = doc.createElement("div");
-      trackEl.style.height = "4px";
-      trackEl.style.borderRadius = "999px";
-      trackEl.style.background = "rgba(255,255,255,0.12)";
-      trackEl.style.overflow = "hidden";
-      const barEl = doc.createElement("div");
-      barEl.style.height = "100%";
-      barEl.style.background = accentHex;
-      barEl.style.width = `${Math.min(100, Math.round((localSec / totalSec) * 100))}%`;
-      trackEl.appendChild(barEl);
-
-      const controlsEl = doc.createElement("div");
-      controlsEl.style.display = "flex";
-      controlsEl.style.gap = "8px";
-      controlsEl.style.marginTop = "6px";
-
-      const pauseBtn = doc.createElement("button");
-      pauseBtn.type = "button";
-      pauseBtn.textContent = localPaused
-        ? isVi
-          ? "Tiếp tục"
-          : "Resume"
-        : isVi
-          ? "Tạm dừng"
-          : "Pause";
-      pauseBtn.style.cssText =
-        "flex:1;border-radius:999px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#fff;padding:5px 10px;font-size:11.5px;font-weight:600;cursor:pointer;";
-      pauseBtn.onclick = () => {
-        localPaused = !localPaused;
-        pauseBtn.textContent = localPaused
-          ? isVi
-            ? "Tiếp tục"
-            : "Resume"
-          : isVi
-            ? "Tạm dừng"
-            : "Pause";
-        void togglePause();
-      };
-
-      const doneBtn = doc.createElement("button");
-      doneBtn.type = "button";
-      doneBtn.textContent = isVi ? "Xong phiên" : "Complete";
-      doneBtn.style.cssText = `flex:1;border-radius:999px;border:none;background:${accentHex};color:#08120c;padding:5px 10px;font-size:11.5px;font-weight:700;cursor:pointer;`;
-      doneBtn.onclick = () => {
-        void quickComplete();
-        pipWin.close();
-      };
-
-      controlsEl.appendChild(pauseBtn);
-      controlsEl.appendChild(doneBtn);
-
-      doc.body.appendChild(titleEl);
-      doc.body.appendChild(clockEl);
-      doc.body.appendChild(trackEl);
-      doc.body.appendChild(controlsEl);
-
-      const timer = pipWin.setInterval(() => {
-        if (!localPaused) {
-          localSec += 1;
-          renderClock();
-          if (!isOpenEnded) {
-            barEl.style.width = `${Math.min(100, Math.round((localSec / totalSec) * 100))}%`;
-          }
-        }
-      }, 1000);
-      pipWin.addEventListener("pagehide", () => pipWin.clearInterval(timer));
+      const controller = await openFocusPipWindow({
+        source,
+        finishLabel: isVi ? "Xong phiên" : "Complete",
+        onTogglePause: () => actionsRef.current.togglePause(),
+        onFinish: () => actionsRef.current.quickComplete(),
+        onClosed: () => {
+          pipRef.current = null;
+        },
+      });
+      if (!controller) return;
+      pipRef.current = controller;
+      const latest = buildPipSource();
+      if (latest) controller.update(latest);
     } catch {
       // User dismissed or browser blocked PiP
     }
   }
+
+  actionsRef.current = { togglePause, quickComplete };
 
   return (
     <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+68px)] right-3 z-40 lg:bottom-5 lg:right-5">
