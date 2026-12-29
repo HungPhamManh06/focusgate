@@ -6,6 +6,7 @@
  * The HUD never keeps its own stopwatch. Every frame it recomputes the clock
  * and the progress from the session timestamps, so pausing, resuming, closing
  * and reopening the window always lands on the real progress of the session.
+ * The clock counts UP the time already focused, not the time left.
  */
 
 export type FocusPipSource = {
@@ -29,7 +30,7 @@ type DocumentPiP = {
   requestWindow: (opts: { width: number; height: number }) => Promise<Window>;
 };
 
-const RING_RADIUS = 26;
+const RING_RADIUS = 29;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 const PAUSED_COLOR = "#fbbf24";
 
@@ -38,7 +39,7 @@ const ICONS = {
     '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.4"/><rect x="14" y="5" width="4" height="14" rx="1.4"/></svg>',
   play: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 5.4v13.2a1 1 0 0 0 1.52.85l10.8-6.6a1 1 0 0 0 0-1.7L9.52 4.55A1 1 0 0 0 8 5.4Z"/></svg>',
   check:
-    '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.6l4.6 4.6L19 7.4"/></svg>',
+    '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.6l4.6 4.6L19 7.4"/></svg>',
 } as const;
 
 export function isFocusPipSupported(): boolean {
@@ -69,23 +70,12 @@ function computeView(source: FocusPipSource, nowMs: number) {
     Math.floor((refMs - startedAt) / 1000) - Math.max(0, Math.round(source.pausedSeconds)),
   );
   const planned = Math.max(1, source.plannedSeconds);
-  const remaining = Math.max(0, planned - elapsed);
 
-  const progress = source.openEnded
-    ? (elapsed % 3600) / 3600
-    : Math.min(1, elapsed / planned);
+  // Open focus has no target, so there is no percent to show.
+  // The ring stays full and the center shows the focused minutes instead.
+  const progress = source.openEnded ? 1 : Math.min(1, elapsed / planned);
 
-  let subLabel: string;
-  if (paused) {
-    subLabel = source.isVi ? "Đã tạm dừng" : "Paused";
-  } else if (source.openEnded) {
-    subLabel = source.isVi ? "Đang tập trung tự do" : "Open focus";
-  } else if (remaining > 0) {
-    const mins = Math.max(1, Math.ceil(remaining / 60));
-    subLabel = source.isVi ? `còn ${mins} phút` : `${mins} min left`;
-  } else {
-    subLabel = source.isVi ? "Đã đủ mục tiêu" : "Target reached";
-  }
+  const openMinutes = Math.floor(elapsed / 60);
 
   const statusLabel = paused
     ? source.isVi
@@ -99,16 +89,13 @@ function computeView(source: FocusPipSource, nowMs: number) {
         ? "Đang tập trung"
         : "Focusing";
 
-  const percentLabel = source.openEnded
-    ? `${Math.max(0, Math.floor(elapsed / 60))}p`
-    : `${Math.round(progress * 100)}%`;
-
   return {
     paused,
-    clock: source.openEnded ? formatClock(elapsed) : formatClock(remaining),
+    openEnded: Boolean(source.openEnded),
+    clock: formatClock(elapsed),
     progress,
-    percentLabel,
-    subLabel,
+    centerValue: source.openEnded ? String(openMinutes) : `${Math.round(progress * 100)}%`,
+    centerUnit: source.openEnded ? (source.isVi ? "phút" : "min") : "",
     statusLabel,
   };
 }
@@ -124,18 +111,29 @@ body {
   color: #f2f7f4;
   background:
     radial-gradient(120% 95% at 0% 0%, color-mix(in srgb, var(--fg-accent) 22%, transparent), transparent 58%),
-    radial-gradient(110% 110% at 100% 100%, color-mix(in srgb, var(--fg-accent) 12%, transparent), transparent 60%),
+    radial-gradient(110% 110% at 100% 100%, color-mix(in srgb, var(--fg-accent) 13%, transparent), transparent 60%),
     linear-gradient(165deg, #101613 0%, #090c0b 100%);
 }
 .fg-root {
+  position: relative;
+  isolation: isolate;
   height: 100vh;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 8px;
-  padding: 13px 15px 14px;
+  gap: 10px;
+  padding: 14px 16px 15px;
 }
-.fg-head { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.fg-root::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--fg-accent) 45%, transparent), transparent);
+  opacity: 0.65;
+  pointer-events: none;
+}
+.fg-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .fg-dot-wrap { position: relative; display: inline-flex; width: 8px; height: 8px; flex: none; }
 .fg-dot {
   position: relative;
@@ -160,77 +158,97 @@ body {
 .fg-chip {
   flex: none;
   font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
-  padding: 3px 8px; border-radius: 999px;
+  padding: 3px 9px; border-radius: 999px;
   color: var(--fg-accent);
-  background: color-mix(in srgb, var(--fg-accent) 16%, transparent);
-  border: 1px solid color-mix(in srgb, var(--fg-accent) 32%, transparent);
+  background: color-mix(in srgb, var(--fg-accent) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--fg-accent) 30%, transparent);
 }
 .fg-root[data-paused="true"] .fg-chip {
   color: ${PAUSED_COLOR};
   background: rgba(251, 191, 36, 0.14);
   border-color: rgba(251, 191, 36, 0.32);
 }
-.fg-main { display: flex; align-items: center; gap: 13px; min-width: 0; }
-.fg-ring { position: relative; width: 62px; height: 62px; flex: none; }
-.fg-ring svg { width: 62px; height: 62px; display: block; transform: rotate(-90deg); }
-.fg-ring-track { stroke: rgba(255, 255, 255, 0.1); }
-.fg-ring-fill { transition: stroke-dashoffset 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+.fg-main { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 2px 1px; }
+.fg-ring { position: relative; width: 70px; height: 70px; flex: none; }
+.fg-ring svg { width: 70px; height: 70px; display: block; overflow: visible; transform: rotate(-90deg); }
+.fg-ring-glow { filter: drop-shadow(0 0 6px color-mix(in srgb, var(--fg-accent) 55%, transparent)); }
+.fg-root[data-paused="true"] .fg-ring-glow { filter: none; }
+.fg-ring-track { stroke: rgba(255, 255, 255, 0.09); }
+.fg-ring-fill { transition: stroke-dashoffset 0.5s cubic-bezier(0.16, 1, 0.3, 1), stroke 0.2s ease; }
 .fg-pct {
   position: absolute; inset: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums;
-  color: #ffffff;
-}
-.fg-time { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
-.fg-clock {
-  font-size: 37px; font-weight: 700; line-height: 1.04;
-  letter-spacing: -0.01em;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 800; letter-spacing: -0.01em; line-height: 1;
   font-variant-numeric: tabular-nums;
   color: #ffffff;
-  text-shadow: 0 0 18px color-mix(in srgb, var(--fg-accent) 35%, transparent);
 }
-.fg-sub {
-  font-size: 11.5px; font-weight: 500;
-  color: rgba(233, 241, 237, 0.72);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+.fg-pct-unit {
+  margin-top: 2px;
+  font-size: 8px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: rgba(233, 241, 237, 0.62);
+}
+.fg-pct-unit:empty { display: none; }
+.fg-root[data-open="true"] .fg-pct-value { font-size: 21px; }
+.fg-root[data-open="true"] .fg-ring-glow { animation: fg-breathe 3.4s ease-in-out infinite; }
+@keyframes fg-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.72; } }
+.fg-time { min-width: 0; flex: 1; }
+.fg-clock {
+  font-size: 46px; font-weight: 800; line-height: 1;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+  text-shadow: 0 0 22px color-mix(in srgb, var(--fg-accent) 32%, transparent);
+}
+.fg-root[data-paused="true"] .fg-clock {
+  color: #fde9b4;
+  text-shadow: 0 0 18px rgba(251, 191, 36, 0.22);
 }
 .fg-track {
-  height: 5px; border-radius: 999px; overflow: hidden;
-  background: rgba(255, 255, 255, 0.1);
+  position: relative;
+  height: 6px; border-radius: 999px; overflow: hidden;
+  background: rgba(255, 255, 255, 0.09);
+}
+.fg-track::after {
+  content: "";
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14), transparent 60%);
+  pointer-events: none;
 }
 .fg-bar {
   height: 100%; width: 0%; border-radius: 999px;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--fg-accent) 65%, #ffffff 0%), var(--fg-accent));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--fg-accent) 55%, transparent);
-  transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--fg-accent) 55%, #ffffff 0%), var(--fg-accent));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--fg-accent) 70%, transparent);
+  transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease;
 }
 .fg-root[data-paused="true"] .fg-bar { background: ${PAUSED_COLOR}; box-shadow: none; }
-.fg-actions { display: flex; gap: 8px; }
+.fg-actions { display: flex; gap: 9px; }
 .fg-btn {
   flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 34px; border-radius: 999px;
+  height: 36px; border-radius: 999px;
   font-size: 12.5px; font-weight: 700; letter-spacing: 0.01em;
   cursor: pointer;
-  transition: transform 0.14s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: transform 0.14s ease, background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
 }
 .fg-btn:active { transform: scale(0.97); }
 .fg-btn:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 .fg-btn-pause {
   color: #f2f7f4;
-  background: rgba(255, 255, 255, 0.09);
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(8px);
 }
-.fg-btn-pause:hover { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.3); }
+.fg-btn-pause:hover { background: rgba(255, 255, 255, 0.15); border-color: rgba(255, 255, 255, 0.28); }
 .fg-btn-finish {
-  color: #08120c;
+  color: #07120b;
   border: none;
-  background: linear-gradient(135deg, color-mix(in srgb, var(--fg-accent) 82%, #ffffff), var(--fg-accent));
-  box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--fg-accent) 75%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--fg-accent) 78%, #ffffff), var(--fg-accent) 70%);
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--fg-accent) 80%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 .fg-btn-finish:hover { filter: brightness(1.06); }
 @media (prefers-reduced-motion: reduce) {
   .fg-dot-ping { animation: none; opacity: 0; }
-  .fg-ring-fill, .fg-bar, .fg-btn { transition: none; }
+  .fg-root[data-open="true"] .fg-ring-glow { animation: none; }
+  .fg-ring-fill, .fg-ring-glow, .fg-bar, .fg-btn { transition: none; }
 }
 `;
 
@@ -244,7 +262,7 @@ export async function openFocusPipWindow(options: {
   const pip = (window as Window & { documentPictureInPicture?: DocumentPiP }).documentPictureInPicture;
   if (!pip) return null;
 
-  const win = await pip.requestWindow({ width: 348, height: 196 });
+  const win = await pip.requestWindow({ width: 348, height: 184 });
   const doc = win.document;
   const rootStyle = getComputedStyle(document.documentElement);
   const accent = rootStyle.getPropertyValue("--accent").trim() || "#86efac";
@@ -260,7 +278,7 @@ export async function openFocusPipWindow(options: {
   doc.body.style.margin = "0";
 
   doc.body.innerHTML = `
-    <div class="fg-root" data-paused="false">
+    <div class="fg-root" data-paused="false" data-open="false">
       <div class="fg-head">
         <span class="fg-dot-wrap"><span class="fg-dot-ping"></span><span class="fg-dot"></span></span>
         <span class="fg-title"></span>
@@ -268,16 +286,23 @@ export async function openFocusPipWindow(options: {
       </div>
       <div class="fg-main">
         <div class="fg-ring">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <circle class="fg-ring-track" cx="32" cy="32" r="${RING_RADIUS}" fill="none" stroke-width="5.5"/>
-            <circle class="fg-ring-fill" cx="32" cy="32" r="${RING_RADIUS}" fill="none" stroke-width="5.5"
-              stroke-linecap="round" stroke="${accent}" stroke-dasharray="${RING_CIRCUMFERENCE}" stroke-dashoffset="${RING_CIRCUMFERENCE}"/>
+          <svg viewBox="0 0 72 72" aria-hidden="true">
+            <defs>
+              <linearGradient id="fg-ring-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95"/>
+                <stop offset="45%" style="stop-color: {{ACCENT}}"/>
+                <stop offset="100%" style="stop-color: {{ACCENT}}"/>
+              </linearGradient>
+            </defs>
+            <circle class="fg-ring-track" cx="36" cy="36" r="${RING_RADIUS}" fill="none" stroke-width="6"/>
+            <circle class="fg-ring-glow" cx="36" cy="36" r="${RING_RADIUS}" fill="none" stroke-width="6"
+              stroke-linecap="round" stroke="url(#fg-ring-grad)"
+              stroke-dasharray="${RING_CIRCUMFERENCE}" stroke-dashoffset="${RING_CIRCUMFERENCE}"/>
           </svg>
-          <span class="fg-pct"></span>
+          <span class="fg-pct"><span class="fg-pct-value"></span><span class="fg-pct-unit"></span></span>
         </div>
         <div class="fg-time">
           <div class="fg-clock" aria-live="off"></div>
-          <div class="fg-sub"></div>
         </div>
       </div>
       <div class="fg-track"><div class="fg-bar"></div></div>
@@ -286,16 +311,16 @@ export async function openFocusPipWindow(options: {
         <button type="button" class="fg-btn fg-btn-finish"></button>
       </div>
     </div>
-  `;
+  `.replace(/\{\{ACCENT\}\}/g, accent);
 
   const root = doc.querySelector<HTMLElement>(".fg-root")!;
   const titleEl = doc.querySelector<HTMLElement>(".fg-title")!;
   const chipEl = doc.querySelector<HTMLElement>(".fg-chip")!;
-  const pctEl = doc.querySelector<HTMLElement>(".fg-pct")!;
+  const pctValueEl = doc.querySelector<HTMLElement>(".fg-pct-value")!;
+  const pctUnitEl = doc.querySelector<HTMLElement>(".fg-pct-unit")!;
   const clockEl = doc.querySelector<HTMLElement>(".fg-clock")!;
-  const subEl = doc.querySelector<HTMLElement>(".fg-sub")!;
   const barEl = doc.querySelector<HTMLElement>(".fg-bar")!;
-  const ringEl = doc.querySelector<SVGCircleElement>(".fg-ring-fill")!;
+  const ringEl = doc.querySelector<SVGCircleElement>(".fg-ring-glow")!;
   const pauseBtn = doc.querySelector<HTMLButtonElement>(".fg-btn-pause")!;
   const finishBtn = doc.querySelector<HTMLButtonElement>(".fg-btn-finish")!;
 
@@ -306,31 +331,37 @@ export async function openFocusPipWindow(options: {
   let source = options.source;
   let closed = false;
   let timer: number | undefined;
+  let lastPauseKey = "";
 
   const render = () => {
     if (closed || win.closed) return;
     const view = computeView(source, Date.now());
     root.dataset.paused = view.paused ? "true" : "false";
+    root.dataset.open = view.openEnded ? "true" : "false";
     titleEl.textContent = source.title;
     titleEl.title = source.title;
     chipEl.textContent = view.statusLabel;
     clockEl.textContent = view.clock;
-    subEl.textContent = view.subLabel;
-    pctEl.textContent = view.percentLabel;
-    const color = view.paused ? PAUSED_COLOR : accent;
-    ringEl.setAttribute("stroke", color);
+    pctValueEl.textContent = view.centerValue;
+    pctUnitEl.textContent = view.centerUnit;
+    ringEl.setAttribute("stroke", view.paused ? PAUSED_COLOR : "url(#fg-ring-grad)");
     ringEl.setAttribute("stroke-dashoffset", String(RING_CIRCUMFERENCE * (1 - view.progress)));
     barEl.style.width = `${Math.min(100, Math.max(0, view.progress * 100))}%`;
-    const pauseLabel = view.paused
-      ? source.isVi
-        ? "Tiếp tục"
-        : "Resume"
-      : source.isVi
-        ? "Tạm dừng"
-        : "Pause";
-    pauseBtn.innerHTML = `${view.paused ? ICONS.play : ICONS.pause}<span></span>`;
-    pauseBtn.querySelector("span")!.textContent = pauseLabel;
-    pauseBtn.setAttribute("aria-label", pauseLabel);
+
+    const pauseKey = `${view.paused ? "p" : "r"}:${source.isVi ? "vi" : "en"}`;
+    if (pauseKey !== lastPauseKey) {
+      lastPauseKey = pauseKey;
+      const pauseLabel = view.paused
+        ? source.isVi
+          ? "Tiếp tục"
+          : "Resume"
+        : source.isVi
+          ? "Tạm dừng"
+          : "Pause";
+      pauseBtn.innerHTML = `${view.paused ? ICONS.play : ICONS.pause}<span></span>`;
+      pauseBtn.querySelector("span")!.textContent = pauseLabel;
+      pauseBtn.setAttribute("aria-label", pauseLabel);
+    }
   };
 
   pauseBtn.addEventListener("click", () => options.onTogglePause());
