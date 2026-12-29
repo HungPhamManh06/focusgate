@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import type {
   RankAchievementOverview,
   RankClientAchievementActivity,
@@ -99,7 +100,7 @@ export async function equipRankUnlock(
  * cheap: it does not run the achievement evaluator, so rendering the sidebar
  * never writes anything.
  */
-export async function getRankEquippedIdentity(request?: Request): Promise<RankEquippedIdentity> {
+async function getRankEquippedIdentityImpl(request?: Request): Promise<RankEquippedIdentity> {
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     // One round trip: `rpc_get_rank_equipped_identity()` (migration 0028) does
@@ -146,3 +147,6 @@ export async function getRankRecentAchievements(
 
   return withUser((db) => loadRankRecentAchievementsLocal(db, bounded));
 }
+
+/** Memoized per request: the shell reads the equipped title/badge once. */
+export const getRankEquippedIdentity = cache(getRankEquippedIdentityImpl);

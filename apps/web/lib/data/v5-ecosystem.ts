@@ -103,67 +103,58 @@ export async function joinFocusQuest(
   });
 }
 
-export async function updateV5Settings(input: {
+interface V5SettingsInput {
   calendarIcsUrl?: string | null;
   calendarAutoLock?: boolean;
   telegramChatId?: string | null;
   discordWebhookUrl?: string | null;
   gateTheme?: GateThemeId;
   onboardingCompleted?: boolean;
-}): Promise<void> {
+}
+
+function v5SettingsRpcArgs(input: V5SettingsInput) {
+  return {
+    p_calendar_ics_url: input.calendarIcsUrl ?? null,
+    p_clear_calendar_ics_url: input.calendarIcsUrl === "",
+    p_calendar_auto_lock: input.calendarAutoLock ?? null,
+    p_telegram_chat_id: input.telegramChatId ?? null,
+    p_discord_webhook_url: input.discordWebhookUrl ?? null,
+    p_clear_discord_webhook: input.discordWebhookUrl === "",
+    p_gate_theme: input.gateTheme ?? null,
+    p_onboarding_completed: input.onboardingCompleted ?? null,
+  };
+}
+
+export async function updateV5Settings(input: V5SettingsInput): Promise<void> {
   const ctx = await getSupabaseContext();
   if (ctx) {
-    const { error } = await ctx.supabase.rpc("rpc_update_v5_settings", {
-      p_calendar_ics_url: input.calendarIcsUrl ?? null,
-      p_clear_calendar_ics_url: input.calendarIcsUrl === "",
-      p_calendar_auto_lock: input.calendarAutoLock ?? null,
-      p_telegram_chat_id: input.telegramChatId ?? null,
-      p_discord_webhook_url: input.discordWebhookUrl ?? null,
-      p_clear_discord_webhook: input.discordWebhookUrl === "",
-      p_gate_theme: input.gateTheme ?? null,
-      p_onboarding_completed: input.onboardingCompleted ?? null,
-    });
+    const { error } = await ctx.supabase.rpc(
+      "rpc_update_v5_settings",
+      v5SettingsRpcArgs(input),
+    );
     if (error) throw new Error(error.message);
     return;
   }
 
+  // user_settings writes are revoked for authenticated; use the same
+  // SECURITY DEFINER RPC as the hosted path.
+  const args = v5SettingsRpcArgs(input);
   await withUser(async (db) => {
     await db.query(
-      `insert into public.user_settings (user_id) values ($1) on conflict (user_id) do nothing`,
-      [LOCAL_USER_ID],
-    );
-    const sets: string[] = [];
-    const vals: unknown[] = [];
-    let i = 1;
-    if (input.calendarIcsUrl !== undefined) {
-      sets.push(`calendar_ics_url = $${i++}`);
-      vals.push(input.calendarIcsUrl?.trim() || null);
-    }
-    if (input.calendarAutoLock !== undefined) {
-      sets.push(`calendar_auto_lock = $${i++}`);
-      vals.push(input.calendarAutoLock);
-    }
-    if (input.telegramChatId !== undefined) {
-      sets.push(`telegram_chat_id = $${i++}`);
-      vals.push(input.telegramChatId?.trim() || null);
-    }
-    if (input.discordWebhookUrl !== undefined) {
-      sets.push(`discord_webhook_url = $${i++}`);
-      vals.push(input.discordWebhookUrl?.trim() || null);
-    }
-    if (input.gateTheme !== undefined) {
-      sets.push(`gate_theme = $${i++}`);
-      vals.push(input.gateTheme);
-    }
-    if (input.onboardingCompleted !== undefined) {
-      sets.push(`onboarding_completed = $${i++}`);
-      vals.push(input.onboardingCompleted);
-    }
-    if (sets.length === 0) return;
-    vals.push(LOCAL_USER_ID);
-    await db.query(
-      `update public.user_settings set ${sets.join(", ")}, updated_at = now() where user_id = $${i}`,
-      vals,
+      `select public.rpc_update_v5_settings(
+         $1::text, $2::boolean, $3::boolean, $4::text,
+         $5::text, $6::boolean, $7::text, $8::boolean
+       )`,
+      [
+        args.p_calendar_ics_url,
+        args.p_clear_calendar_ics_url,
+        args.p_calendar_auto_lock,
+        args.p_telegram_chat_id,
+        args.p_discord_webhook_url,
+        args.p_clear_discord_webhook,
+        args.p_gate_theme,
+        args.p_onboarding_completed,
+      ],
     );
   });
 }

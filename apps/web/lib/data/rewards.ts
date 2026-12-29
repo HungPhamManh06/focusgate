@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { LOCAL_USER_ID, withUser } from "@/lib/db";
 import {
   assertSupabaseOk,
@@ -57,7 +58,7 @@ export interface ConsumeResult {
   idempotent: boolean;
 }
 
-export async function getWalletSummary(): Promise<number> {
+async function getWalletSummaryImpl(): Promise<number> {
   const ctx = await getSupabaseContext();
   if (ctx) {
     const rows = unwrapSupabase(
@@ -549,3 +550,6 @@ export async function getWalletSnapshot(
   if (coin) snapshot.coinBalance = coin.balance;
   return snapshot;
 }
+
+/** Memoized per request: the sidebar wallet badge and the page share one read. */
+export const getWalletSummary = cache(getWalletSummaryImpl);

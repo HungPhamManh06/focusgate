@@ -7,6 +7,13 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@electric-sql/pglite"],
   transpilePackages: ["@focusgate/shared-contracts"],
   poweredByHeader: false,
+  experimental: {
+    // Keep visited pages in the client router cache for a short while, so
+    // moving back and forth between sidebar sections does not re-run the whole
+    // server render every time. Server actions still call revalidatePath, which
+    // drops the affected entries immediately.
+    staleTimes: { dynamic: 30 },
+  },
   // Keep local previews clean; this only hides the dev-only overlay.
   devIndicators: false,
   // Prevent Next.js output file tracing from bundling local DB files or

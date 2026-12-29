@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { LOCAL_USER_EMAIL, LOCAL_USER_ID, withUser } from "@/lib/db";
 import {
   buildNativeSettingsResponse,
@@ -106,7 +107,7 @@ function mapSettingsRow(row: Record<string, unknown> | null | undefined): V2Sett
   };
 }
 
-export async function getV2Settings(request?: Request): Promise<V2Settings> {
+async function getV2SettingsImpl(request?: Request): Promise<V2Settings> {
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     try {
@@ -587,3 +588,9 @@ export async function listDiscoveredApps(request?: Request): Promise<DiscoveredA
     }));
   });
 }
+
+/**
+ * Memoized per request: the app shell and the page both read these settings,
+ * so one navigation costs one settings read instead of two.
+ */
+export const getV2Settings = cache(getV2SettingsImpl);

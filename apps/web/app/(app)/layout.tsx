@@ -6,7 +6,7 @@ import { getRankEquippedIdentity } from "@/lib/data/rank-achievements";
 import { getWalletSummary } from "@/lib/data/rewards";
 import { getV2Settings } from "@/lib/data/v2-settings";
 import { getWorkspace } from "@/lib/data/workspace";
-import { getAuthenticatedUser } from "@/lib/supabase/server";
+import { getSupabaseContext } from "@/lib/supabase/data-client";
 import { Logo } from "@/components/ui/logo";
 import { ToastProvider } from "@/components/ui/toast";
 import { LanguageProvider } from "@/components/i18n/language-provider";
@@ -43,7 +43,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     getWalletSummary()
       .then((minutes) => ({ minutes, error: false }))
       .catch(() => ({ minutes: null, error: true })),
-    getAuthenticatedUser().catch(() => null),
+    // One auth round trip per navigation: the cached Supabase context already
+    // resolved the user, so do not call auth.getUser() a second time here.
+    getSupabaseContext()
+      .then((ctx) => ctx?.user ?? null)
+      .catch(() => null),
       getV2Settings().catch(() => null),
       getTodayPlan().catch(() => null),
       getRankEquippedIdentity().catch(() => null),

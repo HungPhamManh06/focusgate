@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { LOCAL_USER_ID, withUser, type Db } from "@/lib/db";
 import {
@@ -289,7 +290,7 @@ async function loadPlanSupabase(
   };
 }
 
-export async function getTodayPlan(request?: Request): Promise<Plan | null> {
+async function getTodayPlanImpl(request?: Request): Promise<Plan | null> {
   await resetStaleDailyHabitsForNewDay(request).catch(() => 0);
   await ensureAutoRolloverForToday(request).catch(() => null);
   const ctx = await getSupabaseContext(request);
@@ -686,3 +687,9 @@ export async function populateTodayHabits(
     return res.rows[0]?.result?.added ?? 0;
   });
 }
+
+/**
+ * Memoized per request. `getTodayPlan` also runs the daily rollover/reset
+ * helpers, so the shell and the page must share a single run per navigation.
+ */
+export const getTodayPlan = cache(getTodayPlanImpl);

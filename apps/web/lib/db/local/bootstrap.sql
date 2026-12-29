@@ -41,3 +41,8 @@ end $$;
 
 grant usage on schema auth to anon, authenticated;
 grant select on auth.users to authenticated;
+
+-- Mirrors Supabase: new public tables get these privileges by default. RLS
+-- still limits rows, and migrations can revoke access for RPC-only tables.
+alter default privileges in schema public
+    grant select, insert, update, delete on tables to authenticated;
