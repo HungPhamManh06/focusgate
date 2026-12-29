@@ -11,7 +11,7 @@ export default function RootError({
   reset: () => void;
 }) {
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-[560px] flex-col items-center justify-center px-6 py-16 text-center">
+    <div className="relative z-10 mx-auto flex min-h-screen w-full max-w-[560px] flex-col items-center justify-center px-6 py-16 text-center">
       <span className="flex size-12 items-center justify-center rounded-2xl bg-danger-soft text-danger">
         <AlertTriangle className="size-5" strokeWidth={1.8} />
       </span>

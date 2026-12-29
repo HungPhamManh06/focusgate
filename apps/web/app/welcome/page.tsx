@@ -11,7 +11,7 @@ export const metadata = {
 
 export default function WelcomeLandingPage() {
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="relative z-10 min-h-screen bg-canvas text-ink">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <div className="flex items-center gap-2.5">
           <span className="flex size-8 items-center justify-center rounded-xl bg-accent text-accent-ink">
