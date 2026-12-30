@@ -1,9 +1,8 @@
 import "server-only";
 
-import { cache } from "react";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { getSupabasePublicEnv, isSupabaseConfigured } from "@/lib/env";
+import { getSupabasePublicEnv } from "@/lib/env";
 
 export async function createSupabaseServerClient() {
   const { url, anonKey } = getSupabasePublicEnv();
@@ -28,11 +27,3 @@ export async function createSupabaseServerClient() {
   });
 }
 
-export const getAuthenticatedUser = cache(async () => {
-  if (!isSupabaseConfigured()) return null;
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
-});

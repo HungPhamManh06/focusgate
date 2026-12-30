@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import type { RankDomain } from "@focusgate/shared-contracts";
 import { LOCAL_USER_ID, withUser } from "@/lib/db";
 import {
@@ -119,7 +120,7 @@ function compareTasks(a: Task, b: Task): number {
  * on a previous local day back to `todo` so they repeat on the new day.
  * Never resets habits completed today.
  */
-export async function resetStaleDailyHabitsForNewDay(request?: Request): Promise<number> {
+async function resetStaleDailyHabitsForNewDayImpl(request?: Request): Promise<number> {
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
@@ -169,6 +170,12 @@ export async function resetStaleDailyHabitsForNewDay(request?: Request): Promise
     return res.rows.length;
   });
 }
+
+/**
+ * Memoized per request: the shell (getTodayPlan) and listTasks share one run,
+ * so the habit reset never runs twice in the same navigation.
+ */
+export const resetStaleDailyHabitsForNewDay = cache(resetStaleDailyHabitsForNewDayImpl);
 
 function resolveTaskLimit(limit: number | undefined): number | null {
   if (limit === undefined) return null;

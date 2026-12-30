@@ -1,14 +1,16 @@
 import "server-only";
 
 import { cache } from "react";
-import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import { headers } from "next/headers";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getSupabasePublicEnv, isSupabaseConfigured } from "@/lib/env";
 import { createSupabaseServerClient } from "./server";
+import { decodeAuthUserHeader, FG_AUTH_USER_HEADER, type AuthSessionUser } from "./auth-headers";
 
 export interface SupabaseSessionContext {
   supabase: SupabaseClient;
   userId: string;
-  user: User;
+  user: AuthSessionUser;
 }
 
 function createBearerClient(bearer: string): SupabaseClient {
@@ -30,16 +32,13 @@ function createBearerClient(bearer: string): SupabaseClient {
 const getCookieSupabaseContext = cache(async (): Promise<SupabaseSessionContext | null> => {
   if (!isSupabaseConfigured()) return null;
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-
-  if (error || !user) {
+  // The user was already verified by middleware for this request.
+  const user = decodeAuthUserHeader((await headers()).get(FG_AUTH_USER_HEADER));
+  if (!user) {
     throw new Error("Unauthorized: please sign in.");
   }
 
+  const supabase = await createSupabaseServerClient();
   return { supabase, userId: user.id, user };
 });
 

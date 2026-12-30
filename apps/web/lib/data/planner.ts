@@ -163,16 +163,13 @@ async function loadPlanSupabase(
   userId: string,
   planId: string,
 ): Promise<Plan | null> {
-  const { data: planRow, error: planErr } = await supabase
-    .from("daily_plans")
-    .select("id, plan_date, status, confirmed_at, activated_at, completed_at")
-    .eq("id", planId)
-    .eq("user_id", userId)
-    .maybeSingle();
-  if (planErr) throw new Error(planErr.message);
-  if (!planRow) return null;
-
-  const [tasksRes, focusRes, progressRes, eventsRes] = await Promise.all([
+  const [planRes, tasksRes, focusRes, progressRes, eventsRes] = await Promise.all([
+    supabase
+      .from("daily_plans")
+      .select("id, plan_date, status, confirmed_at, activated_at, completed_at")
+      .eq("id", planId)
+      .eq("user_id", userId)
+      .maybeSingle(),
     supabase
       .from("daily_plan_tasks")
       .select(
@@ -202,6 +199,10 @@ async function loadPlanSupabase(
       .order("created_at", { ascending: false })
       .limit(12),
   ]);
+
+  if (planRes.error) throw new Error(planRes.error.message);
+  const planRow = planRes.data;
+  if (!planRow) return null;
 
   const rawTasks = unwrapSupabase(tasksRes) as Array<{
     id: string;
@@ -292,19 +293,24 @@ async function loadPlanSupabase(
 
 async function getTodayPlanImpl(request?: Request): Promise<Plan | null> {
   await resetStaleDailyHabitsForNewDay(request).catch(() => 0);
-  await ensureAutoRolloverForToday(request).catch(() => null);
+  const rollover = await ensureAutoRolloverForToday(request).catch(() => null);
   const ctx = await getSupabaseContext(request);
   if (ctx) {
     const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
     const today = localDateInTimezone(timezone);
-    const { data, error } = await ctx.supabase
-      .from("daily_plans")
-      .select("id")
-      .eq("user_id", ctx.userId)
-      .eq("plan_date", today)
-      .maybeSingle();
-    if (error) throw new Error(error.message);
-    return data?.id ? loadPlanSupabase(ctx.supabase, ctx.userId, data.id as string) : null;
+    let planId = rollover?.planId ?? null;
+    if (!planId) {
+      // No plan yet (or the rollover helper could not confirm one): read the date directly.
+      const { data, error } = await ctx.supabase
+        .from("daily_plans")
+        .select("id")
+        .eq("user_id", ctx.userId)
+        .eq("plan_date", today)
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      planId = (data?.id as string | undefined) ?? null;
+    }
+    return planId ? loadPlanSupabase(ctx.supabase, ctx.userId, planId) : null;
   }
 
   return withUser(async (db) => {
