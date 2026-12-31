@@ -58,14 +58,32 @@
 .panel .upload,.add {display:flex;align-items:center;position:relative;gap:8px;margin:10px 0}
 .upload {border-radius:10px;background:#ffffff12;padding-left:10px!important}
 .upload input {position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
-.personal {display:flex;align-items:center;gap:6px}
-.personal button {display:flex;align-items:center;gap:8px;border-radius:10px;padding:6px;min-height:44px;font-size:13px}
-.personal button:first-child {min-width:0;flex:1;background:#ffffff10}
-.personal button[aria-pressed=true] {background:color-mix(in srgb,var(--studio) 30%,transparent)}
-.personal button:last-child {color:#ffc7ce;min-width:44px;justify-content:center}
-.personal i {display:grid;place-items:center;flex:none;width:56px;height:38px;border-radius:6px;background:center/cover}
-.personal span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:left}
-.personal svg {flex:none}
+.gallery {container-type:inline-size}
+.tabs,.tiles {display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.tabs button,.gallery select,.gallery input[type=search] {width:100%;min-width:0;min-height:44px;border-radius:12px;background:#ffffff12;padding:6px;font-size:13px;color:white}
+.gallery option {color:white;background:#211937}
+.tabs button[aria-pressed=true],.gallery .upload {background:var(--studio);color:#17152c;font-weight:700;justify-content:center}
+.gallery .upload {min-height:46px;cursor:pointer}
+.gallery input[type=search] {margin:10px 0;padding:0 12px;border:1px solid #ffffff30}
+.gallery small {line-height:1.5;margin:6px 0}
+.gallery .tiles {grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0;max-height:45dvh;overflow:auto;scrollbar-width:thin;padding:3px}
+.tiles article {position:relative;background:#ffffff10;border-radius:14px;overflow:hidden;border:1px solid #ffffff1a}
+.tiles article[data-selected=true] {border-color:var(--studio);background:color-mix(in srgb,var(--studio) 20%,transparent)}
+.cover {width:100%;text-align:left;display:block}
+.cover i {display:flex;align-items:flex-start;padding:7px;aspect-ratio:1.9;background:center/cover;text-shadow:0 1px 4px black}
+.cover svg {padding:3px;border-radius:50%;background:#151226a0}
+.cover svg:last-child:not(:first-child),.cover[aria-pressed=true] svg:last-child {margin-left:auto;color:#17152c;background:var(--studio)}
+.cover span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:8px 9px 0;font-size:13px}
+.actions,.confirm {display:flex;align-items:center;justify-content:space-evenly}
+.actions button,.confirm button {min-height:44px;flex:1;display:grid;place-items:center}
+.actions button[aria-pressed=true] {color:var(--studio)}
+.actions button:first-child[aria-pressed=true] {color:#ff9cba}
+.confirm {position:absolute;inset:0;background:#201933f5;flex-wrap:wrap;font-size:13px}
+.confirm span {width:100%;text-align:center}
+.confirm button:last-child {color:#ffb4ba}
+.gallery .period {display:grid;grid-template-columns:1fr 1.25fr;align-items:center;gap:6px;padding:4px 0;font-size:13px}
+.gallery button:focus-visible {outline-offset:-3px}
+@container(max-width:285px){.gallery .tiles {grid-template-columns:1fr}.tabs button{font-size:12px}}
 .upload:focus-within {outline:2px solid}
 .add input:not([type=checkbox]) {min-width:0;flex:1;background:#ffffff12;color:white;border-radius:10px;padding:10px;font-size:13px}
 .add button {padding:9px;border-radius:12px;background:#8f9cff50}

@@ -9,6 +9,7 @@ import {openFocusPipWindow,isFocusPipSupported,type FocusPipController} from "@/
 
 export default function Preview(){
   const [offset,setOffset]=useState(0);
+  const [sessionId,setSessionId]=useState("");
   const [start,setStart]=useState(0);
   const [now,setNow]=useState(0);
   const [saved,setSaved]=useState(0);
@@ -22,6 +23,7 @@ export default function Preview(){
   const elapsed=start?Math.max(0,now-start):saved;
   const toggle=async()=>{
     const time=Date.now();
+    if(!start && !saved)setSessionId(String(time));
     if(start) setSaved(time-start);
     setStart(start?0:time-saved);
     setNow(time);
@@ -54,7 +56,7 @@ export default function Preview(){
       onTogglePause:()=>void actions.current.toggle(),onFinish:()=>actions.current.finish()});
   }
   return <LanguageProvider language="vi">
-    {open?<Studio onOffset={setOffset} closePip={()=>pip.current?.close()} active vi initial={!start&&!saved} completed={count} title="Pomodoro" intention="" tasks={[]}
+    {open?<Studio sessionId={sessionId} onOffset={setOffset} closePip={()=>pip.current?.close()} active vi initial={!start&&!saved} completed={count} title="Pomodoro" intention="" tasks={[]}
       elapsed={Math.floor(elapsed/1000)} target={minutes*60} setMinutes={setMinutes} completedSeconds={seconds} paused={!start} busy={false} toggle={toggle}
       pip={supported?float:undefined} finish={finish} exit={()=>{pip.current?.close();setOpen(false)}}>
       <FocusSoundscape studio darkSurface/>

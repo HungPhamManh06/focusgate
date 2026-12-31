@@ -1428,7 +1428,7 @@ export function FocusTimer({
         </div>
 
         <div className="mt-4 w-full max-w-xl">
-        <Studio onOffset={setStudioOffset} closePip={()=>pipDomRef.current?.close()} completed={completed} completedSeconds={completedSeconds} timezone={timezone} owner={owner} key={session.id} active={zenMode} vi={isVi}
+        <Studio sessionId={session.id} onOffset={setStudioOffset} closePip={()=>pipDomRef.current?.close()} completed={completed} completedSeconds={completedSeconds} timezone={timezone} owner={owner} key={session.id} active={zenMode} vi={isVi}
           title={session.taskTitle || (isVi ? "Tập trung tự do" : "Free focus")}
           intention={pinnedIntention} tasks={queueItems} elapsed={timerState.elapsedSeconds}
           target={session.mode === "open_ended" ? null : session.plannedMinutes * 60}

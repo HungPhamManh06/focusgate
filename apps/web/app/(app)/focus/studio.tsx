@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Challenge, defaults, Settings, useStudioAlarm } from "./studio-controls";
 import { LanguageProvider } from "@/components/i18n/language-provider";
 import { localDateKeyInTimezone } from "@/lib/domain/focus-tracking";
-import { Appearance, Checklist, MusicLinks, scenes, useSaved } from "./studio-tools";
+import { Appearance, Checklist, MusicLinks, useSaved } from "./studio-tools";
 import { Monitor, Flame, Maximize, ListChecks, Music2, Palette, PictureInPicture2, Settings2, Square, X, Trophy } from "lucide-react";
 import { studioAccent, publishStudioAccent } from "@/lib/client/studio-accent";
 import { formatClock } from "@/lib/data/format";
@@ -19,6 +19,7 @@ type Props = {
   closePip:()=>void;
   timezone?:string;
   owner?:string;
+  sessionId?:string;
   completedSeconds?:number;
   setMinutes?:(n:number)=>void;
   active: boolean;
@@ -40,13 +41,7 @@ type Props = {
 export function Studio(p: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState("");
-  const [scene,choose]=useSaved("scene","pastel");
-  const [digits,setDigits]=useSaved("digits",false);
   const [vi,setVi]=useSaved("vi",p.vi);
-  const [accent,setAccent]=useSaved("accent","auto");
-  const [effect,setEffect]=useSaved("effect","snow");
-  const tint = studioAccent(accent, scene);
-  useEffect(() => publishStudioAccent(tint), [tint]);
   const [options,save]=useSaved("options",defaults);
   const sound=useStudioAlarm(p.active,options);
   const [challenge,showChallenge]=useState(false);
@@ -66,9 +61,18 @@ export function Studio(p: Props) {
   const today=(baseDay===day?p.completedSeconds??0:0)+Math.max(0,p.elapsed-baseline.current.start);
   const won=goal>0&&today>=goal*60;
   const [blocked,setBlocked]=useState(false);
-  const custom = useStudioMedia(p.owner ?? "demo",p.active,vi,choose,scene);
-  const selected = scene === "custom" && custom.media;
-  const picture = selected ? selected.poster : scenes.includes(scene)?"/studio-"+scene+".webp":/^data:image\/(png|jpeg|webp);base64,/.test(scene)?scene:"/studio-pastel.webp";
+  const session=p.sessionId && !p.initial ? p.sessionId+":"+offset : "";
+  const custom=useStudioMedia(p.owner??"demo",p.active,vi,session);
+  const {digits,effect,accent,id:scene}=custom.current;
+  const tint=studioAccent(accent,scene);
+  useEffect(()=>{
+    if(!p.active || !custom.ready)return;
+    publishStudioAccent(tint);
+    try {
+      localStorage.setItem("studio:accent",JSON.stringify(accent));
+      localStorage.setItem("studio:scene",JSON.stringify(scene));
+    } catch {}
+  },[p.active,custom.ready,tint,scene,accent]);
   const [durations, setDurations] = useSaved("durations",[5, 15]);
   const [rest, setRest] = useState<{index:number; end:number; seconds:number; frozen?:number} | null>(null);
   const [now, setNow] = useState(Date.now);
@@ -209,7 +213,8 @@ export function Studio(p: Props) {
     onCancel={e=>{e.preventDefault(); p.exit();}}>
     {p.active && <>
       <link rel="stylesheet" href="/studio-fonts/fonts.css" />
-      <StudioLandscape picture={selected && !custom.video && custom.url ? custom.url : picture} video={selected && custom.video ? custom.url : undefined}/>
+      <StudioLandscape picture={!custom.shown.video && custom.url ? custom.url : custom.shown.poster}
+        video={custom.shown.video ? custom.url : undefined}/>
       {sound.ringing && <button className={styles.silence} onClick={sound.stop}>{t("Tắt chuông","Silence alarm")}</button>}
       {challenge && <Challenge vi={vi} day={new Date().toLocaleDateString(vi?"vi-VN":"en-US",{weekday:"long",timeZone:timezone})}
         goal={goal} seconds={today} accept={minutes=>saveGoal({day,minutes})} close={()=>showChallenge(false)}/>}
@@ -257,7 +262,7 @@ export function Studio(p: Props) {
     </>}
     <div data-side={dataSide} className={p.active ? styles.panel : undefined} hidden={p.active && !panel}>
       {p.active && <header><strong>{panel}</strong><button aria-label={t("Đóng","Close")} onClick={()=>setPanel("")}><X/></button></header>}
-      {p.active && panel===beauty && <Appearance {...{vi:vi,scene,choose,digits,setDigits,custom,effect,setEffect,accent,setAccent,picture}}/>}
+      {p.active && panel===beauty && <Appearance vi={vi} custom={custom}/>}
       <div hidden={p.active && panel!==audio}>
         {p.active && <h4>{t("Kênh","Channels")}</h4>}
         <LanguageProvider language={(p.active?vi:p.vi)?"vi":"en"} syncDocument={false}>{p.children}</LanguageProvider>
