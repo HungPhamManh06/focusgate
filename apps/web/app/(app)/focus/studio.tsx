@@ -46,7 +46,7 @@ export function Studio(p: Props) {
   const sound=useStudioAlarm(p.active,options);
   const [challenge,showChallenge]=useState(false);
   const [offset,setOffset]=useState(0);
-  useEffect(()=>{p.onOffset(p.active?offset:0)},[offset,p.active,p.onOffset]);
+  useEffect(()=>{p.onOffset(offset)},[offset,p.onOffset]);
   const [rounds,setRounds]=useState(0);
   const [nextRound,setNextRound]=useState(false);
   const [hint,dismiss]=useSaved("hint",true);
@@ -87,6 +87,22 @@ export function Studio(p: Props) {
   const fraction = rest ? left/rest.seconds : p.target ? seconds/p.target : 1;
   const clock = formatClock(seconds);
   const alarm = useRef(false);
+  const disabled = waiting || p.busy;
+  // Resume may also come from PiP, the focus room or another device.
+  const pausedAtEnd = useRef<number | null>(null);
+  useEffect(() => {
+    if (!nextRound) {
+      pausedAtEnd.current = null;
+    } else if (!disabled) {
+      if (p.paused) {
+        pausedAtEnd.current = p.elapsed;
+      } else if (pausedAtEnd.current !== null) {
+        setOffset(pausedAtEnd.current);
+        setNextRound(false);
+        pausedAtEnd.current = null;
+      }
+    }
+  }, [nextRound, disabled, p.paused, p.elapsed]);
   useEffect(()=>{
     if(p.initial && !rest){setOffset(0);setRounds(0);setNextRound(false)}
   },[p.initial,rest]);
@@ -104,23 +120,21 @@ export function Studio(p: Props) {
   }
   useEffect(()=>{
     if(seconds>0 || (!rest && !p.target)){alarm.current=false;return;}
-    if(!p.active)return;
-    if(alarm.current) return;
+    if(!p.active || disabled || alarm.current) return;
     alarm.current=true;
     sound.ring();
     if(rest){
-      if(options.autoFocus && p.paused&&!disabled){ advance(); void p.toggle(); }
+      if(options.autoFocus && p.paused){ advance(); void p.toggle(); }
     }else if(!nextRound){
       setNextRound(true);
       setRounds(n=>n+1);
       if(options.autoRest&&!p.paused) void select(((p.completed??0)+rounds+1)%options.every===0?2:1);
-      else if(p.setMinutes&&!p.paused) void p.toggle();
+      else if(!p.paused) void p.toggle();
     }
     if(notify && "Notification" in window && Notification.permission==="granted") {
       try { new Notification(rest?t("Hết giờ nghỉ","Break over"):t("Đã đạt mục tiêu","Focus complete")); } catch {}
     }
-  },[seconds,p.active,p.target,notify,rest,vi]);
-  const disabled = waiting || p.busy;
+  },[seconds,p.active,p.target,notify,rest,vi,disabled]);
   const togglePanel = (name:string) => setPanel(panel === name ? "" : name);
 
   // Keep the sound player mounted when moving it into the browser's top layer.
@@ -173,7 +187,7 @@ export function Studio(p: Props) {
   }
   function primary() {
     if (!rest || finished) {
-      if(finished || (p.paused && nextRound)) advance();
+      if(finished) advance();
       void p.toggle(); return;
     }
     const time = Date.now();
@@ -249,6 +263,7 @@ export function Studio(p: Props) {
         <p role="status">{finished ? t("Hết giờ nghỉ · Tiếp tục khi sẵn sàng","Break over · Resume when ready") :
           rest && options.koko ? "🐣 Koko · "+[t("Vươn vai trong 10 giây","Stretch for 10 seconds"),t("Nhìn ra xa trong 20 giây","Look into the distance for 20 seconds"),t("Đứng lên và uống chút nước","Stand up and drink some water")][completed%3] :
           rest ? t("Thả lỏng vai và nhìn ra xa","Relax your shoulders and look away") :
+          seconds===0 && nextRound && !p.paused && !disabled ? t("Phiên vẫn đang chạy · Nhấn Tạm dừng để thử lại","Still running · Press Pause to retry") :
           seconds===0 && p.target ? t("Đã đạt mục tiêu","Target reached") :
           p.intention || t("Đừng nhìn đồng hồ; hãy làm như nó. Cứ tiếp tục đi","Keep moving, one small step at a time.")}</p>
       </section>

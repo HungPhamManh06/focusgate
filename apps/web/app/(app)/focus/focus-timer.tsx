@@ -274,6 +274,7 @@ export function FocusTimer({
   }));
   const inFlightRef = useRef(false);
   const pauseInFlightRef = useRef(false);
+  const [pausePending, setPausePending] = useState(false);
   const completionTrackedRef = useRef(false);
   const nudgeEvaluatedSessionRef = useRef<string | null>(null);
   const toast = useToast();
@@ -542,6 +543,7 @@ export function FocusTimer({
   async function togglePauseResume() {
     if (uiLabels.isBusy || pauseInFlightRef.current) return;
     pauseInFlightRef.current = true;
+    setPausePending(true);
     const prev = optimisticSession;
     const clickMs = Date.now();
     const isCurrentlyPaused = prev.status === "paused";
@@ -597,6 +599,7 @@ export function FocusTimer({
       toast.push("error", "Could not update session state. Please try again.");
     } finally {
       pauseInFlightRef.current = false;
+      setPausePending(false);
     }
   }
 
@@ -1432,7 +1435,7 @@ export function FocusTimer({
           title={session.taskTitle || (isVi ? "Tập trung tự do" : "Free focus")}
           intention={pinnedIntention} tasks={queueItems} elapsed={timerState.elapsedSeconds}
           target={session.mode === "open_ended" ? null : session.plannedMinutes * 60}
-          paused={timerState.isPaused} busy={uiLabels.isBusy} toggle={togglePauseResume}
+          paused={timerState.isPaused} busy={uiLabels.isBusy || pausePending} toggle={togglePauseResume}
           pip={pipSupported ? toggleFloatingPip : undefined}
           finish={endSession} exit={() => setZenMode(false)}>
         <MobileDisclosure title={isVi ? "Âm thanh tập trung" : "Focus audio"}>
