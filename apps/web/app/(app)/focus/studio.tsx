@@ -8,6 +8,7 @@ import { Appearance, Checklist, MusicLinks, scenes, useSaved } from "./studio-to
 import { Monitor, Flame, Maximize, ListChecks, Music2, Palette, PictureInPicture2, Settings2, Square, X, Trophy } from "lucide-react";
 import { studioAccent, publishStudioAccent } from "@/lib/client/studio-accent";
 import { formatClock } from "@/lib/data/format";
+import { useStudioMedia } from "./studio-media";
 import { StudioLandscape } from "./studio-landscape";
 import styles from "./studio.module.css";
 
@@ -41,7 +42,6 @@ export function Studio(p: Props) {
   const [panel, setPanel] = useState("");
   const [scene,choose]=useSaved("scene","pastel");
   const [digits,setDigits]=useSaved("digits",false);
-  const [moving,setMoving]=useSaved("moving",true);
   const [vi,setVi]=useSaved("vi",p.vi);
   const [accent,setAccent]=useSaved("accent","auto");
   const [effect,setEffect]=useSaved("effect","snow");
@@ -66,7 +66,9 @@ export function Studio(p: Props) {
   const today=(baseDay===day?p.completedSeconds??0:0)+Math.max(0,p.elapsed-baseline.current.start);
   const won=goal>0&&today>=goal*60;
   const [blocked,setBlocked]=useState(false);
-  const picture=scenes.includes(scene)?"/studio-"+scene+".webp":/^data:image\/(png|jpeg|webp);base64,/.test(scene)?scene:"/studio-pastel.webp";
+  const custom = useStudioMedia(p.owner ?? "demo",p.active,vi,choose,scene);
+  const selected = scene === "custom" && custom.media;
+  const picture = selected ? selected.poster : scenes.includes(scene)?"/studio-"+scene+".webp":/^data:image\/(png|jpeg|webp);base64,/.test(scene)?scene:"/studio-pastel.webp";
   const [durations, setDurations] = useSaved("durations",[5, 15]);
   const [rest, setRest] = useState<{index:number; end:number; seconds:number; frozen?:number} | null>(null);
   const [now, setNow] = useState(Date.now);
@@ -207,7 +209,7 @@ export function Studio(p: Props) {
     onCancel={e=>{e.preventDefault(); p.exit();}}>
     {p.active && <>
       <link rel="stylesheet" href="/studio-fonts/fonts.css" />
-      <StudioLandscape picture={picture} scene={scenes.includes(scene)?scene:"custom"} moving={moving}/>
+      <StudioLandscape picture={selected && !custom.video && custom.url ? custom.url : picture} video={selected && custom.video ? custom.url : undefined}/>
       {sound.ringing && <button className={styles.silence} onClick={sound.stop}>{t("Tắt chuông","Silence alarm")}</button>}
       {challenge && <Challenge vi={vi} day={new Date().toLocaleDateString(vi?"vi-VN":"en-US",{weekday:"long",timeZone:timezone})}
         goal={goal} seconds={today} accept={minutes=>saveGoal({day,minutes})} close={()=>showChallenge(false)}/>}
@@ -255,7 +257,7 @@ export function Studio(p: Props) {
     </>}
     <div data-side={dataSide} className={p.active ? styles.panel : undefined} hidden={p.active && !panel}>
       {p.active && <header><strong>{panel}</strong><button aria-label={t("Đóng","Close")} onClick={()=>setPanel("")}><X/></button></header>}
-      {p.active && panel===beauty && <Appearance {...{vi:vi,scene,choose,digits,setDigits,moving,setMoving,effect,setEffect,accent,setAccent,picture}}/>}
+      {p.active && panel===beauty && <Appearance {...{vi:vi,scene,choose,digits,setDigits,custom,effect,setEffect,accent,setAccent,picture}}/>}
       <div hidden={p.active && panel!==audio}>
         {p.active && <h4>{t("Kênh","Channels")}</h4>}
         <LanguageProvider language={(p.active?vi:p.vi)?"vi":"en"} syncDocument={false}>{p.children}</LanguageProvider>

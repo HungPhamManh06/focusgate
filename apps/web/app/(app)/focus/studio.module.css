@@ -58,6 +58,14 @@
 .panel .upload,.add {display:flex;align-items:center;position:relative;gap:8px;margin:10px 0}
 .upload {border-radius:10px;background:#ffffff12;padding-left:10px!important}
 .upload input {position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+.personal {display:flex;align-items:center;gap:6px}
+.personal button {display:flex;align-items:center;gap:8px;border-radius:10px;padding:6px;min-height:44px;font-size:13px}
+.personal button:first-child {min-width:0;flex:1;background:#ffffff10}
+.personal button[aria-pressed=true] {background:color-mix(in srgb,var(--studio) 30%,transparent)}
+.personal button:last-child {color:#ffc7ce;min-width:44px;justify-content:center}
+.personal i {display:grid;place-items:center;flex:none;width:56px;height:38px;border-radius:6px;background:center/cover}
+.personal span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;text-align:left}
+.personal svg {flex:none}
 .upload:focus-within {outline:2px solid}
 .add input:not([type=checkbox]) {min-width:0;flex:1;background:#ffffff12;color:white;border-radius:10px;padding:10px;font-size:13px}
 .add button {padding:9px;border-radius:12px;background:#8f9cff50}

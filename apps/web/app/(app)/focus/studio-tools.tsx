@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, ImagePlus, Play, Plus, X } from "lucide-react";
+import { mediaTypes, type useStudioMedia } from "./studio-media";
 import styles from "./studio.module.css";
 
 export function useSaved<T>(key:string, initial:T) {
@@ -17,8 +18,8 @@ export function useSaved<T>(key:string, initial:T) {
 }
 
 export const scenes = ["dusk","epic","pastel","lofi","fantasy","cyberpunk","forest"];
-export function Appearance({vi,scene,choose,digits,setDigits,moving,setMoving,effect,setEffect,accent,setAccent,picture}:{
-  moving:boolean;setMoving:(value:boolean)=>void;
+export function Appearance({vi,scene,choose,digits,setDigits,custom,effect,setEffect,accent,setAccent,picture}:{
+  custom:ReturnType<typeof useStudioMedia>;
   vi:boolean;scene:string;choose:(s:string)=>void;digits:boolean;setDigits:(x:boolean)=>void;effect:string;setEffect:(x:string)=>void;accent:string;setAccent:(x:string)=>void;picture:string;
 }) {
   const names = vi ? ["Mộng mơ","Hùng tráng","Pastel","Lofi","Kỳ ảo","Cyberpunk","Rừng xanh"] : ["Dreamy","Epic","Pastel","Lofi","Fantasy","Cyberpunk","Forest"];
@@ -30,24 +31,33 @@ export function Appearance({vi,scene,choose,digits,setDigits,moving,setMoving,ef
         <span>{n?(vi?"Chỉ hiển thị số":"Digits only"):(vi?"Vòng tròn":"Circle")}</span>
         {digits===n && <Check/>}
       </button>)}</div>
-    <div className={styles.settings}>
-      <label className={styles.row}>{vi?"Hình nền động":"Animated backgrounds"}
-        <input type="checkbox" role="switch" checked={moving} onChange={event=>setMoving(event.target.checked)}/>
-      </label>
-    </div>
+    <h4>{vi?"Hình nền":"Background"}</h4>
+    {custom.media && <div className={styles.personal}>
+      <button disabled={custom.busy} aria-pressed={scene==="custom"} onClick={()=>choose("custom")}>
+        <i style={{backgroundImage:"url("+custom.media.poster+")"}}>{custom.video && <Play size={16}/>}</i>
+        <span>{custom.media.file.name}</span>
+        {scene==="custom" && <Check size={18}/>}
+      </button>
+      <button disabled={custom.busy} onClick={()=>{
+        if(window.confirm(vi?"Xóa nền cá nhân khỏi trình duyệt này?":"Remove your background from this browser?")) void custom.change(null);
+      }}>{vi?"Xóa":"Remove"}</button>
+    </div>}
+    <label className={styles.upload}><ImagePlus size={20}/>
+      {custom.busy ? (vi?"Đang xử lý…":"Processing…") : custom.media ? (vi?"Đổi ảnh hoặc video":"Replace image or video") : (vi?"Thêm ảnh hoặc video":"Add image or video")}
+      <input type="file" disabled={custom.busy} accept={mediaTypes} onChange={e=>{
+        const file=e.currentTarget.files?.[0];
+        e.currentTarget.value="";
+        if(file) void custom.change(file);
+      }}/>
+    </label>
+    <small>{vi?"Chỉ lưu trên trình duyệt này. Video phát lặp và tắt tiếng.":"Saved in this browser only. Videos loop without sound."}</small>
+    {custom.error && <p role="alert">{custom.error}</p>}
+    <h4>{vi?"Nền có sẵn":"Presets"}</h4>
     <div className={styles.grid}>{scenes.map((name,i)=>
-      <button key={name} aria-pressed={scene===name} onClick={()=>choose(name)}>
+      <button key={name} disabled={custom.busy} aria-pressed={scene===name} onClick={()=>choose(name)}>
         <i style={{backgroundImage:"url(/studio-"+name+".webp)"}}/><span>{names[i]}</span>
         {scene===name && <Check/>}
       </button>)}</div>
-    <label className={styles.upload}><ImagePlus size={20}/>{vi?"Ảnh của bạn":"Your image"}
-      <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e=>{
-        const file=e.target.files?.[0];
-        if(!file || !/^image\/(png|jpeg|webp)$/.test(file.type)) return;
-        const reader=new FileReader();
-        reader.onload=()=>choose(String(reader.result));
-        reader.readAsDataURL(file);
-      }}/></label>
     <h4>{vi?"Màu nhấn":"Accent color"}</h4>
     <div className={styles.colors}>{["auto","#f3cb70","#eca368","#f7b4be","#e585ce","#c49bef","#8895f7","#91d9ff","#bee68c","#f6e4bc"].map((c,i)=>
       <button key={c} aria-label={(vi?["Theo nền","Vàng","Cam","Hồng","Hồng tím","Tím","Chàm","Xanh trời","Xanh lá","Kem"]:["Auto","Gold","Orange","Pink","Magenta","Purple","Indigo","Sky","Green","Cream"])[i]}
