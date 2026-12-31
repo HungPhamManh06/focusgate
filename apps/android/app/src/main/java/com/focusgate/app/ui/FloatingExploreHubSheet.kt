@@ -35,8 +35,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.focusgate.app.ui.rank.RankCrest
 import com.focusgate.app.ui.rank.RankLabels
@@ -94,7 +100,7 @@ fun FloatingExploreHubSheetContent(
     onSelect: (HubDestination) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     fun tr(en: String, vi: String): String = if (isVi) vi else en
 
     val groups = remember(coinBalance) {
@@ -109,16 +115,16 @@ fun FloatingExploreHubSheetContent(
                         icon = "🏆",
                         titleEn = "Life Rank",
                         titleVi = "Xếp hạng",
-                        subtitleEn = "6,000 XP ladder",
-                        subtitleVi = "Thang 6,000 XP",
+                        subtitleEn = "XP and achievements",
+                        subtitleVi = "XP và thành tựu",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.WALLET,
                         icon = "🪙",
                         titleEn = "Reward Wallet",
                         titleVi = "Ví thưởng",
-                        subtitleEn = "$coinBalance coins synced",
-                        subtitleVi = "$coinBalance xu đồng bộ",
+                        subtitleEn = "$coinBalance coins",
+                        subtitleVi = "$coinBalance xu",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.STATISTICS,
@@ -245,16 +251,16 @@ fun FloatingExploreHubSheetContent(
                         icon = "🎨",
                         titleEn = "Themes",
                         titleVi = "Giao diện",
-                        subtitleEn = "9 presets & OLED",
-                        subtitleVi = "9 bộ màu & OLED",
+                        subtitleEn = "Color and style",
+                        subtitleVi = "Màu sắc và phong cách",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.SETTINGS_SETUP,
                         icon = "⚙️",
-                        titleEn = "System Setup",
-                        titleVi = "Cài đặt hệ thống",
-                        subtitleEn = "Permissions",
-                        subtitleVi = "Quyền chặn app",
+                        titleEn = "Settings",
+                        titleVi = "Cài đặt",
+                        subtitleEn = "Account and permissions",
+                        subtitleVi = "Tài khoản và quyền",
                     ),
                     HubFeatureItem(
                         destination = HubDestination.WEB_HOME,
@@ -277,12 +283,26 @@ fun FloatingExploreHubSheetContent(
         Triple(HubDestination.MOOD_RECOVERY, "🔥", tr("Mood Reset", "Hồi Mood")) to Color(0xFFEC4899),
     )
 
-    val q = query.trim().lowercase()
+    val config = LocalConfiguration.current
+    val columns = when {
+        config.screenWidthDp < 360 || LocalDensity.current.fontScale > 1.2f -> 1
+        else -> 2
+    }
+    fun searchable(value: String) = java.text.Normalizer.normalize(value.lowercase(), java.text.Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "").replace('đ', 'd')
+    val q = searchable(query.trim())
+    val results = if (q.isBlank()) groups else groups.mapNotNull { group ->
+        val matching = group.items.filter { item ->
+            listOf(item.titleVi, item.titleEn, item.subtitleVi, item.subtitleEn).any { searchable(it).contains(q) }
+        }
+        if (matching.isEmpty()) null else group.copy(items = matching)
+    }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 660.dp)
+            .heightIn(max = 720.dp)
+            .imePadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -305,32 +325,28 @@ fun FloatingExploreHubSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                RankCrest(
-                    tier = rankTier ?: "iron",
+                if (rankTier != null && columns > 1) RankCrest(
+                    tier = rankTier,
                     modifier = Modifier.size(44.dp),
                 )
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    Column {
                         Text(
-                            text = RankLabels.tierWithDivision(rankTier ?: "iron", rankProgressPct, isVi),
+                            text = rankTier?.let { RankLabels.tierWithDivision(it, rankProgressPct, isVi) } ?: tr("Life Rank", "Xếp hạng"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "${rankXp ?: 0} XP",
+                            text = rankXp?.let { "$it XP" } ?: tr("View details", "Xem chi tiết"),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.Bold,
                         )
                     }
-                    LinearProgressIndicator(
+                    if (rankTier != null) LinearProgressIndicator(
                         progress = { (rankProgressPct / 100f).coerceIn(0f, 1f) },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -357,8 +373,9 @@ fun FloatingExploreHubSheetContent(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
-            placeholder = {
-                Text(tr("Search feature (rank, 3D room, tasks...)", "Tìm nhanh tính năng (rank, phòng 3D, thư...)"))
+            label = { Text(tr("Search features", "Tìm tính năng")) },
+            trailingIcon = {
+                if (query.isNotEmpty()) TextButton(onClick = { query = "" }) { Text(tr("Clear", "Xóa")) }
             },
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
@@ -397,26 +414,21 @@ fun FloatingExploreHubSheetContent(
             }
         }
 
-        groups.forEach { group ->
-            val filtered = if (q.isBlank()) {
-                group.items
-            } else {
-                group.items.filter { item ->
-                    item.titleEn.lowercase().contains(q) ||
-                        item.titleVi.lowercase().contains(q) ||
-                        item.subtitleEn.lowercase().contains(q) ||
-                        item.subtitleVi.lowercase().contains(q)
-                }
-            }
+        if (results.isEmpty()) {
+            Text(tr("No matches. Try another keyword.", "Không tìm thấy tính năng. Hãy thử từ khóa khác."), style = MaterialTheme.typography.bodyMedium)
+        }
+        results.forEach { group ->
+            val filtered = group.items
             if (filtered.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = tr(group.titleEn, group.titleVi),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
-                        color = group.accent,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.semantics { heading() },
                     )
-                    filtered.chunked(2).forEach { rowItems ->
+                    filtered.chunked(columns).forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -475,20 +487,16 @@ fun FloatingExploreHubSheetContent(
                                             text = tr(item.titleEn, item.titleVi),
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = tr(item.subtitleEn, item.subtitleVi),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
                             }
-                            if (rowItems.size == 1) {
+                            if (rowItems.size < columns) {
                                 Spacer(modifier = Modifier.weight(1f))
                             }
                         }

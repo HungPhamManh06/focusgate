@@ -1,6 +1,10 @@
 package com.focusgate.app.ui
 
 import android.Manifest
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.focusgate.app.BuildConfig
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -73,7 +77,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    var step by remember { mutableIntStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
     var language by remember { mutableStateOf(AgentPreferences.getLanguage(context)) }
     val isVi = language == "vi"
     fun tr(en: String, vi: String): String = localized(isVi, en, vi)
@@ -113,6 +117,10 @@ fun OnboardingScreen(onFinished: () -> Unit) {
         "Step ${step + 1} of $STEP_COUNT",
         "Bước ${step + 1}/$STEP_COUNT",
     )
+
+    BackHandler(enabled = step > 0) { step-- }
+    val scroll = rememberScrollState()
+    LaunchedEffect(step) { scroll.scrollTo(0) }
 
     Scaffold(
         topBar = {
@@ -165,7 +173,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
                 .padding(horizontal = 22.dp)
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(scroll),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Spacer(Modifier.height(4.dp))
@@ -182,6 +190,7 @@ fun OnboardingScreen(onFinished: () -> Unit) {
                     else -> RobotMood.SUCCESS
                 }
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -357,6 +366,27 @@ private fun IntroStep(
         ),
         style = MaterialTheme.typography.bodyMedium,
     )
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                if (BuildConfig.MANAGED_MODE) localized(isVi, "Managed edition", "Phiên bản quản lý")
+                else localized(isVi, "Personal edition", "Phiên bản cá nhân"),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Text(
+                if (BuildConfig.MANAGED_MODE) localized(isVi,
+                    "App suspension requires Device Owner setup by an administrator and active managed enforcement.",
+                    "Để tạm ngưng ứng dụng, quản trị viên cần thiết lập Device Owner và bật chế độ quản lý.")
+                else localized(isVi,
+                    "Use Android permissions to display the gate. Device Owner is not required.",
+                    "Cấp quyền Android để hiển thị màn hình chặn. Bạn không cần thiết lập Device Owner."),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
@@ -367,7 +397,7 @@ private fun IntroStep(
                 localized(
                     isVi,
                     "• Usage Access: detect the foreground app.",
-                    "• Quyền sử dụng truy cập: phát hiện ứng dụng ở tiền cảnh.",
+                    "• Truy cập dữ liệu sử dụng: phát hiện ứng dụng ở tiền cảnh.",
                 ),
             )
             Text(
@@ -408,7 +438,7 @@ private fun IntroStep(
                         "time in Android settings.",
                     "FocusGate lưu tên gói và mốc thời gian của các ứng dụng ở tiền cảnh để áp dụng " +
                         "các quy tắc bạn chọn. Ứng dụng không đọc tin nhắn, nội dung màn hình hay " +
-                        "thao tác bàn phím. Quyền sử dụng truy cập và Hiển thị trên ứng dụng khác " +
+                        "thao tác bàn phím. Truy cập dữ liệu sử dụng và Hiển thị trên ứng dụng khác " +
                         "có thể bị thu hồi bất cứ lúc nào trong cài đặt Android.",
                 ),
                 style = MaterialTheme.typography.bodySmall,
@@ -446,7 +476,7 @@ private fun IntroStep(
 private fun UsageStep(isVi: Boolean, granted: Boolean) {
     val context = LocalContext.current
     Text(
-        localized(isVi, "1. Allow Usage Access", "1. Cho phép quyền sử dụng truy cập"),
+        localized(isVi, "1. Allow Usage Access", "1. Cho phép quyền truy cập dữ liệu sử dụng"),
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.SemiBold,
         modifier = Modifier.semantics { heading() },
@@ -457,7 +487,7 @@ private fun UsageStep(isVi: Boolean, granted: Boolean) {
             "Android's Usage Access screen controls this permission. FocusGate only reads " +
                 "foreground/background events and stores app package names with timestamps. " +
                 "It does not read screen content, messages or keystrokes.",
-            "Màn hình Quyền sử dụng truy cập của Android kiểm soát quyền này. FocusGate chỉ đọc " +
+            "Màn hình Truy cập dữ liệu sử dụng của Android kiểm soát quyền này. FocusGate chỉ đọc " +
                 "sự kiện tiền cảnh/hậu cảnh và lưu tên gói ứng dụng kèm mốc thời gian. Ứng dụng " +
                 "không đọc nội dung màn hình, tin nhắn hay thao tác bàn phím.",
         ),
@@ -465,12 +495,12 @@ private fun UsageStep(isVi: Boolean, granted: Boolean) {
     )
     PermissionCard(
         isVi = isVi,
-        title = localized(isVi, "Usage Access", "Quyền sử dụng truy cập"),
+        title = localized(isVi, "Usage Access", "Truy cập dữ liệu sử dụng"),
         granted = granted,
         actionLabel = localized(
             isVi,
             "Open Usage Access settings",
-            "Mở cài đặt Quyền sử dụng truy cập",
+            "Mở cài đặt Truy cập dữ liệu sử dụng",
         ),
         onAction = { PermissionChecks.openUsageAccessSettings(context) },
     )

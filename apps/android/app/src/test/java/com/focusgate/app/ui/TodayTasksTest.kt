@@ -14,6 +14,37 @@ class TodayTasksTest {
     private val snapshot = RemotePlanSnapshot(plan, activeGrantMinutes = 0, unlocked = false,
         priority = TaskPriority("b", 1L))
 
+    @Test fun filtersCountPriorityOnceAndIgnoreDuplicatesCancelledAndBacklog() {
+        val tasks = List(16) { i ->
+            val template = when {
+                i < 3 -> done
+                i == 3 -> optional
+                else -> must
+            }
+            template.copy(taskId = "task$i", planTaskId = "plan$i")
+        }
+        val data = snapshot.copy(
+            plan = plan.copy(tasks = tasks + tasks[3] + cancelled + cancelled.copy(taskId = "e", status = "canceled")),
+            priority = TaskPriority("task3", 2L),
+            openTasks = listOf(RemoteOpenTask("waiting", "W", "bonus", "pending", 15)),
+        )
+        val today = todayTasks(data, false, null)
+        assertEquals(16, today.filtered(PlanFilter.ALL).size)
+        assertEquals(3, today.filtered(PlanFilter.DONE).size)
+        assertEquals(13, today.remaining.size)
+        assertEquals(3f / 16f, today.progress, 0f)
+        assertEquals(tasks[3], today.priority)
+        assertEquals(listOf(tasks[3]), today.filtered(PlanFilter.SHOULD_DO))
+        assertTrue(today.rows(PlanFilter.SHOULD_DO).isEmpty())
+        assertEquals(12, today.rows(PlanFilter.ALL).size)
+        assertEquals(12, today.filtered(PlanFilter.MUST_DO).size)
+        assertTrue(today.filtered(PlanFilter.BONUS).isEmpty())
+
+        val active = todayTasks(data, true, "waiting")
+        assertEquals(13, active.rows(PlanFilter.ALL).size)
+        assertEquals(today.planned, active.filtered(PlanFilter.ALL))
+    }
+
     @Test fun activeOrPausedSessionPrecedesPin() {
         assertEquals(must, todayTasks(snapshot, true, "a").priority)
         assertNull(todayTasks(snapshot, true, null).priority)

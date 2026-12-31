@@ -1,4 +1,4 @@
-﻿package com.focusgate.app.ui.v2.settings
+package com.focusgate.app.ui.v2.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -40,6 +40,6 @@ fun ThemesScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
-        Text("ThemesPlaceholder")
+        com.focusgate.app.ui.ThemePickerSheetContent(currentPreset, isVi, onThemePresetChange)
     }
 }

@@ -6,36 +6,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.*
-import androidx.compose.ui.text.style.TextDecoration
 import com.focusgate.app.policy.RemotePlanTask
-import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.focusRelayMinutes
-import kotlinx.coroutines.delay
 
-/** Both hosts render the same clock. Only this small subtree ticks. */
-@Composable
-internal fun SessionElapsed(isVi: Boolean, version: Int) {
-    val context = LocalContext.current
-    val elapsed by produceState(0L, version) {
-        while (true) {
-            val start = AgentPreferences.getActiveFocusStartedAt(context)
-            val end = AgentPreferences.getActiveFocusEndsAt(context)
-            val duration = AgentPreferences.getActiveFocusPlannedMinutes(context) * 60000L
-            val origin = if (start > 0) start else end - duration
-            value = if (origin > 0) (System.currentTimeMillis() - origin).coerceAtLeast(0) / 1000 else 0
-            delay(1000)
-        }
-    }
-    val time = "%02d:%02d".format(elapsed / 60, elapsed % 60)
-    Text(if (isVi) "Đã tập trung · $time" else "Focused · $time",
-        style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun TodayMission(
     today: TodayTasks, isVi: Boolean, loading: Boolean, failed: Boolean,
@@ -43,7 +21,7 @@ internal fun TodayMission(
     onTools: () -> Unit, onPin: (String?) -> Unit, pinEnabled: Boolean, onFinish: (String) -> Unit,
     onFocus: (RemotePlanTask, Int?) -> Unit, onOpen: () -> Unit,
     onTasks: () -> Unit, onAdd: () -> Unit, onRetry: () -> Unit,
-    onRank: () -> Unit, onWallet: () -> Unit,
+    onRank: () -> Unit, onWallet: () -> Unit, needsReconcile: Boolean = false,
 ) {
     fun tr(en: String, vi: String) = if (isVi) vi else en
     val tasks = today.planned
@@ -54,17 +32,13 @@ internal fun TodayMission(
     val type = MaterialTheme.typography
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(tr("Today", "Hôm nay"), Modifier.weight(1f), style = type.titleLarge)
-            if (tasks.isNotEmpty()) {
-                Text("${today.completed.size}/${tasks.size} " + tr("done", "đã xong"),
-                    style = type.labelLarge, color = colors.onSurfaceVariant)
-            }
-        }
+        Text(tr("Today", "Hôm nay"), style = type.titleLarge, color = colors.onBackground)
+        if (tasks.isNotEmpty()) PlanProgress(today, isVi)
         Surface(shape = RoundedCornerShape(22.dp), color = colors.primaryContainer,
             contentColor = colors.onPrimaryContainer) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(when {
+                    needsReconcile -> tr("Check session status", "Cần kiểm tra lại phiên")
                     paused -> tr("Paused", "Đã tạm dừng")
                     running -> tr("In progress", "Đang tập trung")
                     failed -> tr("Sync needed", "Cần đồng bộ lại")
@@ -82,7 +56,7 @@ internal fun TodayMission(
                     today.closed && today.completed.size < tasks.size -> tr("Plan skipped", "Đã bỏ qua kế hoạch")
                     else -> tr("All done today!", "Đã xong việc hôm nay!")
                 }, style = type.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                if (running) SessionElapsed(isVi, version)
+                if (running || paused) DockTime(version)
                 else if (!paused && next != null && next.requiredFocusMinutes > 0 && next.focusConfirmed && !failed) {
                     val goal = next.requiredFocusMinutes
                     val done = next.focusDone
@@ -97,7 +71,7 @@ internal fun TodayMission(
                 }
                 val review = next != null && next.canFinish && next.requiredFocusMinutes > 0
                 if (next != null && !running && !paused) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(enabled = pinEnabled, onClick = { onPin(if (pinned) null else next.taskId) }) {
                             Text(if (pinned) tr("Unpin", "Bỏ ghim") else tr("Pin task", "Ghim việc"))
                         }
@@ -122,6 +96,7 @@ internal fun TodayMission(
                     }) {
                     Text(when {
                         busy -> tr("Syncing…", "Đang đồng bộ…")
+                        needsReconcile -> tr("Check session", "Kiểm tra lại phiên")
                         running || paused -> tr("Open session", "Mở phiên tập trung")
                         failed -> tr("Retry", "Thử lại")
                         review -> tr("Mark done", "Đánh dấu hoàn thành")
@@ -134,7 +109,7 @@ internal fun TodayMission(
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        FlowRow(Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = onTools) { Text(tr("Rewards & tools", "Thưởng và tiện ích")) }
             TextButton(onClick = onRank) { Text(tr("Rank", "Hạng")) }
@@ -146,100 +121,41 @@ internal fun TodayMission(
 internal fun LazyListScope.todayList(
     today: TodayTasks, isVi: Boolean, filter: PlanFilter, onFilter: (PlanFilter) -> Unit,
     pinEnabled: Boolean, onPin: (String?) -> Unit, busy: Boolean, session: Boolean,
+    expanded: Boolean, onToggle: () -> Unit,
     onFocus: (String) -> Unit, onFinish: (String) -> Unit, onTasks: () -> Unit,
 ) {
     fun tr(en: String, vi: String) = if (isVi) vi else en
-    fun label(f: PlanFilter) = when (f) {
-        PlanFilter.ALL -> tr("All", "Tất cả")
-        PlanFilter.MUST_DO -> tr("Must-do", "Bắt buộc")
-        PlanFilter.SHOULD_DO -> tr("Should-do", "Nên làm")
-        PlanFilter.BONUS -> tr("Bonus", "Thưởng")
-        PlanFilter.DONE -> tr("Completed", "Đã xong")
-    }
     val rows = today.rows(filter)
     val showDone = filter == PlanFilter.ALL || filter == PlanFilter.DONE
     item("today-filters") {
         Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(tr("Task list", "Danh sách việc"), Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground)
             TextButton(onClick = onTasks) { Text(tr("Manage", "Quản lý")) }
         }
-        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(PlanFilter.values().toList()) { option ->
-                val count = if (option == PlanFilter.DONE) today.completed.size else today.rows(option).size +
-                    if (option == PlanFilter.ALL) today.completed.size else 0
-                FilterChip(selected = option == filter, onClick = { onFilter(option) },
-                    label = { Text("${label(option)} · $count") })
-            }
-        }
-        if (rows.isEmpty() && (!showDone || today.completed.isEmpty())) {
+        TaskFilters(today, isVi, filter, onFilter, PaddingValues(horizontal = 16.dp))
+        if (today.filtered(filter).isEmpty()) {
             Text(if (filter == PlanFilter.ALL) tr("No other tasks today", "Hôm nay không còn việc nào khác")
                 else tr("No matching tasks", "Không có việc trong mục này"),
                 Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     items(rows, key = { "pending-${it.taskId}" }) { task ->
-        TodayRow(task, isVi, task.taskId == today.pinnedId, pinEnabled, onPin, busy, session, onFocus, onFinish)
+        PlanTaskRow(task, isVi, task.taskId == today.pinnedId, pinEnabled, onPin,
+            busy || today.closed, session, onFocus, onFinish, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
     }
     if (showDone && today.completed.isNotEmpty()) {
         item("today-done") {
-            Text("${label(PlanFilter.DONE)} · ${today.completed.size}", Modifier.padding(16.dp),
-                style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        items(today.completed, key = { "completed-${it.taskId}" }) { task ->
-            Text("✓   ${task.title}", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                textDecoration = TextDecoration.LineThrough, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TodayRow(
-    task: RemotePlanTask, isVi: Boolean, pinned: Boolean, pinEnabled: Boolean, onPin: (String?) -> Unit,
-    busy: Boolean, session: Boolean, onFocus: (String) -> Unit, onFinish: (String) -> Unit,
-) {
-    fun tr(en: String, vi: String) = if (isVi) vi else en
-    val canFocus = !busy && !session
-    val canFinish = !busy && task.canFinish
-    val focusLabel = tr("Focus", "Tập trung")
-    val doneLabel = tr("Done", "Xong")
-    val handleSwipe by rememberUpdatedState<(SwipeToDismissBoxValue) -> Unit> { value ->
-        when (value) {
-            SwipeToDismissBoxValue.StartToEnd -> if (canFinish) onFinish(task.planTaskId)
-            SwipeToDismissBoxValue.EndToStart -> if (canFocus) onFocus(task.taskId)
-            else -> Unit
-        }
-    }
-    val state = rememberSwipeToDismissBoxState(confirmValueChange = { handleSwipe(it); false })
-    val colors = MaterialTheme.colorScheme
-    SwipeToDismissBox(state, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        enableDismissFromStartToEnd = canFinish, enableDismissFromEndToStart = canFocus,
-        backgroundContent = {
-            val finish = state.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-            Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = if (finish) Alignment.CenterStart else Alignment.CenterEnd) {
-                Text(if (finish) doneLabel else focusLabel, color = colors.primary)
+            val label = "${tr("Done", "Đã xong")} · ${today.completed.size}"
+            if (filter == PlanFilter.DONE) Text(label, Modifier.padding(16.dp))
+            else TextButton(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
+                Text(label + " · " + if (expanded) tr("Collapse", "Thu gọn") else tr("Show", "Hiện"))
             }
-        }) {
-        Surface(shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLow) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                val kind = when (task.kind) {
-                    "must_do" -> tr("Must-do", "Bắt buộc")
-                    "should_do" -> tr("Should-do", "Nên làm")
-                    else -> tr("Bonus", "Thưởng")
-                }
-                val progress = if (task.requiredFocusMinutes > 0 && task.focusConfirmed)
-                    " · ${task.focusDone}/${task.requiredFocusMinutes} " + tr("min", "phút") else ""
-                Text(kind + progress, style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                Text(task.title, style = MaterialTheme.typography.titleMedium)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(enabled = pinEnabled, onClick = { onPin(if (pinned) null else task.taskId) }) {
-                        Text(if (pinned) tr("Unpin", "Bỏ ghim") else tr("Pin", "Ghim"))
-                    }
-                    TextButton(enabled = canFocus, onClick = { onFocus(task.taskId) }) { Text(focusLabel) }
-                    FilledTonalButton(enabled = canFinish, onClick = { onFinish(task.planTaskId) }) { Text(doneLabel) }
-                }
-            }
+        }
+        if (expanded || filter == PlanFilter.DONE) items(today.completed, key = { "completed-${it.taskId}" }) { task ->
+            PlanTaskRow(task, isVi, false, false, onPin, busy, session, onFocus, onFinish,
+                Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
         }
     }
 }

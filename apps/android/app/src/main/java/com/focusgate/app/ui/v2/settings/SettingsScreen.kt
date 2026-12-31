@@ -1,72 +1,24 @@
-﻿package com.focusgate.app.ui.v2.settings
+package com.focusgate.app.ui.v2.settings
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.focusgate.app.policy.RemotePlanSnapshot
-import com.focusgate.app.ui.v2.FgHostState
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.focusgate.app.BuildConfig
+import com.focusgate.app.admin.ManagedDeviceController
 import com.focusgate.app.ui.v2.LocalFgHost
-import com.focusgate.app.ui.v2.design.FgBadge
-import com.focusgate.app.ui.v2.design.FgCard
-import com.focusgate.app.ui.v2.design.FgDivider
-import com.focusgate.app.ui.v2.design.FgEmptyState
-import com.focusgate.app.ui.v2.design.FgErrorState
-import com.focusgate.app.ui.v2.design.FgHeroCard
-import com.focusgate.app.ui.v2.design.FgLoading
-import com.focusgate.app.ui.v2.design.FgNotice
-import com.focusgate.app.ui.v2.design.FgPrimaryButton
-import com.focusgate.app.ui.v2.design.FgSectionHeader
-import com.focusgate.app.ui.v2.design.FgSecondaryButton
-import com.focusgate.app.ui.v2.design.FgSpace
-import com.focusgate.app.ui.v2.design.FgStat
+import com.focusgate.app.ui.v2.design.*
 import com.focusgate.app.ui.v2.nav.AppNavigator
 import com.focusgate.app.ui.v2.nav.AppRoute
-import com.focusgate.app.ui.v2.nav.AppTab
 import com.focusgate.app.util.AgentPreferences
-import androidx.compose.runtime.setValue
-import com.focusgate.app.ui.v2.design.FgScreenContent
-import com.focusgate.app.ui.v2.FgSheet
-import com.focusgate.app.ui.v2.data.AgentMobileApi
-import com.focusgate.app.util.PlanSyncManager
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.rememberCoroutineScope
-import org.json.JSONObject
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.ui.text.style.TextAlign
-import com.focusgate.app.ui.v2.design.FgPill
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.draw.clip
+import com.focusgate.app.util.PermissionChecks
 
-/** Settings - account, general, security, and web fallback. */
 @Composable
 fun SettingsScreen(
     nav: AppNavigator,
@@ -76,121 +28,111 @@ fun SettingsScreen(
     currentPreset: String = "",
     onThemePresetChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
+    onLanguageChange: (String) -> Unit = {},
+    onOpenAccount: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val host = LocalFgHost.current
+    val signedIn = !AgentPreferences.getAccessToken(context).isNullOrBlank()
+    var confirm by remember { mutableStateOf(false) }
+    var language by remember(isVi) { mutableStateOf(if (isVi) "vi" else "en") }
+    fun tr(en: String, vi: String) = if (language == "vi") vi else en
 
-    // Account state
-    var signedIn by remember { mutableStateOf(AgentPreferences.getAccessToken(context) != null) }
-    var selectedLanguage by remember { mutableStateOf(AgentPreferences.getLanguage(context)) }
-    var selectedTheme by remember { mutableStateOf(currentPreset.ifBlank { AgentPreferences.getAppThemePreset(context) }) }
-
-    // --- Account / Profile ---
-    FgHeroCard(contentPadding = 20.dp) {
-        Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            if (!signedIn) {
-                // Sign in card
-                FgSectionHeader(title = if (isVi) "Tài khoản" else "Account")
-                // Simple sign in placeholder
-                FgNotice(
-                    text = if (isVi) "Chưa đăng nhập" else "Not signed in",
-                    tone = com.focusgate.app.ui.v2.design.FgNoticeTone.WARN,
-                )
-                FgPrimaryButton(
-                    text = if (isVi) "Đăng nhập trong Cài đặt" else "Sign in from Settings",
-                    onClick = { nav.push(AppRoute.SETTINGS) },
-                )
+    FgScreenContent(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)) {
+        FgHeroCard {
+            FgSectionHeader(title = tr("Account", "Tài khoản"))
+            Text(
+                if (signedIn) AgentPreferences.getUserEmail(context).orEmpty().ifBlank { tr("Signed in", "Đã đăng nhập") }
+                else tr("Sign in to sync across devices.", "Đăng nhập để đồng bộ giữa các thiết bị."),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (signedIn) {
+                FgSecondaryButton(text = tr("Sign out", "Đăng xuất"), onClick = { confirm = true })
             } else {
-                // Signed in - show profile info
-                FgSectionHeader(title = if (isVi) "Tài khoản" else "Account")
-                FgNotice(
-                    text = AgentPreferences.getUserEmail(context)?.take(20) ?: "",
-                    tone = com.focusgate.app.ui.v2.design.FgNoticeTone.INFO,
-                )
-                FgPrimaryButton(
-                    text = if (isVi) "Đóng xuất" else "Sign out",
-                    onClick = {
+                FgPrimaryButton(text = tr("Sign in", "Đăng nhập"), onClick = onOpenAccount ?: onOpenSetup)
+            }
+        }
+        FgSectionHeader(title = tr("Language and appearance", "Ngôn ngữ và giao diện"))
+        FgCard {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("vi" to "Tiếng Việt", "en" to "English").forEach { (id, label) ->
+                    FilterChip(
+                        selected = language == id,
+                        label = { Text(label) },
+                        onClick = {
+                            language = id
+                            AgentPreferences.setLanguage(context, id)
+                            onLanguageChange(id)
+                            host.bumpData()
+                        },
+                    )
+                }
+            }
+            FgSecondaryButton(text = tr("Choose theme", "Chọn giao diện"), onClick = onOpenThemePicker)
+        }
+        FgSectionHeader(title = tr("Protection and permissions", "Bảo vệ và quyền truy cập"))
+        ProtectionPermissions(language == "vi")
+        FgCard {
+            FgPrimaryButton(text = tr("Protection", "Bảo vệ"), onClick = { nav.push(AppRoute.GUARD) })
+            FgSecondaryButton(text = tr("Connected devices", "Thiết bị kết nối"), onClick = { nav.push(AppRoute.DEVICES) })
+            FgSecondaryButton(text = tr("Review setup", "Xem lại thiết lập"), onClick = onOpenSetup)
+        }
+        FgSecondaryButton(text = tr("Open FocusGate Web", "Mở FocusGate Web"), onClick = { nav.push(AppRoute.WEB_FALLBACK) })
+    }
+
+    if (confirm && signedIn) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(tr("Sign out on this device?", "Đăng xuất trên thiết bị này?")) },
+            text = { Text(tr("Account sync will pause until you sign in again.", "Đồng bộ tài khoản sẽ tạm dừng đến khi bạn đăng nhập lại.")) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    if (onOpenAccount != null) onOpenAccount() else {
                         AgentPreferences.clearAuthSession(context)
                         host.bumpData()
-                        signedIn = false
-                    },
-                )
+                    }
+                }) {
+                    Text(tr("Sign out", "Đăng xuất"), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(tr("Cancel", "Hủy")) } },
+        )
+    }
+}
+
+@Composable
+private fun ProtectionPermissions(isVi: Boolean) {
+    val context = LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        refresh++
+        onPauseOrDispose { }
+    }
+    val managed = remember(refresh) {
+        BuildConfig.MANAGED_MODE && AgentPreferences.isManagedEnforcementEnabled(context) &&
+            ManagedDeviceController(context).isDeviceOwner()
+    }
+    fun tr(en: String, vi: String) = if (isVi) vi else en
+    FgCard {
+        Text(if (managed) tr("Managed device", "Thiết bị được quản lý") else tr("Personal device", "Thiết bị cá nhân"), style = MaterialTheme.typography.titleMedium)
+        Text(
+            if (managed) tr("Device Owner can suspend apps under the active policy. Contact your administrator for changes.", "Device Owner có thể tạm ngưng ứng dụng theo chính sách. Liên hệ quản trị viên để thay đổi.")
+            else tr("Usage access detects the app in use. The overlay shows the blocking screen. You can change both permissions in Android.", "Quyền truy cập dữ liệu sử dụng giúp nhận biết ứng dụng đang mở. Quyền hiển thị trên ứng dụng khác dùng để hiện màn hình chặn. Bạn có thể đổi cả hai trong Android."),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val permissions = listOf(
+            Triple(tr("Usage access", "Dữ liệu sử dụng"), PermissionChecks.hasUsageAccess(context), PermissionChecks::openUsageAccessSettings),
+            Triple(tr("Display over other apps", "Hiển thị trên ứng dụng khác"), PermissionChecks.hasOverlayAccess(context), PermissionChecks::openOverlaySettings),
+            Triple(tr("Notifications", "Thông báo"), PermissionChecks.hasNotificationPermission(context), PermissionChecks::openAppNotificationSettings),
+        )
+        permissions.forEach { (label, granted, open) ->
+            FgDivider()
+            TextButton(onClick = { open(context) }, modifier = Modifier.fillMaxWidth()) {
+                Text(label, Modifier.weight(1f))
+                Text(if (granted) tr("Granted", "Đã cấp") else tr("Off", "Chưa cấp"))
             }
         }
     }
-
-    // --- General ---
-    FgSectionHeader(title = if (isVi) "Thông chung" else "General")
-    // Language pills
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FgPill(
-            text = "VI",
-            selected = selectedLanguage == "vi",
-            onClick = {
-                AgentPreferences.setLanguage(context, "vi")
-                selectedLanguage = "vi"
-                host.bumpData()
-            },
-        )
-        FgPill(
-            text = "EN",
-            selected = selectedLanguage == "en",
-            onClick = {
-                AgentPreferences.setLanguage(context, "en")
-                selectedLanguage = "en"
-                host.bumpData()
-            },
-        )
-    }
-    // Theme pills
-    val themePresets = listOf(
-        "crimson" to if (isVi) "Giấy Ấm" else "Crimson",
-        "espresso" to if (isVi) "Xanh Đêm" else "Moss Night",
-        "obsidian" to if (isVi) "Đen OLED" else "Obsidian",
-        "matcha" to if (isVi) "Trà Kyoto" else "Matcha",
-        "nordic" to if (isVi) "Bắc Âu" else "Nordic",
-        "wellness" to if (isVi) "Kính Mờ" else "Wellness",
-        "velvet" to if (isVi) "Nhung Đêm" else "Velvet",
-        "smarthome" to if (isVi) "VisionOS" else "Smart Home",
-    )
-    Row(
-        modifier = Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        themePresets.forEach { (id, label) ->
-            FgPill(
-                text = label,
-                selected = selectedTheme == id,
-                onClick = {
-                    AgentPreferences.setAppThemePreset(context, id)
-                    selectedTheme = id
-                    onThemePresetChange(id)
-                    host.bumpData()
-                },
-            )
-        }
-    }
-    FgPrimaryButton(
-        text = if (isVi) "Giao diện" else "Theme",
-        onClick = { onOpenThemePicker() },
-    )
-    // Notification behavior
-    FgSectionHeader(title = if (isVi) "Thiết bị & bảo mật" else "Devices & Security")
-    // Placeholder rows for verified features only
-    FgPrimaryButton(text = if (isVi) "Thiết bị" else "Devices", onClick = { nav.push(AppRoute.DEVICES) })
-    FgPrimaryButton(text = if (isVi) "Bảo vệ" else "Guard", onClick = { nav.push(AppRoute.GUARD) })
-
-    // --- Web fallback ---
-    FgSectionHeader(title = if (isVi) "Bản web (dự phòng)" else "Web fallback")
-    FgNotice(
-        text = if (isVi) "Bản web được giữ lại làm fallback tạm thời" else "Web fallback kept as temporary fallback",
-        tone = com.focusgate.app.ui.v2.design.FgNoticeTone.WARN,
-    )
-
-    // --- About ---
-    FgSectionHeader(title = if (isVi) "Về ứng dụng" else "About")
-    FgPrimaryButton(
-        text = if (isVi) "Cài đặt lại" else "Reset",
-        onClick = { onOpenSetup() },
-    )
 }

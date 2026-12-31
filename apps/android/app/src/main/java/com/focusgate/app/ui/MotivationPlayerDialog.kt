@@ -1,6 +1,13 @@
 package com.focusgate.app.ui
 
 import android.annotation.SuppressLint
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -108,13 +115,20 @@ fun MotivationPlayerDialog(
         mutableStateOf(runCatching { WebView.getCurrentWebViewPackage() == null }.getOrDefault(false))
     }
 
+    var resumed by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        resumed = true
+        onPauseOrDispose { resumed = false }
+    }
+    val playerHeight = (LocalConfiguration.current.screenHeightDp * 0.54f).coerceIn(170f, 520f).dp
     val index = stage.coerceIn(0, sources.lastIndex)
     val current = sources[index]
     val hasFallback = sources.size > 1
-    val alive = remember(card.id, index, reloadKey) { java.util.concurrent.atomic.AtomicBoolean(true) }
+    val alive = remember(card.id, index, reloadKey, resumed) { java.util.concurrent.atomic.AtomicBoolean(true) }
 
     // Player failed → try the next strategy; on the last one, explain instead of a black box.
-    val advance: (String) -> Unit = { code ->
+    val advance: (String) -> Unit = advance@{ code ->
+        if (!alive.compareAndSet(true, false)) return@advance
         if (index < sources.lastIndex) {
             stage = index + 1
             loading = true
@@ -135,20 +149,27 @@ fun MotivationPlayerDialog(
         }
     }
 
+    LaunchedEffect(alive, loading, resumed) {
+        if (resumed && loading && !webViewMissing) {
+            delay(20_000)
+            advance("")
+        }
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
             shape = RoundedCornerShape(16.dp),
-            color = Color(0xFF080B14),
-            contentColor = Color(0xFFF3E1BD),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 10.dp, vertical = 16.dp),
         ) {
             Column(
-                modifier = Modifier.padding(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
@@ -172,13 +193,14 @@ fun MotivationPlayerDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(
-                            if (current.vertical) Modifier.height(520.dp)
+                            if (webViewMissing || errorText != null) Modifier.height(0.dp)
+                            else if (current.vertical) Modifier.height(playerHeight)
                             else Modifier.aspectRatio(16f / 9f),
                         )
                         .clip(RoundedCornerShape(12.dp))
                         .background(Color.Black),
                 ) {
-                    key(index, reloadKey) {
+                    if (resumed && !webViewMissing && errorText == null) key(index, reloadKey) {
                         AndroidView(
                             modifier = Modifier.fillMaxSize(),
                             factory = { viewContext ->
@@ -191,8 +213,7 @@ fun MotivationPlayerDialog(
                                         addJavascriptInterface(
                                             MotivJsBridge(
                                                 onReady = {
-                                                    loading = false
-                                                    errorText = null
+                                                    if (alive.get()) loading = false
                                                 },
                                                 onError = { code -> advance(code) },
                                                 onTimeout = { advance("") },
@@ -206,10 +227,11 @@ fun MotivationPlayerDialog(
                                             pageUrl: String?,
                                             favicon: Bitmap?,
                                         ) {
-                                            loading = true
+                                            if (alive.get()) loading = true
                                         }
 
                                         override fun onPageFinished(view: WebView?, pageUrl: String?) {
+                                            if (!alive.get()) return
                                             loading = false
                                             val web = view ?: return
                                             // Hosted TikTok reports through the JS bridge; images and
@@ -230,7 +252,6 @@ fun MotivationPlayerDialog(
                                             error: WebResourceError?,
                                         ) {
                                             if (request?.isForMainFrame != true) return
-                                            loading = false
                                             advance(error?.errorCode?.toString().orEmpty())
                                         }
 
@@ -277,14 +298,15 @@ fun MotivationPlayerDialog(
                                 alive.set(false)
                                 runCatching {
                                     view.stopLoading()
-                                    view.loadUrl("about:blank")
+                                    view.removeJavascriptInterface(JS_BRIDGE_NAME)
+                                    view.onPause()
                                     view.destroy()
                                 }
                             },
                         )
                     }
 
-                    if (loading) {
+                    if (loading && !webViewMissing && resumed) {
                         Box(
                             modifier = Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
@@ -302,7 +324,7 @@ fun MotivationPlayerDialog(
                             "Android System WebView is missing — install/update it from the Play Store and try again."
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFB7185),
+                        color = MaterialTheme.colorScheme.error,
                         lineHeight = 14.sp,
                     )
                 }
@@ -311,7 +333,7 @@ fun MotivationPlayerDialog(
                     Text(
                         text = text,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFFB7185),
+                        color = MaterialTheme.colorScheme.error,
                         lineHeight = 14.sp,
                     )
                 }
@@ -340,17 +362,22 @@ fun MotivationPlayerDialog(
                         }
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFB9A88A),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 14.sp,
                 )
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    TextButton(onClick = { reloadKey += 1 }) {
-                        Text(text = if (isVi) "Thử lại" else "Retry", fontSize = 11.sp)
+                    TextButton(onClick = {
+                        stage = 0
+                        loading = true
+                        errorText = null
+                        reloadKey += 1
+                    }) {
+                        Text(text = if (isVi) "Thử lại" else "Retry", style = MaterialTheme.typography.labelLarge)
                     }
                     if (hasFallback && targetUrl == null) {
                         TextButton(
@@ -366,7 +393,7 @@ fun MotivationPlayerDialog(
                                 } else {
                                     if (isVi) "Dùng trình phát" else "Use player"
                                 },
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelLarge,
                             )
                         }
                     }
@@ -387,7 +414,7 @@ fun MotivationPlayerDialog(
                             } else {
                                 "Open in the ${MotivationStationEngine.providerLabel(card.provider, false)} app"
                             },
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelLarge,
                         )
                     }
                 }
@@ -396,7 +423,7 @@ fun MotivationPlayerDialog(
                     Text(
                         text = note,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFB9A88A),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                     )
                 }

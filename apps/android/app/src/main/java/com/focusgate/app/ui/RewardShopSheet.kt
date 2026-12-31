@@ -87,8 +87,9 @@ fun RewardShopSheetContent(
     }
 
     fun run(block: suspend () -> RewardShopSnapshot?, flashAmount: Int? = null) {
+        if (busyKey != null) return
+        busyKey = "busy"
         scope.launch {
-            busyKey = "busy"
             message = null
             val next = withContext(Dispatchers.IO) { block() }
             busyKey = null
@@ -104,8 +105,9 @@ fun RewardShopSheetContent(
 
     fun redeem(item: RewardShopItem) {
         val key = "reward-${item.id}-${UUID.randomUUID()}"
+        if (busyKey != null) return
+        busyKey = item.id
         scope.launch {
-            busyKey = item.id
             message = null
             val result = withContext(Dispatchers.IO) { RewardShopClient.redeem(context, item.id, key) }
             busyKey = null
@@ -122,6 +124,27 @@ fun RewardShopSheetContent(
                     ?: (if (isVi) "Không đủ xu hoặc món không còn." else "Not enough coins, or the item is gone.")
             }
         }
+    }
+
+    var pending by remember { mutableStateOf<RewardShopItem?>(null) }
+    pending?.let { item ->
+        val cost = RewardShopEngine.formatCoins(item.coins)
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text(if (isVi) "Đổi phần thưởng?" else "Redeem reward?") },
+            text = { Text(item.title + " · " + if (isVi) "$cost xu" else "$cost coins") },
+            confirmButton = {
+                Button(enabled = busyKey == null, onClick = {
+                    pending = null
+                    redeem(item)
+                }) { Text(if (isVi) "Xác nhận" else "Confirm") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pending = null }) {
+                    Text(if (isVi) "Hủy" else "Cancel")
+                }
+            },
+        )
     }
 
     val shop = snapshot
@@ -273,7 +296,7 @@ fun RewardShopSheetContent(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Button(
-                            onClick = { redeem(item) },
+                            onClick = { pending = item },
                             shape = RoundedCornerShape(10.dp),
                             enabled = affordability.affordable && busyKey == null,
                         ) {

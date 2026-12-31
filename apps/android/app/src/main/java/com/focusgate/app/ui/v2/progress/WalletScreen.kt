@@ -19,7 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,7 +41,6 @@ import com.focusgate.app.ui.v2.nav.AppNavigator
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.CoinWalletClient
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Wallet — synced server coin balance, unlock minutes, Reward Shop & Lucky Dice. */
@@ -53,25 +52,22 @@ fun WalletScreen(
 ) {
     val context = LocalContext.current
     val host = LocalFgHost.current
-    val scope = rememberCoroutineScope()
+    var refresh by rememberSaveable { mutableIntStateOf(0) }
 
     var coinBalance by remember { mutableIntStateOf(AgentPreferences.getSanctuaryCoins(context)) }
     var earnedMinutes by remember { mutableIntStateOf(AgentPreferences.getEarnedMinutesBalance(context)) }
     var syncing by remember { mutableStateOf(false) }
     var syncedServer by remember { mutableStateOf(false) }
 
-    suspend fun refreshWallet() {
+    LaunchedEffect(host.dataVersion, refresh) {
         syncing = true
-        val wallet = withContext(Dispatchers.IO) { CoinWalletClient.syncWallet(context) }
+        val wallet = withContext(Dispatchers.IO) { runCatching { CoinWalletClient.syncWallet(context) }.getOrNull() }
         coinBalance = wallet?.balance ?: AgentPreferences.getSanctuaryCoins(context)
         earnedMinutes = AgentPreferences.getEarnedMinutesBalance(context)
         syncedServer = wallet != null
         syncing = false
     }
 
-    LaunchedEffect(host.dataVersion) {
-        refreshWallet()
-    }
 
     Column(
         modifier = modifier
@@ -88,13 +84,13 @@ fun WalletScreen(
                 ) {
                     FgStat(
                         value = "$coinBalance",
-                        label = if (isVi) "🪙 Xu Kỷ Luật" else "🪙 Coins",
+                        label = if (isVi) "Xu tích lũy" else "Coins",
                         accent = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f),
                     )
                     FgStat(
                         value = "${earnedMinutes}m",
-                        label = if (isVi) "🔓 Phút mở khóa" else "🔓 Unlock min",
+                        label = if (isVi) "Phút mở khóa" else "Unlock minutes",
                         accent = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f),
                     )
@@ -104,7 +100,7 @@ fun WalletScreen(
                 } else {
                     FgNotice(
                         text = if (syncedServer) {
-                            if (isVi) "☁️ Đã đồng bộ ví Server dùng chung với Web" else "☁️ Synced with shared Web wallet"
+                            if (isVi) "Đã đồng bộ với ví trên web" else "Synced with the web wallet"
                         } else {
                             if (isVi) "Đang hiển thị số dư cục bộ trên máy" else "Showing local device balance"
                         },
@@ -114,12 +110,12 @@ fun WalletScreen(
             }
 
             FgSectionHeader(
-                title = if (isVi) "Sử dụng Xu" else "Spend & Play",
+                title = if (isVi) "Sử dụng xu" else "Spend & Play",
                 subtitle = if (isVi) "Đổi thưởng ngoài đời hoặc thử vận may" else "Redeem treats or play Lucky Dice",
             )
             FgCard(contentPadding = 14.dp) {
                 FgPrimaryButton(
-                    text = if (isVi) "🎁 Mở Cửa hàng Đổi thưởng" else "🎁 Open Reward Shop",
+                    text = if (isVi) "Cửa hàng thưởng" else "Reward shop",
                     onClick = { host.sheet = FgSheet.REWARD_SHOP },
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -128,16 +124,16 @@ fun WalletScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
-                        text = if (isVi) "🎲 Chơi Tài Xỉu 3D (×2 xu)" else "🎲 Play Lucky Dice 3D (×2)",
+                        text = if (isVi) "Xúc xắc may mắn" else "Lucky dice",
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
                 OutlinedButton(
-                    onClick = { scope.launch { refreshWallet() } },
+                    onClick = { refresh++ },
                     enabled = !syncing,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(if (isVi) "🔄 Đồng bộ lại số dư" else "🔄 Refresh balance")
+                    Text(if (isVi) "Làm mới số dư" else "Refresh balance")
                 }
             }
 

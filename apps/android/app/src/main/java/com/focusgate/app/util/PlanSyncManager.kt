@@ -365,6 +365,23 @@ object PlanSyncManager {
 
     fun activeTaskId(context: Context): String? = focusPrefs(context).getString("taskId", null)
 
+    fun pausedElapsedMs(context: Context): Long = focusPrefs(context).getLong("pausedElapsedMs", 0L)
+
+    @Synchronized
+    internal fun controlSession(context: Context, id: String, paused: Boolean,
+                                nextTask: String? = null, minutes: Int = 25): Boolean {
+        require(minutes in 1..600)
+        return controlFocus(id, paused, nextTask,
+            read = {
+                reconcileFocusSession(context)
+                SessionSnapshot(AgentPreferences.getActiveFocusSessionId(context),
+                    activeTaskId(context), AgentPreferences.isActiveFocusRunning(context))
+            },
+            update = { action -> updateRemoteFocusSession(context, action, id) },
+            start = { task -> startRemoteFocusSession(context, minutes, taskId = task) },
+        )
+    }
+
     fun fetchFocusProgress(context: Context): RemotePlanSnapshot = withValidToken(context) { token ->
         client.fetchTodayPlan(AgentPreferences.DEFAULT_API_BASE_URL, token)
     }
@@ -447,6 +464,7 @@ object PlanSyncManager {
                 else -> (plannedMinutes * 60L - elapsedSec).coerceAtLeast(0L)
             }
             val status = session.optString("status", "running")
+            focusPrefs(context).edit().putLong("pausedElapsedMs", elapsedSec * 1000L).apply()
             val nowMs = System.currentTimeMillis()
             val startedAtMs = nowMs - elapsedSec * 1000L
             val endsAt = if (mode == "open_ended") 0L else nowMs + remainingSec * 1000L
@@ -465,7 +483,7 @@ object PlanSyncManager {
             )
             true
         } else {
-            focusPrefs(context).edit().remove("taskId").apply()
+            focusPrefs(context).edit().remove("taskId").remove("pausedElapsedMs").apply()
             AgentPreferences.setActiveFocusRunning(context, false)
             AgentPreferences.setActiveFocusSessionId(context, null)
             AgentPreferences.setActiveFocusEndsAt(context, 0L)

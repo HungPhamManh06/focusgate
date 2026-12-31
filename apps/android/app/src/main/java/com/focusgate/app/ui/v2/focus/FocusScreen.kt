@@ -46,11 +46,13 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.focusgate.app.policy.RemotePlanTask
 import com.focusgate.app.policy.RemotePlanSnapshot
 import com.focusgate.app.util.focusRelayMinutes
+import com.focusgate.app.util.focusElapsedMs
 import com.focusgate.app.util.FocusUnconfirmedException
 import com.focusgate.app.ui.FocusGateWidgetProvider
 import com.focusgate.app.ui.v2.LocalFgHost
@@ -160,7 +162,7 @@ fun FocusScreen(
     LaunchedEffect(Unit) {
         while (true) {
             readTimer()
-            if (activeRunning || breakUntil <= nowMs) breakUntil = 0L
+            if (activeRunning || sessionId != null || breakUntil <= nowMs) breakUntil = 0L
             delay(1000L)
         }
     }
@@ -249,18 +251,18 @@ fun FocusScreen(
     }
 
     val paused = !activeRunning && sessionId != null
-    val totalDurationMs = (if (activeRunning) plannedMin else selectedMinutes).coerceAtLeast(1) * 60_000L
-    val elapsed = (nowMs - startedAtMs).coerceAtLeast(0L)
+    val inSession = activeRunning || paused
+    val totalDurationMs = (if (inSession) plannedMin else selectedMinutes).coerceAtLeast(1) * 60_000L
     val displayMs = when {
-        activeRunning && startedAtMs > 0L -> elapsed
-        activeRunning -> (totalDurationMs - (endsAtMs - nowMs)).coerceAtLeast(0L)
+        inSession -> focusElapsedMs(nowMs, startedAtMs, endsAtMs, totalDurationMs,
+            if (paused) PlanSyncManager.pausedElapsedMs(context) else null)
         breakUntil > 0L -> (breakUntil - nowMs).coerceAtLeast(0L)
         else -> totalDurationMs
     }
     val progress = (displayMs.toFloat() / totalDurationMs).coerceIn(0f, 1f)
     val timeText = "%02d:%02d".format(Locale.US, displayMs / 60_000L, displayMs / 1000L % 60L)
 
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryColor = if (paused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
 
     Column(
@@ -279,11 +281,7 @@ fun FocusScreen(
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (activeRunning) {
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                    },
+                    color = MaterialTheme.colorScheme.surface,
                 ) {
                     Text(
                         text = if (breakUntil > 0L) {
@@ -297,17 +295,17 @@ fun FocusScreen(
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = primaryColor,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     )
                 }
 
                 Box(
-                    modifier = Modifier.size(176.dp),
+                    modifier = Modifier.size(198.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokePx = 11.dp.toPx()
+                        val strokePx = 8.dp.toPx()
                         val arcSize = Size(size.width - strokePx, size.height - strokePx)
                         val topLeft = Offset(strokePx / 2f, strokePx / 2f)
                         drawArc(
@@ -319,9 +317,9 @@ fun FocusScreen(
                             size = arcSize,
                             style = Stroke(width = strokePx, cap = StrokeCap.Round),
                         )
-                        val sweep = if (activeRunning) (progress * 360f).coerceAtLeast(6f) else 360f
+                        val sweep = if (inSession) progress * 360f else 360f
                         drawArc(
-                            color = if (activeRunning) primaryColor else primaryColor.copy(alpha = 0.28f),
+                            color = if (inSession) primaryColor else primaryColor.copy(alpha = 0.28f),
                             startAngle = -90f,
                             sweepAngle = sweep,
                             useCenter = false,
@@ -334,38 +332,36 @@ fun FocusScreen(
                         Text(
                             text = timeText,
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 38.sp,
+                            fontSize = if (timeText.length > 5) 30.sp else 38.sp,
+                            maxLines = 1,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Text(
-                            text = if (activeRunning) {
-                                activeTitle ?: tr("Deep Focus", "Tập trung sâu")
-                            } else {
-                                selectedTask?.title ?: tr("Free Focus Sprint", "Phiên tập trung tự do")
-                            },
-                            style = MaterialTheme.typography.bodySmall,
+                        if (inSession && AgentPreferences.getActiveFocusMode(context) != "open_ended") Text(
+                            text = tr("Goal · $plannedMin min", "Mục tiêu · $plannedMin phút"),
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 24.dp),
                         )
                     }
                 }
+                if (breakUntil == 0L) Text(
+                    text = (if (inSession) activeTitle else selectedTask?.title)
+                        ?: tr("Free focus", "Tập trung tự do"),
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
 
                 if (needsSync) {
                     Button(enabled = !busy, onClick = { submit("sync") }) {
                         Text(tr("Check session", "Đồng bộ lại"))
                     }
-                } else if (paused) {
-                    Button(enabled = !busy, onClick = { submit("resume") }) {
-                        Text(tr("Resume", "Tiếp tục phiên"))
-                    }
                 } else if (breakUntil > 0L) {
                     OutlinedButton(onClick = { breakUntil = 0L }) {
                         Text(tr("End break", "Kết thúc nghỉ"))
                     }
-                } else if (!activeRunning) {
+                } else if (!inSession) {
                     if (selectedTask != null && selectedTask.requiredFocusMinutes > 0 && selectedTask.focusConfirmed) {
                         val done = selectedTask.focusDone
                         val goal = selectedTask.requiredFocusMinutes
@@ -415,11 +411,20 @@ fun FocusScreen(
                         }
                     }
                 } else {
+                    if (signedIn && sessionId != null) {
+                        Button(
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy,
+                            onClick = { submit(if (paused) "resume" else "pause") },
+                        ) {
+                            Text(if (paused) tr("Resume", "Tiếp tục phiên") else tr("Pause", "Tạm dừng"))
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(
+                        OutlinedButton(
                             modifier = Modifier.weight(1f),
                             enabled = !busy,
                             shape = RoundedCornerShape(14.dp),
@@ -436,7 +441,7 @@ fun FocusScreen(
                             Text(tr("Cancel", "Hủy"))
                         }
                     }
-                    if (onOpenSanctuary != null) {
+                    if (!paused && onOpenSanctuary != null) {
                         OutlinedButton(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),

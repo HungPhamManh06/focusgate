@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -26,7 +27,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -78,33 +78,31 @@ fun MotivationStationSheetContent(
         MotivationStationClient.lastSyncError?.let { if (isVi) "Lỗi: $it" else "Error: $it" }
             ?: (if (isVi) "Không tải được trạm (cần đăng nhập / mạng)." else "Could not reach the station (sign in / network).")
 
-    fun applySnapshot(next: MotivationSnapshot?, quiet: Boolean = false) {
+    fun applySnapshot(next: MotivationSnapshot?) {
         if (next == null) {
-            if (!quiet) message = offlineMessage()
+            message = offlineMessage()
             return
         }
         snapshot = next
         message = null
     }
 
-    LaunchedEffect(Unit) {
-        val loaded = withContext(Dispatchers.IO) {
-            val station = MotivationStationClient.fetchStation(context)
-            val daily = MotivationStationClient.fetchNudge(context)
-            station to daily
-        }
-        applySnapshot(loaded.first, quiet = true)
-        nudge = loaded.second
-        loading = false
-        if (loaded.first == null && loaded.second == null) message = offlineMessage()
+    var retry by remember { mutableStateOf(0) }
+    LaunchedEffect(retry) {
+        nudge = withContext(Dispatchers.IO) { MotivationStationClient.fetchNudge(context) }
     }
 
-    LaunchedEffect(filter) {
-        if (filter == null && snapshot == null) return@LaunchedEffect
-        busyKey = "filter"
-        val next = withContext(Dispatchers.IO) { MotivationStationClient.fetchStation(context, kind = filter) }
-        busyKey = null
-        if (next != null) snapshot = next
+    LaunchedEffect(retry, filter) {
+        val selected = filter
+        loading = true
+        message = null
+        snapshot = null
+        drawn = null
+        val next = withContext(Dispatchers.IO) {
+            MotivationStationClient.fetchStation(context, kind = selected)
+        }
+        applySnapshot(next)
+        loading = false
     }
 
     fun run(key: String, block: suspend () -> MotivationSnapshot?) {
@@ -229,7 +227,7 @@ fun MotivationStationSheetContent(
     }
 
     val current = snapshot
-    val cards = current?.cards.orEmpty()
+    val cards = current?.cards.orEmpty().filter { filter == null || it.kind == filter }
     val parsedPreview = remember(link) {
         if (link.isBlank()) null else MotivationStationEngine.parseLink(link)
     }
@@ -244,13 +242,13 @@ fun MotivationStationSheetContent(
     ) {
         Column {
             Text(
-                text = if (isVi) "🔥 Trạm động lực" else "🔥 Inspiration station",
+                text = if (isVi) "Trạm động lực" else "Motivation station",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
             )
-            Text(
+            if (current != null) Text(
                 text = MotivationStationEngine.summarize(
-                    current?.stats ?: com.focusgate.app.util.MotivationStats(),
+                    current.stats,
                     isVi,
                 ),
                 style = MaterialTheme.typography.labelSmall,
@@ -298,7 +296,7 @@ fun MotivationStationSheetContent(
                             shape = RoundedCornerShape(10.dp),
                             enabled = nudgeCard.url != null,
                         ) {
-                            Text(text = if (isVi) "Xem 30 giây" else "Watch 30s", fontSize = 11.sp)
+                            Text(text = if (isVi) "Xem 30 giây" else "Watch 30s", style = MaterialTheme.typography.labelLarge)
                         }
                         if (nudge?.shownToday == false && nudge?.nudgeEnabled == true) {
                             Text(
@@ -328,7 +326,7 @@ fun MotivationStationSheetContent(
         }
 
         // Filters
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(
                 label = if (isVi) "Tất cả" else "All",
                 selected = filter == null,
@@ -368,9 +366,9 @@ fun MotivationStationSheetContent(
                     }
                 },
                 shape = RoundedCornerShape(10.dp),
-                enabled = busyKey == null,
+                enabled = !loading && busyKey == null,
             ) {
-                Text(text = if (isVi) "🎲 Liều động lực" else "🎲 Draw a card", fontSize = 11.sp)
+                Text(text = if (isVi) "🎲 Liều động lực" else "🎲 Draw a card", style = MaterialTheme.typography.labelLarge)
             }
             drawn?.let { card ->
                 Text(
@@ -382,9 +380,9 @@ fun MotivationStationSheetContent(
                 Button(
                     onClick = { openCard(card) },
                     shape = RoundedCornerShape(10.dp),
-                    enabled = card.url != null,
+                    enabled = card.url != null || card.storagePath != null,
                 ) {
-                    Text(text = if (isVi) "Mở" else "Open", fontSize = 11.sp)
+                    Text(text = if (isVi) "Mở" else "Open", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
@@ -403,6 +401,11 @@ fun MotivationStationSheetContent(
             }
         }
 
+        if (!loading && current == null) {
+            Button(onClick = { retry++ }, enabled = busyKey == null) {
+                Text(if (isVi) "Thử lại" else "Retry")
+            }
+        }
         if (loading) {
             Text(
                 text = if (isVi) "Đang tải trạm động lực…" else "Loading the station…",
@@ -428,7 +431,7 @@ fun MotivationStationSheetContent(
                         (parsed.videoId?.let { id -> " · $id" } ?: "")
                 } ?: MotivationStationEngine.errorMessage(preview.error ?: "invalid_url", isVi),
                 style = MaterialTheme.typography.labelSmall,
-                color = if (preview.ok) Color(0xFF34D399) else Color(0xFFFB7185),
+                color = if (preview.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 lineHeight = 14.sp,
             )
         }
@@ -457,13 +460,12 @@ fun MotivationStationSheetContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = if (isVi) "Ghim lên đầu" else "Pin to top", style = MaterialTheme.typography.labelMedium)
+            Text(text = if (isVi) "Ghim lên đầu" else "Pin to top", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
             Switch(checked = pinned, onCheckedChange = { pinned = it })
-            Spacer(Modifier.weight(1f))
             Button(
                 onClick = { save() },
                 shape = RoundedCornerShape(10.dp),
-                enabled = busyKey == null && link.isNotBlank(),
+                enabled = !loading && busyKey == null && link.isNotBlank(),
             ) {
                 Text(
                     text = if (busyKey == "save") {
@@ -471,18 +473,18 @@ fun MotivationStationSheetContent(
                     } else {
                         if (isVi) "Lưu thẻ" else "Save card"
                     },
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
         }
 
         // Cards
-        if (cards.isEmpty() && !loading) {
+        if (current != null && cards.isEmpty() && !loading) {
             Text(
                 text = if (isVi) {
-                    "Chưa có thẻ nào — dán link đầu tiên ở trên. Video YouTube mở bằng app YouTube, ảnh mở bằng trình duyệt."
+                    "Chưa có thẻ phù hợp. Thử đổi bộ lọc hoặc thêm liên kết ở trên."
                 } else {
-                    "No cards yet — paste your first link above. YouTube opens in the YouTube app, images in your browser."
+                    "No matching cards. Change the filter or add a link above."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -536,7 +538,7 @@ fun MotivationStationSheetContent(
                         )
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -553,7 +555,7 @@ fun MotivationStationSheetContent(
                                 } else {
                                     if (isVi) "Xem" else "View"
                                 },
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelLarge,
                             )
                         }
                         Button(
@@ -571,7 +573,7 @@ fun MotivationStationSheetContent(
                                 } else {
                                     if (isVi) "Ghim" else "Pin"
                                 },
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelLarge,
                             )
                         }
                         Button(
@@ -583,7 +585,7 @@ fun MotivationStationSheetContent(
                             shape = RoundedCornerShape(10.dp),
                             enabled = busyKey == null,
                         ) {
-                            Text(text = if (isVi) "Ẩn" else "Hide", fontSize = 11.sp)
+                            Text(text = if (isVi) "Ẩn" else "Hide", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -631,15 +633,5 @@ private fun FilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Button(
-        onClick = onClick,
-        shape = RoundedCornerShape(10.dp),
-        enabled = true,
-    ) {
-        Text(
-            text = label,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.Black else FontWeight.Normal,
-        )
-    }
+    androidx.compose.material3.FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
 }

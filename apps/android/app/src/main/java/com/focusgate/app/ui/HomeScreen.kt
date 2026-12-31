@@ -31,7 +31,9 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
+import com.focusgate.app.ui.v2.settings.SettingsScreen
+import com.focusgate.app.util.focusRelayMinutes
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -1071,6 +1073,17 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(coinsRefreshTick) {
+        if (coinsRefreshTick > 0) hubHost.bumpData()
+    }
+    LaunchedEffect(planSnapshot) { hubHost.updatePlanTasks(planSnapshot) }
+    LaunchedEffect(hubHost.pendingNewTask) {
+        if (hubHost.pendingNewTask) {
+            val (_, title) = hubHost.consumeNewTask()
+            if (title != null) newTaskTitle = title
+            showAddTaskDialog = true
+        }
+    }
     LaunchedEffect(hubHost.sheet) {
         when (hubHost.sheet) {
             FgSheet.AI -> showAiSheet = true
@@ -1104,7 +1117,12 @@ fun HomeScreen(
                 showThemePickerSheet = true
                 hubNavigator.replace(AppRoute.TODAY)
             }
-            AppRoute.WEB_FALLBACK -> activeHubRoute = HubDestination.WEB_HOME
+            AppRoute.SETTINGS -> activeHubRoute = HubDestination.SETTINGS_SETUP
+            AppRoute.WEB_FALLBACK -> {
+                requestedWebUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/') + "/"
+                requestedWebUrlVersion++
+                activeHubRoute = HubDestination.WEB_HOME
+            }
             AppRoute.PLAN -> {
                 activeHubRoute = null
                 bottomTab = HomeBottomTab.PLAN
@@ -1125,8 +1143,23 @@ fun HomeScreen(
         }
     }
 
-    BackHandler(enabled = activeHubRoute != null) {
+    // HomeScreen owns the visible route. Reset the consumed navigation event
+    // so the same destination can be selected on a subsequent visit.
+    LaunchedEffect(activeHubRoute, bottomTab) {
+        if (hubNavigator.current != AppRoute.TODAY) {
+            hubNavigator.selectTab(com.focusgate.app.ui.v2.nav.AppTab.TODAY)
+        }
+    }
+    var fromExplore by remember { mutableStateOf(false) }
+    LaunchedEffect(activeHubRoute) {
+        if (activeHubRoute == null) fromExplore = false
+    }
+    fun backToHub() {
+        showExploreHubSheet = fromExplore
         activeHubRoute = null
+    }
+    BackHandler(enabled = activeHubRoute != null && !showExploreHubSheet) {
+        backToHub()
     }
 
     if (showExploreHubSheet) {
@@ -1153,7 +1186,7 @@ fun HomeScreen(
                         HubDestination.AI_ASSISTANT -> showAiSheet = true
                         HubDestination.SCRATCHPAD -> showScratchpadSheet = true
                         HubDestination.THEME_PICKER -> showThemePickerSheet = true
-                        HubDestination.SETTINGS_SETUP -> onOpenSetup()
+                        HubDestination.SETTINGS_SETUP -> activeHubRoute = dest
                         HubDestination.ROOM_3D -> {
                             requestedWebUrl = "$baseUrl/discover/room"
                             requestedWebUrlVersion += 1
@@ -1186,6 +1219,7 @@ fun HomeScreen(
                         }
                         else -> activeHubRoute = dest
                     }
+                    fromExplore = activeHubRoute != null
                 },
             )
         }
@@ -1318,22 +1352,18 @@ fun HomeScreen(
         val todayTasks = planSnapshot?.plan?.tasks.orEmpty().filterNot { it.cancelled }
         val completedCount = todayTasks.count { it.status == "completed" }
         val dashboardData = remember(todayTasks, isVi) {
-            val weeklyActivity = List(7) { idx ->
-                if (idx == 6) completedCount else (completedCount.coerceAtLeast(1))
-            }
-            val streakBase = if (completedCount > 0) 5 else 1
             val orderedTasks = todayTasks.sortedBy { if (it.status == "completed") 1 else 0 }
             LockScreenDashboardData(
                 completedToday = completedCount,
                 totalToday = todayTasks.size,
-                habits = orderedTasks.mapIndexed { idx, t ->
+                habits = orderedTasks.map { t ->
                     LockScreenHabitRow(
                         title = t.title,
                         completedToday = t.status == "completed",
-                        streakDays = if (t.status == "completed") streakBase + (idx % 4) + 1 else streakBase,
+                        streakDays = 0,
                     )
                 },
-                weeklyActivity = weeklyActivity,
+                weeklyActivity = emptyList(),
                 isVi = isVi,
             )
         }
@@ -1355,22 +1385,18 @@ fun HomeScreen(
         if (todayTasks.isEmpty()) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             val completedCount = todayTasks.count { it.status == "completed" }
-            val weeklyActivity = List(7) { idx ->
-                if (idx == 6) completedCount else (completedCount.coerceAtLeast(1))
-            }
-            val streakBase = if (completedCount > 0) 5 else 1
             val orderedTasks = todayTasks.sortedBy { if (it.status == "completed") 1 else 0 }
             val data = LockScreenDashboardData(
                 completedToday = completedCount,
                 totalToday = todayTasks.size,
-                habits = orderedTasks.mapIndexed { idx, t ->
+                habits = orderedTasks.map { t ->
                     LockScreenHabitRow(
                         title = t.title,
                         completedToday = t.status == "completed",
-                        streakDays = if (t.status == "completed") streakBase + (idx % 4) + 1 else streakBase,
+                        streakDays = 0,
                     )
                 },
-                weeklyActivity = weeklyActivity,
+                weeklyActivity = emptyList(),
                 isVi = isVi,
             )
             val theme = LockScreenTheme.fromId(AgentPreferences.getLockScreenTheme(context))
@@ -1597,17 +1623,15 @@ fun HomeScreen(
         val planTasksList = planSnapshot?.plan?.tasks.orEmpty().filterNot { it.cancelled }
         val doneCount = planTasksList.count { it.status == "completed" }
         val totalCount = planTasksList.size
-        val dayLabels = if (isVi) listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN") else listOf("M", "T", "W", "T", "F", "S", "S")
-        val weeklyBars = dayLabels.mapIndexed { idx, label ->
-            val v = if (idx == dayLabels.lastIndex) (doneCount * 20).coerceAtLeast(10) else ((idx + 2) * 18) % 95 + 15
-            label to v
-        }
         ModalBottomSheet(onDismissRequest = { showQuickStatsSheet = false }) {
             QuickStatsSheetContent(
                 completedToday = doneCount,
                 totalToday = totalCount,
                 blockedCount = pendingBlocked.size,
-                weeklyBars = weeklyBars,
+                onOpenStatistics = {
+                    showQuickStatsSheet = false
+                    activeHubRoute = HubDestination.STATISTICS
+                },
                 recentFocusTitle = AgentPreferences.getActiveFocusTitle(context),
                 initialReflection = AgentPreferences.getDailyReflection(context),
                 onSaveReflection = { AgentPreferences.setDailyReflection(context, it) },
@@ -1616,6 +1640,7 @@ fun HomeScreen(
         }
     }
 
+    var expandCompleted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var todayFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlanFilter.ALL) }
     var taskFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlanFilter.ALL) }
     val todayScroll = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -1637,13 +1662,43 @@ fun HomeScreen(
         (bottomTab != HomeBottomTab.FOCUS && (bottomTab != HomeBottomTab.TODAY || !missionVisible)))
     var showDailyTools by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var startingTask by remember { mutableStateOf(false) }
-    var needsReconcile by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var needsReconcile by androidx.compose.runtime.saveable.rememberSaveable(signedInEmail) { mutableStateOf(false) }
+
+    val session = liveFocus || pausedFocus
+    val today = remember(planSnapshot, session, focusSyncVersion) {
+        todayTasks(planSnapshot, session, PlanSyncManager.activeTaskId(context))
+    }
+    var switchTarget by remember(signedInEmail) { mutableStateOf<PausedSwitchTarget?>(null) }
+    switchTarget?.let { target ->
+        PausedSwitchDialog(target, isVi, onDismiss = { switchTarget = null }) { confirmed ->
+            switchTarget = null
+            focusSyncVersion++
+            activeHubRoute = null
+            needsReconcile = !confirmed
+            if (confirmed) {
+                focusPreselectedTaskId = PlanSyncManager.activeTaskId(context)
+                bottomTab = HomeBottomTab.FOCUS
+                syncPlanFromWeb()
+            } else {
+                bottomTab = HomeBottomTab.TODAY
+                scope.launch { todayScroll.scrollToItem(0) }
+                banner = tr("Check session status before retrying.", "Kiểm tra lại phiên trước khi thử lại.")
+            }
+        }
+    }
 
     fun openTaskFocus(id: String) {
         if (startingTask) return
         if (needsReconcile) {
             bottomTab = HomeBottomTab.TODAY
             scope.launch { todayScroll.scrollToItem(0) }
+            return
+        }
+        val current = AgentPreferences.getActiveFocusSessionId(context)
+        if (pausedFocus && !current.isNullOrBlank() && id != PlanSyncManager.activeTaskId(context)) {
+            val task = today.focusChoices.firstOrNull { it.taskId == id } ?: return
+            val minutes = focusRelayMinutes(task) ?: maxOf(25, task.minValidMinutes).coerceAtMost(180)
+            switchTarget = PausedSwitchTarget(current, id, task.title, minutes)
             return
         }
         focusPreselectedTaskId = if (liveFocus || pausedFocus) PlanSyncManager.activeTaskId(context) else id
@@ -1694,10 +1749,6 @@ fun HomeScreen(
     }
 
 
-    val session = liveFocus || pausedFocus
-    val today = remember(planSnapshot, session, focusSyncVersion) {
-        todayTasks(planSnapshot, session, PlanSyncManager.activeTaskId(context))
-    }
     var savingPin by remember { mutableStateOf(false) }
     val pinEnabled = planSnapshot?.priority != null && !savingPin && !planSyncBusy &&
         !backgroundSyncInFlight && completingTaskId == null
@@ -2406,7 +2457,7 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .size(7.dp)
                                             .clip(RoundedCornerShape(999.dp))
-                                            .background(Color(0xFF34D399)),
+                                            .background(if (showIsland && pausedFocus) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary),
                                     )
                                     Text(
                                         text = if (syncedMinAgo == 0L) {
@@ -2879,8 +2930,8 @@ fun HomeScreen(
             }
         }
     }
-    var dockHeight by remember { mutableIntStateOf(0) }
-    val bottomClearance = with(LocalDensity.current) { dockHeight.toDp() + 8.dp }
+    val compactNav = LocalConfiguration.current.screenWidthDp < 440 || LocalDensity.current.fontScale > 1.1f
+    val iconOnlyNav = LocalDensity.current.fontScale > 1.25f || LocalConfiguration.current.screenWidthDp < 340
     Scaffold(
         topBar = {
             TopAppBar(
@@ -2913,7 +2964,7 @@ fun HomeScreen(
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val topPlanTasks = today.planned.filter { it.kind == "must_do" }
+                                val topPlanTasks = today.planned
                                 val topProgress = if (topPlanTasks.isNotEmpty()) {
                                     topPlanTasks.count { it.status == "completed" }.toFloat() / topPlanTasks.size.toFloat()
                                 } else {
@@ -2927,7 +2978,7 @@ fun HomeScreen(
                                     drawArc(ringPrimary, -90f, 360f * topProgress, false, style = st)
                                 }
                             }
-                            Text(
+                            if (!iconOnlyNav) Text(
                                 tr(
                                     "Finish tasks. Earn freedom.",
                                     "Xong việc. Tự do giải trí.",
@@ -2941,6 +2992,18 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    if (compactNav) {
+                        Box(
+                            modifier = Modifier.size(48.dp).clip(CircleShape)
+                                .semantics { contentDescription = tr("Add task or quick actions", "Thêm việc hoặc thao tác nhanh") }
+                                .combinedClickable(
+                                    role = Role.Button,
+                                    onClick = { showAddTaskDialog = true },
+                                    onLongClick = { showQuickOrbMenu = true },
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) { Text("+", fontSize = 24.sp, color = MaterialTheme.colorScheme.primary) }
+                    }
                     Box(modifier = Modifier.padding(end = 4.dp)) {
                         IconButton(
                             onClick = {
@@ -2994,7 +3057,7 @@ fun HomeScreen(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        tr("Setup", "Cài đặt"),
+                                        tr("Settings", "Cài đặt"),
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.primary,
@@ -3002,7 +3065,7 @@ fun HomeScreen(
                                 },
                                 onClick = {
                                     showTopMenu = false
-                                    onOpenSetup()
+                                    activeHubRoute = HubDestination.SETTINGS_SETUP
                                 },
                             )
                         }
@@ -3010,8 +3073,277 @@ fun HomeScreen(
                 },
             )
         },
-        floatingActionButton = {
-            // FocusGate 35.0: Liquid Glass Translucent Dock & quick-add orb float over scrolling content below.
+        bottomBar = {
+            // FocusGate 35.0: High-readability Frosted Liquid Glass Floating Bottom Dock
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val glassFill = Brush.verticalGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .96f),
+                        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = .98f),
+                    ),
+                )
+                val glassBorder = Brush.verticalGradient(
+                    colors = if (isDarkSurface) {
+                        listOf(
+                            Color.White.copy(alpha = 0.28f),
+                            Color.White.copy(alpha = 0.08f),
+                            Color.White.copy(alpha = 0.16f),
+                        )
+                    } else {
+                        listOf(
+                            Color.White.copy(alpha = 0.95f),
+                            Color.Black.copy(alpha = 0.08f),
+                            Color.Black.copy(alpha = 0.12f),
+                        )
+                    },
+                )
+                val activeFocusRunning = liveFocus || pausedFocus
+                val activeFocusTitle = AgentPreferences.getActiveFocusTitle(context)
+                if (soundscapePlaying || showIsland) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(22.dp))
+                            .clickable(enabled = showIsland) {
+                                activeHubRoute = null
+                                bottomTab = HomeBottomTab.FOCUS
+                            }
+                            .background(glassFill)
+                            .border(1.dp, glassBorder, RoundedCornerShape(22.dp))
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF34D399)),
+                            )
+                            Column {
+                                Text(
+                                    text = if (showIsland) {
+                                        activeFocusTitle ?: tr("Focus session running", "Đang tập trung")
+                                    } else {
+                                        tr("Ambient soundscape playing", "Đang phát âm thanh tập trung")
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (showIsland) DockTime(focusSyncVersion)
+                                else Text(
+                                    text = tr("Tap Stop to mute audio", "Chạm Dừng để tắt âm thanh"),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (isDarkSurface) Color.White.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                        if (showIsland) {
+                            if (needsReconcile) {
+                                TextButton(enabled = !startingTask, onClick = ::reconcileTask) {
+                                    Text(tr("Retry", "Thử lại"))
+                                }
+                            } else {
+                                SessionQuickControl(isVi, pausedFocus, focusSyncVersion) { confirmed ->
+                                    needsReconcile = !confirmed
+                                    focusSyncVersion++
+                                }
+                            }
+                            IconButton(onClick = { showSanctuaryFullscreen = true }) {
+                                Text("⛶", modifier = Modifier.semantics {
+                                    contentDescription = tr("Full screen", "Toàn màn hình")
+                                }, fontSize = 21.sp)
+                            }
+                        } else {
+                            TextButton(onClick = {
+                                FocusSoundscapePlayer.stop()
+                                soundscapePlaying = false
+                            }) { Text(tr("Stop", "Dừng")) }
+                        }
+                    }
+                }
+
+                val remainingCount = today.remaining.size
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Main Liquid Glass 5-tab Capsule (All Web features 1-2 taps away)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(32.dp))
+                            .background(glassFill)
+                            .border(1.dp, glassBorder, RoundedCornerShape(32.dp))
+                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val navTabs = listOf(
+                            Triple(HomeBottomTab.TODAY, tr("Today", "Hôm nay"), remainingCount),
+                            Triple(HomeBottomTab.PLAN, tr("Tasks", "Việc"), today.focusChoices.count { it.planTaskId.isBlank() }),
+                            Triple(HomeBottomTab.FOCUS, tr("Focus", "Tập trung"), if (activeFocusRunning) 1 else 0),
+                            Triple(HomeBottomTab.GUARD, tr("Guard", "Bảo vệ"), pendingBlocked.size),
+                            Triple(HomeBottomTab.MORE, tr("More", "Thêm"), 0),
+                        )
+                        navTabs.forEach { (itemTab, itemLabel, badgeCount) ->
+                            val selected = when {
+                                activeHubRoute != null -> itemTab == HomeBottomTab.MORE
+                                showExploreHubSheet -> itemTab == HomeBottomTab.MORE
+                                else -> bottomTab == itemTab
+                            }
+                            val bubbleFill by animateColorAsState(
+                                targetValue = when {
+                                    selected && isDarkSurface -> Color.White.copy(alpha = 0.16f)
+                                    selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    else -> Color.Transparent
+                                },
+                                animationSpec = tween(durationMillis = 220),
+                                label = "glass_bubble_bg",
+                            )
+                            val bubbleBorder by animateColorAsState(
+                                targetValue = when {
+                                    selected && isDarkSurface -> Color.White.copy(alpha = 0.28f)
+                                    selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
+                                    else -> Color.Transparent
+                                },
+                                animationSpec = tween(durationMillis = 220),
+                                label = "glass_bubble_border",
+                            )
+                            val labelColor by animateColorAsState(
+                                targetValue = when {
+                                    selected && isDarkSurface -> Color.White
+                                    selected -> MaterialTheme.colorScheme.primary
+                                    isDarkSurface -> Color.White.copy(alpha = 0.78f)
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                animationSpec = tween(durationMillis = 220),
+                                label = "glass_label_fg",
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(26.dp))
+                                    .background(bubbleFill)
+                                    .border(0.8.dp, bubbleBorder, RoundedCornerShape(26.dp))
+                                    .semantics {
+                                        if (iconOnlyNav) contentDescription = itemLabel
+                                        this.selected = selected
+                                        stateDescription = if (selected) tr("Selected", "Đang chọn") else tr("Not selected", "Chưa chọn")
+                                    }
+                                    .clickable(role = Role.Tab) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        if (itemTab == HomeBottomTab.MORE) {
+                                            showExploreHubSheet = true
+                                        } else {
+                                            activeHubRoute = null
+                                            if (itemTab == HomeBottomTab.TODAY && bottomTab != HomeBottomTab.TODAY) {
+                                                bottomTab = HomeBottomTab.TODAY
+                                                if (signedInEmail != null) syncPlanFromWeb(silent = true)
+                                            } else {
+                                                bottomTab = itemTab
+                                            }
+                                        }
+                                    }
+                                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(modifier = Modifier.padding(vertical = 1.dp)) {
+                                        when (itemTab) {
+                                            HomeBottomTab.TODAY -> NavHomeIcon(active = selected)
+                                            HomeBottomTab.PLAN -> NavPlanIcon(active = selected)
+                                            HomeBottomTab.FOCUS -> NavFocusIcon(active = selected)
+                                            HomeBottomTab.GUARD -> NavGuardIcon(active = selected)
+                                            HomeBottomTab.MORE -> NavExploreIcon(active = selected)
+                                        }
+                                    }
+                                    if (badgeCount > 0) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                                .padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                                                fontSize = 11.sp,
+                                                lineHeight = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = MaterialTheme.colorScheme.onPrimary,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (!iconOnlyNav) Text(
+                                    text = itemLabel,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = labelColor,
+                                    softWrap = false,
+                                    maxLines = 1,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    if (!compactNav) Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(glassFill)
+                            .border(1.dp, glassBorder, CircleShape)
+                            .semantics {
+                                contentDescription = tr("Add task or quick actions", "Thêm việc hoặc thao tác nhanh")
+                            }
+                            .combinedClickable(
+                                role = Role.Button,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showAddTaskDialog = true
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showQuickOrbMenu = true
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "+",
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Light,
+                            color = if (isDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            }
         },
     ) { innerPadding ->
         Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -3023,7 +3355,7 @@ fun HomeScreen(
                         .fillMaxSize()
                         .padding(
                             top = innerPadding.calculateTopPadding(),
-                            bottom = bottomClearance,
+                            bottom = innerPadding.calculateBottomPadding(),
                         ),
                 ) {
                     Surface(
@@ -3041,10 +3373,10 @@ fun HomeScreen(
                             TextButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    activeHubRoute = null
+                                    backToHub()
                                 },
                             ) {
-                                Text(tr("← Back to Hub", "← Quay lại Khám phá"))
+                                Text(if (fromExplore && !iconOnlyNav) tr("← Explore", "← Khám phá") else tr("← Back", "← Quay lại"))
                             }
                             TextButton(
                                 onClick = {
@@ -3058,6 +3390,21 @@ fun HomeScreen(
                     }
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         when (currentHubRoute) {
+                            HubDestination.SETTINGS_SETUP -> SettingsScreen(
+                                nav = hubNavigator,
+                                isVi = isVi,
+                                onOpenSetup = onOpenSetup,
+                                onOpenThemePicker = { showThemePickerSheet = true },
+                                currentPreset = themePreset,
+                                onThemePresetChange = onThemePresetChange,
+                                onLanguageChange = { language = it },
+                                onOpenAccount = {
+                                    if (signedInEmail != null) signOutFromWeb()
+                                    activeHubRoute = null
+                                    bottomTab = HomeBottomTab.TODAY
+                                    scope.launch { todayScroll.scrollToItem(0) }
+                                },
+                            )
                             HubDestination.RANK -> RankScreen(nav = hubNavigator, isVi = isVi)
                             HubDestination.WALLET -> WalletScreen(nav = hubNavigator, isVi = isVi)
                             HubDestination.STATISTICS -> StatisticsScreen(nav = hubNavigator, isVi = isVi)
@@ -3089,7 +3436,7 @@ fun HomeScreen(
                         .fillMaxSize()
                         .padding(
                             top = innerPadding.calculateTopPadding(),
-                            bottom = bottomClearance,
+                            bottom = innerPadding.calculateBottomPadding(),
                         ),
                 ) {
                     val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
@@ -3140,7 +3487,7 @@ fun HomeScreen(
             },
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
+                .padding(top = innerPadding.calculateTopPadding(), bottom = innerPadding.calculateBottomPadding()),
         ) {
         LazyColumn(
             state = when (activeTab) {
@@ -3149,7 +3496,7 @@ fun HomeScreen(
                 else -> guardScroll
             },
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = bottomClearance),
+            contentPadding = PaddingValues(bottom = 12.dp),
         ) {
             item {
                 AnimatedVisibility(visible = planSyncBusy) {
@@ -3178,6 +3525,23 @@ fun HomeScreen(
                 }
             }
 
+            if (signedInEmail != null && (activeTab == HomeBottomTab.TODAY || activeTab == HomeBottomTab.PLAN) &&
+                !pinEnabled && today.remaining.isNotEmpty()) {
+                item("pin-status") {
+                    val canRefresh = !savingPin && !planSyncBusy && !backgroundSyncInFlight && completingTaskId == null
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(when {
+                            savingPin -> tr("Saving pin…", "Đang lưu ghim…")
+                            canRefresh -> tr("Refresh to enable pinning.", "Đồng bộ lại để ghim việc.")
+                            else -> tr("Pinning available after sync.", "Có thể ghim sau khi đồng bộ.")
+                        }, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+                        if (canRefresh) TextButton(onClick = { syncPlanFromWeb() }) {
+                            Text(tr("Refresh", "Đồng bộ"))
+                        }
+                    }
+                }
+            }
             if (activeTab == HomeBottomTab.TODAY) {
                 if (signedInEmail != null) {
                     item(key = "today-mission") {
@@ -3192,7 +3556,8 @@ fun HomeScreen(
                                 if (minutes == null) openTaskFocus(task.taskId)
                                 else startLinkedTask(task.taskId, minutes)
                             },
-                            onOpen = { bottomTab = HomeBottomTab.FOCUS },
+                            onOpen = { if (needsReconcile) reconcileTask() else bottomTab = HomeBottomTab.FOCUS },
+                            needsReconcile = needsReconcile,
                             onTasks = { bottomTab = HomeBottomTab.PLAN },
                             onAdd = { showAddTaskDialog = true },
                             onRetry = { if (needsReconcile) reconcileTask() else syncPlanFromWeb() },
@@ -3202,9 +3567,10 @@ fun HomeScreen(
                     }
                     todayList(
                         today = today, isVi = isVi, filter = todayFilter, onFilter = { todayFilter = it },
+                        expanded = expandCompleted, onToggle = { expandCompleted = !expandCompleted },
                         pinEnabled = pinEnabled, onPin = ::pinTask,
                         busy = completingTaskId != null || planSyncBusy || startingTask || savingPin,
-                        session = session, onFocus = ::openTaskFocus, onFinish = ::completeTaskFromPhone,
+                        session = liveFocus, onFocus = ::openTaskFocus, onFinish = ::completeTaskFromPhone,
                         onTasks = { bottomTab = HomeBottomTab.PLAN },
                     )
                 }
@@ -3402,13 +3768,14 @@ fun HomeScreen(
                 item {
                     val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
                     PlanWorkspaceContent(
+                        session = liveFocus,
                         onPin = ::pinTask, pinEnabled = pinEnabled,
                         filter = taskFilter, onFilter = { taskFilter = it },
                         isVi = isVi,
                         planSnapshot = planSnapshot,
                         planUnlocked = planUnlocked,
                         signedIn = signedInEmail != null,
-                        planSyncBusy = planSyncBusy,
+                        planSyncBusy = planSyncBusy || savingPin || startingTask,
                         completingTaskId = completingTaskId,
                         onAddTask = { showAddTaskDialog = true },
                         onBuildTodayPlan = {
@@ -4057,22 +4424,24 @@ fun HomeScreen(
                         )
 
                         Spacer(Modifier.height(10.dp))
-                        StatusRow(
-                            title = tr("Usage Access", "Quyền truy cập sử dụng"),
-                            granted = usageGranted,
-                            grantedLabel = tr("Granted", "Đã cấp"),
-                            notGrantedLabel = tr("Not granted", "Chưa cấp"),
-                            actionLabel = if (usageGranted) tr("Settings", "Cài đặt") else tr("Grant", "Cấp quyền"),
-                            onAction = { PermissionChecks.openUsageAccessSettings(context) },
-                        )
-                        StatusRow(
-                            title = tr("Display over other apps", "Hiển thị trên ứng dụng khác"),
-                            granted = overlayGranted,
-                            grantedLabel = tr("Granted", "Đã cấp"),
-                            notGrantedLabel = tr("Not granted", "Chưa cấp"),
-                            actionLabel = if (overlayGranted) tr("Settings", "Cài đặt") else tr("Grant", "Cấp quyền"),
-                            onAction = { PermissionChecks.openOverlaySettings(context) },
-                        )
+                        if (!managedActive) {
+                            StatusRow(
+                                title = tr("Usage Access", "Quyền truy cập sử dụng"),
+                                granted = usageGranted,
+                                grantedLabel = tr("Granted", "Đã cấp"),
+                                notGrantedLabel = tr("Not granted", "Chưa cấp"),
+                                actionLabel = if (usageGranted) tr("Settings", "Cài đặt") else tr("Grant", "Cấp quyền"),
+                                onAction = { PermissionChecks.openUsageAccessSettings(context) },
+                            )
+                            StatusRow(
+                                title = tr("Display over other apps", "Hiển thị trên ứng dụng khác"),
+                                granted = overlayGranted,
+                                grantedLabel = tr("Granted", "Đã cấp"),
+                                notGrantedLabel = tr("Not granted", "Chưa cấp"),
+                                actionLabel = if (overlayGranted) tr("Settings", "Cài đặt") else tr("Grant", "Cấp quyền"),
+                                onAction = { PermissionChecks.openOverlaySettings(context) },
+                            )
+                        }
                         StatusRow(
                             title = tr("Notifications", "Thông báo"),
                             granted = notificationsGranted,
@@ -4315,7 +4684,7 @@ fun HomeScreen(
                         )
                         if (emergencyPresentation.state == EmergencyPresentationState.EMERGENCY_ACTIVE_DEGRADED) {
                             Text(
-                                "Still suspended: ${emergencyPresentation.suspendedCount} • " +
+                                if (isVi) "Đang tạm dừng: ${emergencyPresentation.suspendedCount} · Chưa rõ: ${emergencyPresentation.unknownCount}" else "Still suspended: ${emergencyPresentation.suspendedCount} • " +
                                     "Unknown: ${emergencyPresentation.unknownCount}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.tertiary,
@@ -4327,7 +4696,7 @@ fun HomeScreen(
                                     enabled = !isOperationInProgress,
                                     modifier = Modifier.padding(top = 8.dp),
                                 ) {
-                                    Text(if (isOperationInProgress) "Working..." else "Restore suspended apps")
+                                    Text(if (isOperationInProgress) tr("Working…", "Đang xử lý…") else tr("Restore suspended apps", "Khôi phục ứng dụng bị tạm dừng"))
                                 }
                             }
                         }
@@ -4382,9 +4751,17 @@ fun HomeScreen(
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                     ) {
                         Column(Modifier.padding(16.dp)) {
-                            Text("Managed Device mode", fontWeight = FontWeight.SemiBold)
+                            Text(tr("Managed device", "Thiết bị được quản lý"), fontWeight = FontWeight.SemiBold)
                             Text(
                                 when {
+                                    isVi && deviceOwner ->
+                                        "Thiết bị được quản lý bằng Device Owner. Android tạm dừng ứng dụng đã chọn mà không cần quyền truy cập dữ liệu sử dụng hoặc lớp phủ."
+                                    isVi && (managedEnabled || managedAudit.trackedPackages.isNotEmpty()) -> {
+                                        val count = maxOf(managedAudit.trackedPackages.size, managedAudit.unknownPackages.size)
+                                        if (count > 0) "Đã mất quyền Device Owner. Còn $count ứng dụng cần kiểm tra hoặc khôi phục. Hãy chuyển sang chế độ cá nhân hoặc khôi phục quyền quản lý."
+                                        else "Đã mất quyền Device Owner. Hãy chuyển sang chế độ cá nhân."
+                                    }
+                                    isVi -> "Chỉ dùng cho thiết bị đã thiết lập Device Owner. Với điện thoại cá nhân, hãy dùng chế độ cá nhân."
                                     deviceOwner ->
                                         "This device is a Device Owner. Managed mode suspends selected " +
                                             "apps with Android device policy instead of an overlay. It does " +
@@ -4424,7 +4801,7 @@ fun HomeScreen(
                                         .padding(top = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Text("Apply Device Owner policy", modifier = Modifier.weight(1f))
+                                    Text(tr("Apply Device Owner policy", "Áp dụng chính sách quản lý"), modifier = Modifier.weight(1f))
                                     Switch(
                                         checked = managedEnabled,
                                         onCheckedChange = ::setManaged,
@@ -4437,7 +4814,7 @@ fun HomeScreen(
                                     enabled = !isOperationInProgress,
                                     modifier = Modifier.padding(top = 8.dp),
                                 ) {
-                                    Text(if (isOperationInProgress) "Switching..." else "Switch to Personal Mode")
+                                    Text(if (isOperationInProgress) tr("Switching…", "Đang chuyển…") else tr("Switch to Personal Mode", "Chuyển sang chế độ cá nhân"))
                                 }
                             }
                         }
@@ -4725,7 +5102,8 @@ fun HomeScreen(
 
             item {
                 Text(
-                    "No root, no exploits, no hidden surveillance. FocusGate cannot prevent " +
+                    if (isVi) "FocusGate không yêu cầu root và không giám sát ngầm. Bạn có thể thu hồi quyền hoặc gỡ ứng dụng trên thiết bị cá nhân. Chính sách quản lý chỉ áp dụng cho thiết bị đã được cấp quyền quản lý hợp lệ."
+                    else "No root, no exploits, no hidden surveillance. FocusGate cannot prevent " +
                         "uninstallation or a determined user from revoking permissions. Managed " +
                         "Device mode is the only mode that uses real device policy, and only on " +
                         "legitimately provisioned devices.",
@@ -4741,308 +5119,6 @@ fun HomeScreen(
         } // end Crossfade
         } // end activeHubRoute == null
 
-        // Subtle bottom gradient scrim so scrolling content fades cleanly before hitting the dock
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(112.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.78f),
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.94f),
-                        ),
-                    ),
-                ),
-        )
-
-        // FocusGate 35.0: High-readability Frosted Liquid Glass Floating Bottom Dock
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .onSizeChanged { dockHeight = it.height }
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val isDarkSurface = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            val glassFill = Brush.verticalGradient(
-                colors = if (isDarkSurface) {
-                    listOf(
-                        Color(0xFF222024).copy(alpha = 0.92f),
-                        Color(0xFF131215).copy(alpha = 0.96f),
-                    )
-                } else {
-                    listOf(
-                        Color.White.copy(alpha = 0.94f),
-                        Color(0xFFF3EFEA).copy(alpha = 0.97f),
-                    )
-                },
-            )
-            val glassBorder = Brush.verticalGradient(
-                colors = if (isDarkSurface) {
-                    listOf(
-                        Color.White.copy(alpha = 0.28f),
-                        Color.White.copy(alpha = 0.08f),
-                        Color.White.copy(alpha = 0.16f),
-                    )
-                } else {
-                    listOf(
-                        Color.White.copy(alpha = 0.95f),
-                        Color.Black.copy(alpha = 0.08f),
-                        Color.Black.copy(alpha = 0.12f),
-                    )
-                },
-            )
-            val activeFocusRunning = liveFocus || pausedFocus
-            val activeFocusTitle = AgentPreferences.getActiveFocusTitle(context)
-            if (soundscapePlaying || showIsland) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(22.dp))
-                        .clickable(enabled = showIsland) {
-                            activeHubRoute = null
-                            bottomTab = HomeBottomTab.FOCUS
-                        }
-                        .background(glassFill)
-                        .border(1.dp, glassBorder, RoundedCornerShape(22.dp))
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF34D399)),
-                        )
-                        Column {
-                            Text(
-                                text = if (showIsland) {
-                                    activeFocusTitle ?: tr("Focus session running", "Đang tập trung")
-                                } else {
-                                    tr("Ambient soundscape playing", "Đang phát âm thanh tập trung")
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (isDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (showIsland && pausedFocus) Text(tr("Paused", "Đã tạm dừng"))
-                            else if (showIsland) SessionElapsed(isVi, focusSyncVersion)
-                            else Text(
-                                text = tr("Tap Stop to mute audio", "Chạm Dừng để tắt âm thanh"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isDarkSurface) Color.White.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    if (soundscapePlaying) {
-                        TextButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                FocusSoundscapePlayer.stop()
-                                soundscapePlaying = false
-                            },
-                        ) {
-                            Text(tr("Stop", "Dừng"))
-                        }
-                    } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            TextButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showSanctuaryFullscreen = true
-                                },
-                            ) {
-                                Text(tr("Full", "Toàn MH"))
-                            }
-                            TextButton(onClick = {
-                                activeHubRoute = null
-                                bottomTab = HomeBottomTab.FOCUS
-                            }) {
-                                Text(tr("Open", "Mở"))
-                            }
-                        }
-                    }
-                }
-            }
-
-            val mustDoRemaining = today.mustDoCount
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // Main Liquid Glass 5-tab Capsule (All Web features 1-2 taps away)
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(32.dp))
-                        .background(glassFill)
-                        .border(1.dp, glassBorder, RoundedCornerShape(32.dp))
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val navTabs = listOf(
-                        Triple(HomeBottomTab.TODAY, tr("Today", "Hôm nay"), mustDoRemaining),
-                        Triple(HomeBottomTab.PLAN, tr("Tasks", "Việc"), today.focusChoices.count { it.planTaskId.isBlank() }),
-                        Triple(HomeBottomTab.FOCUS, tr("Focus", "Tập trung"), if (activeFocusRunning) 1 else 0),
-                        Triple(HomeBottomTab.GUARD, tr("Guard", "Bảo vệ"), pendingBlocked.size),
-                        Triple(HomeBottomTab.MORE, tr("More", "Thêm"), 0),
-                    )
-                    navTabs.forEach { (itemTab, itemLabel, badgeCount) ->
-                        val selected = when {
-                            activeHubRoute != null -> itemTab == HomeBottomTab.MORE
-                            showExploreHubSheet -> itemTab == HomeBottomTab.MORE
-                            else -> bottomTab == itemTab
-                        }
-                        val bubbleFill by animateColorAsState(
-                            targetValue = when {
-                                selected && isDarkSurface -> Color.White.copy(alpha = 0.16f)
-                                selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                                else -> Color.Transparent
-                            },
-                            animationSpec = tween(durationMillis = 220),
-                            label = "glass_bubble_bg",
-                        )
-                        val bubbleBorder by animateColorAsState(
-                            targetValue = when {
-                                selected && isDarkSurface -> Color.White.copy(alpha = 0.28f)
-                                selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)
-                                else -> Color.Transparent
-                            },
-                            animationSpec = tween(durationMillis = 220),
-                            label = "glass_bubble_border",
-                        )
-                        val labelColor by animateColorAsState(
-                            targetValue = when {
-                                selected && isDarkSurface -> Color.White
-                                selected -> MaterialTheme.colorScheme.primary
-                                isDarkSurface -> Color.White.copy(alpha = 0.78f)
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            animationSpec = tween(durationMillis = 220),
-                            label = "glass_label_fg",
-                        )
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(RoundedCornerShape(26.dp))
-                                .background(bubbleFill)
-                                .border(0.8.dp, bubbleBorder, RoundedCornerShape(26.dp))
-                                .semantics {
-                                    this.selected = selected
-                                    stateDescription = if (selected) tr("Selected", "Đang chọn") else tr("Not selected", "Chưa chọn")
-                                }
-                                .clickable(role = Role.Tab) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    if (itemTab == HomeBottomTab.MORE) {
-                                        showExploreHubSheet = true
-                                    } else {
-                                        activeHubRoute = null
-                                        if (itemTab == HomeBottomTab.TODAY && bottomTab != HomeBottomTab.TODAY) {
-                                            bottomTab = HomeBottomTab.TODAY
-                                            if (signedInEmail != null) syncPlanFromWeb(silent = true)
-                                        } else {
-                                            bottomTab = itemTab
-                                        }
-                                    }
-                                }
-                                .padding(vertical = 6.dp, horizontal = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                        ) {
-                            Box(contentAlignment = Alignment.TopEnd) {
-                                Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)) {
-                                    when (itemTab) {
-                                        HomeBottomTab.TODAY -> NavHomeIcon(active = selected)
-                                        HomeBottomTab.PLAN -> NavPlanIcon(active = selected)
-                                        HomeBottomTab.FOCUS -> NavFocusIcon(active = selected)
-                                        HomeBottomTab.GUARD -> NavGuardIcon(active = selected)
-                                        HomeBottomTab.MORE -> NavExploreIcon(active = selected)
-                                    }
-                                }
-                                if (badgeCount > 0) {
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary)
-                                            .padding(horizontal = 4.dp, vertical = 0.5.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = if (badgeCount > 99) "99+" else badgeCount.toString(),
-                                            fontSize = 11.sp,
-                                            lineHeight = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onPrimary,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
-                            }
-                            Text(
-                                text = itemLabel,
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                color = labelColor,
-                                softWrap = false,
-                                maxLines = 1,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-
-                // Companion Liquid Glass Quick-Add Orb (+ tap = Add task, long press = Quick Actions)
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(glassFill)
-                        .border(1.dp, glassBorder, CircleShape)
-                        .semantics {
-                            contentDescription = tr("Add task or quick actions", "Thêm việc hoặc thao tác nhanh")
-                        }
-                        .combinedClickable(
-                            role = Role.Button,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                showAddTaskDialog = true
-                            },
-                            onLongClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                showQuickOrbMenu = true
-                            },
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = "+",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Light,
-                        color = if (isDarkSurface) Color.White else MaterialTheme.colorScheme.onSurface,
-                    )
-                }
-            }
-        }
         } // end root overlay Box
     }
 }

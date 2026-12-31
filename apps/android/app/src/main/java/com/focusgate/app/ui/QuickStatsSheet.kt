@@ -52,7 +52,7 @@ fun QuickStatsSheetContent(
     completedToday: Int,
     totalToday: Int,
     blockedCount: Int,
-    weeklyBars: List<Pair<String, Int>>,
+    onOpenStatistics: () -> Unit,
     recentFocusTitle: String? = null,
     initialReflection: String = "",
     onSaveReflection: ((String) -> Unit)? = null,
@@ -70,7 +70,6 @@ fun QuickStatsSheetContent(
     }
     val primaryColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
-    val maxVal = (weeklyBars.maxOfOrNull { it.second } ?: 1).coerceAtLeast(1)
 
     Column(
         modifier = Modifier
@@ -87,9 +86,9 @@ fun QuickStatsSheetContent(
         )
         Text(
             text = if (isVi) {
-                "Tổng hợp tiến độ hôm nay và nhịp kỷ luật 7 ngày trên thiết bị."
+                "Tiến độ hôm nay và phiên tập trung gần nhất."
             } else {
-                "Today's progress and 7-day on-device discipline rhythm."
+                "Today's progress and your latest focus session."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -146,132 +145,11 @@ fun QuickStatsSheetContent(
 
         Spacer(Modifier.height(16.dp))
 
-        val weekTotal = weeklyBars.sumOf { it.second }
-        val peakValue = weeklyBars.maxOfOrNull { it.second } ?: 0
-        val activeDays = weeklyBars.count { it.second > 0 }
-        val dailyAvg = if (weeklyBars.isNotEmpty()) weekTotal / weeklyBars.size else 0
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+        androidx.compose.material3.OutlinedButton(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            onClick = onOpenStatistics,
         ) {
-            Text(
-                text = if (isVi) "Biểu đồ hoạt động 7 ngày" else "7-Day Activity Bars",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = if (isVi) "$activeDays/${weeklyBars.size} ngày" else "$activeDays/${weeklyBars.size}d",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(trackColor)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-                Text(
-                    text = if (isVi) "TB $dailyAvg · Tổng $weekTotal" else "Avg $dailyAvg · $weekTotal",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = primaryColor,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(primaryColor.copy(alpha = 0.14f))
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
-                )
-            }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(116.dp),
-        ) {
-            val count = weeklyBars.size.coerceAtLeast(1)
-            val gap = 12.dp.toPx()
-            val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(8f)
-
-            // Subtle dashed midline guide
-            drawLine(
-                color = trackColor.copy(alpha = 0.85f),
-                start = Offset(0f, size.height * 0.5f),
-                end = Offset(size.width, size.height * 0.5f),
-                strokeWidth = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
-            )
-
-            weeklyBars.forEachIndexed { idx, (_, value) ->
-                val x = idx * (barWidth + gap)
-                val barH = (size.height * (value.toFloat() / maxVal.toFloat())).coerceAtLeast(10f)
-                val isPeak = peakValue > 0 && value == peakValue
-                drawRoundRect(
-                    color = trackColor.copy(alpha = 0.55f),
-                    topLeft = Offset(x, 0f),
-                    size = Size(barWidth, size.height),
-                    cornerRadius = CornerRadius(16f, 16f),
-                )
-                val barBrush = if (isPeak) {
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0xFF34D399), Color(0xFF059669)),
-                        startY = size.height - barH,
-                        endY = size.height,
-                    )
-                } else {
-                    Brush.verticalGradient(
-                        colors = listOf(primaryColor, primaryColor.copy(alpha = 0.65f)),
-                        startY = size.height - barH,
-                        endY = size.height,
-                    )
-                }
-                drawRoundRect(
-                    brush = barBrush,
-                    topLeft = Offset(x, size.height - barH),
-                    size = Size(barWidth, barH),
-                    cornerRadius = CornerRadius(16f, 16f),
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            weeklyBars.forEach { (dayLabel, value) ->
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = value.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (peakValue > 0 && value == peakValue) FontWeight.Bold else FontWeight.Normal,
-                        color = if (peakValue > 0 && value == peakValue) {
-                            androidx.compose.ui.graphics.Color(0xFF10B981)
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    )
-                    Text(
-                        text = dayLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-
-        val peakDayLabel = if (peakValue > 0) weeklyBars.firstOrNull { it.second == peakValue }?.first else null
-        if (peakDayLabel != null) {
-            Text(
-                text = if (isVi) "🔥 Đỉnh tuần: $peakDayLabel ($peakValue)" else "🔥 Weekly peak: $peakDayLabel ($peakValue)",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = Color(0xFF10B981),
-                modifier = Modifier.padding(bottom = 10.dp),
-            )
+            Text(if (isVi) "Xem thống kê theo tuần" else "View weekly statistics")
         }
 
         if (!recentFocusTitle.isNullOrBlank()) {

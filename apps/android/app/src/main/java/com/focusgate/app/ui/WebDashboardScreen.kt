@@ -1,6 +1,12 @@
 package com.focusgate.app.ui
 
 import android.annotation.SuppressLint
+import android.webkit.WebResourceError
+import android.webkit.WebResourceResponse
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import com.focusgate.app.ui.v2.design.FgErrorState
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -145,10 +151,35 @@ fun WebDashboardScreen(
         mutableStateOf(requestedUrl ?: AgentPreferences.DEFAULT_API_BASE_URL)
     }
 
-    LaunchedEffect(requestedUrl, requestedUrlVersion) {
-        val nextUrl = requestedUrl ?: return@LaunchedEffect
+    var failed by remember { mutableStateOf(false) }
+    val missing = remember { runCatching { WebView.getCurrentWebViewPackage() == null }.getOrDefault(true) }
+    if (missing) {
+        FgErrorState(
+            message = if (isVi) "Hãy cài đặt hoặc cập nhật Android System WebView để mở trang web." else "Install or update Android System WebView to open the dashboard.",
+            modifier = modifier.padding(16.dp),
+        )
+        return
+    }
+    LifecycleResumeEffect(webViewRef) {
+        val active = webViewRef
+        active?.onResume()
+        onPauseOrDispose {
+            if (active?.isAttachedToWindow == true) {
+                active.evaluateJavascript("document.querySelectorAll('video,audio').forEach(m=>m.pause())", null)
+                active.onPause()
+            }
+        }
+    }
+    LaunchedEffect(webViewRef, requestedUrl, requestedUrlVersion) {
+        val browser = webViewRef ?: return@LaunchedEffect
+        val nextUrl = requestedUrl ?: AgentPreferences.DEFAULT_API_BASE_URL
+        val target = Uri.parse(nextUrl)
+        if (target.scheme !in listOf("https", "http") || !isAllowedWebHost(target.host)) {
+            failed = true
+            return@LaunchedEffect
+        }
         currentUrl = nextUrl
-        webViewRef?.loadUrl(nextUrl)
+        browser.loadUrl(nextUrl)
     }
 
     BackHandler(enabled = canGoBack) {
@@ -192,6 +223,7 @@ fun WebDashboardScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -201,6 +233,7 @@ fun WebDashboardScreen(
                     shape = RoundedCornerShape(999.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    enabled = canGoBack,
                     onClick = {
                         if (canGoBack) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -281,16 +314,14 @@ fun WebDashboardScreen(
                 }
             }
         }
-        Text(
-            text = if (isVi) {
-                "↔ Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu chỉ đồng bộ giữa trang web này (trong WebView) và app trên cùng điện thoại."
-            } else {
-                "↔ Signed in: coins sync with your account on every device. Signed out: game coins only sync between this web page (in the WebView) and the app on the same phone."
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-        )
+        if (LocalConfiguration.current.screenHeightDp >= 560) {
+            Text(
+                text = if (isVi) "Đăng nhập để đồng bộ xu giữa các thiết bị." else "Sign in to sync coins across devices.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+            )
+        }
         if (progress in 1..99) {
             LinearProgressIndicator(
                 progress = { progress / 100f },
@@ -326,10 +357,29 @@ fun WebDashboardScreen(
                                 val scheme = uri.scheme?.lowercase()
                                 if (scheme != "http" && scheme != "https") return true
                                 if (request.isForMainFrame && isExternalMediaHost(uri.host)) {
-                                    return openExternalMedia(ctx, uri)
+                                    openExternalMedia(ctx, uri)
+                                    return true
                                 }
                                 // Block other sites so only the FocusGate app can reach the coin bridge.
                                 return !isAllowedWebHost(uri.host)
+                            }
+
+                            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                                currentUrl = url
+                                failed = false
+                            }
+
+                            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                                if (request.isForMainFrame) failed = true
+                            }
+
+                            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                                if (request.isForMainFrame && response.statusCode >= 400) failed = true
+                            }
+
+                            override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                                canGoBack = view.canGoBack()
+                                if (url != null) currentUrl = url
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -337,7 +387,7 @@ fun WebDashboardScreen(
                                 canGoBack = view?.canGoBack() == true
                                 if (url != null) currentUrl = url
                                 val host = url?.let { runCatching { android.net.Uri.parse(it).host }.getOrNull() }
-                                if (isAllowedWebHost(host)) {
+                                if (!failed && isAllowedWebHost(host)) {
                                     view?.evaluateJavascript(WebCoinsBridge.pageReadyScript(), null)
                                 }
                             }
@@ -351,15 +401,34 @@ fun WebDashboardScreen(
                             WebCoinsBridge(ctx.applicationContext, this),
                             "FocusGateNative",
                         )
-                        loadUrl(currentUrl)
                         webViewRef = this
                     }
+                },
+                onRelease = { view ->
+                    view.stopLoading()
+                    view.removeJavascriptInterface("FocusGateNative")
+                    view.webChromeClient = null
+                    view.webViewClient = WebViewClient()
+                    view.onPause()
+                    view.destroy()
+                    webViewRef = null
                 },
                 update = { view ->
                     webViewRef = view
                     canGoBack = view.canGoBack()
                 },
             )
+            if (failed) {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        FgErrorState(
+                            message = if (isVi) "Không thể mở trang. Kiểm tra kết nối và thử lại." else "Page unavailable. Check your connection and retry.",
+                            onRetry = { webViewRef?.reload() },
+                            retryLabel = if (isVi) "Thử lại" else "Retry",
+                        )
+                    }
+                }
+            }
         }
     }
 }

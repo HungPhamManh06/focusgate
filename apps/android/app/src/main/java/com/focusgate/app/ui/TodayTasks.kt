@@ -16,24 +16,31 @@ internal data class TodayTasks(
     val priority: RemotePlanTask?,
     val pinnedId: String?,
     val closed: Boolean,
+    val backlog: List<RemotePlanTask>,
 ) {
     val completed = planned.filter { it.status == "completed" }
     val remaining = if (closed) emptyList() else planned.filter { it.status != "completed" }
     val mustDoCount = remaining.count { it.kind == "must_do" }
 
-    fun rows(filter: PlanFilter) = remaining.filter {
-        it.taskId != priority?.taskId && when (filter) {
-            PlanFilter.ALL -> true
-            PlanFilter.DONE -> false
-            else -> it.kind == filter.name.lowercase()
-        }
+    val progress = completed.size.toFloat() / planned.size.coerceAtLeast(1)
+
+    fun filtered(filter: PlanFilter) = when (filter) {
+        PlanFilter.ALL -> planned
+        PlanFilter.OPEN -> remaining
+        PlanFilter.DONE -> completed
+        else -> remaining.filter { it.kind == filter.name.lowercase() }
+    }
+
+    // Today already renders the priority in its hero and completed tasks in a separate section.
+    fun rows(filter: PlanFilter) = filtered(filter).filter {
+        it.taskId != priority?.taskId && it.status != "completed"
     }
 }
 
 internal fun todayTasks(snapshot: RemotePlanSnapshot?, session: Boolean, activeId: String?): TodayTasks {
     val plan = snapshot?.plan
     val closed = plan?.status in listOf("completed", "skipped")
-    val planned = plan?.tasks.orEmpty().filterNot { it.cancelled }.distinctBy { it.taskId }
+    val planned = plan?.tasks.orEmpty().filterNot { it.cancelled || it.taskId.isBlank() }.distinctBy { it.taskId }
     val pending = if (closed) emptyList() else planned.filter { it.status != "completed" }
     val pinnedId = snapshot?.priority?.taskId
     val plannedIds = plan?.tasks.orEmpty().mapTo(hashSetOf()) { it.taskId }
@@ -46,5 +53,5 @@ internal fun todayTasks(snapshot: RemotePlanSnapshot?, session: Boolean, activeI
         else choices.firstOrNull { it.taskId == pinnedId }
             ?: pending.firstOrNull { it.kind == "must_do" }
             ?: pending.firstOrNull()
-    return TodayTasks(planned, choices, priority, pinnedId, closed)
+    return TodayTasks(planned, choices, priority, pinnedId, closed, backlog)
 }

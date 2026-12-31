@@ -335,7 +335,7 @@ fun LuckyDiceSheetContent(
     }
 
     fun submitGuess(side: TaiXiuSide) {
-        if (!canBet) return
+        if (serverBusy || !canBet) return
         val bet = parsedBet ?: return
         if (TaiXiuEngine.placeBet(coins, bet) == null) return
         serverBusy = true

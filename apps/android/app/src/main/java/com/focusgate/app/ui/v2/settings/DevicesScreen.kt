@@ -30,8 +30,7 @@ import com.focusgate.app.ui.v2.design.FgCard
 import com.focusgate.app.ui.v2.design.FgEmptyState
 import com.focusgate.app.ui.v2.design.FgHeroCard
 import com.focusgate.app.ui.v2.design.FgLoading
-import com.focusgate.app.ui.v2.design.FgNotice
-import com.focusgate.app.ui.v2.design.FgNoticeTone
+import com.focusgate.app.ui.v2.design.FgErrorState
 import com.focusgate.app.ui.v2.design.FgPrimaryButton
 import com.focusgate.app.ui.v2.design.FgScreenContent
 import com.focusgate.app.ui.v2.design.FgSectionHeader
@@ -90,7 +89,8 @@ fun DevicesScreen(
             }
             devices = parsed
         }.onFailure { t ->
-            error = t.message ?: if (isVi) "Không tải được danh sách thiết bị" else "Could not load devices"
+            if (t is kotlinx.coroutines.CancellationException) throw t
+            error = if (isVi) "Không tải được danh sách thiết bị" else "Could not load devices"
         }
         loading = false
     }
@@ -118,9 +118,9 @@ fun DevicesScreen(
                 )
                 Text(
                     text = if (isVi) {
-                        "Quản lý các thiết bị Android & Windows đang kết nối tài khoản"
+                        "Xem các thiết bị Android & Windows đang kết nối tài khoản"
                     } else {
-                        "Manage connected Android & Windows devices"
+                        "View connected Android & Windows devices"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -130,8 +130,13 @@ fun DevicesScreen(
             FgSectionHeader(title = if (isVi) "Danh sách thiết bị" else "Device list")
             if (loading) {
                 FgLoading(label = if (isVi) "Đang tải..." else "Loading...")
+            } else if (AgentPreferences.getAccessToken(context).isNullOrBlank()) {
+                FgEmptyState(
+                    title = if (isVi) "Chưa đăng nhập" else "Signed out",
+                    message = if (isVi) "Đăng nhập trong Cài đặt để xem thiết bị." else "Sign in from Settings to view your devices.",
+                )
             } else if (error != null) {
-                FgNotice(text = error.orEmpty(), tone = FgNoticeTone.ERROR)
+                FgErrorState(message = error.orEmpty(), retryLabel = if (isVi) "Thử lại" else "Retry", onRetry = { scope.launch { loadDevices() } })
             } else if (devices.isEmpty()) {
                 FgEmptyState(
                     title = if (isVi) "Chưa có thiết bị" else "No devices yet",
@@ -174,15 +179,22 @@ fun DevicesScreen(
                 text = if (syncing) {
                     if (isVi) "Đang đồng bộ..." else "Syncing..."
                 } else {
-                    if (isVi) "🔄 Đồng bộ & Đăng ký thiết bị này" else "🔄 Sync & Register This Device"
+                    if (isVi) "Đồng bộ thiết bị" else "Sync this device"
                 },
-                enabled = !syncing && AgentPreferences.getAccessToken(context) != null,
+                enabled = !loading && !syncing && AgentPreferences.getAccessToken(context) != null,
                 onClick = {
                     syncing = true
                     scope.launch {
-                        runCatching { withContext(Dispatchers.IO) { PlanSyncManager.syncNow(context) } }
-                        loadDevices()
-                        syncing = false
+                        try {
+                            withContext(Dispatchers.IO) { PlanSyncManager.syncNow(context) }
+                            loadDevices()
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            error = if (isVi) "Không thể đồng bộ thiết bị." else "Could not sync this device."
+                        } finally {
+                            syncing = false
+                        }
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
