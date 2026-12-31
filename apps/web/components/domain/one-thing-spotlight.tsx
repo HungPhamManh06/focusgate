@@ -1,5 +1,7 @@
 "use client";
 
+import { useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
+import type { FocusSession } from "@/lib/data/types";
 import Link from "next/link";
 import { ArrowRight, Crosshair, Sparkles, Timer, X, Zap } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -8,16 +10,20 @@ import { useLocale } from "@/components/i18n/language-provider";
 import { buttonVariants } from "@/components/ui/button";
 
 export function OneThingSpotlight({
+  activeSession,
   taskId,
   taskTitle,
   estimatedMinutes,
   kindLabel,
 }: {
+  activeSession: FocusSession | null;
   taskId: string | null;
   taskTitle: string | null;
   estimatedMinutes?: number;
   kindLabel?: string;
 }) {
+  const snapshot = useFocusSessionSnapshot();
+  const session = snapshot === undefined ? activeSession : snapshot;
   const isVi = useLocale() === "vi";
   const [open, setOpen] = useState(false);
 
@@ -33,7 +39,7 @@ export function OneThingSpotlight({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
-  if (!taskTitle) return null;
+  if (!session && !taskTitle) return null;
 
   return (
     <>
@@ -80,7 +86,7 @@ export function OneThingSpotlight({
                   {taskTitle}
                 </h2>
 
-                {estimatedMinutes ? (
+                {!session && estimatedMinutes ? (
                   <p className="mt-3 text-[14px] text-muted">
                     {isVi
                       ? `Ước tính ${estimatedMinutes} phút · Tạm quên mọi việc khác cho đến khi xong việc này.`
@@ -90,22 +96,22 @@ export function OneThingSpotlight({
 
                 <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
                   <Link
-                    href={taskId ? `/focus?taskId=${taskId}` : "/focus"}
+                    href={!session && taskId ? `/focus?taskId=${taskId}` : "/focus"}
                     onClick={() => setOpen(false)}
                     className={buttonVariants({ variant: "accent", size: "lg" })}
                   >
                     <Timer className="size-4" />
-                    {isVi ? "Bắt đầu tập trung ngay" : "Start Focusing Now"}
+                    {session ? (isVi ? "Về phiên tập trung" : "Return to focus") : (isVi ? "Bắt đầu tập trung ngay" : "Start Focusing Now")}
                     <ArrowRight className="size-4" />
                   </Link>
-                  <Link
+                  {!session && <Link
                     href={taskId ? `/focus?taskId=${taskId}&minutes=5` : "/focus?minutes=5"}
                     onClick={() => setOpen(false)}
                     className={buttonVariants({ variant: "outline", size: "lg" })}
                   >
                     <Zap className="size-4 text-accent" />
                     {isVi ? "Khởi động 5 phút" : "5-Min Starter"}
-                  </Link>
+                  </Link>}
                 </div>
 
                 <Link

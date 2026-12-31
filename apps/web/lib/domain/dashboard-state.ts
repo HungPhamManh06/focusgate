@@ -455,20 +455,42 @@ function planTierBadgeTone(kind: Task["kind"]): "accent" | "neutral" | "warning"
 export function selectNextMoveFromTasks(
   openTasksInput: Task[],
   plan: Plan | null,
+  pinnedTaskId?: string | null,
 ): NextMoveCandidateResult | null {
   const openTasks = openTasksInput.filter(
-    (task) => task.status === "todo" || task.status === "in_progress",
+    (task) => !task.completedAt && (task.status === "todo" || task.status === "in_progress"),
   );
 
   const openPlanTasks =
     plan && plan.status !== "completed" && plan.status !== "skipped"
-      ? plan.tasks.filter((pt) => !pt.completedAt && pt.status !== "completed")
+      ? plan.tasks.filter((pt) => !pt.completedAt && (pt.status === "todo" || pt.status === "in_progress"))
       : [];
 
   if (openTasks.length === 0 && openPlanTasks.length === 0) return null;
 
   const planTaskIds = new Set(plan?.tasks.map((pt) => pt.taskId) ?? []);
   const unscheduledBacklogTasks = openTasks.filter((t) => !planTaskIds.has(t.id));
+
+  // A pin follows the underlying open task across plan changes and day boundaries.
+  const pinned = openTasks.find(task => task.id === pinnedTaskId);
+  const commitment = openPlanTasks.find(row => row.taskId === pinnedTaskId);
+  if (pinned && (commitment || !plan?.tasks.some(row =>
+    row.taskId === pinned.id && (row.completedAt || row.status === "completed" || row.status === "cancelled")
+  ))) {
+    return {
+      task: pinned,
+      inTodayPlan: !!commitment,
+      origin: commitment ? "today_plan" : "backlog",
+      badgeLabel: commitment ? planTierBadgeLabel(commitment.kind) : "Backlog",
+      badgeTone: commitment ? planTierBadgeTone(commitment.kind) : "neutral",
+      ctaKind: commitment ? "view_task" : resolveBacklogCtaKind(plan),
+      planId: plan?.id ?? null,
+      planTaskId: commitment?.id ?? null,
+      focusDone: commitment?.focusDone ?? 0,
+      focusRequired: commitment?.requiredFocusMinutes ?? pinned.requiredFocusMinutes,
+      reason: "Pinned until completed or unpinned.",
+    };
+  }
 
   const hasOpenMustDo =
     openPlanTasks.some((pt) => pt.kind === "must_do") ||

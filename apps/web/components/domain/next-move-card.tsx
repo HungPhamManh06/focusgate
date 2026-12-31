@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarPlus, CheckCircle2, Compass, ListPlus, Play, Trophy, Wind } from "lucide-react";
+import { ArrowRight, CalendarPlus, CheckCircle2, Compass, ListPlus, Trophy, Wind } from "lucide-react";
 import { addSuggestedTaskToTodayPlanAction } from "@/lib/actions/planner";
 import { ActionButton } from "@/components/ui/action-button";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,7 @@ function translateNextMoveBadge(label: string, isVi: boolean): string {
     "Today's plan · Must-do": "Kế hoạch hôm nay · Bắt buộc",
     "Today's plan · Should-do": "Kế hoạch hôm nay · Nên làm",
     "Today's plan · Bonus": "Kế hoạch hôm nay · Thưởng thêm",
+    "Backlog": "Hàng chờ",
     "Backlog · Suggested": "Hàng chờ · Gợi ý",
   };
   return map[label] ?? label;
@@ -29,6 +30,7 @@ function translateNextMoveReason(reason: string, isVi: boolean): string {
     return `Gợi ý vì đây là cam kết chưa hoàn thành có mức ưu tiên cao nhất. Còn ${remainingFocus[1]} tập trung.`;
   }
   const map: Record<string, string> = {
+    "Pinned until completed or unpinned.": "Việc này được ưu tiên đến khi bạn hoàn thành hoặc bỏ ghim.",
     "Suggested because this is your highest-priority unfinished commitment.":
       "Gợi ý vì đây là cam kết chưa hoàn thành có mức ưu tiên cao nhất hôm nay.",
     "Suggested because all Must-dos are clear and this Should-do is in today's plan.":
@@ -56,6 +58,8 @@ export function NextMoveCard({
   locale = "en",
   countsAvailable = true,
   nextMoveAvailable = true,
+  pinned,
+  children,
 }: {
   suggestion: NextMoveSuggestion | null;
   hasPlan: boolean;
@@ -65,6 +69,8 @@ export function NextMoveCard({
   locale?: "en" | "vi";
   countsAvailable?: boolean;
   nextMoveAvailable?: boolean;
+  pinned: boolean;
+  children?: React.ReactNode;
 }) {
   const isVi = locale === "vi";
   if (!suggestion) {
@@ -199,11 +205,11 @@ export function NextMoveCard({
 
   return (
     <Card className="spotlight-card relative overflow-hidden border-l-[3px] border-l-accent shadow-card">
-      <CardHeader className="items-start gap-2">
+      <CardHeader className="flex-wrap items-start gap-2">
         <div className="min-w-0">
           <p className="label-xs text-muted">{isVi ? "Bước tiếp theo" : "Your next move"}</p>
           <CardTitle className="mt-1">
-            {inTodayPlan
+            {pinned ? (isVi ? "Việc ưu tiên đã ghim" : "Pinned priority") : inTodayPlan
               ? isVi ? "Nhiệm vụ ưu tiên đã cam kết" : "Committed priority task"
               : isVi ? "Gợi ý từ hàng chờ" : "Suggested from backlog"}
           </CardTitle>
@@ -215,7 +221,7 @@ export function NextMoveCard({
 
       <CardContent className="pt-4">
         <div className="rounded-2xl border border-line bg-surface-2/60 p-4">
-          <h3 className="text-[15.5px] font-semibold leading-snug text-ink">
+          <h3 className="text-[15.5px] font-semibold leading-snug text-ink [overflow-wrap:anywhere]">
             {task.title}
           </h3>
 
@@ -282,6 +288,7 @@ export function NextMoveCard({
           ) : null}
 
           <p className="mt-2.5 text-[13px] leading-relaxed text-ink-soft">{displayReason}</p>
+          {children}
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line/80 pt-3">
             {ctaKind === "add_to_plan" ? (
@@ -309,15 +316,7 @@ export function NextMoveCard({
             ) : ctaKind === "view_plan" ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
-                  {inTodayPlan ? (
-                    <Link
-                      href={`/focus?taskId=${task.id}`}
-                      className={buttonVariants({ variant: "accent", size: "sm" })}
-                    >
-                      <Play className="size-3.5 fill-current" />
-                      {isVi ? "Tập trung ngay" : "Start focus"}
-                    </Link>
-                  ) : null}
+
                   <Link
                     href="/planner"
                     className={buttonVariants({ variant: "outline", size: "sm" })}

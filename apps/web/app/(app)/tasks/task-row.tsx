@@ -1,4 +1,5 @@
 "use client";
+import { TaskPinButton } from "@/components/domain/task-priority";
 
 import Link from "next/link";
 import { MoreHorizontal, Check, Loader2, Play, Plus, Trash2 } from "lucide-react";
@@ -437,6 +438,7 @@ export function TaskRow({
               {isVi ? "Tập trung" : "Focus"}
             </Link>
           )}
+          {!completed && task.status !== "cancelled" && <TaskPinButton id={task.id} title={task.title} />}
           <details className="min-w-0 open:w-full">
             <summary
               aria-label={isVi ? `Thêm thao tác cho ${task.title}` : `More actions for ${task.title}`}

@@ -4,7 +4,8 @@ import { getSupabaseContext, getSupabaseUserTimezone, localDateInTimezone, unwra
 import { getWorkspace } from "./workspace";
 import { getTodayPlan, completePlanTask } from "./planner";
 import { ensureAutoRolloverForToday } from "./auto-rollover-service";
-import { resetStaleDailyHabitsForNewDay } from "./tasks";
+import { getTaskPriority, type TaskPriority } from "./task-priority";
+import { getTaskById, resetStaleDailyHabitsForNewDay } from "./tasks";
 import { getWalletSummary } from "./rewards";
 import { claimPlanCoinReward, claimTaskCoinReward } from "./coin-wallet";
 import { claimGuardShieldBonus } from "./guard-integrity";
@@ -29,6 +30,7 @@ export interface AgentOpenTaskItem {
 }
 
 export interface AgentPlanSnapshot {
+  priority: TaskPriority | null;
   plan: {
     id: string;
     planDate: string;
@@ -51,6 +53,26 @@ const KIND_ORDER: Record<TaskKind, number> = { must_do: 0, should_do: 1, bonus: 
 export async function getAgentTodayPlan(request?: Request): Promise<AgentPlanSnapshot> {
   await resetStaleDailyHabitsForNewDay(request).catch(() => 0);
   await ensureAutoRolloverForToday(request).catch(() => null);
+  const [snapshot, priority] = await Promise.all([readPlan(request), getTaskPriority(request)]);
+  const id = priority?.taskId;
+  // A pinned task may be older than the limited backlog or outside today's plan.
+  if (id && !snapshot.plan?.tasks.some((t) => t.taskId === id) &&
+      !snapshot.openTasks.some((t) => t.taskId === id)) {
+    const task = await getTaskById(id, request);
+    if (task && (task.status === "todo" || task.status === "in_progress")) {
+      snapshot.openTasks.unshift({
+        taskId: id,
+        title: task.title,
+        kind: task.kind,
+        status: task.status,
+        requiredFocusMinutes: task.requiredFocusMinutes,
+      });
+    }
+  }
+  return { ...snapshot, priority };
+}
+
+async function readPlan(request?: Request): Promise<Omit<AgentPlanSnapshot, "priority">> {
   const ctx = await getSupabaseContext(request);
   if (!ctx) {
     const [plan, activeGrantMinutes] = await Promise.all([getTodayPlan(), getWalletSummary()]);

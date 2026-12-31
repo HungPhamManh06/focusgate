@@ -1,5 +1,6 @@
 "use client";
 
+import { TaskPinButton, usePinnedTaskId } from "@/components/domain/task-priority";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -71,11 +72,12 @@ export function MissionInteractiveChecklist({
   const toast = useToast();
 
   // Sort unfinished tasks first so actionable items are always at the top
+  const pinnedTaskId = usePinnedTaskId();
   const sortedTasks = [...tasks].sort((a, b) => {
     const aDone = Boolean(a.completedAt) || a.status === "completed" || optimisticDone[a.id];
     const bDone = Boolean(b.completedAt) || b.status === "completed" || optimisticDone[b.id];
     if (aDone !== bDone) return aDone ? 1 : -1;
-    return 0;
+    return Number(b.taskId === pinnedTaskId) - Number(a.taskId === pinnedTaskId);
   });
 
   const filteredTasks = hideDone
@@ -356,7 +358,7 @@ export function MissionInteractiveChecklist({
           return (
             <li
               key={task.id}
-              className="group flex items-center gap-3 px-3.5 py-2.5 text-[13px] transition-colors hover:bg-surface-2/45"
+              className="group flex items-center gap-1 px-2 py-2.5 sm:gap-2 sm:px-3.5 text-[13px] transition-colors hover:bg-surface-2/45"
             >
               {done ? (
                 <CheckCircle2 className="fg-animate-check size-4.5 shrink-0 text-success" strokeWidth={2.2} />
@@ -398,49 +400,40 @@ export function MissionInteractiveChecklist({
                 </button>
               )}
 
-              <span
-                onClick={() => {
-                  if (!done && !needsFocusFirst && canCompleteDirectly) handleComplete(task);
-                }}
-                className={cn(
-                  "min-w-0 flex-1 truncate",
-                  done
-                    ? "text-muted line-through"
-                    : !needsFocusFirst && canCompleteDirectly
-                      ? "cursor-pointer font-medium text-ink hover:text-accent"
-                      : "font-medium text-ink",
+              <div className="min-w-0 flex-1">
+                {!done && !needsFocusFirst && canCompleteDirectly ? (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    className="block w-full text-left font-medium text-ink [overflow-wrap:anywhere] hover:text-accent"
+                    onClick={() => handleComplete(task)}
+                    aria-label={isVi ? `Hoàn thành ${task.title}` : `Complete ${task.title}`}
+                  >
+                    {task.title}
+                  </button>
+                ) : (
+                  <p className={cn("[overflow-wrap:anywhere]", done ? "text-muted line-through" : "font-medium text-ink")}>
+                    {task.title}
+                  </p>
                 )}
-              >
-                {task.title}
-              </span>
-
-              {!done && task.requiredFocusMinutes > 0 ? (
-                <Link
-                  href={`/focus?taskId=${task.taskId}`}
-                  className="hidden shrink-0 text-[11px] text-muted tabular-nums hover:text-accent sm:inline"
-                >
-                  {taskFocusLeft > 0
-                    ? isVi
-                      ? `còn ${formatMinutes(taskFocusLeft)} tập trung`
-                      : `${formatMinutes(taskFocusLeft)} focus left`
-                    : isVi
-                      ? "đủ giờ tập trung"
-                      : "focus met"}
-                </Link>
-              ) : null}
-
-              {!done ? (
-                <Link
-                  href={`/focus?taskId=${task.taskId}`}
-                  title={isVi ? "Bắt đầu tập trung việc này" : "Focus on this task"}
-                  className="hidden shrink-0 items-center gap-1 rounded-full border border-accent/35 bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent opacity-0 transition-opacity hover:bg-accent hover:text-accent-ink group-hover:opacity-100 sm:inline-flex"
-                >
-                  <Timer className="size-2.5" />
-                  {isVi ? "Tập trung" : "Focus"}
-                </Link>
-              ) : null}
-
-              <KindBadge kind={task.kind} locale={locale} />
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <KindBadge kind={task.kind} locale={locale} />
+                  {!done && task.status !== "cancelled" && (
+                    <Link
+                      href={`/focus?taskId=${task.taskId}`}
+                      className="inline-flex min-h-8 items-center gap-1 text-xs font-medium text-accent tabular-nums hover:underline"
+                    >
+                      <Timer className="size-3 shrink-0" aria-hidden />
+                      {taskFocusLeft > 0
+                        ? isVi ? `Còn ${formatMinutes(taskFocusLeft)} tập trung` : `${formatMinutes(taskFocusLeft)} focus left`
+                        : task.requiredFocusMinutes > 0
+                          ? isVi ? "Đủ giờ tập trung" : "Focus met"
+                          : isVi ? "Tập trung" : "Focus"}
+                    </Link>
+                  )}
+                </div>
+              </div>
+              {!done && task.status !== "cancelled" && <TaskPinButton id={task.taskId} title={task.title} />}
             </li>
           );
         })}

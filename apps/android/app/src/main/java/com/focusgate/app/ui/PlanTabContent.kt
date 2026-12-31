@@ -45,6 +45,8 @@ internal enum class PlanFilter { ALL, MUST_DO, SHOULD_DO, BONUS, DONE }
 internal fun PlanWorkspaceContent(
     filter: PlanFilter,
     onFilter: (PlanFilter) -> Unit,
+    onPin: (String?) -> Unit,
+    pinEnabled: Boolean,
     isVi: Boolean,
     planSnapshot: RemotePlanSnapshot?,
     planUnlocked: Boolean,
@@ -63,9 +65,24 @@ internal fun PlanWorkspaceContent(
 
 
     val currentPlan = planSnapshot?.plan
-    val allTasks = currentPlan?.tasks.orEmpty().filterNot { it.status == "cancelled" }
+    val allTasks = currentPlan?.tasks.orEmpty().filterNot { it.cancelled }.distinctBy { it.taskId }
         .sortedBy { if (it.kind == "must_do") 0 else 1 }
+    val plannedIds = currentPlan?.tasks.orEmpty().mapTo(hashSetOf()) { it.taskId }
     val openBacklog = planSnapshot?.openTasks.orEmpty()
+        .filterNot { it.taskId in plannedIds || it.status in setOf("completed", "cancelled", "canceled") }
+        .distinctBy { it.taskId }
+        .sortedByDescending { it.taskId == planSnapshot?.priority?.taskId }
+    var showAllWaiting by remember { mutableStateOf(false) }
+
+    @Composable
+    fun PinAction(taskId: String) {
+        val priority = planSnapshot?.priority ?: return
+        if (taskId.isBlank()) return
+        val pinned = priority.taskId == taskId
+        TextButton(enabled = pinEnabled, onClick = { onPin(if (pinned) null else taskId) }) {
+            Text(if (pinned) tr("Unpin", "Bỏ ghim") else tr("Pin", "Ghim"))
+        }
+    }
     val mustDos = allTasks.filter { it.kind == "must_do" }
     val mustDoDone = mustDos.count { it.status == "completed" }
     val mustDoTotal = mustDos.size
@@ -74,7 +91,7 @@ internal fun PlanWorkspaceContent(
 
     val filteredTasks = remember(allTasks, filter) {
         when (filter) {
-            PlanFilter.ALL -> allTasks.filter { it.status != "completed" }.ifEmpty { allTasks }
+            PlanFilter.ALL -> allTasks.filter { it.status != "completed" }
             PlanFilter.MUST_DO -> allTasks.filter { it.kind == "must_do" && it.status != "completed" }
             PlanFilter.SHOULD_DO -> allTasks.filter { it.kind == "should_do" && it.status != "completed" }
             PlanFilter.BONUS -> allTasks.filter { it.kind == "bonus" && it.status != "completed" }
@@ -383,6 +400,7 @@ internal fun PlanWorkspaceContent(
                                     trackColor = MaterialTheme.colorScheme.surfaceVariant,
                                 )
                             }
+                            if (!isDone) PinAction(task.taskId)
                         }
                         if (!isDone) {
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -394,8 +412,7 @@ internal fun PlanWorkspaceContent(
                                     Text(tr("Focus", "Tập trung"), style = MaterialTheme.typography.labelMedium)
                                 }
                                 Button(
-                                    enabled = completingTaskId == null && (task.requiredFocusMinutes <= 0 ||
-                                    (task.focusConfirmed && task.focusDone >= task.requiredFocusMinutes)),
+                                    enabled = completingTaskId == null && task.canFinish,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     shape = RoundedCornerShape(10.dp),
                                     onClick = { onCompleteTask(task.planTaskId) },
@@ -446,7 +463,7 @@ internal fun PlanWorkspaceContent(
                             Text(tr("Schedule on Web →", "Xếp lịch →"))
                         }
                     }
-                    openBacklog.take(8).forEach { task: RemoteOpenTask ->
+                    openBacklog.take(if (showAllWaiting) openBacklog.size else 8).forEach { task: RemoteOpenTask ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -461,6 +478,7 @@ internal fun PlanWorkspaceContent(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            PinAction(task.taskId)
                             if (task.requiredFocusMinutes > 0) {
                                 Text(
                                     text = "${task.requiredFocusMinutes}p",
@@ -468,6 +486,11 @@ internal fun PlanWorkspaceContent(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
+                        }
+                    }
+                    if (openBacklog.size > 8) {
+                        TextButton(onClick = { showAllWaiting = !showAllWaiting }) {
+                            Text(if (showAllWaiting) tr("Collapse", "Thu gọn") else tr("Show all", "Xem tất cả"))
                         }
                     }
                 }

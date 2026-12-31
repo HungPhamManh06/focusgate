@@ -288,6 +288,18 @@ test("Your Next Move clearly distinguishes Backlog vs Today's Plan and adapts CT
   assert.equal(committedMove.badgeTone, "accent");
   assert.equal(committedMove.ctaKind, "view_task");
 
+  const pinned = selectNextMoveFromTasks(allUpcoming, activePlanWithTask, thirdShouldDo.id);
+  assert.equal(pinned?.task.id, thirdShouldDo.id);
+  assert.equal(pinned?.inTodayPlan, false);
+  assert.equal(pinned?.ctaKind, "view_plan");
+  assert.equal(selectNextMoveFromTasks(allUpcoming, null, thirdShouldDo.id)?.task.id, thirdShouldDo.id);
+  const pinnedPlan = selectNextMoveFromTasks(allUpcoming, activePlanWithTask, secondMustDo.id);
+  assert.equal(pinnedPlan?.focusDone, 10);
+  assert.equal(pinnedPlan?.planTaskId, "pt-second");
+  for (const removed of [null, "missing", completedMustDo.id]) {
+    assert.equal(selectNextMoveFromTasks(allUpcoming, activePlanWithTask, removed)?.task.id, secondMustDo.id);
+  }
+
   // Due Soon must exclude the task promoted to Your Next Move and any completed tasks
   const dueSoon = filterDueSoonTasks(allUpcoming, backlogInDraft.task.id, 4);
   assert.equal(dueSoon.length, 2);

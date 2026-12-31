@@ -67,6 +67,21 @@ data class RemoteOpenTask(
     val requiredFocusMinutes: Int,
 )
 
+data class TaskPriority(val taskId: String?, val version: Long) {
+    companion object {
+        /** Older servers omit priority. A missing version must never become a write at version zero. */
+        internal fun parse(value: Any?): TaskPriority? {
+            val obj = value as? Map<*, *> ?: return null
+            val raw = (obj["version"] as? Number)?.toDouble() ?: return null
+            if (raw !in 0.0..9007199254740991.0 || raw % 1.0 != 0.0) return null
+            val version = raw.toLong()
+            if (!obj.containsKey("taskId")) return null
+            val id = obj["taskId"] ?: return TaskPriority(null, version)
+            return (id as? String)?.takeIf { it.isNotBlank() }?.let { TaskPriority(it, version) }
+        }
+    }
+}
+
 data class RemotePlanSnapshot(
     val plan: RemoteDailyPlan?,
     val openTasks: List<RemoteOpenTask> = emptyList(),
@@ -74,6 +89,7 @@ data class RemotePlanSnapshot(
     val unlocked: Boolean,
     val coinsEarned: Int = 0,
     val coinBalance: Int? = null,
+    val priority: TaskPriority? = null,
 )
 
 /** Pending Must-do count for the current daily plan, or zero when no plan exists. */
@@ -422,6 +438,35 @@ class RemoteAgentSyncClient(
         return parsePlanSnapshot(body)
     }
 
+    fun setTaskPriority(
+        apiBaseUrl: String,
+        accessToken: String,
+        taskId: String?,
+        expectedVersion: Long,
+    ): TaskPriority {
+        require(expectedVersion >= 0 && (taskId == null || taskId.isNotBlank()))
+        val base = apiBaseUrl.trimEnd('/')
+        val conn = URL("$base/api/agent/plan/priority").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = connectTimeoutMs
+            conn.readTimeout = readTimeoutMs
+            conn.doOutput = true
+            conn.setRequestProperty("Authorization", "Bearer $accessToken")
+            conn.setRequestProperty("Content-Type", "application/json")
+            val payload = """{"taskId":${taskId?.let(::quoteJson) ?: "null"},"expectedVersion":$expectedVersion}"""
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code == 401) throw UnauthorizedApiException()
+            if (code == 409) throw IOException("Ghim đã thay đổi trên thiết bị khác. Vui lòng đồng bộ lại.")
+            if (code !in 200..299) throw IOException("Không thể cập nhật ghim ($code).")
+            val body = RemotePolicySync.parseJsonObject(readResponseBody(conn, code))
+            return TaskPriority.parse(body["priority"]) ?: throw IOException("Dữ liệu ghim không hợp lệ.")
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     fun completePlanTask(
         apiBaseUrl: String,
         accessToken: String,
@@ -622,7 +667,7 @@ class RemoteAgentSyncClient(
         }
     }
 
-    private fun parsePlanSnapshot(body: String): RemotePlanSnapshot {
+    internal fun parsePlanSnapshot(body: String): RemotePlanSnapshot {
         val obj = RemotePolicySync.parseJsonObject(body)
         return parsePlanSnapshotObject(obj)
     }
@@ -651,6 +696,7 @@ class RemoteAgentSyncClient(
                 unlocked = unlocked,
                 coinsEarned = coinsEarned,
                 coinBalance = coinBalance,
+                priority = TaskPriority.parse(obj["priority"]),
             )
         }
 
@@ -685,6 +731,7 @@ class RemoteAgentSyncClient(
             unlocked = unlocked,
             coinsEarned = coinsEarned,
             coinBalance = coinBalance,
+            priority = TaskPriority.parse(obj["priority"]),
         )
     }
 

@@ -1,3 +1,4 @@
+import { TaskPinButton } from "@/components/domain/task-priority";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -241,6 +242,7 @@ export function DailyMissionCard({
                     {plan.tasks.slice(0, 3).map((t) => (
                       <li key={t.id} className="flex items-center justify-between gap-2 text-[12px]">
                         <span className="truncate text-ink-soft">{t.title}</span>
+                        {!t.completedAt && (t.status === "todo" || t.status === "in_progress") && <TaskPinButton id={t.taskId} title={t.title} />}
                         <KindBadge kind={t.kind} locale={locale} />
                       </li>
                     ))}

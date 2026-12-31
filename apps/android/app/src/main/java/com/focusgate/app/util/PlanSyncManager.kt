@@ -5,6 +5,7 @@ import android.os.Build
 import com.focusgate.app.BuildConfig
 import com.focusgate.app.data.FocusGateDatabase
 import com.focusgate.app.policy.RemoteAgentSyncClient
+import com.focusgate.app.policy.TaskPriority
 import com.focusgate.app.policy.RemotePlanSnapshot
 import com.focusgate.app.policy.pendingMustDoCount
 import com.focusgate.app.policy.UnauthorizedApiException
@@ -37,6 +38,11 @@ object PlanSyncManager {
         AgentPreferences.setRankSessionVerified(context, !session.userId.isNullOrBlank())
         return syncNow(context)
     }
+
+    fun setTaskPriority(context: Context, taskId: String?, expectedVersion: Long): TaskPriority =
+        withValidToken(context) { token ->
+            client.setTaskPriority(AgentPreferences.DEFAULT_API_BASE_URL, token, taskId, expectedVersion)
+        }
 
     fun syncNow(context: Context): RemotePlanSnapshot {
         return withValidToken(context) { token ->

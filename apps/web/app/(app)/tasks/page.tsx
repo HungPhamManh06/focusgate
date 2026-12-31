@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { getTaskPriority } from "@/lib/data/task-priority";
+import { TaskPriorityProvider } from "@/components/domain/task-priority";
 import { ArrowRight, ListTodo, Repeat, Search, SlidersHorizontal } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -51,12 +53,13 @@ export default async function TasksPage({
 
   const filters: TaskFilters = { view, kind: kind ?? null, search: search ?? null };
 
-  const [workspace, rawTasks, counts, plan, v2Settings] = await Promise.all([
+  const [workspace, rawTasks, counts, plan, v2Settings, priority] = await Promise.all([
     getWorkspace(),
     listTasks(filters),
     getTaskCounts(),
     getTodayPlan(),
     getV2Settings().catch(() => null),
+    getTaskPriority().catch(() => null),
   ]);
   const tasks = habitsOnly ? rawTasks.filter((t) => Boolean(t.isDailyHabit)) : rawTasks;
 
@@ -229,13 +232,15 @@ export default async function TasksPage({
             )}
           </Card>
         ) : (
-          <TasksWorkspaceClient
-            tasks={tasks}
-            timezone={workspace.profile.timezone}
-            planId={plan?.id ?? null}
-            planStatus={plan?.status ?? null}
-            planTasks={plan?.tasks ?? []}
-          />
+          <TaskPriorityProvider priority={priority} locale={locale}>
+            <TasksWorkspaceClient
+              tasks={tasks}
+              timezone={workspace.profile.timezone}
+              planId={plan?.id ?? null}
+              planStatus={plan?.status ?? null}
+              planTasks={plan?.tasks ?? []}
+            />
+          </TaskPriorityProvider>
         )}
       </div>
     </div>

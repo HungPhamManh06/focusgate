@@ -173,6 +173,7 @@ test("Scenario A — Existing 0005 upgrade: supersedes 0006, applies 0007+0008, 
       "20260101000054_rank_boss_short_focus_damage.sql",
       "20260101000055_victory_jar_completed_tasks.sql",
       "20260101000056_grant_web_table_privileges.sql",
+      "20260101000057_task_priority.sql",
   ]);
   assert.deepEqual(res.recovered, []);
 
@@ -335,6 +336,7 @@ test("Scenario B — Real existing 0006 upgrade: preserves 0006 marker as '1', r
       "20260101000054_rank_boss_short_focus_damage.sql",
       "20260101000055_victory_jar_completed_tasks.sql",
       "20260101000056_grant_web_table_privileges.sql",
+      "20260101000057_task_priority.sql",
   ]);
 
   const marker0006 = await db.query<{ value: string }>(
@@ -459,6 +461,7 @@ test("Scenario C — Interrupted 0005 upgrade: recovers 0006 as 'superseded_by_0
       "20260101000054_rank_boss_short_focus_damage.sql",
       "20260101000055_victory_jar_completed_tasks.sql",
       "20260101000056_grant_web_table_privileges.sql",
+      "20260101000057_task_priority.sql",
   ]);
 
   const marker0006 = await db.query<{ value: string }>(
@@ -579,6 +582,7 @@ test("Scenario D — Failure before 0007 completes: keeps pending_supersede, nev
       "20260101000054_rank_boss_short_focus_damage.sql",
       "20260101000055_victory_jar_completed_tasks.sql",
       "20260101000056_grant_web_table_privileges.sql",
+      "20260101000057_task_priority.sql",
     ]);
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
@@ -664,6 +668,7 @@ test("Scenario E — Existing 0007 database & Fresh 0001..0008: applies 0008 onl
       "20260101000054_rank_boss_short_focus_damage.sql",
       "20260101000055_victory_jar_completed_tasks.sql",
       "20260101000056_grant_web_table_privileges.sql",
+      "20260101000057_task_priority.sql",
   ]);
   assert.deepEqual(res0007.superseded, []);
 
@@ -675,11 +680,55 @@ test("Scenario E — Existing 0007 database & Fresh 0001..0008: applies 0008 onl
   // 2. Fresh installation of every migration
   const dbFresh = await createBootstrappedDb();
   const freshFirst = await applyLocalMigrations(dbFresh, MIGRATIONS_DIR);
-  assert.equal(freshFirst.applied.length, 56);
+  assert.equal(freshFirst.applied.length, 57);
   assert.deepEqual(freshFirst.superseded, []);
 
   const freshSecond = await applyLocalMigrations(dbFresh, MIGRATIONS_DIR);
   assert.deepEqual(freshSecond.applied, []);
   assert.deepEqual(freshSecond.superseded, []);
   await dbFresh.close();
+});
+
+test("task pins are private, versioned and cleared on closing or deleting a task", async () => {
+  const db = await createBootstrappedDb();
+  try {
+    await applyLocalMigrations(db, MIGRATIONS_DIR);
+    const other = "31240545-eb24-4774-a6b3-8ce820109c8b";
+    await db.query("insert into auth.users(id,email) values ($1,'one@local.test'),($2,'two@local.test')", [SEED_USER, other]);
+    const tasks = await db.query<{ id: string }>(
+      "insert into public.tasks(user_id,title,is_daily_habit) values ($1,'Daily',true), ($1,'Other',false) returning id",
+      [SEED_USER],
+    );
+    const habit = tasks.rows[0]!.id;
+    const task = tasks.rows[1]!.id;
+    await db.exec("set role authenticated");
+    const signIn = (user: string) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
+    const pin = async (id: string | null, version: number) =>
+      (await db.query<{ result: unknown }>("select public.rpc_set_task_priority($1,$2) result", [id, version])).rows[0]!.result;
+    const read = async () => (await db.query("select task_id, version from public.task_pins")).rows;
+
+    await signIn(SEED_USER);
+    assert.deepEqual(await pin(task, 0), { taskId: task, version: 1 });
+    await assert.rejects(pin(null, 0), /task_priority_conflict/);
+    await assert.rejects(db.query("delete from public.task_pins"), /permission denied/);
+    await signIn(other);
+    assert.deepEqual(await read(), []);
+    await assert.rejects(pin(task, 0), /Task is unavailable/);
+
+    await signIn(SEED_USER);
+    assert.deepEqual(await pin(habit, 1), { taskId: habit, version: 2 });
+    await db.query("update public.tasks set status='completed', completed_at=now() where id=$1", [habit]);
+    await assert.rejects(pin(habit, 3), /Task is unavailable/);
+    await db.query("update public.tasks set status='todo', completed_at=null where id=$1", [habit]);
+    assert.deepEqual(await read(), [{ task_id: null, version: 3 }]);
+    await pin(habit, 3);
+    await db.query("update public.tasks set status='cancelled' where id=$1", [habit]);
+    assert.deepEqual(await read(), [{ task_id: null, version: 5 }]);
+    await pin(task, 5);
+    await db.query("delete from public.tasks where id=$1", [task]);
+    assert.deepEqual(await read(), [{ task_id: null, version: 7 }]);
+    assert.deepEqual(await pin(null, 7), { taskId: null, version: 8 });
+  } finally {
+    await db.close();
+  }
 });

@@ -26,7 +26,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -56,8 +62,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,7 +69,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -407,7 +410,7 @@ fun HomeScreen(
                 focusSyncVersion += 1
                 coinsRefreshTick += 1
                 val topMustDos = snapshot.plan?.tasks
-                    ?.filter { it.kind == "must_do" && it.status != "completed" }
+                    ?.filter { it.kind == "must_do" && it.status != "completed" && !it.cancelled }
                     ?.take(3)
                     ?.joinToString("\n") { "• ${it.title}" }
                     .orEmpty()
@@ -1312,7 +1315,7 @@ fun HomeScreen(
     }
 
     if (showLockScreenThemeSheet) {
-        val todayTasks = planSnapshot?.plan?.tasks.orEmpty()
+        val todayTasks = planSnapshot?.plan?.tasks.orEmpty().filterNot { it.cancelled }
         val completedCount = todayTasks.count { it.status == "completed" }
         val dashboardData = remember(todayTasks, isVi) {
             val weeklyActivity = List(7) { idx ->
@@ -1348,7 +1351,7 @@ fun HomeScreen(
 
     LaunchedEffect(planSnapshot?.plan?.tasks) {
         if (!AgentPreferences.isAutoLockWallpaperEnabled(context)) return@LaunchedEffect
-        val todayTasks = planSnapshot?.plan?.tasks.orEmpty()
+        val todayTasks = planSnapshot?.plan?.tasks.orEmpty().filterNot { it.cancelled }
         if (todayTasks.isEmpty()) return@LaunchedEffect
         withContext(Dispatchers.IO) {
             val completedCount = todayTasks.count { it.status == "completed" }
@@ -1591,7 +1594,7 @@ fun HomeScreen(
     }
 
     if (showQuickStatsSheet) {
-        val planTasksList = planSnapshot?.plan?.tasks.orEmpty()
+        val planTasksList = planSnapshot?.plan?.tasks.orEmpty().filterNot { it.cancelled }
         val doneCount = planTasksList.count { it.status == "completed" }
         val totalCount = planTasksList.size
         val dayLabels = if (isVi) listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN") else listOf("M", "T", "W", "T", "F", "S", "S")
@@ -1613,6 +1616,7 @@ fun HomeScreen(
         }
     }
 
+    var todayFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlanFilter.ALL) }
     var taskFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlanFilter.ALL) }
     val todayScroll = androidx.compose.foundation.lazy.rememberLazyListState()
     val planScroll = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -1631,7 +1635,7 @@ fun HomeScreen(
     }
     val showIsland = (liveFocus || pausedFocus) && (activeHubRoute != null ||
         (bottomTab != HomeBottomTab.FOCUS && (bottomTab != HomeBottomTab.TODAY || !missionVisible)))
-    var showTodayExtras by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showDailyTools by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var startingTask by remember { mutableStateOf(false) }
     var needsReconcile by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
@@ -1689,677 +1693,379 @@ fun HomeScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF181414)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_focusgate_mark),
-                                contentDescription = null,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Text(
-                                    "FocusGate",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val topPlanTasks = planSnapshot?.plan?.tasks?.filter { it.kind == "must_do" }.orEmpty()
-                                val topProgress = if (topPlanTasks.isNotEmpty()) {
-                                    topPlanTasks.count { it.status == "completed" }.toFloat() / topPlanTasks.size.toFloat()
-                                } else {
-                                    0f
-                                }
-                                val ringPrimary = if (topProgress >= 1f) Color(0xFF10B981) else MaterialTheme.colorScheme.primary
-                                val ringTrack = MaterialTheme.colorScheme.surfaceVariant
-                                Canvas(modifier = Modifier.size(16.dp)) {
-                                    val st = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
-                                    drawArc(ringTrack, -90f, 360f, false, style = st)
-                                    drawArc(ringPrimary, -90f, 360f * topProgress, false, style = st)
-                                }
-                            }
-                            Text(
-                                tr(
-                                    "Finish tasks. Earn freedom.",
-                                    "Xong việc. Tự do giải trí.",
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    Box(modifier = Modifier.padding(end = 4.dp)) {
-                        IconButton(
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showTopMenu = true
-                            },
-                            modifier = Modifier
-                                .size(48.dp)
-                                .semantics {
-                                    contentDescription = tr("More options", "Tùy chọn khác")
-                                },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.MoreVert,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showTopMenu,
-                            onDismissRequest = { showTopMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        tr("Stats", "Số liệu"),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                },
-                                onClick = {
-                                    showTopMenu = false
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showQuickStatsSheet = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        tr("Theme", "Màu"),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                },
-                                onClick = {
-                                    showTopMenu = false
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showThemePickerSheet = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        tr("Setup", "Cài đặt"),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                onClick = {
-                                    showTopMenu = false
-                                    onOpenSetup()
-                                },
-                            )
-                        }
-                    }
-                },
-            )
-        },
-        floatingActionButton = {
-            // FocusGate 35.0: Liquid Glass Translucent Dock & quick-add orb float over scrolling content below.
-        },
-    ) { innerPadding ->
-        Box(modifier = Modifier.fillMaxSize()) {
-        val currentHubRoute = activeHubRoute
-        if (currentHubRoute != null) {
-            CompositionLocalProvider(LocalFgHost provides hubHost) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            top = innerPadding.calculateTopPadding(),
-                            bottom = 90.dp,
-                        ),
-                ) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    activeHubRoute = null
-                                },
-                            ) {
-                                Text(tr("← Back to Hub", "← Quay lại Khám phá"))
-                            }
-                            TextButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showExploreHubSheet = true
-                                },
-                            ) {
-                                Text(tr("All features", "Tất cả"))
-                            }
-                        }
-                    }
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        when (currentHubRoute) {
-                            HubDestination.RANK -> RankScreen(nav = hubNavigator, isVi = isVi)
-                            HubDestination.WALLET -> WalletScreen(nav = hubNavigator, isVi = isVi)
-                            HubDestination.STATISTICS -> StatisticsScreen(nav = hubNavigator, isVi = isVi)
-                            HubDestination.DEVICES -> DevicesScreen(nav = hubNavigator, isVi = isVi)
-                            HubDestination.DISCOVER_REPLAY -> DiscoverReplayScreen(nav = hubNavigator, isVi = isVi)
-                            HubDestination.DISCOVER_LETTERS -> DiscoverLettersScreen(nav = hubNavigator, isVi = isVi)
-                            HubDestination.DISCOVER_JAR -> DiscoverJarScreen(nav = hubNavigator, isVi = isVi)
-                            else -> WebDashboardScreen(
-                                isVi = isVi,
-                                requestedUrl = requestedWebUrl,
-                                requestedUrlVersion = requestedWebUrlVersion,
-                                onSyncToNative = {
-                                    if (signedInEmail != null) syncPlanFromWeb()
-                                    activeHubRoute = null
-                                    bottomTab = HomeBottomTab.TODAY
-                                },
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-        Crossfade(targetState = bottomTab, label = "home_tab") { activeTab ->
-        if (activeTab == HomeBottomTab.FOCUS) {
-            CompositionLocalProvider(LocalFgHost provides hubHost) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(
-                            top = innerPadding.calculateTopPadding(),
-                            bottom = 96.dp,
-                        ),
-                ) {
-                    val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
-                    FocusScreen(
-                        nav = hubNavigator,
-                        isVi = isVi,
-                        plannedTasks = planSnapshot?.plan?.tasks.orEmpty(),
-                        initialTaskId = focusPreselectedTaskId,
-                        soundscapePlaying = soundscapePlaying,
-                        onOpenSanctuary = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            showSanctuaryFullscreen = true
-                        },
-                        onOpenSoundscape = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showSoundscapeSheet = true
-                        },
-                        onOpenRoom3D = {
-                            requestedWebUrl = "$baseUrl/discover/room"
-                            requestedWebUrlVersion += 1
-                            activeHubRoute = HubDestination.ROOM_3D
-                        },
-                        onOpenMoodRestart = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showMoodRecoverySheet = true
-                        },
-                        onPlanRefresh = {
-                            planSnapshot = it
-                            planUnlocked = it.unlocked
-                            syncError = null
-                        },
-                        onSessionChanged = {
-                            coinsRefreshTick += 1
-                            focusSyncVersion += 1
-                        },
-                    )
-                }
-            }
-        } else {
-        PullToRefreshBox(
-            isRefreshing = userPullRefreshing,
-            onRefresh = {
-                if (signedInEmail != null) syncPlanFromWeb(fromPullToRefresh = true)
-                scope.launch {
-                    val latest = AppUpdater.checkForUpdate()
-                    if (latest != null) availableUpdate = latest
-                }
-            },
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding()),
-        ) {
-        LazyColumn(
-            state = when (activeTab) {
-                HomeBottomTab.TODAY -> todayScroll
-                HomeBottomTab.PLAN -> planScroll
-                else -> guardScroll
-            },
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = if (showIsland || soundscapePlaying) 220.dp else 144.dp),
-        ) {
-            item {
-                AnimatedVisibility(visible = planSyncBusy) {
-                    LinearProgressIndicator(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp),
-                    )
-                }
-                banner?.let { message ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(message, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { banner = null }) {
-                                Text(tr("Dismiss", "Đóng"))
-                            }
-                        }
-                    }
-                }
-            }
 
-            if (activeTab == HomeBottomTab.TODAY) {
-            run {
-                val todayPlan = planSnapshot?.plan
-                val pendingMustDo = todayPlan?.tasks
-                    ?.filter { it.kind == "must_do" && it.status != "completed" }
-                    ?.takeIf { todayPlan.status != "completed" && todayPlan.status != "skipped" }
-                    .orEmpty()
-                if (signedInEmail != null) {
-                    item(key = "today-mission") {
-                        TodayMission(
-                            plan = todayPlan, isVi = isVi, loading = planSyncBusy,
-                            failed = syncError != null || needsReconcile,
-                            running = liveFocus, paused = pausedFocus, activeTitle = AgentPreferences.getActiveFocusTitle(context),
-                            version = focusSyncVersion, busy = startingTask,
-                            rank = rankState.snapshot?.tier?.tier?.let { com.focusgate.app.ui.rank.RankLabels.tier(it, isVi) },
-                            streak = guardOverviewSummary?.substringBefore('|')?.toIntOrNull(),
-                            coins = AgentPreferences.getSanctuaryCoins(context),
-                            onFocus = { task, minutes ->
-                                if (minutes == null) openTaskFocus(task.taskId)
-                                else startLinkedTask(task.taskId, minutes)
-                            },
-                            onOpen = { bottomTab = HomeBottomTab.FOCUS },
-                            onTasks = { bottomTab = HomeBottomTab.PLAN },
-                            onAdd = { showAddTaskDialog = true },
-                            onRetry = { if (needsReconcile) reconcileTask() else syncPlanFromWeb() },
-                            onRank = { activeHubRoute = HubDestination.RANK },
-                            onWallet = { activeHubRoute = HubDestination.WALLET },
-                        )
-                    }
+    val session = liveFocus || pausedFocus
+    val today = remember(planSnapshot, session, focusSyncVersion) {
+        todayTasks(planSnapshot, session, PlanSyncManager.activeTaskId(context))
+    }
+    var savingPin by remember { mutableStateOf(false) }
+    val pinEnabled = planSnapshot?.priority != null && !savingPin && !planSyncBusy &&
+        !backgroundSyncInFlight && completingTaskId == null
+    fun pinTask(id: String?) {
+        val version = planSnapshot?.priority?.version ?: return
+        if (!pinEnabled) return
+        val account = signedInEmail ?: return
+        savingPin = true
+        scope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    PlanSyncManager.setTaskPriority(context, id, version)
                 }
-                if (pendingMustDo.isNotEmpty() && showTodayExtras && !liveFocus) {
-                    item {
-                        val nextTask = pendingMustDo.firstOrNull()
-                        val remainingFocus = pendingMustDo.sumOf { maxOf(0, it.requiredFocusMinutes - it.focusDone) }
-                        GuardFinishLineCard(
-                            isVi = isVi,
-                            pendingCount = pendingMustDo.size,
-                            nextTaskTitle = nextTask?.title,
-                            remainingFocusMinutes = remainingFocus,
-                            onStart2 = { startGuardFocus(2, nextTask?.title, nextTask?.taskId) },
-                            onStart15 = { startGuardFocus(15, nextTask?.title, nextTask?.taskId) },
-                            onOpenGuard = { bottomTab = HomeBottomTab.GUARD },
-                        )
+                if (account == signedInEmail) {
+                    planSnapshot = planSnapshot?.let {
+                        if ((it.priority?.version ?: -1L) > saved.version) it else it.copy(priority = saved)
                     }
+                    if (bottomTab == HomeBottomTab.TODAY && id != null) todayScroll.animateScrollToItem(0)
                 }
-                if (!monitorEnabled) {
-                    item {
-                        GuardOffStateCard(
-                            isVi = isVi,
-                            pendingCount = pendingMustDo.size,
-                            onRearm = { setMonitoring(true) },
-                        )
-                    }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                if (account == signedInEmail) {
+                    banner = tr("Could not save the pin. Refreshing tasks.", "Chưa lưu được ghim. Đang tải lại danh sách.")
+                    syncPlanFromWeb()
                 }
+            } finally {
+                savingPin = false
             }
-            if (syncError != null) {
+        }
+    }
+
+    if (signedInEmail != null && showDailyTools) {
+        ModalBottomSheet(onDismissRequest = { showDailyTools = false }) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(0x26F59E0B),
-                        border = BorderStroke(1.dp, Color(0x66F59E0B)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                    ) {
-                        Row(
+                    val mustDoDone = today.completed.count { it.kind == "must_do" }
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        // FocusGate v90.0: Personal Game Loop Strip (Daily Supply Chest + 5m Quick Play + Coins/Combo)
+                        val todayKey = remember { java.time.LocalDate.now().toString() }
+                        var sanctuaryCoins by remember(coinsRefreshTick) { mutableIntStateOf(AgentPreferences.getSanctuaryCoins(context)) }
+                        var dailyCombo by remember { mutableIntStateOf(AgentPreferences.getDailyComboCount(context, todayKey)) }
+                        var chestClaimedToday by remember { mutableStateOf(AgentPreferences.isDailyChestClaimedToday(context, todayKey)) }
+                        var gameFeedback by remember { mutableStateOf<String?>(null) }
+                        val chestDay = remember(chestClaimedToday) { AgentPreferences.getDailyChestDay(context) }
+
+                        Spacer(Modifier.height(10.dp))
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(horizontal = 16.dp),
+                            shape = RoundedCornerShape(18.dp),
                         ) {
-                            Text(
-                                text = tr("Offline or sync pending — tap Retry", "Đang chờ đồng bộ mạng — chạm Thử lại"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            TextButton(
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                                onClick = { if (signedInEmail != null) syncPlanFromWeb() },
-                            ) {
-                                Text(tr("Retry", "Thử lại"), style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                val currentHour = remember { java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY) }
-                val greetingText = when {
-                    currentHour < 12 -> tr("Good morning ☀️", "Chào buổi sáng ☀️")
-                    currentHour < 18 -> tr("Good afternoon 🌤️", "Chào buổi chiều 🌤️")
-                    else -> tr("Quiet evening 🌙", "Buổi tối tĩnh tại 🌙")
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = greetingText,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    Text(
-                        text = tr("Pull to sync & check updates", "Kéo xuống để đồng bộ"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                // FocusGate 29.0: Compact Collapsible Evening Recap after 20:00 (keeps tasks above the fold)
-                if (currentHour >= 20 && signedInEmail != null) {
-                    var eveningNote by remember { mutableStateOf(AgentPreferences.getDailyReflection(context)) }
-                    var recapExpanded by remember { mutableStateOf(false) }
-                    val recapPlan = planSnapshot?.plan
-                    val recapDone = recapPlan?.allTasksCompleted ?: 0
-                    val recapTotal = recapPlan?.allTasksTotal ?: 0
-                    val recapEarned = AgentPreferences.getEarnedMinutesBalance(context)
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clickable(role = Role.Button) { recapExpanded = !recapExpanded },
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = tr(
-                                        "🌙 Evening Recap · $recapDone/$recapTotal · ${recapEarned}m",
-                                        "🌙 Tổng kết cuối ngày · $recapDone/$recapTotal · ${recapEarned}p",
-                                    ),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                )
-                                Text(
-                                    text = if (recapExpanded) "▲" else tr("Write ▾", "Ghi nhanh ▾"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            AnimatedVisibility(visible = recapExpanded) {
-                                Column {
-                                    Spacer(Modifier.height(8.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        OutlinedTextField(
-                                            value = eveningNote,
-                                            onValueChange = { eveningNote = it },
-                                            singleLine = true,
-                                            placeholder = {
-                                                Text(
-                                                    tr("1-line win today…", "1 dòng thành tựu hôm nay…"),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                )
-                                            },
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Button(
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                AgentPreferences.setDailyReflection(context, eveningNote.trim())
-                                                recapExpanded = false
-                                                banner = tr("Evening reflection saved!", "Đã lưu nhật ký cuối ngày!")
-                                            },
-                                        ) {
-                                            Text(tr("Save", "Lưu"))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            availableUpdate?.let { update ->
-                item {
-                    var updateProgressPct by remember { mutableIntStateOf(0) }
-                    var updateProgressText by remember { mutableStateOf<String?>(null) }
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        tr(
-                                            "Update available: ${update.versionName}",
-                                            "Có bản cập nhật mới: ${update.versionName}",
-                                        ),
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        updateProgressText ?: tr(
-                                            "Tap to download & install directly (no uninstall needed).",
-                                            "Chạm để tải & cài đè trực tiếp (không cần gỡ app cũ).",
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Button(
-                                    enabled = !updatingApp,
-                                    onClick = {
-                                        updatingApp = true
-                                        updateProgressPct = 0
-                                        updateProgressText = null
-                                        scope.launch {
-                                            val res = AppUpdater.downloadAndInstall(context, update) { pct, dlMb, totMb, speed ->
-                                                scope.launch {
-                                                    updateProgressPct = pct
-                                                    updateProgressText = if (totMb > 0f) {
-                                                        "%.1f / %.1f MB · %.1f MB/s (%d%%)".format(dlMb, totMb, speed, pct)
-                                                    } else {
-                                                        "%.1f MB · %.1f MB/s".format(dlMb, speed)
-                                                    }
-                                                }
-                                            }
-                                            updatingApp = false
-                                            res.onFailure {
-                                                updateProgressText = null
-                                                banner = tr(
-                                                    "Update download failed: ${it.message}",
-                                                    "Tải cập nhật thất bại: ${it.message}",
-                                                )
-                                            }
-                                        }
-                                    },
+                            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        if (updatingApp) {
-                                            if (updateProgressPct > 0) "${updateProgressPct}%" else tr("Downloading...", "Đang tải...")
+                                        text = if (dailyCombo > 0) {
+                                            "🔥 Combo $dailyCombo · 🪙 $sanctuaryCoins"
                                         } else {
-                                            tr("Update", "Cập nhật")
+                                            if (isVi) "🪙 $sanctuaryCoins Xu Kỷ Luật" else "🪙 $sanctuaryCoins Coins"
                                         },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    if (!chestClaimedToday) {
+                                        Button(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                val gained = AgentPreferences.claimDailyChest(context, todayKey)
+                                                if (gained > 0) {
+                                                    val shieldReward = AgentPreferences.grantStreakShieldDailyChestReward(
+                                                        context = context,
+                                                        todayKey = todayKey,
+                                                        hasActivityToday = mustDoDone > 0 ||
+                                                            AgentPreferences.isStreakShieldActiveToday(context, todayKey),
+                                                    )
+                                                    if (shieldReward.grantShield || shieldReward.overflowCoins > 0) {
+                                                        coinsRefreshTick += 1
+                                                    }
+                                                    sanctuaryCoins = AgentPreferences.getSanctuaryCoins(context)
+                                                    chestClaimedToday = true
+                                                    val shieldNote = when {
+                                                        shieldReward.grantShield -> if (isVi) " · +1 🛡️" else " · +1 shield"
+                                                        shieldReward.overflowCoins > 0 -> " · +${shieldReward.overflowCoins} 🪙"
+                                                        else -> ""
+                                                    }
+                                                    gameFeedback = if (isVi) {
+                                                        "🎁 Đã mở Rương Ngày $chestDay: +$gained 🪙$shieldNote!"
+                                                    } else {
+                                                        "🎁 Claimed Day $chestDay Chest: +$gained 🪙$shieldNote!"
+                                                    }
+                                                    scope.launch {
+                                                        val claim = withContext(Dispatchers.IO) {
+                                                            com.focusgate.app.util.CoinWalletClient.claimActivity(
+                                                                context = context,
+                                                                reason = "daily_chest",
+                                                                refId = todayKey,
+                                                                idempotencyKey = "daily-chest:$todayKey",
+                                                            )
+                                                        }
+                                                        if (claim != null) {
+                                                            coinsRefreshTick += 1
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            shape = RoundedCornerShape(999.dp),
+                                        ) {
+                                            Text(
+                                                text = if (isVi) "🎁 Rương N$chestDay" else "🎁 Day $chestDay",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = if (isVi) "✓ Đã mở rương hôm nay" else "✓ Chest claimed",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFF10B981),
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                                if (!gameFeedback.isNullOrBlank()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = gameFeedback.orEmpty(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF10B981),
+                                        fontWeight = FontWeight.SemiBold,
                                     )
                                 }
-                            }
-                            if (updatingApp && updateProgressPct > 0) {
                                 Spacer(Modifier.height(8.dp))
-                                LinearProgressIndicator(
-                                    progress = { updateProgressPct / 100f },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(5.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        val endsAt = System.currentTimeMillis() + 5 * 60_000L
+                                        val warmTitle = if (isVi) "▶ Khởi động nhanh 5p" else "▶ 5m Quick Warm-up"
+                                        AgentPreferences.setActiveFocusRunning(context, true)
+                                        AgentPreferences.setFlipFocusSessionActive(context, true)
+                                        AgentPreferences.setActiveFocusEndsAt(context, endsAt)
+                                        AgentPreferences.setActiveFocusTitle(context, warmTitle)
+                                        dailyCombo = AgentPreferences.incrementDailyCombo(context, todayKey)
+                                        sanctuaryCoins = AgentPreferences.addSanctuaryCoins(context, 10)
+                                        Notifications.showLiveFocusNotification(
+                                            context = context,
+                                            taskTitle = warmTitle,
+                                            endsAtEpochMs = endsAt,
+                                            isPaused = false,
+                                        )
+                                        FocusGateWidgetProvider.updateAll(context)
+                                        FocusGateStreakWidgetProvider.updateAll(context)
+                                        scope.launch {
+                                            val slot = System.currentTimeMillis() / 60_000L
+                                            val serverBal = withContext(Dispatchers.IO) {
+                                                runCatching { PlanSyncManager.startRemoteFocusSession(context, 5) }
+                                                com.focusgate.app.util.CoinWalletClient.claimActivity(
+                                                    context = context,
+                                                    reason = "quick_play",
+                                                    refId = todayKey,
+                                                    idempotencyKey = "quick-play:$todayKey:$slot",
+                                                )?.balance
+                                            }
+                                            if (serverBal != null) {
+                                                coinsRefreshTick += 1
+                                            }
+                                        }
+                                        gameFeedback = if (isVi) {
+                                            "⚡ Đã vào trận khởi động 5p (+10 🪙 · Combo $dailyCombo)!"
+                                        } else {
+                                            "⚡ Started 5m Quick Play (+10 🪙 · Combo $dailyCombo)!"
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = if (isVi) "▶ Vào trận ngay (5p khởi động chống lười)" else "▶ Quick Play (5m Anti-Friction Warm-up)",
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showDailyTools = false
+                                        showLuckyDiceSheet = true
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = if (isVi) "🎲 Xúc Xắc May Rủi (Tài Xỉu · ×2 xu)" else "🎲 Lucky Dice (Tài Xỉu · ×2 coins)",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showDailyTools = false
+                                        showRewardShopSheet = true
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = if (isVi) "🛍️ Đổi xu lấy món ngoài đời (snack, trà sữa…)" else "🛍️ Real-life rewards (snack, bubble tea…)",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        showDailyTools = false
+                                        showMotivationSheet = true
+                                    },
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = if (isVi) "🔥 Trạm động lực (vì sao bạn bắt đầu)" else "🔥 Inspiration station (why you started)",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = if (isVi) {
+                                        "💡 Cách kiếm xu: Xong Task (+12–25 🪙) · Phiên Focus (+12–90 🪙) · Hết Kế hoạch (+40 🪙) · Rương Ngày · Kháng cám dỗ (+12 🪙) · Tài Xỉu (×2)"
+                                    } else {
+                                        "💡 Earn coins: Tasks (+12–25 🪙) · Focus (+12–90 🪙) · Plan Clear (+40 🪙) · Chests · Block Resist (+12 🪙) · Lucky Dice (×2)"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    lineHeight = 14.sp,
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = if (isVi) {
+                                        "🔄 Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu chỉ đồng bộ giữa web trong WebView và app trên cùng điện thoại."
+                                    } else {
+                                        "🔄 Signed in: coins sync with your account on every device. Signed out: coins sync only between the web page in the WebView and this app on the same phone."
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    lineHeight = 14.sp,
                                 )
                             }
                         }
-                    }
-                }
-            }
-            if (signedInEmail != null) {
-                item {
-                    TextButton(onClick = { showTodayExtras = !showTodayExtras },
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text(if (showTodayExtras) tr("Hide extras", "Thu gọn tiện ích")
-                            else tr("Rewards and daily tools", "Phần thưởng và tiện ích hôm nay"))
-                    }
-                }
-            }
-            if (signedInEmail != null && showTodayExtras) {
-                item {
-                    val heroPlan = planSnapshot?.plan
-                    val mustDoTasks = heroPlan?.tasks?.filter { it.kind == "must_do" }.orEmpty()
-                    val mustDoTotal = mustDoTasks.size
-                    val mustDoDone = mustDoTasks.count { it.status == "completed" }
-                    val heroFocusing = remember(focusSyncVersion) {
-                        AgentPreferences.isActiveFocusRunning(context)
-                    }
-                    LivingGateHero(
-                        planStatus = heroPlan?.status,
-                        mustDoCompleted = mustDoDone,
-                        mustDoTotal = mustDoTotal,
-                        unlocked = planUnlocked,
-                        earnedMinutes = earnedMinutesBalance,
-                        isVi = isVi,
-                        onAddTask = { showAddTaskDialog = true },
-                        onSync = {
-                            lastSyncedAtMs = System.currentTimeMillis()
-                            syncPlanFromWeb()
-                        },
-                        syncBusy = planSyncBusy,
-                        themePreset = themePreset,
-                        strictMode = strictFrictionMode,
-                        isFocusing = heroFocusing,
-                    )
-                    // FocusGate v90.0: Personal Game Loop Strip (Daily Supply Chest + 5m Quick Play + Coins/Combo)
-                    val todayKey = remember { java.time.LocalDate.now().toString() }
-                    var sanctuaryCoins by remember(coinsRefreshTick) { mutableIntStateOf(AgentPreferences.getSanctuaryCoins(context)) }
-                    var dailyCombo by remember { mutableIntStateOf(AgentPreferences.getDailyComboCount(context, todayKey)) }
-                    var chestClaimedToday by remember { mutableStateOf(AgentPreferences.isDailyChestClaimedToday(context, todayKey)) }
-                    var gameFeedback by remember { mutableStateOf<String?>(null) }
-                    val chestDay = remember(chestClaimedToday) { AgentPreferences.getDailyChestDay(context) }
 
-                    Spacer(Modifier.height(10.dp))
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        shape = RoundedCornerShape(18.dp),
-                    ) {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                        // FocusGate v92.0: Anti-Distraction Fortress & Mobile RPG Companion Card
+                        var mobileRpg by remember(coinsRefreshTick) {
+                            mutableStateOf(com.focusgate.app.util.MobileRpgEngine.loadSnapshot(context))
+                        }
+                        var intentGateEnabled by remember {
+                            mutableStateOf(AgentPreferences.isIntentGateEnabled(context))
+                        }
+                        var sessionAlertMode by remember {
+                            mutableStateOf(AgentPreferences.getSessionEndAlertMode(context))
+                        }
+                        val pendingBreak = AgentPreferences.isPendingBreakAfterFocus(context)
+                        val activeBreakEndsAt = AgentPreferences.getBreakEndsAtMs(context)
+                        val isBreakingNow = activeBreakEndsAt > System.currentTimeMillis()
+                        Spacer(Modifier.height(10.dp))
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    text = if (dailyCombo > 0) {
-                                        "🔥 Combo $dailyCombo · 🪙 $sanctuaryCoins"
-                                    } else {
-                                        if (isVi) "🪙 $sanctuaryCoins Xu Kỷ Luật" else "🪙 $sanctuaryCoins Coins"
+                                val bossTitle = if (isVi) mobileRpg.bossSpec.nameVi else mobileRpg.bossSpec.nameEn
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "${mobileRpg.bossSpec.emoji} $bossTitle",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                    )
+                                    Text(
+                                        text = if (mobileRpg.bossDefeated) {
+                                            if (isVi) "🏆 ĐÃ HẠ GỤC" else "🏆 DEFEATED"
+                                        } else {
+                                            "${mobileRpg.bossHp}/${mobileRpg.bossMaxHp} HP"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (mobileRpg.bossDefeated) Color(0xFF10B981) else Color(0xFFF43F5E),
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = {
+                                        (mobileRpg.bossHp.toFloat() / mobileRpg.bossMaxHp.coerceAtLeast(1).toFloat())
+                                            .coerceIn(0f, 1f)
                                     },
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = if (mobileRpg.bossDefeated) Color(0xFF10B981) else Color(0xFFF43F5E),
                                 )
-                                if (!chestClaimedToday) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = if (isVi) {
+                                            "📱 Mở máy: ${mobileRpg.pickupsToday}/${mobileRpg.pickupGoal}"
+                                        } else {
+                                            "📱 Pickups: ${mobileRpg.pickupsToday}/${mobileRpg.pickupGoal}"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (mobileRpg.pickupsToday > mobileRpg.pickupGoal) {
+                                            Color(0xFFF59E0B)
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = if (isVi) {
+                                            "🛡️ Kháng cám dỗ: ${mobileRpg.resistStreakToday} · 🪙 ${mobileRpg.coins}"
+                                        } else {
+                                            "🛡️ Resisted: ${mobileRpg.resistStreakToday} · 🪙 ${mobileRpg.coins}"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF10B981),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                Text(
+                                    text = "INT ${mobileRpg.statInt}  ·  STR ${mobileRpg.statStr}  ·  WIS ${mobileRpg.statWis}  ·  CRE ${mobileRpg.statCre}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                if (mobileRpg.morningChestReady) {
                                     Button(
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            val gained = AgentPreferences.claimDailyChest(context, todayKey)
-                                            if (gained > 0) {
-                                                val shieldReward = AgentPreferences.grantStreakShieldDailyChestReward(
-                                                    context = context,
-                                                    todayKey = todayKey,
-                                                    hasActivityToday = mustDoDone > 0 ||
-                                                        AgentPreferences.isStreakShieldActiveToday(context, todayKey),
-                                                )
-                                                if (shieldReward.grantShield || shieldReward.overflowCoins > 0) {
-                                                    coinsRefreshTick += 1
-                                                }
-                                                sanctuaryCoins = AgentPreferences.getSanctuaryCoins(context)
-                                                chestClaimedToday = true
-                                                val shieldNote = when {
-                                                    shieldReward.grantShield -> if (isVi) " · +1 🛡️" else " · +1 shield"
-                                                    shieldReward.overflowCoins > 0 -> " · +${shieldReward.overflowCoins} 🪙"
-                                                    else -> ""
-                                                }
+                                            val claimed = com.focusgate.app.util.MobileRpgEngine.claimMorningVictoryChest(context)
+                                            if (claimed != null) {
+                                                mobileRpg = claimed
                                                 gameFeedback = if (isVi) {
-                                                    "🎁 Đã mở Rương Ngày $chestDay: +$gained 🪙$shieldNote!"
+                                                    "🌅 Đã mở Rương Bình Minh (+40 🪙 · +6 WIS)!"
                                                 } else {
-                                                    "🎁 Claimed Day $chestDay Chest: +$gained 🪙$shieldNote!"
+                                                    "🌅 Opened Morning Victory Chest (+40 🪙 · +6 WIS)!"
                                                 }
                                                 scope.launch {
                                                     val claim = withContext(Dispatchers.IO) {
                                                         com.focusgate.app.util.CoinWalletClient.claimActivity(
                                                             context = context,
-                                                            reason = "daily_chest",
+                                                            reason = "morning_chest",
                                                             refId = todayKey,
-                                                            idempotencyKey = "daily-chest:$todayKey",
+                                                            idempotencyKey = "morning-chest:$todayKey",
                                                         )
                                                     }
                                                     if (claim != null) {
@@ -2368,1558 +2074,675 @@ fun HomeScreen(
                                                 }
                                             }
                                         },
-                                        shape = RoundedCornerShape(999.dp),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                     ) {
                                         Text(
-                                            text = if (isVi) "🎁 Rương N$chestDay" else "🎁 Day $chestDay",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            text = if (isVi) "🌅 Mở Rương Bình Minh (+40 🪙 · Giữ vững Giờ Ngủ!)" else "🌅 Claim Morning Victory Chest (+40 🪙)",
                                             fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            intentGateEnabled = !intentGateEnabled
+                                            AgentPreferences.setIntentGateEnabled(context, intentGateEnabled)
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(
+                                            text = if (isVi) {
+                                                if (intentGateEnabled) "⏳ Cổng Ý Định ✓" else "⏳ Cổng Ý Định: Tắt"
+                                            } else {
+                                                if (intentGateEnabled) "⏳ Intent Gate ✓" else "⏳ Intent Gate: Off"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
                                             maxLines = 1,
                                         )
                                     }
-                                } else {
-                                    Text(
-                                        text = if (isVi) "✓ Đã mở rương hôm nay" else "✓ Chest claimed",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF10B981),
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
-                            if (!gameFeedback.isNullOrBlank()) {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = gameFeedback.orEmpty(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF10B981),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    val endsAt = System.currentTimeMillis() + 5 * 60_000L
-                                    val warmTitle = if (isVi) "▶ Khởi động nhanh 5p" else "▶ 5m Quick Warm-up"
-                                    AgentPreferences.setActiveFocusRunning(context, true)
-                                    AgentPreferences.setFlipFocusSessionActive(context, true)
-                                    AgentPreferences.setActiveFocusEndsAt(context, endsAt)
-                                    AgentPreferences.setActiveFocusTitle(context, warmTitle)
-                                    dailyCombo = AgentPreferences.incrementDailyCombo(context, todayKey)
-                                    sanctuaryCoins = AgentPreferences.addSanctuaryCoins(context, 10)
-                                    Notifications.showLiveFocusNotification(
-                                        context = context,
-                                        taskTitle = warmTitle,
-                                        endsAtEpochMs = endsAt,
-                                        isPaused = false,
-                                    )
-                                    FocusGateWidgetProvider.updateAll(context)
-                                    FocusGateStreakWidgetProvider.updateAll(context)
-                                    scope.launch {
-                                        val slot = System.currentTimeMillis() / 60_000L
-                                        val serverBal = withContext(Dispatchers.IO) {
-                                            runCatching { PlanSyncManager.startRemoteFocusSession(context, 5) }
-                                            com.focusgate.app.util.CoinWalletClient.claimActivity(
-                                                context = context,
-                                                reason = "quick_play",
-                                                refId = todayKey,
-                                                idempotencyKey = "quick-play:$todayKey:$slot",
-                                            )?.balance
-                                        }
-                                        if (serverBal != null) {
-                                            coinsRefreshTick += 1
-                                        }
-                                    }
-                                    gameFeedback = if (isVi) {
-                                        "⚡ Đã vào trận khởi động 5p (+10 🪙 · Combo $dailyCombo)!"
-                                    } else {
-                                        "⚡ Started 5m Quick Play (+10 🪙 · Combo $dailyCombo)!"
-                                    }
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = if (isVi) "▶ Vào trận ngay (5p khởi động chống lười)" else "▶ Quick Play (5m Anti-Friction Warm-up)",
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Button(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showLuckyDiceSheet = true
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = if (isVi) "🎲 Xúc Xắc May Rủi (Tài Xỉu · ×2 xu)" else "🎲 Lucky Dice (Tài Xỉu · ×2 coins)",
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            Button(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showRewardShopSheet = true
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = if (isVi) "🛍️ Đổi xu lấy món ngoài đời (snack, trà sữa…)" else "🛍️ Real-life rewards (snack, bubble tea…)",
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                )
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    showMotivationSheet = true
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = if (isVi) "🔥 Trạm động lực (vì sao bạn bắt đầu)" else "🔥 Inspiration station (why you started)",
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                )
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = if (isVi) {
-                                    "💡 Cách kiếm xu: Xong Task (+12–25 🪙) · Phiên Focus (+12–90 🪙) · Hết Kế hoạch (+40 🪙) · Rương Ngày · Kháng cám dỗ (+12 🪙) · Tài Xỉu (×2)"
-                                } else {
-                                    "💡 Earn coins: Tasks (+12–25 🪙) · Focus (+12–90 🪙) · Plan Clear (+40 🪙) · Chests · Block Resist (+12 🪙) · Lucky Dice (×2)"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                lineHeight = 14.sp,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = if (isVi) {
-                                    "🔄 Đã đăng nhập: xu đồng bộ theo tài khoản trên mọi thiết bị. Chưa đăng nhập: xu chỉ đồng bộ giữa web trong WebView và app trên cùng điện thoại."
-                                } else {
-                                    "🔄 Signed in: coins sync with your account on every device. Signed out: coins sync only between the web page in the WebView and this app on the same phone."
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                lineHeight = 14.sp,
-                            )
-                        }
-                    }
-
-                    // FocusGate v92.0: Anti-Distraction Fortress & Mobile RPG Companion Card
-                    var mobileRpg by remember(coinsRefreshTick) {
-                        mutableStateOf(com.focusgate.app.util.MobileRpgEngine.loadSnapshot(context))
-                    }
-                    var intentGateEnabled by remember {
-                        mutableStateOf(AgentPreferences.isIntentGateEnabled(context))
-                    }
-                    var sessionAlertMode by remember {
-                        mutableStateOf(AgentPreferences.getSessionEndAlertMode(context))
-                    }
-                    val pendingBreak = AgentPreferences.isPendingBreakAfterFocus(context)
-                    val activeBreakEndsAt = AgentPreferences.getBreakEndsAtMs(context)
-                    val isBreakingNow = activeBreakEndsAt > System.currentTimeMillis()
-                    Spacer(Modifier.height(10.dp))
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            val bossTitle = if (isVi) mobileRpg.bossSpec.nameVi else mobileRpg.bossSpec.nameEn
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = "${mobileRpg.bossSpec.emoji} $bossTitle",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                )
-                                Text(
-                                    text = if (mobileRpg.bossDefeated) {
-                                        if (isVi) "🏆 ĐÃ HẠ GỤC" else "🏆 DEFEATED"
-                                    } else {
-                                        "${mobileRpg.bossHp}/${mobileRpg.bossMaxHp} HP"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (mobileRpg.bossDefeated) Color(0xFF10B981) else Color(0xFFF43F5E),
-                                )
-                            }
-                            LinearProgressIndicator(
-                                progress = {
-                                    (mobileRpg.bossHp.toFloat() / mobileRpg.bossMaxHp.coerceAtLeast(1).toFloat())
-                                        .coerceIn(0f, 1f)
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(999.dp)),
-                                color = if (mobileRpg.bossDefeated) Color(0xFF10B981) else Color(0xFFF43F5E),
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Text(
-                                    text = if (isVi) {
-                                        "📱 Mở máy: ${mobileRpg.pickupsToday}/${mobileRpg.pickupGoal}"
-                                    } else {
-                                        "📱 Pickups: ${mobileRpg.pickupsToday}/${mobileRpg.pickupGoal}"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (mobileRpg.pickupsToday > mobileRpg.pickupGoal) {
-                                        Color(0xFFF59E0B)
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = if (isVi) {
-                                        "🛡️ Kháng cám dỗ: ${mobileRpg.resistStreakToday} · 🪙 ${mobileRpg.coins}"
-                                    } else {
-                                        "🛡️ Resisted: ${mobileRpg.resistStreakToday} · 🪙 ${mobileRpg.coins}"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF10B981),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            }
-                            Text(
-                                text = "INT ${mobileRpg.statInt}  ·  STR ${mobileRpg.statStr}  ·  WIS ${mobileRpg.statWis}  ·  CRE ${mobileRpg.statCre}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            if (mobileRpg.morningChestReady) {
-                                Button(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        val claimed = com.focusgate.app.util.MobileRpgEngine.claimMorningVictoryChest(context)
-                                        if (claimed != null) {
-                                            mobileRpg = claimed
-                                            gameFeedback = if (isVi) {
-                                                "🌅 Đã mở Rương Bình Minh (+40 🪙 · +6 WIS)!"
+                                    OutlinedButton(
+                                        onClick = { applyFlipToFocusEnabled(!guardFlipToFocusEnabled) },
+                                        enabled = flipToFocusSupported && monitorEnabled,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(
+                                            text = if (isVi) {
+                                                if (guardFlipToFocusEnabled) "📱 Úp máy Focus ✓" else "📱 Úp máy: Tắt"
                                             } else {
-                                                "🌅 Opened Morning Victory Chest (+40 🪙 · +6 WIS)!"
-                                            }
-                                            scope.launch {
-                                                val claim = withContext(Dispatchers.IO) {
-                                                    com.focusgate.app.util.CoinWalletClient.claimActivity(
-                                                        context = context,
-                                                        reason = "morning_chest",
-                                                        refId = todayKey,
-                                                        idempotencyKey = "morning-chest:$todayKey",
-                                                    )
-                                                }
-                                                if (claim != null) {
-                                                    coinsRefreshTick += 1
-                                                }
-                                            }
+                                                if (guardFlipToFocusEnabled) "📱 Flip Focus ✓" else "📱 Flip: Off"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        val nextMode = when (sessionAlertMode) {
+                                            "both" -> "sound"
+                                            "sound" -> "vibrate"
+                                            else -> "both"
                                         }
+                                        sessionAlertMode = nextMode
+                                        AgentPreferences.setSessionEndAlertMode(context, nextMode)
+                                        com.focusgate.app.service.FlipToFocusController.triggerSessionAlert(context, nextMode)
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(
-                                        text = if (isVi) "🌅 Mở Rương Bình Minh (+40 🪙 · Giữ vững Giờ Ngủ!)" else "🌅 Claim Morning Victory Chest (+40 🪙)",
-                                        fontWeight = FontWeight.Bold,
+                                        text = when (sessionAlertMode) {
+                                            "sound" -> if (isVi) "🔊 Báo hết phiên & nghỉ: Chỉ Âm thanh" else "🔊 End-of-Session Alert: Sound Only"
+                                            "vibrate" -> if (isVi) "📳 Báo hết phiên & nghỉ: Chỉ Rung" else "📳 End-of-Session Alert: Vibrate Only"
+                                            else -> if (isVi) "🔔 Báo hết phiên & nghỉ: Âm thanh + Rung" else "🔔 End-of-Session Alert: Sound + Vibrate"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
                                     )
                                 }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        intentGateEnabled = !intentGateEnabled
-                                        AgentPreferences.setIntentGateEnabled(context, intentGateEnabled)
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
+                                if (pendingBreak) {
                                     Text(
                                         text = if (isVi) {
-                                            if (intentGateEnabled) "⏳ Cổng Ý Định ✓" else "⏳ Cổng Ý Định: Tắt"
+                                            "🎉 Xong 25p Tập Trung! Hãy NGỬA điện thoại lên để bắt đầu 5p nghỉ ngơi."
                                         } else {
-                                            if (intentGateEnabled) "⏳ Intent Gate ✓" else "⏳ Intent Gate: Off"
+                                            "🎉 25m Focus Done! Flip phone FACE-UP to start your 5m break."
                                         },
                                         style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                    )
-                                }
-                                OutlinedButton(
-                                    onClick = { applyFlipToFocusEnabled(!guardFlipToFocusEnabled) },
-                                    enabled = flipToFocusSupported && monitorEnabled,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = if (isVi) {
-                                            if (guardFlipToFocusEnabled) "📱 Úp máy Focus ✓" else "📱 Úp máy: Tắt"
-                                        } else {
-                                            if (guardFlipToFocusEnabled) "📱 Flip Focus ✓" else "📱 Flip: Off"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val nextMode = when (sessionAlertMode) {
-                                        "both" -> "sound"
-                                        "sound" -> "vibrate"
-                                        else -> "both"
-                                    }
-                                    sessionAlertMode = nextMode
-                                    AgentPreferences.setSessionEndAlertMode(context, nextMode)
-                                    com.focusgate.app.service.FlipToFocusController.triggerSessionAlert(context, nextMode)
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    text = when (sessionAlertMode) {
-                                        "sound" -> if (isVi) "🔊 Báo hết phiên & nghỉ: Chỉ Âm thanh" else "🔊 End-of-Session Alert: Sound Only"
-                                        "vibrate" -> if (isVi) "📳 Báo hết phiên & nghỉ: Chỉ Rung" else "📳 End-of-Session Alert: Vibrate Only"
-                                        else -> if (isVi) "🔔 Báo hết phiên & nghỉ: Âm thanh + Rung" else "🔔 End-of-Session Alert: Sound + Vibrate"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                )
-                            }
-                            if (pendingBreak) {
-                                Text(
-                                    text = if (isVi) {
-                                        "🎉 Xong 25p Tập Trung! Hãy NGỬA điện thoại lên để bắt đầu 5p nghỉ ngơi."
-                                    } else {
-                                        "🎉 25m Focus Done! Flip phone FACE-UP to start your 5m break."
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color(0xFF10B981),
-                                    fontWeight = FontWeight.Bold,
-                                )
-                            }
-                        }
-                    }
-
-                    // FocusGate v93.1: Full Interactive Pomodoro Break Card (matches Web BreakTimerCard 1:1)
-                    var breakPresetMinutes by remember { mutableIntStateOf(5) }
-                    var breakEndsAtState by remember { mutableLongStateOf(AgentPreferences.getBreakEndsAtMs(context)) }
-                    var breakNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-                    val breakRunningNow = breakEndsAtState > breakNowMs
-
-                    LaunchedEffect(breakEndsAtState, breakRunningNow) {
-                        while (true) {
-                            val latestStored = AgentPreferences.getBreakEndsAtMs(context)
-                            if (latestStored != breakEndsAtState) {
-                                breakEndsAtState = latestStored
-                            }
-                            breakNowMs = System.currentTimeMillis()
-                            if (breakEndsAtState <= breakNowMs && breakEndsAtState > 0L) {
-                                AgentPreferences.setBreakEndsAtMs(context, 0L)
-                                breakEndsAtState = 0L
-                            }
-                            kotlinx.coroutines.delay(1_000L)
-                        }
-                    }
-
-                    val breakRemSec = if (breakRunningNow) {
-                        ((breakEndsAtState - breakNowMs) / 1_000L).coerceAtLeast(0L).toInt()
-                    } else {
-                        breakPresetMinutes * 60
-                    }
-                    val breakMm = String.format("%02d", breakRemSec / 60)
-                    val breakSs = String.format("%02d", breakRemSec % 60)
-
-                    Spacer(Modifier.height(10.dp))
-                    Card(
-                        shape = RoundedCornerShape(18.dp),
-                        border = if (breakRunningNow) BorderStroke(1.5.dp, Color(0xFF10B981)) else null,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (isVi) "☕ Đồng hồ Nghỉ giải lao" else "☕ Pomodoro Break",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color(0xFF10B981),
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    listOf(5, 10, 15).forEach { mins ->
-                                        val selected = breakPresetMinutes == mins
-                                        Surface(
-                                            shape = RoundedCornerShape(999.dp),
-                                            color = if (selected) Color(0xFF10B981) else MaterialTheme.colorScheme.surfaceVariant,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .clickable(role = Role.Button) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    breakPresetMinutes = mins
-                                                    if (breakRunningNow) {
-                                                        val nextEnds = System.currentTimeMillis() + mins * 60_000L
-                                                        AgentPreferences.setBreakEndsAtMs(context, nextEnds)
-                                                        breakEndsAtState = nextEnds
-                                                    }
-                                                },
-                                        ) {
-                                            Text(
-                                                text = "${mins}m",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (selected) Color(0xFF042217) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            Text(
-                                text = "$breakMm : $breakSs",
-                                fontSize = 32.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (breakRunningNow) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurface,
-                            )
-
-                            Text(
-                                text = if (breakRunningNow) {
-                                    if (isVi) "Đang nghỉ ngơi (ngửa máy) — hết giờ máy sẽ báo úp xuống tập trung tiếp!"
-                                    else "Break running (face-up) — alert will remind you to flip back down!"
-                                } else {
-                                    if (isVi) "Nghỉ ngắn thư giãn mắt & uống nước — không ảnh hưởng thống kê tập trung."
-                                    else "Rest your eyes & hydrate — separate from verified focus stats."
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        if (breakRunningNow) {
-                                            AgentPreferences.setBreakEndsAtMs(context, 0L)
-                                            breakEndsAtState = 0L
-                                            Notifications.cancelLiveFocusNotification(context)
-                                            FocusGateWidgetProvider.updateAll(context)
-                                        } else {
-                                            val ends = System.currentTimeMillis() + breakPresetMinutes * 60_000L
-                                            AgentPreferences.setBreakEndsAtMs(context, ends)
-                                            AgentPreferences.setPendingBreakAfterFocus(context, false)
-                                            breakEndsAtState = ends
-                                            Notifications.showLiveFocusNotification(
-                                                context = context,
-                                                taskTitle = if (isVi) "☕ Đang nghỉ ${breakPresetMinutes}p (Ngửa máy)" else "☕ ${breakPresetMinutes}m Break",
-                                                endsAtEpochMs = ends,
-                                                isPaused = false,
-                                            )
-                                            FocusGateWidgetProvider.updateAll(context)
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(999.dp),
-                                    modifier = Modifier.weight(1.1f),
-                                ) {
-                                    Text(
-                                        text = if (breakRunningNow) {
-                                            if (isVi) "⏸ Dừng nghỉ" else "⏸ Stop break"
-                                        } else {
-                                            if (isVi) "▶ Bắt đầu nghỉ" else "▶ Start break"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color(0xFF10B981),
                                         fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                    )
-                                }
-                                Button(
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        showChillSheet = true
-                                    },
-                                    shape = RoundedCornerShape(999.dp),
-                                    modifier = Modifier.weight(1f),
-                                ) {
-                                    Text(
-                                        text = if (isVi) "✨ Trạm xả hơi" else "✨ Chill Lounge",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
                                     )
                                 }
                             }
                         }
-                    }
-                    if (planUnlocked) {
+
+                        // FocusGate v93.1: Full Interactive Pomodoro Break Card (matches Web BreakTimerCard 1:1)
+                        var breakPresetMinutes by remember { mutableIntStateOf(5) }
+                        var breakEndsAtState by remember { mutableLongStateOf(AgentPreferences.getBreakEndsAtMs(context)) }
+                        var breakNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+                        val breakRunningNow = breakEndsAtState > breakNowMs
+
+                        LaunchedEffect(breakEndsAtState, breakRunningNow) {
+                            while (true) {
+                                val latestStored = AgentPreferences.getBreakEndsAtMs(context)
+                                if (latestStored != breakEndsAtState) {
+                                    breakEndsAtState = latestStored
+                                }
+                                breakNowMs = System.currentTimeMillis()
+                                if (breakEndsAtState <= breakNowMs && breakEndsAtState > 0L) {
+                                    AgentPreferences.setBreakEndsAtMs(context, 0L)
+                                    breakEndsAtState = 0L
+                                }
+                                kotlinx.coroutines.delay(1_000L)
+                            }
+                        }
+
+                        val breakRemSec = if (breakRunningNow) {
+                            ((breakEndsAtState - breakNowMs) / 1_000L).coerceAtLeast(0L).toInt()
+                        } else {
+                            breakPresetMinutes * 60
+                        }
+                        val breakMm = String.format("%02d", breakRemSec / 60)
+                        val breakSs = String.format("%02d", breakRemSec % 60)
+
                         Spacer(Modifier.height(10.dp))
-                        Surface(
+                        Card(
                             shape = RoundedCornerShape(18.dp),
-                            color = Color(0x1F10B981),
-                            border = BorderStroke(1.dp, Color(0x6610B981)),
+                            border = if (breakRunningNow) BorderStroke(1.5.dp, Color(0xFF10B981)) else null,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (isVi) "☕ Đồng hồ Nghỉ giải lao" else "☕ Pomodoro Break",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF10B981),
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        listOf(5, 10, 15).forEach { mins ->
+                                            val selected = breakPresetMinutes == mins
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = if (selected) Color(0xFF10B981) else MaterialTheme.colorScheme.surfaceVariant,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(999.dp))
+                                                    .clickable(role = Role.Button) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        breakPresetMinutes = mins
+                                                        if (breakRunningNow) {
+                                                            val nextEnds = System.currentTimeMillis() + mins * 60_000L
+                                                            AgentPreferences.setBreakEndsAtMs(context, nextEnds)
+                                                            breakEndsAtState = nextEnds
+                                                        }
+                                                    },
+                                            ) {
+                                                Text(
+                                                    text = "${mins}m",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = if (selected) Color(0xFF042217) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Text(
+                                    text = "$breakMm : $breakSs",
+                                    fontSize = 32.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (breakRunningNow) Color(0xFF34D399) else MaterialTheme.colorScheme.onSurface,
+                                )
+
+                                Text(
+                                    text = if (breakRunningNow) {
+                                        if (isVi) "Đang nghỉ ngơi (ngửa máy) — hết giờ máy sẽ báo úp xuống tập trung tiếp!"
+                                        else "Break running (face-up) — alert will remind you to flip back down!"
+                                    } else {
+                                        if (isVi) "Nghỉ ngắn thư giãn mắt & uống nước — không ảnh hưởng thống kê tập trung."
+                                        else "Rest your eyes & hydrate — separate from verified focus stats."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            if (breakRunningNow) {
+                                                AgentPreferences.setBreakEndsAtMs(context, 0L)
+                                                breakEndsAtState = 0L
+                                                Notifications.cancelLiveFocusNotification(context)
+                                                FocusGateWidgetProvider.updateAll(context)
+                                            } else {
+                                                val ends = System.currentTimeMillis() + breakPresetMinutes * 60_000L
+                                                AgentPreferences.setBreakEndsAtMs(context, ends)
+                                                AgentPreferences.setPendingBreakAfterFocus(context, false)
+                                                breakEndsAtState = ends
+                                                Notifications.showLiveFocusNotification(
+                                                    context = context,
+                                                    taskTitle = if (isVi) "☕ Đang nghỉ ${breakPresetMinutes}p (Ngửa máy)" else "☕ ${breakPresetMinutes}m Break",
+                                                    endsAtEpochMs = ends,
+                                                    isPaused = false,
+                                                )
+                                                FocusGateWidgetProvider.updateAll(context)
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier.weight(1.1f),
+                                    ) {
+                                        Text(
+                                            text = if (breakRunningNow) {
+                                                if (isVi) "⏸ Dừng nghỉ" else "⏸ Stop break"
+                                            } else {
+                                                if (isVi) "▶ Bắt đầu nghỉ" else "▶ Start break"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                    Button(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            showDailyTools = false
+                                            showChillSheet = true
+                                        },
+                                        shape = RoundedCornerShape(999.dp),
+                                        modifier = Modifier.weight(1f),
+                                    ) {
+                                        Text(
+                                            text = if (isVi) "✨ Trạm xả hơi" else "✨ Chill Lounge",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (planUnlocked) {
+                            Spacer(Modifier.height(10.dp))
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = Color(0x1F10B981),
+                                border = BorderStroke(1.dp, Color(0x6610B981)),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        text = tr(
+                                            "🎉 Gate Unlocked! ${earnedMinutesBalance}m earned freedom.",
+                                            "🎉 Cổng đã mở! Quỹ thưởng còn ${earnedMinutesBalance}p.",
+                                        ),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFF047857),
+                                    )
+                                    if (earnedMinutesBalance >= 10) {
+                                        Button(
+                                            enabled = !planSyncBusy,
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                planSyncBusy = true
+                                                scope.launch {
+                                                    try {
+                                                        val snap = withContext(Dispatchers.IO) {
+                                                            PlanSyncManager.activateUnlockPassAndSync(context, 10)
+                                                        }
+                                                        planSnapshot = snap
+                                                        planUnlocked = snap.unlocked
+                                                        earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
+                                                    } catch (t: Throwable) {
+                                                        syncError = t.message ?: tr("Unlock pass failed", "Kích hoạt thẻ thất bại")
+                                                    } finally {
+                                                        planSyncBusy = false
+                                                    }
+                                                }
+                                            },
+                                        ) {
+                                            Text(
+                                                tr("Use 10m", "Dùng 10p"),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // FocusGate 8.0: 7-Day Habit Streak Strip + Last-Sync Pill + Soundscape Button
+                        Spacer(Modifier.height(10.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
-                                Text(
+                                Row(
                                     modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                    text = tr(
-                                        "🎉 Gate Unlocked! ${earnedMinutesBalance}m earned freedom.",
-                                        "🎉 Cổng đã mở! Quỹ thưởng còn ${earnedMinutesBalance}p.",
-                                    ),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFF047857),
-                                )
-                                if (earnedMinutesBalance >= 10) {
-                                    Button(
-                                        enabled = !planSyncBusy,
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            planSyncBusy = true
-                                            scope.launch {
-                                                try {
-                                                    val snap = withContext(Dispatchers.IO) {
-                                                        PlanSyncManager.activateUnlockPassAndSync(context, 10)
-                                                    }
-                                                    planSnapshot = snap
-                                                    planUnlocked = snap.unlocked
-                                                    earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
-                                                } catch (t: Throwable) {
-                                                    syncError = t.message ?: tr("Unlock pass failed", "Kích hoạt thẻ thất bại")
-                                                } finally {
-                                                    planSyncBusy = false
-                                                }
-                                            }
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    val syncedMinAgo = ((System.currentTimeMillis() - lastSyncedAtMs) / 60_000L).coerceAtLeast(0L)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(Color(0xFF34D399)),
+                                    )
+                                    Text(
+                                        text = if (syncedMinAgo == 0L) {
+                                            tr("Synced just now", "Đồng bộ vừa xong")
+                                        } else {
+                                            tr("Synced ${syncedMinAgo}m ago", "Đồng bộ ${syncedMinAgo}p trước")
                                         },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = "❄️",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    repeat(7) { idx ->
+                                        val filled = idx < 5 || mustDoDone > 0
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(RoundedCornerShape(999.dp))
+                                                .background(
+                                                    if (filled) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outlineVariant
+                                                    },
+                                                ),
+                                        )
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showDailyTools = false
+                                        showAiSheet = true
+                                    },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        AiRobotAvatar(size = 18.dp)
+                                        Spacer(Modifier.width(5.dp))
                                         Text(
-                                            tr("Use 10m", "Dùng 10p"),
+                                            "GateBot",
                                             style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             softWrap = false,
                                         )
                                     }
                                 }
-                            }
-                        }
-                    }
-                    // FocusGate 8.0: 7-Day Habit Streak Strip + Last-Sync Pill + Soundscape Button
-                    Spacer(Modifier.height(10.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                val syncedMinAgo = ((System.currentTimeMillis() - lastSyncedAtMs) / 60_000L).coerceAtLeast(0L)
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(Color(0xFF34D399)),
-                                )
-                                Text(
-                                    text = if (syncedMinAgo == 0L) {
-                                        tr("Synced just now", "Đồng bộ vừa xong")
-                                    } else {
-                                        tr("Synced ${syncedMinAgo}m ago", "Đồng bộ ${syncedMinAgo}p trước")
+
+                                Surface(
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showDailyTools = false
+                                        showScratchpadSheet = true
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    text = "❄️",
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                                repeat(7) { idx ->
-                                    val filled = idx < 5 || mustDoDone > 0
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(
-                                                if (filled) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.outlineVariant
-                                                },
-                                            ),
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showAiSheet = true
-                                },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    AiRobotAvatar(size = 18.dp)
-                                    Spacer(Modifier.width(5.dp))
-                                    Text(
-                                        "GateBot",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showScratchpadSheet = true
-                                },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        tr("Note", "Nháp"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showChillSheet = true
-                                },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        tr("Chill", "Xả hơi"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                modifier = Modifier.weight(1.2f),
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (soundscapePlaying) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (soundscapePlaying) {
-                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                                    },
-                                ),
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showSoundscapeSheet = true
-                                },
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        if (soundscapePlaying) tr("Audio ON", "Âm thanh BẬT") else tr("Audio", "Âm thanh"),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Medium,
-                                        color = if (soundscapePlaying) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    StreakShieldCard(
-                        todayKey = todayKey,
-                        hasActivityToday = mustDoDone > 0 ||
-                            AgentPreferences.isStreakShieldActiveToday(context, todayKey),
-                        refreshTick = coinsRefreshTick,
-                        isVi = isVi,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                                         DiscoverCard(
-                         isVi = isVi,
-                         initialTab = when (openDiscoverOnLaunch) {
-                             "jar" -> DiscoverTab.JAR
-                             "letters" -> DiscoverTab.LETTERS
-                             "replay" -> DiscoverTab.REPLAY
-                             else -> null
-                         },
-                     )
-                    Spacer(Modifier.height(8.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showMoodRecoverySheet = true
-                        },
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text("🎲", style = MaterialTheme.typography.titleMedium)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = tr("Random Restart · Mood Recovery", "Random Restart · Phục hồi tâm trạng"),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                                Text(
-                                    text = tr(
-                                        "Spin a 2–3 min reset challenge. No XP or coins are added automatically.",
-                                        "Quay thử thách 2–3 phút để bắt đầu lại. Không tự cộng XP hay xu.",
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                    lineHeight = 14.sp,
-                                )
-                            }
-                            Text(
-                                "›",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            )
-                        }
-                    }
-                    // FocusGate 29.0: Compact Collapsible Daily Focus Goal Bar (tap to switch 60p/90p/120p)
-                    val estimatedDoneMin = (mustDoDone * 25).coerceAtMost(dailyFocusGoalMin)
-                    val goalFraction = (estimatedDoneMin.toFloat() / dailyFocusGoalMin.toFloat()).coerceIn(0f, 1f)
-                    var goalSelectorOpen by remember { mutableStateOf(false) }
-                    Spacer(Modifier.height(8.dp))
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                            .clickable(role = Role.Button) { goalSelectorOpen = !goalSelectorOpen }
-                            .padding(horizontal = 12.dp, vertical = 9.dp),
-                    ) {
-                        val goalMet = goalFraction >= 1f
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = tr("Daily Focus Goal", "Mục tiêu Tập trung Ngày"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                if (goalMet) {
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = Color(0xFF10B981).copy(alpha = 0.16f),
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Text(
-                                            text = tr("★ Goal met", "★ Đạt mục tiêu"),
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            tr("Note", "Nháp"),
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF10B981),
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
                                 }
-                            }
-                            Text(
-                                text = "${estimatedDoneMin}m / ${dailyFocusGoalMin}m ${if (goalSelectorOpen) "▲" else "▾"}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (goalMet) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        LinearProgressIndicator(
-                            progress = { goalFraction },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            color = if (goalMet) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
-                        )
-                        AnimatedVisibility(visible = goalSelectorOpen) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                listOf(60, 90, 120).forEach { targetMin ->
-                                    val selected = dailyFocusGoalMin == targetMin
-                                    Surface(
+
+                                Surface(
                                     modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showDailyTools = false
+                                        showChillSheet = true
+                                    },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            tr("Chill", "Xả hơi"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    modifier = Modifier.weight(1.2f),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (soundscapePlaying) {
+                                        MaterialTheme.colorScheme.primaryContainer
                                     } else {
                                         MaterialTheme.colorScheme.surface
                                     },
-                                    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (soundscapePlaying) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                        },
+                                    ),
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        dailyFocusGoalMin = targetMin
-                                        goalSelectorOpen = false
+                                        showDailyTools = false
+                                        showSoundscapeSheet = true
                                     },
                                 ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 7.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            if (soundscapePlaying) tr("Audio ON", "Âm thanh BẬT") else tr("Audio", "Âm thanh"),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (soundscapePlaying) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(10.dp))
+                        StreakShieldCard(
+                            todayKey = todayKey,
+                            hasActivityToday = mustDoDone > 0 ||
+                                AgentPreferences.isStreakShieldActiveToday(context, todayKey),
+                            refreshTick = coinsRefreshTick,
+                            isVi = isVi,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                                             DiscoverCard(
+                             isVi = isVi,
+                             initialTab = when (openDiscoverOnLaunch) {
+                                 "jar" -> DiscoverTab.JAR
+                                 "letters" -> DiscoverTab.LETTERS
+                                 "replay" -> DiscoverTab.REPLAY
+                                 else -> null
+                             },
+                         )
+                        Spacer(Modifier.height(8.dp))
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showDailyTools = false
+                                showMoodRecoverySheet = true
+                            },
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text("🎲", style = MaterialTheme.typography.titleMedium)
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = if (isVi) "${targetMin}p" else "${targetMin}m",
-                                        modifier = Modifier.padding(vertical = 5.dp),
+                                        text = tr("Random Restart · Mood Recovery", "Random Restart · Phục hồi tâm trạng"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    )
+                                    Text(
+                                        text = tr(
+                                            "Spin a 2–3 min reset challenge. No XP or coins are added automatically.",
+                                            "Quay thử thách 2–3 phút để bắt đầu lại. Không tự cộng XP hay xu.",
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                        lineHeight = 14.sp,
                                     )
                                 }
-                                }
-                            }
-                        }
-                    }
-                }
-
-            }
-
-            if (signedInEmail == null) {
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(tr("FocusGate Web Sync", "Đồng bộ Web FocusGate"), fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                tr(
-                                    "Sign in with your FocusGate web account to sync today's planned tasks and unlock apps when all tasks are done.",
-                                    "Đăng nhập tài khoản web FocusGate để đồng bộ kế hoạch hôm nay và mở khóa ứng dụng khi xong hết việc.",
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedTextField(
-                                value = emailInput,
-                                onValueChange = { emailInput = it },
-                                label = { Text("Email") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = passwordInput,
-                                onValueChange = { passwordInput = it },
-                                label = { Text(tr("Password", "Mật khẩu")) },
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            if (syncError != null) {
                                 Text(
-                                    syncError!!,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(top = 6.dp),
-                                )
-                            }
-                            Button(
-                                onClick = ::signInToWeb,
-                                enabled = !planSyncBusy,
-                                modifier = Modifier.padding(top = 10.dp),
-                            ) {
-                                Text(
-                                    if (planSyncBusy) {
-                                        tr("Signing in...", "Đang đăng nhập...")
-                                    } else {
-                                        tr("Sign in & Sync", "Đăng nhập & Đồng bộ")
-                                    },
+                                    "›",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
                             }
                         }
-                    }
-                }
-            }
-
-            if (signedInEmail != null) {
-                item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            val currentPlan = planSnapshot?.plan
-                            val openWebTasks = planSnapshot?.openTasks.orEmpty()
+                        // FocusGate 29.0: Compact Collapsible Daily Focus Goal Bar (tap to switch 60p/90p/120p)
+                        val estimatedDoneMin = (mustDoDone * 25).coerceAtMost(dailyFocusGoalMin)
+                        val goalFraction = (estimatedDoneMin.toFloat() / dailyFocusGoalMin.toFloat()).coerceIn(0f, 1f)
+                        var goalSelectorOpen by remember { mutableStateOf(false) }
+                        Spacer(Modifier.height(8.dp))
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                                .clickable(role = Role.Button) { goalSelectorOpen = !goalSelectorOpen }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                        ) {
+                            val goalMet = goalFraction >= 1f
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    if (currentPlan != null && currentPlan.tasks.isNotEmpty()) {
-                                        tr("Today's Planned Tasks", "Kế hoạch hôm nay")
-                                    } else if (openWebTasks.isNotEmpty()) {
-                                        tr(
-                                            "Open Web Tasks (${openWebTasks.size})",
-                                            "Nhiệm vụ đang mở (${openWebTasks.size})",
-                                        )
-                                    } else {
-                                        tr("Today's Planned Tasks", "Kế hoạch hôm nay")
-                                    },
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (currentPlan != null && currentPlan.allTasksTotal > 0) {
-                                    Text(
-                                        "${currentPlan.allTasksCompleted}/${currentPlan.allTasksTotal}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (currentPlan.allCompleted) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    )
-                                }
-                                TextButton(
-                                    onClick = { showAddTaskDialog = true },
-                                    enabled = !planSyncBusy,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    Text(tr("+ Add", "+ Thêm"))
-                                }
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            when {
-                                (currentPlan == null || currentPlan.tasks.isEmpty()) && openWebTasks.isEmpty() -> {
                                     Text(
-                                        tr(
-                                            "No tasks in today's plan yet. Build today's plan from habits & Must-Dos, or add tasks on FocusGate Web.",
-                                            "Chưa có nhiệm vụ trong kế hoạch hôm nay. Bạn có thể tạo tự động từ thói quen & việc Bắt buộc, hoặc thêm trên Web.",
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
+                                        text = tr("Daily Focus Goal", "Mục tiêu Tập trung Ngày"),
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    Spacer(Modifier.height(8.dp))
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(bottom = 8.dp),
-                                    ) {
-                                        val quickSuggestions = listOf(
-                                            tr("Meditate 10m", "Thiền 10p"),
-                                            tr("Read 20m", "Đọc sách 20p"),
-                                            tr("Exercise 30m", "Tập thể dục 30p"),
-                                        )
-                                        items(quickSuggestions) { title ->
-                                            FilterChip(
-                                                selected = false,
-                                                onClick = {
-                                                    newTaskTitle = title
-                                                    newTaskKind = "must_do"
-                                                    showAddTaskDialog = true
-                                                },
-                                                label = { Text("+ $title") },
-                                            )
-                                        }
-                                    }
-                                    Button(
-                                        enabled = !planSyncBusy,
-                                        onClick = {
-                                            planSyncBusy = true
-                                            syncError = null
-                                            scope.launch {
-                                                try {
-                                                    val snap = withContext(Dispatchers.IO) {
-                                                        PlanSyncManager.buildTodayPlanAndSync(context)
-                                                    }
-                                                    planSnapshot = snap
-                                                    planUnlocked = snap.unlocked
-                                                    language = AgentPreferences.getLanguage(context)
-                                                } catch (t: Throwable) {
-                                                    syncError = t.message ?: tr("Could not build plan", "Không thể lập kế hoạch")
-                                                } finally {
-                                                    planSyncBusy = false
-                                                }
-                                            }
-                                        },
-                                    ) {
-                                        Text(
-                                            if (planSyncBusy) {
-                                                tr("Building...", "Đang tạo...")
-                                            } else {
-                                                tr("Build Today's Plan", "Lập kế hoạch hôm nay")
-                                            },
-                                        )
-                                    }
-                                }
-                                (currentPlan == null || currentPlan.tasks.isEmpty()) && openWebTasks.isNotEmpty() -> {
-                                    Text(
-                                        "Not added to Today's Plan yet — go to Planner on Web to lock them in today's gate:",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(bottom = 6.dp),
-                                    )
-                                    openWebTasks.take(10).forEach { task ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = 4.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text(
-                                                    task.title,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                val meta = buildString {
-                                                    append(
-                                                        when (task.kind) {
-                                                            "must_do" -> "Must do"
-                                                            "should_do" -> "Should do"
-                                                            else -> "Bonus"
-                                                        },
-                                                    )
-                                                    if (task.requiredFocusMinutes > 0) {
-                                                        append(tr(" • Focus ${task.requiredFocusMinutes}m", " • Tập trung ${task.requiredFocusMinutes}p"))
-                                                    }
-                                                }
-                                                Text(
-                                                    meta,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                    }
-                                    Spacer(Modifier.height(8.dp))
-                                    LazyRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(bottom = 8.dp),
-                                    ) {
-                                        val quickSuggestions = listOf(
-                                            tr("Meditate 10m", "Thiền 10p"),
-                                            tr("Read 20m", "Đọc sách 20p"),
-                                            tr("Exercise 30m", "Tập thể dục 30p"),
-                                        )
-                                        items(quickSuggestions) { title ->
-                                            FilterChip(
-                                                selected = false,
-                                                onClick = {
-                                                    newTaskTitle = title
-                                                    newTaskKind = "must_do"
-                                                    showAddTaskDialog = true
-                                                },
-                                                label = { Text("+ $title") },
-                                            )
-                                        }
-                                    }
-                                    Button(
-                                        enabled = !planSyncBusy,
-                                        onClick = {
-                                            planSyncBusy = true
-                                            syncError = null
-                                            scope.launch {
-                                                try {
-                                                    val snap = withContext(Dispatchers.IO) {
-                                                        PlanSyncManager.buildTodayPlanAndSync(context)
-                                                    }
-                                                    planSnapshot = snap
-                                                    planUnlocked = snap.unlocked
-                                                    language = AgentPreferences.getLanguage(context)
-                                                } catch (t: Throwable) {
-                                                    syncError = t.message ?: tr("Could not build plan", "Không thể lập kế hoạch")
-                                                } finally {
-                                                    planSyncBusy = false
-                                                }
-                                            }
-                                        },
-                                    ) {
-                                        Text(
-                                            if (planSyncBusy) {
-                                                tr("Building...", "Đang tạo...")
-                                            } else {
-                                                tr("Build Today's Plan", "Lập kế hoạch hôm nay")
-                                            },
-                                        )
-                                    }
-                                }
-                                currentPlan != null -> {
-                                    if (currentPlan.allTasksTotal > 0) {
-                                        val progressFrac = (currentPlan.allTasksCompleted.toFloat() / currentPlan.allTasksTotal.toFloat()).coerceIn(0f, 1f)
-                                        LinearProgressIndicator(
-                                            progress = { progressFrac },
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(5.dp)
-                                                .clip(RoundedCornerShape(999.dp)),
-                                            color = if (currentPlan.allCompleted) Color(0xFF34D399) else MaterialTheme.colorScheme.primary,
-                                        )
-                                        Spacer(Modifier.height(8.dp))
-                                    }
-                                    var todayFilter by remember { mutableStateOf("all") }
-                                    val allCount = currentPlan.tasks.size
-                                    val mustDoCount = currentPlan.tasks.count { it.kind == "must_do" }
-                                    val pendingCount = currentPlan.tasks.count { it.status != "completed" }
-                                    Row(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        modifier = Modifier.padding(bottom = 6.dp),
-                                    ) {
-                                        FilterChip(
-                                            selected = todayFilter == "all",
-                                            onClick = { todayFilter = "all" },
-                                            label = { Text("${tr("All", "Tất cả")} ($allCount)") },
-                                        )
-                                        FilterChip(
-                                            selected = todayFilter == "must_do",
-                                            onClick = { todayFilter = "must_do" },
-                                            label = { Text("${tr("Must do", "Bắt buộc")} ($mustDoCount)") },
-                                        )
-                                        FilterChip(
-                                            selected = todayFilter == "pending",
-                                            onClick = { todayFilter = "pending" },
-                                            label = { Text("${tr("Pending", "Chưa xong")} ($pendingCount)") },
-                                        )
-                                    }
-                                    val filteredSource = when (todayFilter) {
-                                        "must_do" -> currentPlan.tasks.filter { it.kind == "must_do" }
-                                        "pending" -> currentPlan.tasks.filter { it.status != "completed" }
-                                        else -> currentPlan.tasks
-                                    }
-                                    val pendingTasks = filteredSource.filter { it.status != "completed" }
-                                    val completedTasks = filteredSource.filter { it.status == "completed" }
-                                    val orderedTasks = if (showCompletedTodayTasks) {
-                                        pendingTasks + completedTasks
-                                    } else {
-                                        pendingTasks
-                                    }
-                                    orderedTasks.forEachIndexed { idx, task ->
-                                        androidx.compose.runtime.key(task.planTaskId) {
-                                        val isDone = task.status == "completed"
-                                        val dotColor = when (task.kind) {
-                                            "must_do" -> MaterialTheme.colorScheme.primary
-                                            "should_do" -> Color(0xFFD97706)
-                                            else -> Color(0xFF10B981)
-                                        }
-                                        val taskRowContent: @Composable () -> Unit = {
-                                            Row(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                                                    .padding(vertical = 8.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .width(3.5.dp)
-                                                        .height(34.dp)
-                                                        .clip(RoundedCornerShape(999.dp))
-                                                        .background(if (isDone) Color(0xFF34D399) else dotColor),
-                                                )
-                                                Spacer(Modifier.width(10.dp))
-                                                Column(Modifier.weight(1f)) {
-                                                    Text(
-                                                        task.title,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = if (isDone) FontWeight.Normal else FontWeight.Medium,
-                                                        color = if (isDone) {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurface
-                                                        },
-                                                        textDecoration = if (isDone) TextDecoration.LineThrough else TextDecoration.None,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                    )
-                                                    val meta = buildString {
-                                                        append(
-                                                            when (task.kind) {
-                                                                "must_do" -> tr("Must do", "Bắt buộc")
-                                                                "should_do" -> tr("Should do", "Nên làm")
-                                                                else -> tr("Bonus", "Thưởng")
-                                                            },
-                                                        )
-                                                        if (task.requiredFocusMinutes > 0) {
-                                                            append(tr(" • Focus ${task.focusDone}/${task.requiredFocusMinutes}m", " • Tập trung ${task.focusDone}/${task.requiredFocusMinutes}p"))
-                                                        }
-                                                    }
-                                                    Text(
-                                                        meta,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                    if (!isDone && task.requiredFocusMinutes > 0) {
-                                                        val pct = (task.focusDone.toFloat() / task.requiredFocusMinutes.toFloat()).coerceIn(0f, 1f)
-                                                        LinearProgressIndicator(
-                                                            progress = { pct },
-                                                            modifier = Modifier
-                                                                .fillMaxWidth(0.72f)
-                                                                .padding(top = 5.dp)
-                                                                .height(3.5.dp)
-                                                                .clip(RoundedCornerShape(999.dp)),
-                                                            color = if (pct >= 1f) Color(0xFF10B981) else dotColor,
-                                                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                                                        )
-                                                    }
-                                                }
-                                                Spacer(Modifier.width(8.dp))
-                                                if (isDone) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(999.dp))
-                                                            .background(Color(0x1F34D399))
-                                                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                                                    ) {
-                                                        Text(
-                                                            tr("✓ Done", "✓ Đã xong"),
-                                                            style = MaterialTheme.typography.labelMedium,
-                                                            color = Color(0xFF34D399),
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            maxLines = 1,
-                                                            softWrap = false,
-                                                        )
-                                                    }
-                                                } else {
-                                                    Row(
-                                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
-                                                    ) {
-                                                        Surface(
-                                                            shape = RoundedCornerShape(999.dp),
-                                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                                            onClick = {
-                                                                openTaskFocus(task.taskId)
-                                                            },
-                                                        ) {
-                                                            Text(
-                                                                text = "▶",
-                                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                                                style = MaterialTheme.typography.labelMedium,
-                                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                            )
-                                                        }
-                                                        OutlinedButton(
-                                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                                            onClick = { completeTaskFromPhone(task.planTaskId) },
-                                                            enabled = completingTaskId == null && (task.requiredFocusMinutes <= 0 ||
-                                                                (task.focusConfirmed && task.focusDone >= task.requiredFocusMinutes)),
-                                                        ) {
-                                                            Text(
-                                                                if (completingTaskId == task.planTaskId) "..." else tr("Done", "Xong"),
-                                                                maxLines = 1,
-                                                                softWrap = false,
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        if (!isDone) {
-                                            val currentTask by androidx.compose.runtime.rememberUpdatedState(task)
-                                            val currentCompletingId by androidx.compose.runtime.rememberUpdatedState(completingTaskId)
-                                            val swipeState = rememberSwipeToDismissBoxState(
-                                                confirmValueChange = { value ->
-                                                    if (value == SwipeToDismissBoxValue.StartToEnd && currentCompletingId == null) {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        completeTaskFromPhone(currentTask.planTaskId)
-                                                    } else if (value == SwipeToDismissBoxValue.EndToStart) {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        val endsAt = System.currentTimeMillis() + 25 * 60_000L
-                                                        AgentPreferences.setActiveFocusRunning(context, true)
-                                                        AgentPreferences.setActiveFocusEndsAt(context, endsAt)
-                                                        AgentPreferences.setActiveFocusTitle(context, currentTask.title)
-                                                        Notifications.showLiveFocusNotification(
-                                                            context = context,
-                                                            taskTitle = currentTask.title,
-                                                            endsAtEpochMs = endsAt,
-                                                            isPaused = false,
-                                                        )
-                                                        showSanctuaryFullscreen = true
-                                                    }
-                                                    false
-                                                },
-                                            )
-                                            SwipeToDismissBox(
-                                                state = swipeState,
-                                                enableDismissFromEndToStart = true,
-                                                backgroundContent = {
-                                                    val swipingRight = swipeState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
-                                                    val swipingLeft = swipeState.dismissDirection == SwipeToDismissBoxValue.EndToStart
-                                                    val swipeBg by animateColorAsState(
-                                                        targetValue = when {
-                                                            swipingRight -> Color(0xFF10B981).copy(alpha = 0.22f)
-                                                            swipingLeft -> MaterialTheme.colorScheme.primaryContainer
-                                                            else -> Color.Transparent
-                                                        },
-                                                        animationSpec = tween(durationMillis = 160),
-                                                        label = "task_swipe_bg",
-                                                    )
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .fillMaxSize()
-                                                            .clip(RoundedCornerShape(14.dp))
-                                                            .background(swipeBg)
-                                                            .padding(horizontal = 16.dp),
-                                                        contentAlignment = if (swipingLeft) Alignment.CenterEnd else Alignment.CenterStart,
-                                                    ) {
-                                                        if (swipingRight) {
-                                                            Surface(
-                                                                shape = RoundedCornerShape(99.dp),
-                                                                color = Color(0xFF10B981),
-                                                            ) {
-                                                                Text(
-                                                                    tr("✓ Complete", "✓ Hoàn thành"),
-                                                                    style = MaterialTheme.typography.labelMedium,
-                                                                    color = Color.White,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                                                )
-                                                            }
-                                                        } else if (swipingLeft) {
-                                                            Surface(
-                                                                shape = RoundedCornerShape(99.dp),
-                                                                color = MaterialTheme.colorScheme.primary,
-                                                            ) {
-                                                                Text(
-                                                                    tr("⚡ Focus 25m", "⚡ Tập trung 25p"),
-                                                                    style = MaterialTheme.typography.labelMedium,
-                                                                    color = MaterialTheme.colorScheme.onPrimary,
-                                                                    fontWeight = FontWeight.Bold,
-                                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                                                )
-                                                            }
-                                                        }
-                                                    }
-                                                },
-                                                content = { taskRowContent() },
-                                            )
-                                        } else {
-                                            taskRowContent()
-                                        }
-                                        if (idx < orderedTasks.lastIndex) {
-                                            HorizontalDivider(
-                                                thickness = 0.5.dp,
-                                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
-                                            )
-                                        }
-                                        } // end key(task.planTaskId)
-                                    }
-
-                                    if (completedTasks.isNotEmpty()) {
-                                        TextButton(
-                                            onClick = { showCompletedTodayTasks = !showCompletedTodayTasks },
-                                            modifier = Modifier.padding(top = 2.dp),
+                                    if (goalMet) {
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = Color(0xFF10B981).copy(alpha = 0.16f),
                                         ) {
                                             Text(
-                                                if (showCompletedTodayTasks) {
-                                                    tr(
-                                                        "Hide completed (${completedTasks.size}) ▴",
-                                                        "Ẩn việc đã xong (${completedTasks.size}) ▴",
-                                                    )
-                                                } else {
-                                                    tr(
-                                                        "Completed (${completedTasks.size}) ▾",
-                                                        "Đã hoàn thành (${completedTasks.size} việc) ▾",
-                                                    )
-                                                },
-                                                color = Color(0xFF34D399),
-                                                style = MaterialTheme.typography.labelMedium,
+                                                text = tr("★ Goal met", "★ Đạt mục tiêu"),
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color(0xFF10B981),
                                             )
                                         }
                                     }
-
-                                    val mustDos = currentPlan.tasks.filter { it.kind == "must_do" }
-                                    val allMustDosDone = mustDos.isNotEmpty() && mustDos.all { it.status == "completed" }
-                                    if ((currentPlan.status == "draft" || currentPlan.status == "confirmed") && mustDos.isNotEmpty()) {
-                                        Spacer(Modifier.height(10.dp))
-                                        Button(
-                                            enabled = !planSyncBusy,
-                                            onClick = {
-                                                planSyncBusy = true
-                                                syncError = null
-                                                scope.launch {
-                                                    try {
-                                                        val snap = withContext(Dispatchers.IO) {
-                                                            PlanSyncManager.confirmAndActivatePlanAndSync(context)
-                                                        }
-                                                        planSnapshot = snap
-                                                        planUnlocked = snap.unlocked
-                                                        banner = tr(
-                                                            "Today's plan confirmed and started.",
-                                                            "Đã chốt và bắt đầu kế hoạch hôm nay.",
-                                                        )
-                                                    } catch (t: Throwable) {
-                                                        syncError = t.message ?: tr("Could not start plan", "Không thể bắt đầu kế hoạch")
-                                                    } finally {
-                                                        planSyncBusy = false
-                                                    }
-                                                }
+                                }
+                                Text(
+                                    text = "${estimatedDoneMin}m / ${dailyFocusGoalMin}m ${if (goalSelectorOpen) "▲" else "▾"}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (goalMet) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Spacer(Modifier.height(6.dp))
+                            LinearProgressIndicator(
+                                progress = { goalFraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(999.dp)),
+                                color = if (goalMet) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
+                            )
+                            AnimatedVisibility(visible = goalSelectorOpen) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    listOf(60, 90, 120).forEach { targetMin ->
+                                        val selected = dailyFocusGoalMin == targetMin
+                                        Surface(
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.surface
+                                        },
+                                        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            dailyFocusGoalMin = targetMin
+                                            goalSelectorOpen = false
+                                        },
+                                    ) {
+                                        Text(
+                                            text = if (isVi) "${targetMin}p" else "${targetMin}m",
+                                            modifier = Modifier.padding(vertical = 5.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.onPrimary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
                                             },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Text(tr("Confirm & Start Plan", "Xác nhận & bắt đầu kế hoạch"))
-                                        }
-                                    } else if (currentPlan.status == "active" && allMustDosDone) {
-                                        Spacer(Modifier.height(10.dp))
-                                        Button(
-                                            enabled = !planSyncBusy,
-                                            onClick = {
-                                                planSyncBusy = true
-                                                syncError = null
-                                                scope.launch {
-                                                    try {
-                                                        val (snap, granted) = withContext(Dispatchers.IO) {
-                                                            PlanSyncManager.completePlanAndClaimAndSync(context)
-                                                        }
-                                                        planSnapshot = snap
-                                                        planUnlocked = snap.unlocked
-                                                        banner = if (granted > 0) {
-                                                            tr(
-                                                                "Day completed! Unlocked with +${granted}m reward.",
-                                                                "Hoàn thành ngày! Đã nhận +${granted} phút thưởng.",
-                                                            )
-                                                        } else {
-                                                            tr(
-                                                                "Today's plan completed!",
-                                                                "Đã hoàn thành kế hoạch hôm nay!",
-                                                            )
-                                                        }
-                                                    } catch (t: Throwable) {
-                                                        syncError = t.message ?: tr("Could not complete day", "Không thể chốt hoàn thành ngày")
-                                                    } finally {
-                                                        planSyncBusy = false
-                                                    }
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Text(tr("Finish Day & Claim Reward", "Hoàn thành ngày & nhận thưởng"))
-                                        }
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                        )
+                                    }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
-
-            if (signedInEmail != null) {
                 item {
                     RankSummaryCard(
                         snapshot = rankState.snapshot,
@@ -3931,6 +2754,7 @@ fun HomeScreen(
                         statusKind = rankState.statusKind,
                         onRefresh = { scope.launch { rankState.refresh() } },
                         onOpenWeb = {
+                            showDailyTools = false
                             activeHubRoute = HubDestination.RANK
                         },
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -4053,12 +2877,532 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+    }
+    var dockHeight by remember { mutableIntStateOf(0) }
+    val bottomClearance = with(LocalDensity.current) { dockHeight.toDp() + 8.dp }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF181414)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_focusgate_mark),
+                                contentDescription = null,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Text(
+                                    "FocusGate",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                val topPlanTasks = today.planned.filter { it.kind == "must_do" }
+                                val topProgress = if (topPlanTasks.isNotEmpty()) {
+                                    topPlanTasks.count { it.status == "completed" }.toFloat() / topPlanTasks.size.toFloat()
+                                } else {
+                                    0f
+                                }
+                                val ringPrimary = if (topProgress >= 1f) Color(0xFF10B981) else MaterialTheme.colorScheme.primary
+                                val ringTrack = MaterialTheme.colorScheme.surfaceVariant
+                                Canvas(modifier = Modifier.size(16.dp)) {
+                                    val st = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                                    drawArc(ringTrack, -90f, 360f, false, style = st)
+                                    drawArc(ringPrimary, -90f, 360f * topProgress, false, style = st)
+                                }
+                            }
+                            Text(
+                                tr(
+                                    "Finish tasks. Earn freedom.",
+                                    "Xong việc. Tự do giải trí.",
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    Box(modifier = Modifier.padding(end = 4.dp)) {
+                        IconButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showTopMenu = true
+                            },
+                            modifier = Modifier
+                                .size(48.dp)
+                                .semantics {
+                                    contentDescription = tr("More options", "Tùy chọn khác")
+                                },
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.MoreVert,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showTopMenu,
+                            onDismissRequest = { showTopMenu = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        tr("Stats", "Số liệu"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                },
+                                onClick = {
+                                    showTopMenu = false
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showQuickStatsSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        tr("Theme", "Màu"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                },
+                                onClick = {
+                                    showTopMenu = false
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showThemePickerSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        tr("Setup", "Cài đặt"),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                                onClick = {
+                                    showTopMenu = false
+                                    onOpenSetup()
+                                },
+                            )
+                        }
+                    }
+                },
+            )
+        },
+        floatingActionButton = {
+            // FocusGate 35.0: Liquid Glass Translucent Dock & quick-add orb float over scrolling content below.
+        },
+    ) { innerPadding ->
+        Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+        val currentHubRoute = activeHubRoute
+        if (currentHubRoute != null) {
+            CompositionLocalProvider(LocalFgHost provides hubHost) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            top = innerPadding.calculateTopPadding(),
+                            bottom = bottomClearance,
+                        ),
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    activeHubRoute = null
+                                },
+                            ) {
+                                Text(tr("← Back to Hub", "← Quay lại Khám phá"))
+                            }
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showExploreHubSheet = true
+                                },
+                            ) {
+                                Text(tr("All features", "Tất cả"))
+                            }
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        when (currentHubRoute) {
+                            HubDestination.RANK -> RankScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.WALLET -> WalletScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.STATISTICS -> StatisticsScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.DEVICES -> DevicesScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.DISCOVER_REPLAY -> DiscoverReplayScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.DISCOVER_LETTERS -> DiscoverLettersScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.DISCOVER_JAR -> DiscoverJarScreen(nav = hubNavigator, isVi = isVi)
+                            else -> WebDashboardScreen(
+                                isVi = isVi,
+                                requestedUrl = requestedWebUrl,
+                                requestedUrlVersion = requestedWebUrlVersion,
+                                onSyncToNative = {
+                                    if (signedInEmail != null) syncPlanFromWeb()
+                                    activeHubRoute = null
+                                    bottomTab = HomeBottomTab.TODAY
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+        Crossfade(targetState = bottomTab, label = "home_tab") { activeTab ->
+        if (activeTab == HomeBottomTab.FOCUS) {
+            CompositionLocalProvider(LocalFgHost provides hubHost) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(
+                            top = innerPadding.calculateTopPadding(),
+                            bottom = bottomClearance,
+                        ),
+                ) {
+                    val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
+                    FocusScreen(
+                        nav = hubNavigator,
+                        isVi = isVi,
+                        plannedTasks = today.focusChoices,
+                        initialTaskId = focusPreselectedTaskId,
+                        soundscapePlaying = soundscapePlaying,
+                        onOpenSanctuary = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showSanctuaryFullscreen = true
+                        },
+                        onOpenSoundscape = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSoundscapeSheet = true
+                        },
+                        onOpenRoom3D = {
+                            requestedWebUrl = "$baseUrl/discover/room"
+                            requestedWebUrlVersion += 1
+                            activeHubRoute = HubDestination.ROOM_3D
+                        },
+                        onOpenMoodRestart = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showMoodRecoverySheet = true
+                        },
+                        onPlanRefresh = {
+                            planSnapshot = it
+                            planUnlocked = it.unlocked
+                            syncError = null
+                        },
+                        onSessionChanged = {
+                            coinsRefreshTick += 1
+                            focusSyncVersion += 1
+                        },
+                    )
+                }
+            }
+        } else {
+        PullToRefreshBox(
+            isRefreshing = userPullRefreshing,
+            onRefresh = {
+                if (signedInEmail != null) syncPlanFromWeb(fromPullToRefresh = true)
+                scope.launch {
+                    val latest = AppUpdater.checkForUpdate()
+                    if (latest != null) availableUpdate = latest
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding()),
+        ) {
+        LazyColumn(
+            state = when (activeTab) {
+                HomeBottomTab.TODAY -> todayScroll
+                HomeBottomTab.PLAN -> planScroll
+                else -> guardScroll
+            },
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomClearance),
+        ) {
+            item {
+                AnimatedVisibility(visible = planSyncBusy) {
+                    LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp),
+                    )
+                }
+                banner?.let { message ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(message, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { banner = null }) {
+                                Text(tr("Dismiss", "Đóng"))
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeTab == HomeBottomTab.TODAY) {
+                if (signedInEmail != null) {
+                    item(key = "today-mission") {
+                        TodayMission(
+                            today = today, isVi = isVi, loading = planSyncBusy,
+                            failed = syncError != null || needsReconcile,
+                            running = liveFocus, paused = pausedFocus, activeTitle = AgentPreferences.getActiveFocusTitle(context),
+                            version = focusSyncVersion, busy = startingTask || completingTaskId != null || savingPin,
+                            onTools = { showDailyTools = true },
+                            onPin = ::pinTask, pinEnabled = pinEnabled, onFinish = ::completeTaskFromPhone,
+                            onFocus = { task, minutes ->
+                                if (minutes == null) openTaskFocus(task.taskId)
+                                else startLinkedTask(task.taskId, minutes)
+                            },
+                            onOpen = { bottomTab = HomeBottomTab.FOCUS },
+                            onTasks = { bottomTab = HomeBottomTab.PLAN },
+                            onAdd = { showAddTaskDialog = true },
+                            onRetry = { if (needsReconcile) reconcileTask() else syncPlanFromWeb() },
+                            onRank = { activeHubRoute = HubDestination.RANK },
+                            onWallet = { activeHubRoute = HubDestination.WALLET },
+                        )
+                    }
+                    todayList(
+                        today = today, isVi = isVi, filter = todayFilter, onFilter = { todayFilter = it },
+                        pinEnabled = pinEnabled, onPin = ::pinTask,
+                        busy = completingTaskId != null || planSyncBusy || startingTask || savingPin,
+                        session = session, onFocus = ::openTaskFocus, onFinish = ::completeTaskFromPhone,
+                        onTasks = { bottomTab = HomeBottomTab.PLAN },
+                    )
+                }
+                if (!monitorEnabled) {
+                    item {
+                        GuardOffStateCard(
+                            isVi = isVi,
+                            pendingCount = today.mustDoCount,
+                            onRearm = { setMonitoring(true) },
+                        )
+                    }
+                }
+            if (syncError != null) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color(0x26F59E0B),
+                        border = BorderStroke(1.dp, Color(0x66F59E0B)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = tr("Offline or sync pending — tap Retry", "Đang chờ đồng bộ mạng — chạm Thử lại"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            TextButton(
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                onClick = { if (signedInEmail != null) syncPlanFromWeb() },
+                            ) {
+                                Text(tr("Retry", "Thử lại"), style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+            }
+            availableUpdate?.let { update ->
+                item {
+                    var updateProgressPct by remember { mutableIntStateOf(0) }
+                    var updateProgressText by remember { mutableStateOf<String?>(null) }
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        tr(
+                                            "Update available: ${update.versionName}",
+                                            "Có bản cập nhật mới: ${update.versionName}",
+                                        ),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        updateProgressText ?: tr(
+                                            "Tap to download & install directly (no uninstall needed).",
+                                            "Chạm để tải & cài đè trực tiếp (không cần gỡ app cũ).",
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Spacer(Modifier.width(8.dp))
+                                Button(
+                                    enabled = !updatingApp,
+                                    onClick = {
+                                        updatingApp = true
+                                        updateProgressPct = 0
+                                        updateProgressText = null
+                                        scope.launch {
+                                            val res = AppUpdater.downloadAndInstall(context, update) { pct, dlMb, totMb, speed ->
+                                                scope.launch {
+                                                    updateProgressPct = pct
+                                                    updateProgressText = if (totMb > 0f) {
+                                                        "%.1f / %.1f MB · %.1f MB/s (%d%%)".format(dlMb, totMb, speed, pct)
+                                                    } else {
+                                                        "%.1f MB · %.1f MB/s".format(dlMb, speed)
+                                                    }
+                                                }
+                                            }
+                                            updatingApp = false
+                                            res.onFailure {
+                                                updateProgressText = null
+                                                banner = tr(
+                                                    "Update download failed: ${it.message}",
+                                                    "Tải cập nhật thất bại: ${it.message}",
+                                                )
+                                            }
+                                        }
+                                    },
+                                ) {
+                                    Text(
+                                        if (updatingApp) {
+                                            if (updateProgressPct > 0) "${updateProgressPct}%" else tr("Downloading...", "Đang tải...")
+                                        } else {
+                                            tr("Update", "Cập nhật")
+                                        },
+                                    )
+                                }
+                            }
+                            if (updatingApp && updateProgressPct > 0) {
+                                Spacer(Modifier.height(8.dp))
+                                LinearProgressIndicator(
+                                    progress = { updateProgressPct / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            if (signedInEmail == null) {
+                item {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(tr("FocusGate Web Sync", "Đồng bộ Web FocusGate"), fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                tr(
+                                    "Sign in with your FocusGate web account to sync today's planned tasks and unlock apps when all tasks are done.",
+                                    "Đăng nhập tài khoản web FocusGate để đồng bộ kế hoạch hôm nay và mở khóa ứng dụng khi xong hết việc.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedTextField(
+                                value = emailInput,
+                                onValueChange = { emailInput = it },
+                                label = { Text("Email") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedTextField(
+                                value = passwordInput,
+                                onValueChange = { passwordInput = it },
+                                label = { Text(tr("Password", "Mật khẩu")) },
+                                singleLine = true,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (syncError != null) {
+                                Text(
+                                    syncError!!,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                            }
+                            Button(
+                                onClick = ::signInToWeb,
+                                enabled = !planSyncBusy,
+                                modifier = Modifier.padding(top = 10.dp),
+                            ) {
+                                Text(
+                                    if (planSyncBusy) {
+                                        tr("Signing in...", "Đang đăng nhập...")
+                                    } else {
+                                        tr("Sign in & Sync", "Đăng nhập & Đồng bộ")
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             } // end HomeBottomTab.TODAY
 
             if (activeTab == HomeBottomTab.PLAN) {
                 item {
                     val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
                     PlanWorkspaceContent(
+                        onPin = ::pinTask, pinEnabled = pinEnabled,
                         filter = taskFilter, onFilter = { taskFilter = it },
                         isVi = isVi,
                         planSnapshot = planSnapshot,
@@ -4111,7 +3455,7 @@ fun HomeScreen(
                 item {
                     GuardOffStateCard(
                         isVi = isVi,
-                        pendingCount = planSnapshot?.plan?.tasks?.count { it.kind == "must_do" && it.status != "completed" } ?: 0,
+                        pendingCount = planSnapshot?.plan?.tasks?.count { it.kind == "must_do" && it.status != "completed" && !it.cancelled } ?: 0,
                         onRearm = { setMonitoring(true) },
                     )
                 }
@@ -4182,7 +3526,7 @@ fun HomeScreen(
             item {
                 // FocusGate 37.0: Guard Shield Status Hero Card
                 val gateOpenNow = planSnapshot?.plan?.status == "completed" ||
-                    (planSnapshot?.plan?.tasks?.filter { it.kind == "must_do" }?.let { m ->
+                    (planSnapshot?.plan?.tasks?.filter { it.kind == "must_do" && !it.cancelled }?.let { m ->
                         m.isNotEmpty() && m.all { it.status == "completed" }
                     } == true)
                 val shieldAccent = if (gateOpenNow) Color(0xFF10B981) else MaterialTheme.colorScheme.primary
@@ -5419,7 +4763,8 @@ fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .onSizeChanged { dockHeight = it.height }
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -5534,11 +4879,7 @@ fun HomeScreen(
                 }
             }
 
-            val mustDoRemaining = remember(planSnapshot) {
-                planSnapshot?.plan?.tasks?.count {
-                    it.kind == "must_do" && it.status != "completed"
-                } ?: 0
-            }
+            val mustDoRemaining = today.mustDoCount
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -5558,10 +4899,10 @@ fun HomeScreen(
                 ) {
                     val navTabs = listOf(
                         Triple(HomeBottomTab.TODAY, tr("Today", "Hôm nay"), mustDoRemaining),
-                        Triple(HomeBottomTab.PLAN, tr("Tasks", "Việc"), planSnapshot?.openTasks?.size ?: 0),
+                        Triple(HomeBottomTab.PLAN, tr("Tasks", "Việc"), today.focusChoices.count { it.planTaskId.isBlank() }),
                         Triple(HomeBottomTab.FOCUS, tr("Focus", "Tập trung"), if (activeFocusRunning) 1 else 0),
                         Triple(HomeBottomTab.GUARD, tr("Guard", "Bảo vệ"), pendingBlocked.size),
-                        Triple(HomeBottomTab.MORE, tr("Explore", "Khám phá"), 0),
+                        Triple(HomeBottomTab.MORE, tr("More", "Thêm"), 0),
                     )
                     navTabs.forEach { (itemTab, itemLabel, badgeCount) ->
                         val selected = when {
@@ -5657,11 +4998,12 @@ fun HomeScreen(
                             }
                             Text(
                                 text = itemLabel,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 lineHeight = 15.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = labelColor,
-                                maxLines = 2,
+                                softWrap = false,
+                                maxLines = 1,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
                             )

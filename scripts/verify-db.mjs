@@ -82,6 +82,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000054_rank_boss_short_focus_damage.sql",
   "supabase/migrations/20260101000055_victory_jar_completed_tasks.sql",
   "supabase/migrations/20260101000056_grant_web_table_privileges.sql",
+  "supabase/migrations/20260101000057_task_priority.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
