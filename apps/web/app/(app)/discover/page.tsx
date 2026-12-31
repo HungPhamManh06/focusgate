@@ -179,6 +179,15 @@ export default async function DiscoverPage() {
         }
       />
 
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Link href="/discover/room" prefetch={false} className={buttonVariants({ variant: "accent", size: "md" })}>
+          {isVi ? "Phòng GateBuddy 3D" : "GateBuddy 3D room"}
+        </Link>
+        <Link href="/discover/details" prefetch={false} className={buttonVariants({ variant: "outline", size: "md" })}>
+          {isVi ? "Tiến độ và công cụ hôm nay" : "Today's progress and tools"}
+        </Link>
+      </div>
+
       {syncWaiting ? (
         <div className="mt-6 flex flex-wrap items-center gap-3 rounded-2xl border border-warning/30 bg-warning-soft/60 px-4 py-3 text-[12.5px] leading-relaxed text-ink-soft">
           <Lock className="size-4 shrink-0 text-warning" />

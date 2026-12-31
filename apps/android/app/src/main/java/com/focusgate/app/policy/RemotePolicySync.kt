@@ -45,6 +45,8 @@ data class RemotePlanTask(
     val status: String,
     val requiredFocusMinutes: Int,
     val focusDone: Int,
+    val minValidMinutes: Int = 5,
+    val focusConfirmed: Boolean = true,
 )
 
 data class RemoteDailyPlan(
@@ -662,6 +664,8 @@ class RemoteAgentSyncClient(
                 status = t["status"] as? String ?: "todo",
                 requiredFocusMinutes = (t["requiredFocusMinutes"] as? Number)?.toInt() ?: 0,
                 focusDone = (t["focusDone"] as? Number)?.toInt() ?: 0,
+                focusConfirmed = (t["focusDone"] as? Number)?.toDouble()?.let { it.isFinite() && it >= 0 } == true,
+                minValidMinutes = ((planObj["minValidMinutes"] as? Number)?.toInt() ?: 5).coerceAtLeast(5),
             )
         }.orEmpty()
 

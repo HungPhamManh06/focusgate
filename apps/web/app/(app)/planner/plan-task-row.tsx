@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Check, FileEdit, Loader2, Lock, X } from "lucide-react";
+import { ArrowRight, Check, FileEdit, Loader2, Lock, MoreHorizontal, Play, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
 import {
@@ -130,7 +130,7 @@ export function PlanTaskRow({
   }
 
   return (
-    <div className="flex items-start gap-3 border-b border-line px-5 py-4 last:border-b-0 sm:px-6">
+    <div className="flex items-start gap-3 border-b border-line px-3 py-3 last:border-b-0 sm:px-6">
       <span
         className={cn(
           "mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg",
@@ -150,70 +150,149 @@ export function PlanTaskRow({
         )}
       </span>
 
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <p className={cn("text-[14px] font-medium", done && "text-muted line-through")}>
-            {task.title}
-          </p>
-          {task.priority === "urgent" ? (
-            <Badge tone="danger">{isVi ? "Khẩn cấp" : "Urgent"}</Badge>
-          ) : null}
-          {done ? <Badge tone="success">{isVi ? "Xong" : "Done"}</Badge> : null}
-        </div>
-
-        <div className="mt-2 flex items-center gap-2">
-          <Progress
-            value={focusPercent}
-            tone={focusPercent >= 100 ? "success" : "accent"}
-            className="max-w-[210px]"
-          />
-          <span className="whitespace-nowrap text-[12px] text-muted">
-            {formatMinutes(task.focusDone)} / {formatMinutes(task.requiredFocusMinutes)}{" "}
-            {isVi ? "tập trung" : "focus"}
-          </span>
-        </div>
-
-        {planStatus === "active" && !done && remainingFocus > 0 ? (
-          <div className="mt-1.5 flex flex-wrap items-center gap-2">
-            <p className="text-[12px] text-warning">
-              {isVi
-                ? `Cần thêm ${formatMinutes(remainingFocus)} tập trung hợp lệ để hoàn thành.`
-                : `${formatMinutes(remainingFocus)} more verified focus needed to complete.`}
+      <div className="grid min-w-0 flex-1 items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <p className={cn("text-base [overflow-wrap:anywhere] font-medium", done && "text-muted line-through")}>
+              {task.title}
             </p>
+            {task.priority === "urgent" ? (
+              <Badge tone="danger">{isVi ? "Khẩn cấp" : "Urgent"}</Badge>
+            ) : null}
+            {done ? <Badge tone="success">{isVi ? "Xong" : "Done"}</Badge> : null}
+          </div>
+
+          {task.requiredFocusMinutes > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Progress
+                value={focusPercent}
+                tone={focusPercent >= 100 ? "success" : "accent"}
+                className="max-w-[210px]"
+              />
+              <span className="text-[13px] text-muted">
+                {formatMinutes(task.focusDone)} / {formatMinutes(task.requiredFocusMinutes)}{" "}
+                {isVi ? "tập trung" : "focus"}
+              </span>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap items-start gap-2 lg:max-w-xs lg:justify-end">
+          {planStatus === "active" && !done && remainingFocus > 0 && (
             <Link
               href={`/focus?taskId=${task.taskId}`}
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-accent hover:underline"
+              aria-label={isVi ? `Tập trung vào ${task.title}` : `Focus on ${task.title}`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent-soft px-3 text-sm font-semibold text-accent hover:bg-accent hover:text-accent-ink"
             >
-              {isVi ? "Tập trung" : "Focus"} <ArrowRight className="size-3.5" />
+              <Play className="size-4 shrink-0 fill-current" aria-hidden />
+              {isVi ? "Tập trung" : "Focus"}
             </Link>
-          </div>
-        ) : null}
-      </div>
+          )}
+          {canComplete && (
+            <button
+              type="button"
+              onClick={complete}
+              disabled={pending}
+              aria-label={isVi ? `Hoàn thành ${task.title}` : `Complete ${task.title}`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-success-soft px-3 text-sm font-semibold text-success"
+            >
+              {pending ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}
+              {isVi ? "Hoàn thành" : "Complete"}
+            </button>
+          )}
+          {(planStatus === "draft" || (isCommitted && !done)) && (
+            <details className="min-w-0 open:w-full">
+              <summary
+                aria-label={isVi ? `Thêm thao tác cho ${task.title}` : `More actions for ${task.title}`}
+                className="mb-2 flex size-11 cursor-pointer list-none items-center justify-center rounded-xl border border-line hover:bg-surface-2"
+              >
+                <MoreHorizontal className="size-5" aria-hidden />
+              </summary>
+              {planStatus === "draft" ? (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    value={task.kind}
+                    onChange={(event) => changeDraftKind(event.target.value as TaskKind)}
+                    disabled={pending}
+                    aria-label={isVi ? `Đổi mức cam kết cho ${task.title}` : `Change gate tier for ${task.title}`}
+                    className="min-h-11 max-w-full rounded-lg border border-line bg-surface-2 px-2 text-[13px] font-medium text-ink-soft transition-colors hover:border-ink/25 focus:border-accent focus:outline-none"
+                  >
+                    <option value="must_do">{getKindLabel("must_do", locale)}</option>
+                    <option value="should_do">{getKindLabel("should_do", locale)}</option>
+                    <option value="bonus">{getKindLabel("bonus", locale)}</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmRemoveOpen(true)}
+                    disabled={pending}
+                    aria-label={isVi ? `Gỡ ${task.title} khỏi kế hoạch` : `Remove ${task.title} from plan`}
+                    className="flex size-11 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft pointer-coarse:size-11 hover:text-danger disabled:opacity-50"
+                  >
+                    {pending ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />}
+                  </button>
+                </div>
+              ) : null}
 
-      {planStatus === "draft" ? (
-        <div className="flex shrink-0 items-center gap-1.5">
-          <select
-            value={task.kind}
-            onChange={(event) => changeDraftKind(event.target.value as TaskKind)}
-            disabled={pending}
-            aria-label={`Change gate tier for ${task.title}`}
-            className="h-7 rounded-lg border border-line bg-surface-2 px-2 text-[11px] font-medium text-ink-soft transition-colors hover:border-ink/25 focus:border-accent focus:outline-none"
-          >
-            <option value="must_do">{getKindLabel("must_do", locale)}</option>
-            <option value="should_do">{getKindLabel("should_do", locale)}</option>
-            <option value="bonus">{getKindLabel("bonus", locale)}</option>
-          </select>
-          <button
-            type="button"
-            onClick={() => setConfirmRemoveOpen(true)}
-            disabled={pending}
-            aria-label={`Remove ${task.title} from plan`}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft pointer-coarse:size-11 hover:text-danger disabled:opacity-50"
-          >
-            {pending ? <Loader2 className="size-3.5 animate-spin" /> : <X className="size-3.5" />}
-          </button>
+              {isCommitted && !done ? (
+                <div className="flex flex-wrap items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={deferToTomorrow}
+                    disabled={pending || movedToTomorrow}
+                    title={
+                      isVi
+                        ? "Chuyển riêng việc này sang ngày mai"
+                        : "Move this task to tomorrow"
+                    }
+                    aria-label={isVi ? `Chuyển ${task.title} sang ngày mai` : `Move ${task.title} to tomorrow`}
+                    className={cn(
+                      "inline-flex min-h-11 items-center gap-1 rounded-lg border px-2.5 text-[13px] font-medium transition-colors disabled:opacity-70",
+                      movedToTomorrow
+                        ? "border-accent/35 bg-accent-soft text-accent"
+                        : "border-line bg-surface-2/60 text-muted hover:border-accent/35 hover:bg-accent-soft/60 hover:text-accent",
+                    )}
+                  >
+                    <ArrowRight className="size-3" />
+                    <span className="inline">
+                      {movedToTomorrow ? (
+                        <span className="inline-flex items-center gap-1">
+                          {isVi ? "Đã hẹn mai" : "Tomorrow"}
+                          <Check className="size-3" aria-hidden="true" />
+                        </span>
+                      ) : isVi ? (
+                        "Mai"
+                      ) : (
+                        "Tmrw"
+                      )}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAmendKind(task.kind === "must_do" ? "should_do" : "must_do");
+                      setAmendReason("");
+                      setAmendError(null);
+                      setAmendOpen(true);
+                    }}
+                    disabled={pending}
+                    title={
+                      isVi
+                        ? "Điều chỉnh mức cam kết (được ghi vào lịch sử)"
+                        : "Amend commitment tier (logged in gate history)"
+                    }
+                    aria-label={isVi ? `Điều chỉnh ${task.title}` : `Amend ${task.title}`}
+                    className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-line bg-surface-2/60 px-2.5 text-[13px] font-medium text-muted transition-colors hover:border-ink/20 hover:bg-surface-2 hover:text-ink"
+                  >
+                    <FileEdit className="size-3" />
+                    <span className="inline">{isVi ? "Điều chỉnh" : "Amend"}</span>
+                  </button>
+
+                </div>
+              ) : null}
+            </details>
+          )}
         </div>
-      ) : null}
+      </div>
 
       <ConfirmDialog
         open={confirmRemoveOpen}
@@ -238,82 +317,6 @@ export function PlanTaskRow({
         confirmVariant="danger"
         pending={pending}
       />
-
-      {isCommitted && !done ? (
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={deferToTomorrow}
-            disabled={pending || movedToTomorrow}
-            title={
-              isVi
-                ? "Chuyển riêng việc này sang ngày mai"
-                : "Move this task to tomorrow"
-            }
-            aria-label={`Move ${task.title} to tomorrow`}
-            className={cn(
-              "inline-flex h-9 items-center gap-1 rounded-lg border px-2.5 text-[11px] font-medium transition-colors disabled:opacity-70",
-              movedToTomorrow
-                ? "border-accent/35 bg-accent-soft text-accent"
-                : "border-line bg-surface-2/60 text-muted hover:border-accent/35 hover:bg-accent-soft/60 hover:text-accent",
-            )}
-          >
-            <ArrowRight className="size-3" />
-            <span className="hidden sm:inline">
-              {movedToTomorrow ? (
-                <span className="inline-flex items-center gap-1">
-                  {isVi ? "Đã hẹn mai" : "Tomorrow"}
-                  <Check className="size-3" aria-hidden="true" />
-                </span>
-              ) : isVi ? (
-                "Mai"
-              ) : (
-                "Tmrw"
-              )}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setAmendKind(task.kind === "must_do" ? "should_do" : "must_do");
-              setAmendReason("");
-              setAmendError(null);
-              setAmendOpen(true);
-            }}
-            disabled={pending}
-            title={
-              isVi
-                ? "Điều chỉnh mức cam kết (được ghi vào lịch sử)"
-                : "Amend commitment tier (logged in gate history)"
-            }
-            aria-label={`Amend ${task.title}`}
-            className="inline-flex h-9 items-center gap-1 rounded-lg border border-line bg-surface-2/60 px-2.5 text-[11px] font-medium text-muted transition-colors hover:border-ink/20 hover:bg-surface-2 hover:text-ink"
-          >
-            <FileEdit className="size-3" />
-            <span className="hidden sm:inline">{isVi ? "Điều chỉnh" : "Amend"}</span>
-          </button>
-
-          {planStatus === "active" ? (
-            <button
-              type="button"
-              onClick={complete}
-              disabled={pending || !canComplete}
-              title={
-                canComplete
-                  ? isVi ? "Đánh dấu hoàn thành" : "Mark complete"
-                  : isVi
-                    ? `Cần thêm ${formatMinutes(remainingFocus)} tập trung`
-                    : `Needs ${formatMinutes(remainingFocus)} more focus`
-              }
-              aria-label={`Complete ${task.title}`}
-              className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-success-soft pointer-coarse:size-11 hover:text-success disabled:cursor-not-allowed disabled:opacity-35"
-            >
-              {pending ? <Loader2 className="size-3.5 animate-spin" /> : <Check className="size-4" />}
-            </button>
-          ) : null}
-        </div>
-      ) : null}
 
       <ConfirmDialog
         open={amendOpen}

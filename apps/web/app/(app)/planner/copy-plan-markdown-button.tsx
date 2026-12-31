@@ -67,7 +67,7 @@ export function CopyPlanMarkdownButton({
           ? "Đã sao chép"
           : "Copied"
         : isVi
-          ? "Copy Markdown"
+          ? "Sao chép Markdown"
           : "Copy Markdown"}
     </Button>
   );

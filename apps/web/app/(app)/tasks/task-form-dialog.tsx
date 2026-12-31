@@ -75,7 +75,7 @@ export function TaskFormDialog({
         </button>
       ) : (
         <Button variant="accent" onClick={() => setOpen(true)} className={className}>
-          <Plus className="size-4" /> {isVi ? "Nhiệm vụ mới" : "New task"}
+          <Plus className="size-4" /> {isVi ? "Thêm việc" : "New task"}
         </Button>
       )}
 

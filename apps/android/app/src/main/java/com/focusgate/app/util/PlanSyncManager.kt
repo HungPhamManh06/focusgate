@@ -9,6 +9,7 @@ import com.focusgate.app.policy.RemotePlanSnapshot
 import com.focusgate.app.policy.pendingMustDoCount
 import com.focusgate.app.policy.UnauthorizedApiException
 import com.focusgate.app.ui.FocusGateWidgetProvider
+import org.json.JSONObject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
@@ -352,76 +353,151 @@ object PlanSyncManager {
         }
     }
 
-    fun syncRemoteFocusSession(context: Context): Boolean {
-        return runCatching {
-            withValidToken(context) { token ->
-                val url = java.net.URL("${AgentPreferences.DEFAULT_API_BASE_URL}/api/agent/focus-session")
-                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 8_000
-                    readTimeout = 8_000
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
-                try {
-                    if (conn.responseCode !in 200..299) return@withValidToken false
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val json = org.json.JSONObject(body)
-                    val active = json.optBoolean("active", false)
-                    val session = json.optJSONObject("session")
-                    if (active && session != null) {
-                        val id = session.optString("id", "")
-                        val rawTitle = if (session.isNull("taskTitle")) "" else session.optString("taskTitle", "").trim()
-                        val existingLocalTitle = AgentPreferences.getActiveFocusTitle(context)
-                            ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                        val title = rawTitle.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
-                            ?: existingLocalTitle
-                            ?: if (AgentPreferences.getLanguage(context) == "vi") "Phiên Tập Trung" else "Focus Sprint"
-                        val mode = if (session.isNull("mode")) "pomodoro_25_5" else session.optString("mode", "pomodoro_25_5")
-                        val plannedMinutes = session.optInt("plannedMinutes", 25).coerceAtLeast(1)
-                        val rawRemainingSec = if (session.isNull("remainingSeconds")) -1L else session.optLong("remainingSeconds", -1L)
-                        val elapsedSec = if (session.has("elapsedSeconds") && !session.isNull("elapsedSeconds")) {
-                            session.optLong("elapsedSeconds", 0L).coerceAtLeast(0L)
-                        } else if (rawRemainingSec >= 0L) {
-                            (plannedMinutes * 60L - rawRemainingSec).coerceAtLeast(0L)
-                        } else {
-                            0L
-                        }
-                        val remainingSec = when {
-                            mode == "open_ended" -> 0L
-                            rawRemainingSec > 0L -> rawRemainingSec
-                            else -> (plannedMinutes * 60L - elapsedSec).coerceAtLeast(0L)
-                        }
-                        val status = session.optString("status", "running")
-                        val nowMs = System.currentTimeMillis()
-                        val startedAtMs = nowMs - elapsedSec * 1000L
-                        val endsAt = if (mode == "open_ended") 0L else nowMs + remainingSec * 1000L
-                        AgentPreferences.setActiveFocusRunning(context, status == "running")
-                        AgentPreferences.setActiveFocusSessionId(context, id)
-                        AgentPreferences.setActiveFocusTitle(context, title)
-                        AgentPreferences.setActiveFocusMode(context, mode)
-                        AgentPreferences.setActiveFocusPlannedMinutes(context, plannedMinutes)
-                        AgentPreferences.setActiveFocusStartedAt(context, startedAtMs)
-                        AgentPreferences.setActiveFocusEndsAt(context, endsAt)
-                        Notifications.showLiveFocusNotification(
-                            context = context,
-                            taskTitle = title,
-                            endsAtEpochMs = if (mode == "open_ended") 0L else endsAt,
-                            isPaused = status == "paused",
-                        )
-                        true
-                    } else {
-                        AgentPreferences.setActiveFocusRunning(context, false)
-                        AgentPreferences.setActiveFocusSessionId(context, null)
-                        AgentPreferences.setActiveFocusEndsAt(context, 0L)
-                        AgentPreferences.setActiveFocusStartedAt(context, 0L)
-                        Notifications.cancelLiveFocusNotification(context)
-                        false
-                    }
-                } finally {
-                    conn.disconnect()
-                }
+    private fun focusPrefs(context: Context) = context.getSharedPreferences(
+        "focus_sync_${AgentPreferences.getUserId(context)}", Context.MODE_PRIVATE,
+    )
+
+    fun activeTaskId(context: Context): String? = focusPrefs(context).getString("taskId", null)
+
+    fun fetchFocusProgress(context: Context): RemotePlanSnapshot = withValidToken(context) { token ->
+        client.fetchTodayPlan(AgentPreferences.DEFAULT_API_BASE_URL, token)
+    }
+
+    private class FocusRejected(code: Int) : IllegalStateException("Focus request rejected ($code)")
+
+    // A failed read is not proof of either an idle session or a successful write.
+    private fun focusRequest(context: Context, payload: JSONObject? = null): JSONObject =
+        withValidToken(context) { token ->
+            val url = java.net.URL("${AgentPreferences.DEFAULT_API_BASE_URL}/api/agent/focus-session")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = if (payload == null) "GET" else "POST"
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                setRequestProperty("Authorization", "Bearer $token")
             }
-        }.getOrDefault(false)
+            try {
+                if (payload != null) {
+                    conn.doOutput = true
+                    conn.setRequestProperty("Content-Type", "application/json")
+                    val bytes = payload.toString().toByteArray(Charsets.UTF_8)
+                    conn.setFixedLengthStreamingMode(bytes.size)
+                    conn.outputStream.use { it.write(bytes) }
+                }
+                val code = conn.responseCode
+                if (code == 401) throw UnauthorizedApiException()
+                if (code in 400..499 && code != 408) throw FocusRejected(code)
+                if (code !in 200..299) throw FocusUnconfirmedException()
+                val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                val session = json.optJSONObject("session")
+                if (json.has("error") || !json.has("session") || json.getBoolean("active") != (session != null) ||
+                    (session == null && !json.isNull("session")) ||
+                    (session != null && (session.isNull("id") || session.getString("id").isBlank() ||
+                        session.optString("status") !in setOf("paused", "running")))
+                ) throw FocusUnconfirmedException()
+                json
+            } finally {
+                conn.disconnect()
+            }
+        }
+
+    fun syncRemoteFocusSession(context: Context): Boolean =
+        runCatching { reconcileFocusSession(context) }.getOrDefault(false)
+
+    @Synchronized
+    fun reconcileFocusSession(context: Context): Boolean {
+        val active = applyFocusSession(context, focusRequest(context))
+        focusPrefs(context).edit().remove("pending").apply()
+        return active
+    }
+
+    private fun applyFocusSession(context: Context, json: JSONObject): Boolean {
+        val active = json.getBoolean("active")
+        val session = json.optJSONObject("session")
+        return if (active && session != null) {
+            val id = session.getString("id")
+            require(id.isNotBlank())
+            focusPrefs(context).edit().putString("taskId", session.optString("taskId").takeUnless {
+                it.isBlank() || it == "null"
+            }).apply()
+            val rawTitle = if (session.isNull("taskTitle")) "" else session.optString("taskTitle", "").trim()
+            val existingLocalTitle = AgentPreferences.getActiveFocusTitle(context)?.takeIf { id == AgentPreferences.getActiveFocusSessionId(context) }
+                ?.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+            val title = rawTitle.takeIf { it.isNotBlank() && !it.equals("null", ignoreCase = true) }
+                ?: existingLocalTitle
+                ?: if (AgentPreferences.getLanguage(context) == "vi") "Phiên Tập Trung" else "Focus Sprint"
+            val mode = if (session.isNull("mode")) "pomodoro_25_5" else session.optString("mode", "pomodoro_25_5")
+            val plannedMinutes = session.optInt("plannedMinutes", 25).coerceAtLeast(1)
+            val rawRemainingSec = if (session.isNull("remainingSeconds")) -1L else session.optLong("remainingSeconds", -1L)
+            val elapsedSec = if (session.has("elapsedSeconds") && !session.isNull("elapsedSeconds")) {
+                session.optLong("elapsedSeconds", 0L).coerceAtLeast(0L)
+            } else if (rawRemainingSec >= 0L) {
+                (plannedMinutes * 60L - rawRemainingSec).coerceAtLeast(0L)
+            } else {
+                0L
+            }
+            val remainingSec = when {
+                mode == "open_ended" -> 0L
+                rawRemainingSec > 0L -> rawRemainingSec
+                else -> (plannedMinutes * 60L - elapsedSec).coerceAtLeast(0L)
+            }
+            val status = session.optString("status", "running")
+            val nowMs = System.currentTimeMillis()
+            val startedAtMs = nowMs - elapsedSec * 1000L
+            val endsAt = if (mode == "open_ended") 0L else nowMs + remainingSec * 1000L
+            AgentPreferences.setActiveFocusRunning(context, status == "running")
+            AgentPreferences.setActiveFocusSessionId(context, id)
+            AgentPreferences.setActiveFocusTitle(context, title)
+            AgentPreferences.setActiveFocusMode(context, mode)
+            AgentPreferences.setActiveFocusPlannedMinutes(context, plannedMinutes)
+            AgentPreferences.setActiveFocusStartedAt(context, startedAtMs)
+            AgentPreferences.setActiveFocusEndsAt(context, endsAt)
+            Notifications.showLiveFocusNotification(
+                context = context,
+                taskTitle = title,
+                endsAtEpochMs = if (mode == "open_ended") 0L else endsAt,
+                isPaused = status == "paused",
+            )
+            true
+        } else {
+            focusPrefs(context).edit().remove("taskId").apply()
+            AgentPreferences.setActiveFocusRunning(context, false)
+            AgentPreferences.setActiveFocusSessionId(context, null)
+            AgentPreferences.setActiveFocusEndsAt(context, 0L)
+            AgentPreferences.setActiveFocusStartedAt(context, 0L)
+            Notifications.cancelLiveFocusNotification(context)
+            false
+        }
+    }
+
+    // Serialize GET/POST so an older response cannot overwrite a newer timer.
+    @Synchronized
+    private fun submitFocus(context: Context, payload: JSONObject): JSONObject {
+        val action = payload.getString("action")
+        val sid = payload.optString("sessionId").takeIf { it.isNotBlank() }
+        val prefs = focusPrefs(context)
+        if (prefs.contains("pending")) {
+            val active = runCatching { reconcileFocusSession(context) }
+                .getOrElse { throw FocusUnconfirmedException(it) }
+            if ((action == "start" && active) ||
+                (action != "start" && AgentPreferences.getActiveFocusSessionId(context) != sid)
+            ) throw FocusUnconfirmedException()
+        }
+        prefs.edit().putBoolean("pending", true).apply()
+        try {
+            val json = focusRequest(context, payload)
+            val session = json.optJSONObject("session")
+            if (!focusActionConfirmed(action, sid, session?.optString("id"), session?.optString("status")) ||
+                (action == "start" && payload.has("taskId") && session?.optString("taskId") != payload.getString("taskId"))
+            ) throw FocusUnconfirmedException()
+            applyFocusSession(context, json)
+            prefs.edit().remove("pending").apply()
+            return json
+        } catch (error: FocusRejected) {
+            prefs.edit().remove("pending").apply()
+            throw error
+        } catch (error: Exception) {
+            throw FocusUnconfirmedException(error)
+        }
     }
 
     fun startRemoteFocusSession(
@@ -430,37 +506,13 @@ object PlanSyncManager {
         sessionType: String? = null,
         taskId: String? = null,
     ) {
-        withValidToken(context) { token ->
-            val url = java.net.URL("${AgentPreferences.DEFAULT_API_BASE_URL}/api/agent/focus-session")
-            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                setRequestProperty("Authorization", "Bearer $token")
-                setRequestProperty("Content-Type", "application/json")
-            }
-            try {
-                val resolvedType = sessionType ?: if (plannedMinutes == 2) "quick_focus_2m" else "standard_focus"
-                val payload = org.json.JSONObject()
-                    .put("action", "start")
-                    .put("plannedMinutes", plannedMinutes)
-                    .put("mode", if (plannedMinutes == 2) "custom" else "pomodoro_25_5")
-                    .put("sessionType", resolvedType)
-                    .apply { if (!taskId.isNullOrBlank()) put("taskId", taskId) }
-                    .toString()
-                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                if (conn.responseCode in 200..299) {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val session = org.json.JSONObject(body).optJSONObject("session")
-                    if (session != null) {
-                        AgentPreferences.setActiveFocusSessionId(context, session.optString("id", ""))
-                    }
-                }
-            } finally {
-                conn.disconnect()
-            }
-        }
+        val resolvedType = sessionType ?: if (plannedMinutes == 2) "quick_focus_2m" else "standard_focus"
+        submitFocus(context, JSONObject()
+            .put("action", "start")
+            .put("plannedMinutes", plannedMinutes)
+            .put("mode", if (plannedMinutes == 25) "pomodoro_25_5" else "custom")
+            .put("sessionType", resolvedType)
+            .apply { if (!taskId.isNullOrBlank()) put("taskId", taskId) })
     }
 
     data class AiChatReply(
@@ -581,74 +633,19 @@ object PlanSyncManager {
     }
 
     fun updateRemoteFocusSession(context: Context, action: String, sessionId: String): Int {
-        return withValidToken(context) { token ->
-            val url = java.net.URL("${AgentPreferences.DEFAULT_API_BASE_URL}/api/agent/focus-session")
-            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                connectTimeout = 8_000
-                readTimeout = 8_000
-                setRequestProperty("Authorization", "Bearer $token")
-                setRequestProperty("Content-Type", "application/json")
-            }
-            try {
-                val payload = org.json.JSONObject()
-                    .put("action", action)
-                    .put("sessionId", sessionId)
-                    .toString()
-                conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                var earned = 0
-                if (conn.responseCode in 200..299) {
-                    val body = conn.inputStream.bufferedReader().use { it.readText() }
-                    val json = runCatching { org.json.JSONObject(body) }.getOrNull()
-                    if (json != null && json.has("coinBalance") && !json.isNull("coinBalance")) {
-                        val bal = json.optInt("coinBalance", -1)
-                        if (bal >= 0) CoinWalletClient.applyServerCoins(context, bal)
-                    }
-                    earned = json?.optInt("coinsEarned", 0) ?: 0
-                    if (action == "complete" || action == "cancel") {
-                        AgentPreferences.setActiveFocusSessionId(context, null)
-                    }
-                }
-                earned
-            } finally {
-                conn.disconnect()
-            }
-        }
+        require(sessionId.isNotBlank())
+        val json = submitFocus(context, JSONObject().put("action", action).put("sessionId", sessionId))
+        val balance = json.optInt("coinBalance", -1)
+        if (balance >= 0) CoinWalletClient.applyServerCoins(context, balance)
+        return json.optInt("coinsEarned", 0)
     }
 
-    /**
-     * Bulletproof cross-platform session sync: resolves the live server sessionId even if local
-     * preferences don't have it cached yet (e.g. session started on Web or rapid cancel), then
-     * sends complete / pause / resume / cancel to /api/agent/focus-session so Web stops immediately.
-     */
+    @Synchronized
     fun updateActiveRemoteFocusSession(context: Context, action: String): Int {
-        var sessionId = AgentPreferences.getActiveFocusSessionId(context)
-        if (sessionId.isNullOrBlank()) {
-            // Fetch live active session ID from server first
-            withValidToken(context) { token ->
-                val url = java.net.URL("${AgentPreferences.DEFAULT_API_BASE_URL}/api/agent/focus-session")
-                val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = 6_000
-                    readTimeout = 6_000
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
-                try {
-                    if (conn.responseCode in 200..299) {
-                        val body = conn.inputStream.bufferedReader().use { it.readText() }
-                        val json = org.json.JSONObject(body)
-                        val session = json.optJSONObject("session")
-                        if (json.optBoolean("active", false) && session != null) {
-                            sessionId = session.optString("id", "").takeIf { it.isNotBlank() }
-                        }
-                    }
-                } finally {
-                    conn.disconnect()
-                }
-            }
+        if (AgentPreferences.getActiveFocusSessionId(context).isNullOrBlank()) {
+            reconcileFocusSession(context)
         }
-        val resolvedId = sessionId?.takeIf { it.isNotBlank() } ?: return 0
-        return updateRemoteFocusSession(context, action = action, sessionId = resolvedId)
+        val id = AgentPreferences.getActiveFocusSessionId(context) ?: throw FocusUnconfirmedException()
+        return updateRemoteFocusSession(context, action, id)
     }
 }

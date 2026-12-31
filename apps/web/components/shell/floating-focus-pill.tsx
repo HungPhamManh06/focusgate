@@ -1,11 +1,12 @@
 "use client";
 
+import { createPortal } from "react-dom";
+import { completeFocusAction } from "@/lib/actions/focus";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowUpRight,
   Check,
-  ChevronLeft,
   ChevronRight,
   Pause,
   PictureInPicture2,
@@ -88,12 +89,12 @@ export function FloatingFocusPill() {
   const toast = useToast();
   const [session, setSession] = useState<ActiveSessionPayload | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
+  const [clockSlot, setClockSlot] = useState<HTMLElement | null>(null);
+  const completing = useRef(false);
   const [pipSupported, setPipSupported] = useState(false);
   const [busyAction, setBusyAction] = useState<"pause" | "complete" | null>(null);
-  const [dismissing, setDismissing] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(true);
   const pipRef = useRef<FocusPipController | null>(null);
-  const exitTimerRef = useRef<number | null>(null);
   const actionsRef = useRef<{ togglePause: () => void; quickComplete: () => void }>({
     togglePause: () => {},
     quickComplete: () => {},
@@ -123,7 +124,6 @@ export function FloatingFocusPill() {
   useEffect(() => {
     setPipSupported(isFocusPipSupported());
     return () => {
-      if (exitTimerRef.current !== null) window.clearTimeout(exitTimerRef.current);
       pipRef.current?.close();
       pipRef.current = null;
     };
@@ -176,9 +176,33 @@ export function FloatingFocusPill() {
     else pip.close();
   });
 
+  // The same ticking clock moves between Today and the floating controls.
+  useEffect(() => {
+    if (pathname !== "/" || !session?.id) return;
+    const id = session.id;
+    let observer: IntersectionObserver | undefined;
+    function observeSlot() {
+      const slot = document.getElementById("today-focus-clock");
+      if (!slot || slot.dataset.session !== id) return;
+      observer?.disconnect();
+      observer = new IntersectionObserver(([entry]) => {
+        setClockSlot(entry?.isIntersecting ? slot : null);
+      });
+      observer.observe(slot.parentElement ?? slot);
+    }
+    observeSlot();
+    window.addEventListener("focusgate:today-clock-ready", observeSlot);
+    return () => {
+      window.removeEventListener("focusgate:today-clock-ready", observeSlot);
+      observer?.disconnect();
+      setClockSlot(null);
+    };
+  }, [pathname, session?.id]);
+
   if (pathname === "/focus") return null;
 
   if (!session) {
+    if (pathname === "/") return null;
     if (dockCollapsed) {
       return (
         <button
@@ -186,7 +210,7 @@ export function FloatingFocusPill() {
           onClick={toggleDockCollapsed}
           title={isVi ? "Mở nhanh Focus 15m/25m/45m" : "Expand quick Focus presets"}
           aria-label={isVi ? "Mở thanh Focus nhanh" : "Expand quick Focus dock"}
-          className="fixed bottom-5 right-5 z-30 hidden size-10 items-center justify-center rounded-full border border-line bg-surface/94 text-accent shadow-lift backdrop-blur-md transition-colors hover:border-accent/50 hover:bg-accent-soft/40 lg:inline-flex"
+          className="fixed bottom-5 right-5 z-30 hidden size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface/94 text-accent shadow-lift backdrop-blur-md transition-colors hover:border-accent/50 hover:bg-accent-soft/40 lg:inline-flex"
         >
           <Timer className="size-4" />
         </button>
@@ -269,45 +293,36 @@ export function FloatingFocusPill() {
   }
 
   async function quickComplete() {
-    if (!session || busyAction || dismissing) return;
+    if (!session || busyAction || completing.current) return;
+    completing.current = true;
     setBusyAction("complete");
     try {
-      const res = await fetch("/api/agent/focus-session", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "complete", sessionId: session.id }),
-      });
-      if (!res.ok) {
-        toast.push("error", isVi ? "Không thể hoàn thành phiên." : "Could not complete session.");
-        return;
-      }
-      try {
-        window.sessionStorage.setItem(
-          DEBRIEF_STORAGE_KEY,
-          JSON.stringify({
+      const { verification } = await completeFocusAction(session.id);
+      if (!verification || verification.sessionId !== session.id) throw new Error("Unverified");
+      if (verification.isValid && !verification.idempotent && verification.creditedMinutes > 0) {
+        try {
+          window.sessionStorage.setItem(DEBRIEF_STORAGE_KEY, JSON.stringify({
             sessionId: session.id,
             taskTitle: session.taskTitle ?? null,
-            minutes: Math.max(1, Math.round(elapsedSec / 60)),
+            minutes: verification.creditedMinutes,
+            coinsEarned: verification.coinsEarned,
+            coinBalance: verification.coinBalance,
             completedAt: Date.now(),
-          }),
-        );
-      } catch {
-        // Ignore storage errors
+          }));
+        } catch {
+          // Storage can be disabled. The server already saved the session.
+        }
+        router.push("/focus");
       }
-      const finish = () => {
-        setSession(null);
-        setDismissing(false);
-      };
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      if (reduceMotion) {
-        finish();
-      } else {
-        setDismissing(true);
-        exitTimerRef.current = window.setTimeout(finish, 320);
-      }
-      broadcastFocusGateSync();
-      toast.push("success", isVi ? "Đã hoàn thành phiên tập trung." : "Focus session completed.");
+      setSession(null);
+      toast.push("success", isVi
+        ? `Đã ghi nhận ${verification.creditedMinutes} phút.`
+        : `Verified ${verification.creditedMinutes} min.`);
+    } catch {
+      toast.push("error", isVi ? "Chưa xác nhận được phiên. Hãy kiểm tra lại trong Tập trung." : "Session unconfirmed. Check Focus.");
     } finally {
+      broadcastFocusGateSync();
+      completing.current = false;
       setBusyAction(null);
     }
   }
@@ -336,12 +351,15 @@ export function FloatingFocusPill() {
 
   actionsRef.current = { togglePause, quickComplete };
 
+  if (pathname === "/" && clockSlot?.dataset.session === session.id) {
+    return createPortal(<span role="timer" className="font-mono tabular-nums">{formatClock(elapsedSec)}</span>, clockSlot);
+  }
+
   return (
-    <div className="group/pill fixed bottom-[calc(env(safe-area-inset-bottom)+68px)] right-3 z-40 lg:bottom-5 lg:right-5">
+    <div data-focus-island="" className="group/pill fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] right-3 z-30 max-w-[calc(100vw-1.5rem)] lg:bottom-5 lg:right-5">
       <div
         className={cn(
           "fg-animate-in relative flex items-center gap-1.5 overflow-hidden rounded-full border border-line/90 bg-surface/85 py-1.5 pl-3 pr-2.5 shadow-2xl ring-1 ring-inset ring-white/15 backdrop-blur-2xl transition-transform duration-200 ease-out group-hover/pill:-translate-y-0.5 group-active/pill:scale-[0.98] sm:gap-2 sm:py-2",
-          dismissing && "fg-pill-exit",
         )}
       >
         <div className="relative flex size-7 shrink-0 items-center justify-center">
@@ -369,7 +387,7 @@ export function FloatingFocusPill() {
           <Timer className="absolute size-3 text-accent" />
         </div>
 
-        <Link href="/focus" className="min-w-0 pr-1">
+        <Link href="/focus" className="flex min-h-11 min-w-0 flex-col justify-center pr-1">
           <div className="flex items-center gap-1.5">
             <span
               className={cn(
@@ -389,11 +407,11 @@ export function FloatingFocusPill() {
         <button
           type="button"
           onClick={togglePause}
-          disabled={busyAction !== null || dismissing}
+          disabled={busyAction !== null}
           title={isPaused ? (isVi ? "Tiếp tục" : "Resume") : isVi ? "Tạm dừng" : "Pause"}
           aria-label={isPaused ? (isVi ? "Tiếp tục" : "Resume") : isVi ? "Tạm dừng" : "Pause"}
           className={cn(
-            "flex size-10 items-center justify-center rounded-full border border-line bg-surface-2 text-ink-soft hover:border-accent/40 hover:text-accent disabled:opacity-50 pointer-coarse:size-11 sm:size-7 sm:pointer-coarse:size-11",
+            "flex size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface-2 text-ink-soft hover:border-accent/40 hover:text-accent disabled:opacity-50",
             PILL_BUTTON_REVEAL,
           )}
         >
@@ -403,11 +421,11 @@ export function FloatingFocusPill() {
         <button
           type="button"
           onClick={quickComplete}
-          disabled={busyAction !== null || dismissing}
+          disabled={busyAction !== null}
           title={isVi ? "Hoàn thành phiên" : "Complete session"}
           aria-label={isVi ? "Hoàn thành phiên" : "Complete session"}
           className={cn(
-            "flex size-10 items-center justify-center rounded-full border border-success/35 bg-success-soft text-success hover:bg-success hover:text-white disabled:opacity-50 pointer-coarse:size-11 sm:size-7 sm:pointer-coarse:size-11",
+            "flex size-11 shrink-0 items-center justify-center rounded-full border border-success/35 bg-success-soft text-success hover:bg-success hover:text-white disabled:opacity-50",
             PILL_BUTTON_REVEAL,
           )}
         >
@@ -432,7 +450,7 @@ export function FloatingFocusPill() {
         <Link
           href="/focus"
           aria-label={isVi ? "Mở phòng tập trung" : "Open Focus Studio"}
-          className="flex size-10 items-center justify-center rounded-full bg-accent text-accent-ink transition-transform hover:scale-105 active:scale-90 pointer-coarse:size-11 sm:size-7 sm:pointer-coarse:size-11"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-transform hover:scale-105 active:scale-90"
         >
           <ArrowUpRight className="size-3.5" />
         </Link>

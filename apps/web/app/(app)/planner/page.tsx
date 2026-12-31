@@ -682,7 +682,7 @@ export default async function PlannerPage() {
 
       <PlannerTabsShell
         upcomingPanel={
-          <UpcomingPlannerView
+          <UpcomingPlannerView key="upcoming"
             tasks={openTasks}
             todayIso={today}
             todayPlanId={plan?.id ?? null}
@@ -690,7 +690,7 @@ export default async function PlannerPage() {
           />
         }
         timelinePanel={
-          <>
+          <div key="timeline">
             <div className="mt-4 flex justify-end">
               <DayEndCountdownPill endHour={22} />
             </div>
@@ -722,16 +722,16 @@ export default async function PlannerPage() {
               tomorrowDate={new Date(new Date(`${today}T12:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10)}
               locale={locale}
             />
-          </>
+          </div>
         }
         templatesPanel={
-          <TemplatesRoutinesCard
+          <TemplatesRoutinesCard key="templates"
             templates={planTemplates}
             recurringRules={recurringRules}
           />
         }
         toolsPanel={
-          <V2PlannerTools
+          <V2PlannerTools key="tools"
             todayDate={today}
             yesterdayDate={new Date(new Date(`${today}T12:00:00Z`).getTime() - 86_400_000).toISOString().slice(0, 10)}
             tomorrowDate={new Date(new Date(`${today}T12:00:00Z`).getTime() + 86_400_000).toISOString().slice(0, 10)}

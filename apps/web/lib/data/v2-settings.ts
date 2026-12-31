@@ -162,42 +162,40 @@ export async function updateV2Settings(
   }>,
   request?: Request,
 ): Promise<void> {
-  const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
-  if (input.whitelistFocusMode !== undefined) patch.whitelist_focus_mode = input.whitelistFocusMode;
-  if (input.allowedApps !== undefined) patch.allowed_apps = input.allowedApps;
-  if (input.allowedDomains !== undefined) patch.allowed_domains = input.allowedDomains;
-  if (input.blockedDomains !== undefined) patch.blocked_domains = input.blockedDomains;
-  if (input.weekdayBedtimeStart !== undefined) patch.weekday_bedtime_start = input.weekdayBedtimeStart;
-  if (input.weekdayBedtimeEnd !== undefined) patch.weekday_bedtime_end = input.weekdayBedtimeEnd;
-  if (input.weekendBedtimeStart !== undefined) patch.weekend_bedtime_start = input.weekendBedtimeStart;
-  if (input.weekendBedtimeEnd !== undefined) patch.weekend_bedtime_end = input.weekendBedtimeEnd;
-  if (input.weekendRelaxedMode !== undefined) patch.weekend_relaxed_mode = input.weekendRelaxedMode;
-  if (input.lastDailyReviewDate !== undefined) patch.last_daily_review_date = input.lastDailyReviewDate;
-  if (input.language !== undefined) patch.language = input.language;
-  if (input.dailyFocusGoalMinutes !== undefined) {
-    patch.daily_focus_goal_minutes = Math.max(15, Math.round(input.dailyFocusGoalMinutes));
-  }
-  if (input.dailyStepsGoal !== undefined) {
-    patch.daily_steps_goal = Math.max(1000, Math.round(input.dailyStepsGoal));
-  }
-  if (input.dailySleepGoalHours !== undefined) {
-    patch.daily_sleep_goal_hours = Math.max(4, Math.min(14, Math.round(input.dailySleepGoalHours * 10) / 10));
-  }
-  if (input.targetWeightKg !== undefined) {
-    patch.target_weight_kg =
-      input.targetWeightKg !== null && input.targetWeightKg > 0
+  const preferences = {
+    p_language: input.language ?? null,
+    p_daily_focus_goal_minutes:
+      input.dailyFocusGoalMinutes !== undefined
+        ? Math.max(15, Math.round(input.dailyFocusGoalMinutes))
+        : null,
+    p_daily_steps_goal:
+      input.dailyStepsGoal !== undefined
+        ? Math.max(1000, Math.round(input.dailyStepsGoal))
+        : null,
+    p_daily_sleep_goal_hours:
+      input.dailySleepGoalHours !== undefined
+        ? Math.max(4, Math.min(14, Math.round(input.dailySleepGoalHours * 10) / 10))
+        : null,
+    p_target_weight_kg:
+      input.targetWeightKg !== undefined &&
+      input.targetWeightKg !== null &&
+      input.targetWeightKg > 0
         ? Math.round(input.targetWeightKg * 100) / 100
-        : null;
-  }
-  if (input.strictModeEnabled !== undefined) patch.strict_mode_enabled = input.strictModeEnabled;
-  if (input.bedtimeEnabled !== undefined) patch.bedtime_enabled = input.bedtimeEnabled;
-  if (input.displayName !== undefined) {
-    patch.display_name = input.displayName ? input.displayName.trim().slice(0, 48) : null;
-  }
-  if (input.gateTheme !== undefined) patch.gate_theme = input.gateTheme;
-  if (input.onboardingCompleted !== undefined) {
-    patch.onboarding_completed = input.onboardingCompleted;
-  }
+        : null,
+    p_clear_target_weight:
+      input.targetWeightKg !== undefined &&
+      (input.targetWeightKg === null || input.targetWeightKg <= 0),
+    p_whitelist_focus_mode: input.whitelistFocusMode ?? null,
+    p_allowed_apps: input.allowedApps ?? null,
+    p_allowed_domains: input.allowedDomains ?? null,
+    p_blocked_domains: input.blockedDomains ?? null,
+    p_weekday_bedtime_start: input.weekdayBedtimeStart ?? null,
+    p_weekday_bedtime_end: input.weekdayBedtimeEnd ?? null,
+    p_weekend_bedtime_start: input.weekendBedtimeStart ?? null,
+    p_weekend_bedtime_end: input.weekendBedtimeEnd ?? null,
+    p_weekend_relaxed_mode: input.weekendRelaxedMode ?? null,
+    p_last_daily_review_date: input.lastDailyReviewDate ?? null,
+  };
 
   const ctx = await getSupabaseContext(request);
   if (ctx) {
@@ -210,40 +208,7 @@ export async function updateV2Settings(
       );
     }
     assertSupabaseOk(
-      await ctx.supabase.rpc("rpc_update_user_preferences", {
-        p_language: input.language ?? null,
-        p_daily_focus_goal_minutes:
-          input.dailyFocusGoalMinutes !== undefined
-            ? Math.max(15, Math.round(input.dailyFocusGoalMinutes))
-            : null,
-        p_daily_steps_goal:
-          input.dailyStepsGoal !== undefined
-            ? Math.max(1000, Math.round(input.dailyStepsGoal))
-            : null,
-        p_daily_sleep_goal_hours:
-          input.dailySleepGoalHours !== undefined
-            ? Math.max(4, Math.min(14, Math.round(input.dailySleepGoalHours * 10) / 10))
-            : null,
-        p_target_weight_kg:
-          input.targetWeightKg !== undefined &&
-          input.targetWeightKg !== null &&
-          input.targetWeightKg > 0
-            ? Math.round(input.targetWeightKg * 100) / 100
-            : null,
-        p_clear_target_weight:
-          input.targetWeightKg !== undefined &&
-          (input.targetWeightKg === null || input.targetWeightKg <= 0),
-        p_whitelist_focus_mode: input.whitelistFocusMode ?? null,
-        p_allowed_apps: input.allowedApps ?? null,
-        p_allowed_domains: input.allowedDomains ?? null,
-        p_blocked_domains: input.blockedDomains ?? null,
-        p_weekday_bedtime_start: input.weekdayBedtimeStart ?? null,
-        p_weekday_bedtime_end: input.weekdayBedtimeEnd ?? null,
-        p_weekend_bedtime_start: input.weekendBedtimeStart ?? null,
-        p_weekend_bedtime_end: input.weekendBedtimeEnd ?? null,
-        p_weekend_relaxed_mode: input.weekendRelaxedMode ?? null,
-        p_last_daily_review_date: input.lastDailyReviewDate ?? null,
-      }),
+      await ctx.supabase.rpc("rpc_update_user_preferences", preferences),
     );
     if (
       input.strictModeEnabled !== undefined ||
@@ -282,24 +247,33 @@ export async function updateV2Settings(
         [input.timezone.trim(), LOCAL_USER_ID],
       );
     }
+    // Use the same restricted preference functions as the hosted workspace.
     await db.query(
-      `insert into public.user_settings (user_id) values ($1) on conflict (user_id) do nothing`,
-      [LOCAL_USER_ID],
+      `select public.rpc_update_user_preferences(
+        $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+      )`,
+      [
+        preferences.p_language, preferences.p_daily_focus_goal_minutes, preferences.p_daily_steps_goal,
+        preferences.p_daily_sleep_goal_hours, preferences.p_target_weight_kg, preferences.p_clear_target_weight,
+        preferences.p_whitelist_focus_mode, preferences.p_allowed_apps, preferences.p_allowed_domains,
+        preferences.p_blocked_domains, preferences.p_weekday_bedtime_start, preferences.p_weekday_bedtime_end,
+        preferences.p_weekend_bedtime_start, preferences.p_weekend_bedtime_end,
+        preferences.p_weekend_relaxed_mode, preferences.p_last_daily_review_date,
+      ],
     );
-    const sets: string[] = [];
-    const values: unknown[] = [];
-    let idx = 1;
-    for (const [k, v] of Object.entries(patch)) {
-      if (k === "updated_at") continue;
-      sets.push(`${k} = $${idx++}`);
-      values.push(v);
+    if (input.strictModeEnabled !== undefined || input.bedtimeEnabled !== undefined || input.displayName !== undefined) {
+      await db.query(
+        "select public.rpc_update_v4_settings(p_strict_mode_enabled => $1, p_bedtime_enabled => $2, p_display_name => $3)",
+        [input.strictModeEnabled ?? null, input.bedtimeEnabled ?? null,
+          input.displayName === undefined ? null : input.displayName ?? ""],
+      );
     }
-    if (sets.length === 0) return;
-    values.push(LOCAL_USER_ID);
-    await db.query(
-      `update public.user_settings set ${sets.join(", ")}, updated_at = now() where user_id = $${idx}`,
-      values,
-    );
+    if (input.gateTheme !== undefined || input.onboardingCompleted !== undefined) {
+      await db.query(
+        "select public.rpc_update_v5_settings(p_gate_theme => $1, p_onboarding_completed => $2)",
+        [input.gateTheme ?? null, input.onboardingCompleted ?? null],
+      );
+    }
   });
 }
 

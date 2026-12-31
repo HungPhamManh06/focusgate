@@ -258,7 +258,7 @@ fun HomeScreen(
     var showExploreHubSheet by remember { mutableStateOf(false) }
     var showQuickOrbMenu by remember { mutableStateOf(false) }
     var activeHubRoute by remember { mutableStateOf<HubDestination?>(null) }
-    var focusPreselectedTaskId by remember { mutableStateOf<String?>(null) }
+    var focusPreselectedTaskId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val hubNavigator = rememberAppNavigator(AppRoute.TODAY)
     val hubHost = remember { FgHostState() }
     var showAiSheet by remember { mutableStateOf(false) }
@@ -342,7 +342,7 @@ fun HomeScreen(
     var healthWeightInput by remember { mutableStateOf("") }
     var healthSyncBusy by remember { mutableStateOf(false) }
     var healthSyncMessage by remember { mutableStateOf<String?>(null) }
-    var bottomTab by remember { mutableStateOf(HomeBottomTab.TODAY) }
+    var bottomTab by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(HomeBottomTab.TODAY) }
     var showAddTaskDialog by remember { mutableStateOf(openAddTaskOnLaunch && signedInEmail != null) }
     LaunchedEffect(openAddTaskOnLaunch, signedInEmail) {
         if (openAddTaskOnLaunch && signedInEmail != null) {
@@ -1152,7 +1152,7 @@ fun HomeScreen(
                         HubDestination.THEME_PICKER -> showThemePickerSheet = true
                         HubDestination.SETTINGS_SETUP -> onOpenSetup()
                         HubDestination.ROOM_3D -> {
-                            requestedWebUrl = "$baseUrl/?view=room"
+                            requestedWebUrl = "$baseUrl/discover/room"
                             requestedWebUrlVersion += 1
                             activeHubRoute = dest
                         }
@@ -1404,7 +1404,7 @@ fun HomeScreen(
             MoodRecoverySheetContent(
                 isVi = isVi,
                 tasks = recoveryTasks,
-                onStartFocus = { minutes, _taskId, taskTitle ->
+                onStartFocus = { minutes, linkedId, taskTitle ->
                     showMoodRecoverySheet = false
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     val duration = minutes.coerceIn(1, 180)
@@ -1442,7 +1442,7 @@ fun HomeScreen(
                     showSanctuaryFullscreen = true
                     scope.launch {
                         withContext(Dispatchers.IO) {
-                            runCatching { PlanSyncManager.startRemoteFocusSession(context, duration) }
+                            runCatching { PlanSyncManager.startRemoteFocusSession(context, duration, taskId = linkedId) }
                         }
                         focusSyncVersion += 1
                         coinsRefreshTick += 1
@@ -1610,6 +1610,82 @@ fun HomeScreen(
                 onSaveReflection = { AgentPreferences.setDailyReflection(context, it) },
                 isVi = isVi,
             )
+        }
+    }
+
+    var taskFilter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(PlanFilter.ALL) }
+    val todayScroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    val planScroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    val guardScroll = androidx.compose.foundation.lazy.rememberLazyListState()
+    val missionVisible by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val layout = todayScroll.layoutInfo
+            layout.visibleItemsInfo.any {
+                it.key == "today-mission" && it.offset + it.size / 3 >= layout.viewportStartOffset
+            }
+        }
+    }
+    val liveFocus = remember(focusSyncVersion) { AgentPreferences.isActiveFocusRunning(context) }
+    val pausedFocus = remember(focusSyncVersion) {
+        !liveFocus && !AgentPreferences.getActiveFocusSessionId(context).isNullOrBlank()
+    }
+    val showIsland = (liveFocus || pausedFocus) && (activeHubRoute != null ||
+        (bottomTab != HomeBottomTab.FOCUS && (bottomTab != HomeBottomTab.TODAY || !missionVisible)))
+    var showTodayExtras by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var startingTask by remember { mutableStateOf(false) }
+    var needsReconcile by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+
+    fun openTaskFocus(id: String) {
+        if (startingTask) return
+        if (needsReconcile) {
+            bottomTab = HomeBottomTab.TODAY
+            scope.launch { todayScroll.scrollToItem(0) }
+            return
+        }
+        focusPreselectedTaskId = if (liveFocus || pausedFocus) PlanSyncManager.activeTaskId(context) else id
+        activeHubRoute = null
+        bottomTab = HomeBottomTab.FOCUS
+    }
+
+    fun reconcileTask() {
+        if (startingTask) return
+        startingTask = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { PlanSyncManager.reconcileFocusSession(context) }
+                needsReconcile = false
+                syncPlanFromWeb()
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                banner = tr("Check your connection and retry.", "Kiểm tra kết nối rồi thử lại.")
+            } finally {
+                focusSyncVersion += 1
+                startingTask = false
+            }
+        }
+    }
+
+    fun startLinkedTask(id: String, minutes: Int) {
+        if (startingTask || needsReconcile || AgentPreferences.isActiveFocusRunning(context)) return
+        if (!AgentPreferences.getActiveFocusSessionId(context).isNullOrBlank()) {
+            bottomTab = HomeBottomTab.FOCUS
+            return
+        }
+        startingTask = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    PlanSyncManager.startRemoteFocusSession(context, minutes, taskId = id)
+                }
+                focusPreselectedTaskId = id
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                needsReconcile = true
+                banner = tr("Session unconfirmed. Retry to check.", "Chưa xác nhận phiên. Thử lại để kiểm tra.")
+            } finally {
+                focusSyncVersion += 1
+                startingTask = false
+            }
         }
     }
 
@@ -1840,13 +1916,18 @@ fun HomeScreen(
                             showSoundscapeSheet = true
                         },
                         onOpenRoom3D = {
-                            requestedWebUrl = "$baseUrl/?view=room"
+                            requestedWebUrl = "$baseUrl/discover/room"
                             requestedWebUrlVersion += 1
                             activeHubRoute = HubDestination.ROOM_3D
                         },
                         onOpenMoodRestart = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showMoodRecoverySheet = true
+                        },
+                        onPlanRefresh = {
+                            planSnapshot = it
+                            planUnlocked = it.unlocked
+                            syncError = null
                         },
                         onSessionChanged = {
                             coinsRefreshTick += 1
@@ -1870,8 +1951,13 @@ fun HomeScreen(
                 .padding(top = innerPadding.calculateTopPadding()),
         ) {
         LazyColumn(
+            state = when (activeTab) {
+                HomeBottomTab.TODAY -> todayScroll
+                HomeBottomTab.PLAN -> planScroll
+                else -> guardScroll
+            },
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 124.dp),
+            contentPadding = PaddingValues(bottom = if (showIsland || soundscapePlaying) 220.dp else 144.dp),
         ) {
             item {
                 AnimatedVisibility(visible = planSyncBusy) {
@@ -1900,14 +1986,37 @@ fun HomeScreen(
                 }
             }
 
-            if (bottomTab == HomeBottomTab.TODAY) {
+            if (activeTab == HomeBottomTab.TODAY) {
             run {
                 val todayPlan = planSnapshot?.plan
                 val pendingMustDo = todayPlan?.tasks
                     ?.filter { it.kind == "must_do" && it.status != "completed" }
                     ?.takeIf { todayPlan.status != "completed" && todayPlan.status != "skipped" }
                     .orEmpty()
-                if (pendingMustDo.isNotEmpty()) {
+                if (signedInEmail != null) {
+                    item(key = "today-mission") {
+                        TodayMission(
+                            plan = todayPlan, isVi = isVi, loading = planSyncBusy,
+                            failed = syncError != null || needsReconcile,
+                            running = liveFocus, paused = pausedFocus, activeTitle = AgentPreferences.getActiveFocusTitle(context),
+                            version = focusSyncVersion, busy = startingTask,
+                            rank = rankState.snapshot?.tier?.tier?.let { com.focusgate.app.ui.rank.RankLabels.tier(it, isVi) },
+                            streak = guardOverviewSummary?.substringBefore('|')?.toIntOrNull(),
+                            coins = AgentPreferences.getSanctuaryCoins(context),
+                            onFocus = { task, minutes ->
+                                if (minutes == null) openTaskFocus(task.taskId)
+                                else startLinkedTask(task.taskId, minutes)
+                            },
+                            onOpen = { bottomTab = HomeBottomTab.FOCUS },
+                            onTasks = { bottomTab = HomeBottomTab.PLAN },
+                            onAdd = { showAddTaskDialog = true },
+                            onRetry = { if (needsReconcile) reconcileTask() else syncPlanFromWeb() },
+                            onRank = { activeHubRoute = HubDestination.RANK },
+                            onWallet = { activeHubRoute = HubDestination.WALLET },
+                        )
+                    }
+                }
+                if (pendingMustDo.isNotEmpty() && showTodayExtras && !liveFocus) {
                     item {
                         val nextTask = pendingMustDo.firstOrNull()
                         val remainingFocus = pendingMustDo.sumOf { maxOf(0, it.requiredFocusMinutes - it.focusDone) }
@@ -2152,83 +2261,15 @@ fun HomeScreen(
                 }
             }
             if (signedInEmail != null) {
-                val topFocusRunning = AgentPreferences.isActiveFocusRunning(context)
-                val topFocusSessionId = AgentPreferences.getActiveFocusSessionId(context)
-                val topFocusTitle = AgentPreferences.getActiveFocusTitle(context)
-                if (topFocusRunning) {
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                            onClick = { showSanctuaryFullscreen = true },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .background(Color(0xFF34D399)),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = tr("Live Focus Session", "Đang tập trung trực tiếp"),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            maxLines = 1,
-                                        )
-                                        Text(
-                                            text = (topFocusTitle ?: tr("Synced from Web & PC", "Đồng bộ từ Web & PC")) +
-                                                " · " + tr("Tap for Fullscreen", "Chạm mở Toàn MH"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                                if (!topFocusSessionId.isNullOrBlank()) {
-                                    Button(
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            scope.launch {
-                                                withContext(Dispatchers.IO) {
-                                                    PlanSyncManager.updateRemoteFocusSession(context, "complete", topFocusSessionId)
-                                                    PlanSyncManager.syncRemoteFocusSession(context)
-                                                }
-                                                focusSyncVersion += 1
-                                                syncPlanFromWeb()
-                                            }
-                                        },
-                                    ) {
-                                        Text(
-                                            tr("Finish", "Xong"),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                item {
+                    TextButton(onClick = { showTodayExtras = !showTodayExtras },
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(if (showTodayExtras) tr("Hide extras", "Thu gọn tiện ích")
+                            else tr("Rewards and daily tools", "Phần thưởng và tiện ích hôm nay"))
                     }
                 }
+            }
+            if (signedInEmail != null && showTodayExtras) {
                 item {
                     val heroPlan = planSnapshot?.plan
                     val mustDoTasks = heroPlan?.tasks?.filter { it.kind == "must_do" }.orEmpty()
@@ -3252,234 +3293,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                item {
-                    var focusRunning by remember { mutableStateOf(AgentPreferences.isActiveFocusRunning(context)) }
-                    var focusEndsAt by remember { mutableLongStateOf(AgentPreferences.getActiveFocusEndsAt(context)) }
-                    var focusStartedAt by remember { mutableLongStateOf(AgentPreferences.getActiveFocusStartedAt(context)) }
-                    var focusMode by remember { mutableStateOf(AgentPreferences.getActiveFocusMode(context)) }
-                    var focusPlannedMin by remember { mutableIntStateOf(AgentPreferences.getActiveFocusPlannedMinutes(context)) }
-                    var focusSessionId by remember { mutableStateOf(AgentPreferences.getActiveFocusSessionId(context)) }
-                    var focusTitle by remember { mutableStateOf(AgentPreferences.getActiveFocusTitle(context)) }
-                    var focusBusy by remember { mutableStateOf(false) }
-                    var nowTick by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-                    LaunchedEffect(focusSyncVersion) {
-                        focusRunning = AgentPreferences.isActiveFocusRunning(context)
-                        focusEndsAt = AgentPreferences.getActiveFocusEndsAt(context)
-                        focusStartedAt = AgentPreferences.getActiveFocusStartedAt(context)
-                        focusMode = AgentPreferences.getActiveFocusMode(context)
-                        focusPlannedMin = AgentPreferences.getActiveFocusPlannedMinutes(context)
-                        focusSessionId = AgentPreferences.getActiveFocusSessionId(context)
-                        focusTitle = AgentPreferences.getActiveFocusTitle(context)
-                    }
-
-                    LaunchedEffect(focusRunning) {
-                        while (focusRunning) {
-                            nowTick = System.currentTimeMillis()
-                            delay(1_000L)
-                        }
-                    }
-
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    if (focusRunning) {
-                                        InteractiveGateBuddy(
-                                            size = 48.dp,
-                                            baseMood = RobotMood.FOCUS,
-                                            isVi = isVi,
-                                        )
-                                    }
-                                    Text(
-                                        tr("Quick Focus Timer", "Tập trung nhanh"),
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                                if (focusRunning) {
-                                    val isOpenEnded = focusMode == "open_ended"
-                                    val displaySec = if (isOpenEnded && focusStartedAt > 0L) {
-                                        ((nowTick - focusStartedAt).coerceAtLeast(0L) / 1000L).toInt()
-                                    } else {
-                                        ((focusEndsAt - nowTick).coerceAtLeast(0L) / 1000L).toInt()
-                                    }
-                                    val hrs = displaySec / 3600
-                                    val mm = (displaySec % 3600) / 60
-                                    val ss = displaySec % 60
-                                    val clockText = if (hrs > 0) {
-                                        "%d:%02d".format(hrs, mm)
-                                    } else {
-                                        "%02d:%02d".format(mm, ss)
-                                    }
-                                    val ringPrimary = MaterialTheme.colorScheme.primary
-                                    val ringTrack = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
-                                    val denom = if (isOpenEnded) 3600f else (focusPlannedMin * 60f).coerceAtLeast(60f)
-                                    val sweep = if (isOpenEnded) {
-                                        (((displaySec % 3600).toFloat() / denom).coerceIn(0.04f, 1f)) * 360f
-                                    } else {
-                                        ((displaySec.toFloat() / denom).coerceIn(0.04f, 1f)) * 360f
-                                    }
-                                    Box(
-                                        modifier = Modifier.size(62.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Canvas(modifier = Modifier.size(62.dp)) {
-                                            val stroke = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
-                                            drawArc(
-                                                color = ringTrack,
-                                                startAngle = -90f,
-                                                sweepAngle = 360f,
-                                                useCenter = false,
-                                                style = stroke,
-                                            )
-                                            drawArc(
-                                                color = ringPrimary,
-                                                startAngle = -90f,
-                                                sweepAngle = sweep,
-                                                useCenter = false,
-                                                style = stroke,
-                                            )
-                                        }
-                                        Text(
-                                            text = clockText,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = ringPrimary,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(4.dp))
-                            val cleanFocusTitle = focusTitle?.takeIf {
-                                it.isNotBlank() && !it.equals("null", ignoreCase = true)
-                            }
-                            Text(
-                                text = if (focusRunning) {
-                                    cleanFocusTitle ?: tr("Deep Focus Sprint · Synced with Web", "Phiên tập trung sâu · Đồng bộ Web")
-                                } else {
-                                    tr("Start a synced focus block right from your phone.", "Bắt đầu phiên tập trung đồng bộ ngay trên điện thoại.")
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            if (!focusRunning) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    listOf(
-                                        15 to tr("Warm-up", "Khởi động"),
-                                        25 to tr("Pomodoro", "Nhịp chuẩn"),
-                                        50 to tr("Deep Work", "Tập trung sâu"),
-                                    ).forEach { (mins, subtitle) ->
-                                        Button(
-                                            modifier = Modifier.weight(1f),
-                                            enabled = !focusBusy,
-                                            shape = RoundedCornerShape(14.dp),
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 10.dp),
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                focusBusy = true
-                                                scope.launch {
-                                                    try {
-                                                        withContext(Dispatchers.IO) {
-                                                            PlanSyncManager.startRemoteFocusSession(context, mins)
-                                                            PlanSyncManager.syncRemoteFocusSession(context)
-                                                        }
-                                                        focusRunning = AgentPreferences.isActiveFocusRunning(context)
-                                                        focusEndsAt = AgentPreferences.getActiveFocusEndsAt(context)
-                                                        focusSessionId = AgentPreferences.getActiveFocusSessionId(context)
-                                                        focusTitle = AgentPreferences.getActiveFocusTitle(context)
-                                                        focusSyncVersion += 1
-                                                    } finally {
-                                                        focusBusy = false
-                                                    }
-                                                }
-                                            },
-                                        ) {
-                                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                                Text(
-                                                    tr("${mins}m Focus", "Tập trung ${mins}p"),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                )
-                                                Text(
-                                                    subtitle,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f),
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Button(
-                                        enabled = !focusBusy && !focusSessionId.isNullOrBlank(),
-                                        onClick = {
-                                            val sid = focusSessionId ?: return@Button
-                                            focusBusy = true
-                                            scope.launch {
-                                                try {
-                                                    withContext(Dispatchers.IO) {
-                                                        PlanSyncManager.updateRemoteFocusSession(context, "complete", sid)
-                                                        PlanSyncManager.syncRemoteFocusSession(context)
-                                                    }
-                                                    focusRunning = AgentPreferences.isActiveFocusRunning(context)
-                                                    focusSessionId = AgentPreferences.getActiveFocusSessionId(context)
-                                                    syncPlanFromWeb()
-                                                } finally {
-                                                    focusBusy = false
-                                                }
-                                            }
-                                        },
-                                    ) {
-                                        Text(tr("Complete", "Hoàn thành"))
-                                    }
-                                    OutlinedButton(
-                                        enabled = !focusBusy && !focusSessionId.isNullOrBlank(),
-                                        onClick = {
-                                            val sid = focusSessionId ?: return@OutlinedButton
-                                            focusBusy = true
-                                            scope.launch {
-                                                try {
-                                                    withContext(Dispatchers.IO) {
-                                                        PlanSyncManager.updateRemoteFocusSession(context, "cancel", sid)
-                                                        PlanSyncManager.syncRemoteFocusSession(context)
-                                                    }
-                                                    focusRunning = AgentPreferences.isActiveFocusRunning(context)
-                                                    focusSessionId = AgentPreferences.getActiveFocusSessionId(context)
-                                                } finally {
-                                                    focusBusy = false
-                                                }
-                                            }
-                                        },
-                                    ) {
-                                        Text(tr("Cancel", "Hủy"))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             if (signedInEmail == null) {
@@ -3890,14 +3704,7 @@ fun HomeScreen(
                                                             shape = RoundedCornerShape(999.dp),
                                                             color = MaterialTheme.colorScheme.primaryContainer,
                                                             onClick = {
-                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                scope.launch {
-                                                                    withContext(Dispatchers.IO) {
-                                                                        PlanSyncManager.startRemoteFocusSession(context, 25)
-                                                                        PlanSyncManager.syncRemoteFocusSession(context)
-                                                                    }
-                                                                    focusSyncVersion += 1
-                                                                }
+                                                                openTaskFocus(task.taskId)
                                                             },
                                                         ) {
                                                             Text(
@@ -3910,7 +3717,8 @@ fun HomeScreen(
                                                         OutlinedButton(
                                                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                                             onClick = { completeTaskFromPhone(task.planTaskId) },
-                                                            enabled = completingTaskId == null,
+                                                            enabled = completingTaskId == null && (task.requiredFocusMinutes <= 0 ||
+                                                                (task.focusConfirmed && task.focusDone >= task.requiredFocusMinutes)),
                                                         ) {
                                                             Text(
                                                                 if (completingTaskId == task.planTaskId) "..." else tr("Done", "Xong"),
@@ -4247,10 +4055,11 @@ fun HomeScreen(
             }
             } // end HomeBottomTab.TODAY
 
-            if (bottomTab == HomeBottomTab.PLAN) {
+            if (activeTab == HomeBottomTab.PLAN) {
                 item {
                     val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
                     PlanWorkspaceContent(
+                        filter = taskFilter, onFilter = { taskFilter = it },
                         isVi = isVi,
                         planSnapshot = planSnapshot,
                         planUnlocked = planUnlocked,
@@ -4277,9 +4086,7 @@ fun HomeScreen(
                         },
                         onCompleteTask = { planTaskId -> completeTaskFromPhone(planTaskId) },
                         onStartFocusForTask = { taskId ->
-                            focusPreselectedTaskId = taskId
-                            activeHubRoute = null
-                            bottomTab = HomeBottomTab.FOCUS
+                            openTaskFocus(taskId)
                         },
                         onOpenMoodRestart = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -4299,7 +4106,7 @@ fun HomeScreen(
                 }
             } // end HomeBottomTab.PLAN
 
-            if (bottomTab == HomeBottomTab.GUARD) {
+            if (activeTab == HomeBottomTab.GUARD) {
             if (!monitorEnabled) {
                 item {
                     GuardOffStateCard(
@@ -5645,13 +5452,17 @@ fun HomeScreen(
                     )
                 },
             )
-            val activeFocusRunning = AgentPreferences.isActiveFocusRunning(context)
+            val activeFocusRunning = liveFocus || pausedFocus
             val activeFocusTitle = AgentPreferences.getActiveFocusTitle(context)
-            if (soundscapePlaying || activeFocusRunning) {
+            if (soundscapePlaying || showIsland) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(22.dp))
+                        .clickable(enabled = showIsland) {
+                            activeHubRoute = null
+                            bottomTab = HomeBottomTab.FOCUS
+                        }
                         .background(glassFill)
                         .border(1.dp, glassBorder, RoundedCornerShape(22.dp))
                         .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -5671,7 +5482,7 @@ fun HomeScreen(
                         )
                         Column {
                             Text(
-                                text = if (activeFocusRunning) {
+                                text = if (showIsland) {
                                     activeFocusTitle ?: tr("Focus session running", "Đang tập trung")
                                 } else {
                                     tr("Ambient soundscape playing", "Đang phát âm thanh tập trung")
@@ -5682,12 +5493,10 @@ fun HomeScreen(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = if (soundscapePlaying) {
-                                    tr("Tap Stop to mute audio", "Chạm Dừng để tắt âm thanh")
-                                } else {
-                                    tr("Tap Web to open timer", "Mở tab Web để xem đồng hồ")
-                                },
+                            if (showIsland && pausedFocus) Text(tr("Paused", "Đã tạm dừng"))
+                            else if (showIsland) SessionElapsed(isVi, focusSyncVersion)
+                            else Text(
+                                text = tr("Tap Stop to mute audio", "Chạm Dừng để tắt âm thanh"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (isDarkSurface) Color.White.copy(alpha = 0.68f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -5828,26 +5637,19 @@ fun HomeScreen(
                                     }
                                 }
                                 if (badgeCount > 0) {
-                                    val isUrgentToday = itemTab == HomeBottomTab.TODAY
                                     Box(
                                         modifier = Modifier
                                             .clip(CircleShape)
-                                            .background(
-                                                if (isUrgentToday) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    Color(0xFF34D399)
-                                                },
-                                            )
+                                            .background(MaterialTheme.colorScheme.primary)
                                             .padding(horizontal = 4.dp, vertical = 0.5.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
                                             text = if (badgeCount > 99) "99+" else badgeCount.toString(),
-                                            fontSize = 8.sp,
-                                            lineHeight = 9.sp,
+                                            fontSize = 11.sp,
+                                            lineHeight = 13.sp,
                                             fontWeight = FontWeight.Bold,
-                                            color = Color.White,
+                                            color = MaterialTheme.colorScheme.onPrimary,
                                             maxLines = 1,
                                         )
                                     }
@@ -5855,11 +5657,12 @@ fun HomeScreen(
                             }
                             Text(
                                 text = itemLabel,
-                                fontSize = 10.sp,
+                                fontSize = 12.sp,
+                                lineHeight = 15.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = labelColor,
-                                maxLines = 1,
-                                softWrap = false,
+                                maxLines = 2,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }

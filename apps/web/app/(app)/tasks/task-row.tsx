@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Check, Loader2, Play, Plus, Trash2 } from "lucide-react";
+import { MoreHorizontal, Check, Loader2, Play, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
 import { addSuggestedTaskToTodayPlanAction } from "@/lib/actions/planner";
@@ -169,8 +169,7 @@ export function TaskRow({
 
   function toggleComplete() {
     const prevCompleted = completed;
-    setOptimisticCompleted(!prevCompleted);
-    setJustCompleted(!prevCompleted);
+    if (pending || needsFocusInActivePlan) return;
     startTransition(async () => {
       const result = prevCompleted
         ? await reopenTaskAction(task.id)
@@ -179,6 +178,8 @@ export function TaskRow({
         setOptimisticCompleted(prevCompleted);
         toast.push("error", result.error);
       } else if (result.success) {
+        setOptimisticCompleted(!prevCompleted);
+        setJustCompleted(!prevCompleted);
         if (!prevCompleted && typeof result.coinBalance === "number") {
           const todayKey = new Date().toISOString().slice(0, 10);
           applyAuthoritativeServerBalance(todayKey, result.coinBalance);
@@ -280,7 +281,7 @@ export function TaskRow({
   return (
       <div
         className={cn(
-          "group relative flex items-start gap-3 border-b border-line px-5 py-4 transition-colors last:border-b-0 hover:bg-surface-2/55 sm:px-6",
+          "group relative flex items-start gap-3 border-b border-line px-3 py-3 transition-colors last:border-b-0 hover:bg-surface-2/55 sm:px-6",
           kindAccentBorder,
           justCompleted && "fg-task-settle",
         )}
@@ -299,7 +300,7 @@ export function TaskRow({
           aria-hidden
           title={getCategoryLabel(task.category, locale)}
           className={cn(
-            "mt-2.5 size-2 shrink-0 rounded-full",
+            "mt-2.5 hidden size-2 shrink-0 sm:block rounded-full",
             CATEGORY_DOT_COLORS[task.category] ?? "bg-muted",
           )}
         />
@@ -314,10 +315,10 @@ export function TaskRow({
               : `Needs ${formatMinutes(planTask.requiredFocusMinutes - planTask.focusDone)} more focus first`
             : undefined
         }
-        aria-label={completed ? `Reopen ${task.title}` : `Complete ${task.title}`}
+        aria-label={isVi ? `${completed ? "Mở lại" : "Hoàn thành"} ${task.title}` : completed ? `Reopen ${task.title}` : `Complete ${task.title}`}
         aria-pressed={completed}
         className={cn(
-          "relative mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border transition-all duration-200 after:absolute after:-inset-2 after:content-[''] active:scale-90",
+          "relative mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border transition-all duration-200 after:absolute after:-inset-2.5 after:content-[''] active:scale-90",
           completed
             ? "scale-105 border-success bg-success text-white shadow-[0_0_12px_-3px_var(--success)]"
             : "border-line bg-surface hover:scale-105 hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-45",
@@ -331,179 +332,165 @@ export function TaskRow({
         ) : null}
       </button>
 
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          {editingTitle ? (
-            <input
-              type="text"
-              value={draftTitle}
-              onChange={(e) => setDraftTitle(e.target.value)}
-              onBlur={saveInlineTitle}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  saveInlineTitle();
-                } else if (e.key === "Escape") {
-                  setDraftTitle(displayTitle);
-                  setEditingTitle(false);
-                }
-              }}
-              maxLength={160}
-              autoFocus
-              className="min-w-[180px] flex-1 rounded-lg border border-accent bg-surface px-2 py-0.5 text-[14px] font-medium text-ink focus:outline-none"
-            />
-          ) : (
-            <button
-              type="button"
-              onClick={() => setInspectorOpen(true)}
-              onDoubleClick={(e) => {
-                e.stopPropagation();
-                setEditingTitle(true);
-              }}
-              title={isVi ? "Bấm để xem chi tiết · Nháy đúp để đổi tên nhanh" : "Click to inspect · Double-click to rename"}
-              className={cn(
-                "text-left text-[14px] font-medium leading-snug transition-colors hover:text-accent",
-                completed && "fg-task-strike text-muted",
-              )}
-            >
-              {displayTitle}
-            </button>
-          )}
-          {!completed ? (
-            <button
-              type="button"
-              onClick={cyclePriority}
-              disabled={pending}
-              title={isVi ? "Bấm để xoay vòng độ ưu tiên" : "Click to cycle priority"}
-              aria-label={isVi ? "Đổi độ ưu tiên" : "Change priority"}
-              className="transition-transform active:scale-95"
-            >
-              {priority === "urgent" ? (
-                <Badge tone="danger">{isVi ? "Khẩn cấp" : "Urgent"}</Badge>
-              ) : priority === "high" ? (
-                <Badge tone="warning">{isVi ? "Cao" : "High"}</Badge>
-              ) : priority === "medium" ? (
-                <Badge tone="neutral">{isVi ? "Vừa" : "Med"}</Badge>
-              ) : (
-                <Badge tone="neutral">{isVi ? "Thấp" : "Low"}</Badge>
-              )}
-            </button>
+      <div className="grid min-w-0 flex-1 items-center gap-2 lg:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {editingTitle ? (
+              <input
+                type="text"
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                onBlur={saveInlineTitle}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    saveInlineTitle();
+                  } else if (e.key === "Escape") {
+                    setDraftTitle(displayTitle);
+                    setEditingTitle(false);
+                  }
+                }}
+                maxLength={160}
+                autoFocus
+                className="min-w-0 flex-1 rounded-lg border border-accent bg-surface px-2 py-0.5 text-[14px] font-medium text-ink focus:outline-none"
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setInspectorOpen(true)}
+                onDoubleClick={(e) => {
+                  e.stopPropagation();
+                  setEditingTitle(true);
+                }}
+                title={isVi ? "Bấm để xem chi tiết · Nháy đúp để đổi tên nhanh" : "Click to inspect · Double-click to rename"}
+                className={cn(
+                  "min-w-0 text-left text-base [overflow-wrap:anywhere] font-medium leading-snug transition-colors hover:text-accent",
+                  completed && "fg-task-strike text-muted",
+                )}
+              >
+                {displayTitle}
+              </button>
+            )}
+            {planTask ? (
+              <Badge tone="accent">
+                {getKindLabel(planTask.kind, locale)}
+              </Badge>
+            ) : null}
+            {task.isDailyHabit ? <HabitStreakStrip completedToday={completed} /> : null}
+            {isStale ? (
+              <Badge tone="neutral">
+                {isVi ? `Mở ${ageDays} ngày` : `Open ${ageDays}d`}
+              </Badge>
+            ) : null}
+            {subtaskSummary ? (
+              <Badge tone={subtaskSummary.done === subtaskSummary.total ? "success" : "neutral"}>
+                {subtaskSummary.done}/{subtaskSummary.total} {isVi ? "bước nhỏ" : "subtasks"}
+              </Badge>
+            ) : null}
+          </div>
+
+          {task.description ? (
+            <p className="mt-1 line-clamp-1 text-[12.5px] leading-relaxed text-muted">{task.description}</p>
           ) : null}
-          {planTask ? (
-            <Badge tone="accent">
-              {isVi ? "Trong kế hoạch hôm nay" : "In today's plan"} · {getKindLabel(planTask.kind, locale)}
-            </Badge>
-          ) : null}
-          {task.isDailyHabit ? <HabitStreakStrip completedToday={completed} /> : null}
-          {!completed ? (
+
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+            <span>{getCategoryLabel(task.category, locale)}</span>
+            {planTask && effectiveRequiredFocus > 0 ? (
+              <>
+                <span aria-hidden>·</span>
+                <span>
+                  {formatMinutes(planTask.focusDone)}/{formatMinutes(planTask.requiredFocusMinutes)}{" "}
+                  {isVi ? "tập trung" : "focus"}
+                </span>
+              </>
+            ) : task.requiredFocusMinutes > 0 ? (
+              <>
+                <span aria-hidden>·</span>
+                <span>
+                  {task.requiredFocusMinutes}m {isVi ? "tập trung" : "focus"}
+                </span>
+              </>
+            ) : null}
+            {rowStatus.completedLabel ? (
+              <>
+                <span aria-hidden>·</span>
+                <span>{rowStatus.completedLabel}</span>
+              </>
+            ) : rowStatus.dueLabel ? (
+              <>
+                <span aria-hidden>·</span>
+                <span className={rowStatus.showOverdue ? "font-medium text-danger" : undefined}>
+                  {rowStatus.dueLabel}
+                </span>
+              </>
+            ) : null}
+          </div>
+        </div>
+        <div className="flex flex-wrap items-start gap-2 lg:max-w-xs lg:justify-end">
+          {!completed && (
             <Link
               href={`/focus?taskId=${task.id}`}
-              title={isVi ? "Tập trung ngay cho việc này" : "Start focus on this task"}
-              className="inline-flex items-center gap-1 rounded-full border border-accent/30 bg-accent-soft/70 px-2 py-0.5 text-[11px] font-semibold text-accent opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+              aria-label={isVi ? `Tập trung vào ${task.title}` : `Focus on ${task.title}`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent-soft px-3 text-sm font-semibold text-accent hover:bg-accent hover:text-accent-ink"
             >
-              <Play className="size-2.5 fill-current" aria-hidden="true" /> {isVi ? "Tập trung" : "Focus"}
+              <Play className="size-4 shrink-0 fill-current" aria-hidden />
+              {isVi ? "Tập trung" : "Focus"}
             </Link>
-          ) : null}
-          {isStale ? (
-            <Badge tone="neutral">
-              {isVi ? `Mở ${ageDays} ngày` : `Open ${ageDays}d`}
-            </Badge>
-          ) : null}
-          {subtaskSummary ? (
-            <Badge tone={subtaskSummary.done === subtaskSummary.total ? "success" : "neutral"}>
-              {subtaskSummary.done}/{subtaskSummary.total} {isVi ? "bước nhỏ" : "subtasks"}
-            </Badge>
-          ) : null}
-        </div>
-
-        {task.description ? (
-          <p className="mt-1 line-clamp-1 text-[12.5px] leading-relaxed text-muted">{task.description}</p>
-        ) : null}
-
-        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-muted">
-          <span>{getCategoryLabel(task.category, locale)}</span>
-          <span aria-hidden>·</span>
-          <button
-            type="button"
-            disabled={pending}
-            onClick={cycleEstimate}
-            title={isVi ? "Bấm để đổi nhanh thời lượng (15→25→45→60p)" : "Click to cycle estimate (15→25→45→60m)"}
-            className="rounded-md px-1 py-0.5 transition-colors hover:bg-surface-2 hover:text-accent"
-          >
-            {isVi ? `ước tính ${task.estimatedMinutes}m` : `${task.estimatedMinutes}m estimate`}
-          </button>
-          {planTask && effectiveRequiredFocus > 0 ? (
-            <>
-              <span aria-hidden>·</span>
-              <span>
-                {formatMinutes(planTask.focusDone)}/{formatMinutes(planTask.requiredFocusMinutes)}{" "}
-                {isVi ? "tập trung" : "focus"}
-              </span>
-            </>
-          ) : task.requiredFocusMinutes > 0 ? (
-            <>
-              <span aria-hidden>·</span>
-              <span>
-                {task.requiredFocusMinutes}m {isVi ? "tập trung" : "focus"}
-              </span>
-            </>
-          ) : null}
-          {rowStatus.completedLabel ? (
-            <>
-              <span aria-hidden>·</span>
-              <span>{rowStatus.completedLabel}</span>
-            </>
-          ) : rowStatus.dueLabel ? (
-            <>
-              <span aria-hidden>·</span>
-              <span className={rowStatus.showOverdue ? "font-medium text-danger" : undefined}>
-                {rowStatus.dueLabel}
-              </span>
-            </>
-          ) : null}
-        </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-1">
-        {!completed && !needsFocusInActivePlan ? (
-          <Link
-            href={`/focus?taskId=${task.id}`}
-            title={isVi ? "Bắt đầu tập trung 25p cho việc này" : "Start 25m focus for this task"}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-accent/25 bg-accent-soft/70 px-2 text-[11.5px] font-semibold text-accent opacity-90 transition-all hover:bg-accent hover:text-accent-ink md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
-          >
-            <Play className="size-3 fill-current" />
-            <span>{isVi ? "25p" : "25m"}</span>
-          </Link>
-        ) : null}
-        {needsFocusInActivePlan ? (
-          <Link
-            href={`/focus?taskId=${task.id}`}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-accent/35 bg-accent-soft px-2.5 text-[12px] font-medium text-accent transition-colors hover:bg-accent hover:text-accent-ink"
-          >
-            {isVi ? "Tập trung" : "Focus"} <ArrowRight className="size-3.5" />
-          </Link>
-        ) : canAddToTodayPlan ? (
-          <button
-            type="button"
-            onClick={addToTodayPlan}
-            disabled={pending}
-            className="inline-flex h-8 items-center gap-1 rounded-lg border border-line bg-surface-2/70 px-2.5 text-[12px] font-medium text-ink-soft transition-colors hover:border-accent/40 hover:bg-accent-soft hover:text-accent disabled:opacity-50"
-          >
-            <Plus className="size-3.5" />
-            <span className="hidden sm:inline">{isVi ? "Hôm nay" : "Today"}</span>
-          </button>
-        ) : null}
-        <div className="flex items-center gap-0.5 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
-          <TaskFormDialog task={task} trigger="edit" />
-          <button
-            type="button"
-            onClick={() => setConfirmDeleteOpen(true)}
-            disabled={pending}
-            aria-label={`Delete ${task.title}`}
-            className="flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-danger-soft pointer-coarse:size-11 hover:text-danger"
-          >
-            <Trash2 className="size-3.5" aria-hidden="true" />
-          </button>
+          )}
+          <details className="min-w-0 open:w-full">
+            <summary
+              aria-label={isVi ? `Thêm thao tác cho ${task.title}` : `More actions for ${task.title}`}
+              className="flex size-11 cursor-pointer list-none items-center justify-center rounded-xl border border-line hover:bg-surface-2"
+            >
+              <MoreHorizontal className="size-5" aria-hidden />
+            </summary>
+            <div className="mt-2 flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 p-2 text-sm">
+              <TaskFormDialog task={task} trigger="edit" className="size-11" />
+              {canAddToTodayPlan && (
+                <button type="button" onClick={addToTodayPlan} disabled={pending} className="inline-flex min-h-11 items-center gap-1 px-2">
+                  <Plus className="size-4" /> {isVi ? "Hôm nay" : "Today"}
+                </button>
+              )}
+              {!completed ? (
+                <button
+                  type="button"
+                  onClick={cyclePriority}
+                  disabled={pending}
+                  title={isVi ? "Bấm để xoay vòng độ ưu tiên" : "Click to cycle priority"}
+                  aria-label={isVi ? "Đổi độ ưu tiên" : "Change priority"}
+                  className="min-h-11 min-w-11 transition-transform active:scale-95"
+                >
+                  {priority === "urgent" ? (
+                    <Badge tone="danger">{isVi ? "Khẩn cấp" : "Urgent"}</Badge>
+                  ) : priority === "high" ? (
+                    <Badge tone="warning">{isVi ? "Cao" : "High"}</Badge>
+                  ) : priority === "medium" ? (
+                    <Badge tone="neutral">{isVi ? "Vừa" : "Med"}</Badge>
+                  ) : (
+                    <Badge tone="neutral">{isVi ? "Thấp" : "Low"}</Badge>
+                  )}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                disabled={pending}
+                onClick={cycleEstimate}
+                title={isVi ? "Bấm để đổi nhanh thời lượng (15→25→45→60p)" : "Click to cycle estimate (15→25→45→60m)"}
+                className="min-h-11 rounded-md px-1 py-0.5 transition-colors hover:bg-surface-2 hover:text-accent"
+              >
+                {isVi ? `ước tính ${task.estimatedMinutes}m` : `${task.estimatedMinutes}m estimate`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteOpen(true)}
+                disabled={pending}
+                aria-label={isVi ? `Xóa ${task.title}` : `Delete ${task.title}`}
+                className="flex size-11 items-center justify-center rounded-lg text-danger hover:bg-danger-soft"
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            </div>
+          </details>
         </div>
       </div>
 

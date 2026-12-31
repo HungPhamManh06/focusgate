@@ -1,6 +1,7 @@
 "use client";
 
 import { CalendarClock, CalendarRange, Layers, Wand2 } from "lucide-react";
+import { useListReturn } from "@/components/domain/use-list-return";
 import { useEffect, useState, type ReactNode } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { handleTabListKeyDown } from "@/components/ui/tab-keys";
@@ -21,6 +22,28 @@ export function PlannerTabsShell({
 }) {
   const isVi = useLocale() === "vi";
   const [tab, setTab] = useState<PlannerTabKey>("upcoming");
+
+  const [ready, setReady] = useState(false);
+  useListReturn(ready);
+
+  useEffect(() => {
+    try {
+      const saved = sessionStorage.getItem("focusgate:planner-tab");
+      if (saved === "upcoming" || saved === "timeline" || saved === "templates" || saved === "tools") setTab(saved);
+    } catch {
+      // Keep the default tab.
+    }
+    setReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    try {
+      sessionStorage.setItem("focusgate:planner-tab", tab);
+    } catch {
+      // Session storage is optional.
+    }
+  }, [tab, ready]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -82,7 +105,7 @@ export function PlannerTabsShell({
                 onClick={() => setTab(item.key)}
                 onKeyDown={handleTabListKeyDown}
                 className={cn(
-                  "inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-150 active:scale-[0.98]",
+                  "inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-150 active:scale-[0.98]",
                   active
                     ? "bg-ink text-canvas shadow-xs"
                     : "text-muted hover:bg-surface-2 hover:text-ink",

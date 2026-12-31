@@ -39,10 +39,12 @@ import androidx.compose.ui.unit.dp
 import com.focusgate.app.policy.RemoteOpenTask
 import com.focusgate.app.policy.RemotePlanSnapshot
 
-private enum class PlanFilter { ALL, MUST_DO, SHOULD_DO, BONUS, DONE }
+internal enum class PlanFilter { ALL, MUST_DO, SHOULD_DO, BONUS, DONE }
 
 @Composable
-fun PlanWorkspaceContent(
+internal fun PlanWorkspaceContent(
+    filter: PlanFilter,
+    onFilter: (PlanFilter) -> Unit,
     isVi: Boolean,
     planSnapshot: RemotePlanSnapshot?,
     planUnlocked: Boolean,
@@ -58,10 +60,11 @@ fun PlanWorkspaceContent(
     onOpenWebPlanner: () -> Unit,
 ) {
     fun tr(en: String, vi: String): String = if (isVi) vi else en
-    var filter by remember { mutableStateOf(PlanFilter.ALL) }
+
 
     val currentPlan = planSnapshot?.plan
-    val allTasks = currentPlan?.tasks.orEmpty()
+    val allTasks = currentPlan?.tasks.orEmpty().filterNot { it.status == "cancelled" }
+        .sortedBy { if (it.kind == "must_do") 0 else 1 }
     val openBacklog = planSnapshot?.openTasks.orEmpty()
     val mustDos = allTasks.filter { it.kind == "must_do" }
     val mustDoDone = mustDos.count { it.status == "completed" }
@@ -239,7 +242,7 @@ fun PlanWorkspaceContent(
             items(chips) { (f, label) ->
                 FilterChip(
                     selected = filter == f,
-                    onClick = { filter = f },
+                    onClick = { onFilter(f) },
                     label = { Text(label, maxLines = 1) },
                 )
             }
@@ -360,7 +363,7 @@ fun PlanWorkspaceContent(
                                         modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                     )
                                 }
-                                if (task.requiredFocusMinutes > 0) {
+                                if (task.focusConfirmed && task.requiredFocusMinutes > 0) {
                                     Text(
                                         text = "${task.focusDone}/${task.requiredFocusMinutes}p",
                                         style = MaterialTheme.typography.labelSmall,
@@ -368,7 +371,7 @@ fun PlanWorkspaceContent(
                                     )
                                 }
                             }
-                            if (task.requiredFocusMinutes > 0 && !isDone) {
+                            if (task.focusConfirmed && task.requiredFocusMinutes > 0 && !isDone) {
                                 val pct = (task.focusDone.toFloat() / task.requiredFocusMinutes.toFloat()).coerceIn(0f, 1f)
                                 LinearProgressIndicator(
                                     progress = { pct },
@@ -382,16 +385,17 @@ fun PlanWorkspaceContent(
                             }
                         }
                         if (!isDone) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 OutlinedButton(
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                     shape = RoundedCornerShape(10.dp),
                                     onClick = { onStartFocusForTask(task.taskId) },
                                 ) {
-                                    Text(tr("▶ Focus", "▶ Focus"), style = MaterialTheme.typography.labelMedium)
+                                    Text(tr("Focus", "Tập trung"), style = MaterialTheme.typography.labelMedium)
                                 }
                                 Button(
-                                    enabled = completingTaskId == null,
+                                    enabled = completingTaskId == null && (task.requiredFocusMinutes <= 0 ||
+                                    (task.focusConfirmed && task.focusDone >= task.requiredFocusMinutes)),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                     shape = RoundedCornerShape(10.dp),
                                     onClick = { onCompleteTask(task.planTaskId) },

@@ -19,6 +19,7 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import { useListReturn } from "@/components/domain/use-list-return";
 import { useEffect, useState, useTransition } from "react";
 import { addSuggestedTaskToTodayPlanAction } from "@/lib/actions/planner";
 import { completeTaskAction, deleteTaskAction } from "@/lib/actions/tasks";
@@ -69,6 +70,8 @@ export function TasksWorkspaceClient({
   const locale = useLocale();
   const isVi = locale === "vi";
   const toast = useToast();
+  const [ready, setReady] = useState(false);
+  useListReturn(ready);
   const [layout, setLayout] = useState<"list" | "board" | "matrix">("list");
   const [smartFilter, setSmartFilter] = useState<"all" | "habit" | "due" | "high" | "unscheduled">("all");
   const [durationFilter, setDurationFilter] = useState<"all" | "quick" | "medium" | "deep">("all");
@@ -104,10 +107,24 @@ export function TasksWorkspaceClient({
     } catch {
       // ignore
     }
+    try {
+      const filters = JSON.parse(sessionStorage.getItem("focusgate-task-filters") || "{}");
+      if (["all", "habit", "due", "high", "unscheduled"].includes(filters.smartFilter)) setSmartFilter(filters.smartFilter);
+      if (["all", "quick", "medium", "deep"].includes(filters.durationFilter)) setDurationFilter(filters.durationFilter);
+      if (typeof filters.categoryFilter === "string") setCategoryFilter(filters.categoryFilter);
+      if (typeof filters.showExtras === "boolean") setShowExtras(filters.showExtras);
+    } catch {
+      // Keep defaults when session storage is unavailable.
+    }
+    setReady(true);
   }, []);
 
   useEffect(() => {
+    if (!ready) return;
     try {
+      sessionStorage.setItem("focusgate-task-filters", JSON.stringify({
+        smartFilter, durationFilter, categoryFilter, showExtras,
+      }));
       window.localStorage.setItem(
         "focusgate-tasks-prefs",
         JSON.stringify({ layout, sortBy, hideCompleted }),
@@ -115,7 +132,7 @@ export function TasksWorkspaceClient({
     } catch {
       // ignore
     }
-  }, [layout, sortBy, hideCompleted]);
+  }, [ready, layout, sortBy, hideCompleted, smartFilter, durationFilter, categoryFilter, showExtras]);
 
   function moveTaskBefore(sourceId: string, targetId: string) {
     if (sourceId === targetId) return;

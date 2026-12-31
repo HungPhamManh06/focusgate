@@ -118,7 +118,9 @@ export async function getFocusRelayAction(
 ): Promise<FocusRelayState | null> {
   if (!sessionId) return null;
   try {
-    return await getFocusRelayState(sessionId);
+    const [relay, workspace] = await Promise.all([getFocusRelayState(sessionId), getWorkspace()]);
+    // The last session may have been a micro session. Relay starts standard focus.
+    return relay && { ...relay, minValidMinutes: workspace.settings.minValidFocusMinutes };
   } catch {
     return null;
   }

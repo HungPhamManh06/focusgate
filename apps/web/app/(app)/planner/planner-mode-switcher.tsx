@@ -19,34 +19,34 @@ export function PlannerModeSwitcher({
 
   return (
     <div className="mt-5">
-      <div className="inline-flex items-center gap-1 rounded-2xl border border-line/90 bg-surface p-1 shadow-xs">
+      <div className="inline-flex max-w-full items-stretch gap-1 rounded-2xl border border-line/90 bg-surface p-1 shadow-xs">
         <button
           type="button"
           onClick={() => setMode("today")}
           aria-pressed={mode === "today"}
           className={cn(
-            "inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[12.5px] font-semibold transition-all",
+            "inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 sm:px-3.5 text-[12.5px] font-semibold transition-all",
             mode === "today"
               ? "bg-ink text-canvas shadow-xs"
               : "text-muted hover:bg-surface-2 hover:text-ink",
           )}
         >
           <CalendarClock className="size-3.5" aria-hidden="true" />
-          {isVi ? "Cổng Hôm Nay" : "Today's Gate"}
+          {isVi ? "Hôm nay" : "Today's Gate"}
         </button>
         <button
           type="button"
           onClick={() => setMode("upcoming")}
           aria-pressed={mode === "upcoming"}
           className={cn(
-            "inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[12.5px] font-semibold transition-all",
+            "inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 sm:px-3.5 text-[12.5px] font-semibold transition-all",
             mode === "upcoming"
               ? "bg-accent text-accent-ink shadow-xs"
               : "text-muted hover:bg-surface-2 hover:text-ink",
           )}
         >
           <CalendarRange className="size-3.5" aria-hidden="true" />
-          {isVi ? "Sắp tới · 14 ngày" : "Upcoming · 14d"}
+          {isVi ? "14 ngày tới" : "Upcoming · 14d"}
           {upcomingCount > 0 ? (
             <span
               className={cn(

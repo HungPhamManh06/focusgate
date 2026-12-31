@@ -331,7 +331,7 @@ export default async function FocusPage({
           <div className="contents">
           {rankChallenges ? (
             <div className="order-3 lg:order-none">
-            <MobileDisclosure title={isVi ? "Thử thách Rank" : "Rank challenges"}>
+            <MobileDisclosure title={isVi ? "Thử thách xếp hạng" : "Rank challenges"}>
               <FocusStakesCard challenges={rankChallenges} isVi={isVi} />
             </MobileDisclosure>
             </div>
@@ -427,9 +427,10 @@ export default async function FocusPage({
           ) : null}
 
           </div>
-          <div className="order-1 min-w-0 space-y-4 lg:order-none">
+          <div className="order-first min-w-0 space-y-4 lg:order-none">
           {active ? (
             <FocusTimer
+              initialNow={Date.now()}
               session={active}
               minValidMinutes={workspace.settings.minValidFocusMinutes}
               queueItems={candidates.slice(0, 6).map((c) => ({

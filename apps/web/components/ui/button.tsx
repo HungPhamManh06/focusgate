@@ -3,7 +3,7 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full font-medium transition-all duration-150 disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
+  "inline-flex items-center justify-center gap-2 whitespace-normal text-center leading-snug rounded-full font-medium transition-all duration-150 disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
   {
     variants: {
       variant: {
@@ -16,10 +16,10 @@ export const buttonVariants = cva(
         "danger-solid": "bg-danger text-white hover:opacity-90 active:scale-[0.98]",
       },
       size: {
-        sm: "h-9 px-3.5 text-[13px] pointer-coarse:h-11",
-        md: "h-10 px-4 text-sm pointer-coarse:h-11",
+        sm: "h-9 px-3.5 text-[13px] pointer-coarse:h-auto pointer-coarse:min-h-11 pointer-coarse:py-2",
+        md: "h-10 px-4 text-sm pointer-coarse:h-auto pointer-coarse:min-h-11 pointer-coarse:py-2",
         lg: "h-12 px-6 text-[15px]",
-        icon: "h-10 w-10 pointer-coarse:h-11 pointer-coarse:w-11",
+        icon: "h-10 w-10 pointer-coarse:h-auto pointer-coarse:min-h-11 pointer-coarse:py-2 pointer-coarse:w-11",
       },
     },
     defaultVariants: { variant: "primary", size: "md" },

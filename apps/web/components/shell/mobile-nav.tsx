@@ -12,7 +12,7 @@ import {
   type ThemePresetId,
 } from "@/lib/theme-presets";
 import { cn } from "@/lib/utils";
-import { isNavActive, mobilePrimaryNavItems, mobileSecondaryNavItems } from "./nav-items";
+import { navGroupsMeta, isNavActive, mobilePrimaryNavItems, mobileSecondaryNavItems } from "./nav-items";
 
 const SYSTEM_LINKS = [
   { href: "/devices", label: "Devices", labelVi: "Thiết bị", icon: Laptop },
@@ -58,11 +58,11 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "relative flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[12px] font-medium leading-none transition-colors motion-reduce:transition-none",
+                      "relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[12px] font-medium leading-none transition-colors motion-reduce:transition-none",
                       "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                       active
                         ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/35"
-                        : "text-muted hover:text-ink",
+                        : "text-ink-soft hover:text-ink",
                     )}
                   >
                     <span className="flex h-6 w-8 items-center justify-center">
@@ -72,13 +72,13 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                         aria-hidden="true"
                       />
                     </span>
-                    <span className="max-w-full truncate whitespace-nowrap">
+                    <span className="max-w-full whitespace-normal text-center leading-tight">
                       {isVi ? item.shortLabelVi : item.shortLabel}
                     </span>
                     {active ? (
                       <span
                         aria-hidden="true"
-                        className="absolute bottom-1 size-1 rounded-full bg-accent shadow-[0_0_8px_var(--accent)]"
+                        className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-accent"
                       />
                     ) : null}
                   </Link>
@@ -92,11 +92,11 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                 aria-haspopup="dialog"
                 aria-expanded={moreOpen}
                 className={cn(
-                  "flex min-h-[48px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[12px] font-medium leading-none transition-colors motion-reduce:transition-none",
+                  "relative flex min-h-[52px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[12px] font-medium leading-none transition-colors motion-reduce:transition-none",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                   moreIsActive
                     ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/35"
-                    : "text-muted hover:text-ink",
+                    : "text-ink-soft hover:text-ink",
                 )}
               >
                 <span className="flex h-6 w-8 items-center justify-center">
@@ -114,7 +114,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                     <circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" />
                   </svg>
                 </span>
-                <span className="truncate">{isVi ? "Thêm" : "More"}</span>
+                <span className="min-w-0 whitespace-normal break-words">{isVi ? "Thêm" : "More"}</span>
               </button>
             </li>
           </ul>
@@ -145,8 +145,8 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
         </div>
 
         <div className="flex-1 overflow-y-auto px-4 py-3">
-          <ul className="grid grid-cols-2 gap-1.5">
-            <li>
+          <ul className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2">
+            <li className="col-span-full">
               <button type="button" onClick={() => {
                 setMoreOpen(false);
                 window.dispatchEvent(new CustomEvent("focusgate:open-ai"));
@@ -154,28 +154,42 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                 <Sparkles className="size-4 shrink-0 text-accent" aria-hidden /> GateBuddy AI
               </button>
             </li>
-            {mobileSecondaryNavItems.map((item) => {
-              const active = isNavActive(item, pathname);
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-colors",
-                      active
-                        ? "bg-accent-soft text-accent"
-                        : "text-ink-soft hover:bg-surface-2 hover:text-ink",
-                    )}
-                  >
-                    <item.icon className="size-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">
-                      {isVi ? item.labelVi : item.label}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
+          </ul>
+          {navGroupsMeta.map((group) => {
+            const items = mobileSecondaryNavItems.filter((item) => item.group === group.id);
+            if (!items.length) return null;
+            return (
+              <section key={group.id} className="mt-4">
+                <h3 className="mb-1 px-3 text-sm font-semibold text-ink">{group.id === "discover" ? (isVi ? "Hoạt động" : "Activities") : isVi ? group.labelVi : group.label}</h3>
+                <ul className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2">
+                  {items.map((item) => {
+                    const active = isNavActive(item, pathname);
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          aria-current={active ? "page" : undefined}
+                          className={cn(
+                            "flex min-h-11 items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium transition-colors",
+                            active
+                              ? "bg-accent-soft text-accent"
+                              : "text-ink-soft hover:bg-surface-2 hover:text-ink",
+                          )}
+                        >
+                          <item.icon className="size-4 shrink-0" aria-hidden="true" />
+                          <span className="min-w-0 whitespace-normal break-words">
+                            {isVi ? item.labelVi : item.label}
+                          </span>
+                        </Link>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })}
+          <h3 className="mb-1 mt-4 px-3 text-sm font-semibold text-ink">{isVi ? "Hệ thống" : "System"}</h3>
+          <ul className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2">
             {SYSTEM_LINKS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               return (
@@ -191,7 +205,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                     )}
                   >
                     <item.icon className="size-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{isVi ? item.labelVi : item.label}</span>
+                    <span className="min-w-0 whitespace-normal break-words">{isVi ? item.labelVi : item.label}</span>
                   </Link>
                 </li>
               );
@@ -231,7 +245,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                         style={{ backgroundColor: preset.accent }}
                       />
                     </span>
-                    <span className="truncate">{isVi ? preset.label : preset.labelEn}</span>
+                    <span className="min-w-0 whitespace-normal break-words">{isVi ? preset.label : preset.labelEn}</span>
                   </button>
                 );
               })}

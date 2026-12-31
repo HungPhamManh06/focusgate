@@ -124,18 +124,45 @@ function AnimatedClock({ value }: { value: string }) {
   );
 }
 
+function vietnameseTimer(state: ReturnType<typeof computeFocusTimerState>, stopwatch: boolean) {
+  const { elapsedMinutes, plannedMinutes, minValidMinutes, maxCreditedMinutes } = state;
+  const label = state.isPaused ? "Tạm dừng"
+    : state.isCreditLimitReached ? "Đã đạt giới hạn"
+    : state.isImpossibleConfiguration ? "Chưa đủ điều kiện"
+    : stopwatch ? "Đang bấm giờ"
+    : state.isOvertime ? "Vượt mục tiêu"
+    : state.isTargetReached ? "Đã đạt mục tiêu" : "Đang tập trung";
+  return {
+    ...state,
+    statusHeader: label,
+    ringLabel: label,
+    subLabel: stopwatch ? `${elapsedMinutes} phút` : `${elapsedMinutes} / ${plannedMinutes} phút`,
+    bannerTitle: state.isImpossibleConfiguration ? "Thời lượng chưa đủ để ghi nhận"
+      : state.isPaused || state.isTargetReached || state.isCreditLimitReached ? label
+      : state.meetsMinimumThreshold ? "Đã đủ thời gian tối thiểu" : `Cần ít nhất ${minValidMinutes} phút`,
+    bannerMessage: state.isImpossibleConfiguration
+      ? `Phiên này được tính tối đa ${maxCreditedMinutes} phút. Hãy chọn phiên mới dài ít nhất ${minValidMinutes} phút.`
+      : state.isPaused ? "Thời gian tạm dừng được loại khỏi phiên."
+      : state.isCreditLimitReached ? `Phiên này đã đạt mức tối đa ${maxCreditedMinutes} phút.`
+      : !state.meetsMinimumThreshold ? `Còn ${minValidMinutes - elapsedMinutes} phút để đạt ngưỡng ghi nhận.`
+      : "Bạn có thể tiếp tục hoặc kết thúc để đồng bộ tiến độ.",
+  };
+}
+
 export function FocusTimer({
+  initialNow,
   session,
   minValidMinutes,
   queueItems = [],
 }: {
+  initialNow: number;
   session: FocusSession;
   minValidMinutes: number;
   queueItems?: Array<{ id: string; title: string; requiredMinutes: number }>;
 }) {
   const isVi = useLocale() === "vi";
   const router = useRouter();
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(initialNow);
   const [keepFocusingOvertime, setKeepFocusingOvertime] = useState(false);
   const [submission, setSubmission] = useState<FocusSubmissionState>({ status: "idle" });
   const [pending, startTransition] = useTransition();
@@ -358,7 +385,7 @@ export function FocusTimer({
 
   // The shell's shared focus-session sync refreshes this route on session changes.
 
-  const timerState = computeFocusTimerState({
+  const computed = computeFocusTimerState({
     startedAtIso: session.startedAt,
     nowMs: now,
     plannedMinutes: session.plannedMinutes,
@@ -369,6 +396,7 @@ export function FocusTimer({
     pausedAtIso: optimisticSession.pausedAt,
     pausedSeconds: optimisticSession.pausedSeconds,
   });
+  const timerState = isVi ? vietnameseTimer(computed, session.mode === "open_ended") : computed;
 
   // Dynamic Browser Tab Title synced with live Focus Clock
   useEffect(() => {
@@ -708,14 +736,14 @@ export function FocusTimer({
             {timerState.statusHeader}
           </p>
           {timerState.isPaused ? (
-            <Badge tone="warning">Paused</Badge>
+            <Badge tone="warning">{isVi ? "Tạm dừng" : "Paused"}</Badge>
           ) : timerState.phase === "target_reached" ? (
-            <Badge tone="success">Planned target met</Badge>
+            <Badge tone="success">{isVi ? "Đạt mục tiêu" : "Planned target met"}</Badge>
           ) : timerState.phase === "overtime" ? (
-            <Badge tone="accent">Overtime</Badge>
+            <Badge tone="accent">{isVi ? "Thêm giờ" : "Overtime"}</Badge>
           ) : timerState.phase === "credit_limit_reached" ? (
             <Badge tone="warning">
-              Max credit cap ({formatMinutes(timerState.maxCreditedMinutes)})
+              {isVi ? "Tối đa" : "Max credit cap"} ({formatMinutes(timerState.maxCreditedMinutes)})
             </Badge>
           ) : null}
         </div>
@@ -958,10 +986,10 @@ export function FocusTimer({
               return (
                 <line
                   key={i}
-                  x1={x1}
-                  y1={y1}
-                  x2={x2}
-                  y2={y2}
+                  x1={x1.toFixed(3)}
+                  y1={y1.toFixed(3)}
+                  x2={x2.toFixed(3)}
+                  y2={y2.toFixed(3)}
                   stroke="currentColor"
                   strokeWidth={i % 3 === 0 ? 2 : 1.2}
                   strokeLinecap="round"

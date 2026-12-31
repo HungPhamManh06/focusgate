@@ -41,7 +41,7 @@ export function SessionHistoryTimeline({
       <CardHeader className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Clock3 className="size-4 text-accent" />
-          <CardTitle>{isVi ? "Dòng thời gian Phiên Hôm nay" : "Today's Session Timeline"}</CardTitle>
+          <CardTitle>{isVi ? "Các phiên hôm nay" : "Today's Session Timeline"}</CardTitle>
         </div>
         <div className="flex items-center gap-1.5">
           <div className="inline-flex rounded-full border border-line bg-surface-2 p-0.5 text-[11px]">

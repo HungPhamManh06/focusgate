@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getSupabaseContext, getSupabaseUserTimezone, localDateInTimezone, unwrapSupabase, assertSupabaseOk } from "@/lib/supabase/data-client";
+import { getWorkspace } from "./workspace";
 import { getTodayPlan, completePlanTask } from "./planner";
 import { ensureAutoRolloverForToday } from "./auto-rollover-service";
 import { resetStaleDailyHabitsForNewDay } from "./tasks";
@@ -31,6 +32,7 @@ export interface AgentPlanSnapshot {
   plan: {
     id: string;
     planDate: string;
+    minValidMinutes?: number;
     status: PlanStatus;
     allTasksTotal: number;
     allTasksCompleted: number;
@@ -72,6 +74,7 @@ export async function getAgentTodayPlan(request?: Request): Promise<AgentPlanSna
       plan: {
         id: plan.id,
         planDate: plan.planDate,
+        minValidMinutes: (await getWorkspace()).settings.minValidFocusMinutes,
         status: plan.status,
         allTasksTotal,
         allTasksCompleted,
@@ -137,7 +140,7 @@ export async function getAgentTodayPlan(request?: Request): Promise<AgentPlanSna
     return { plan: null, openTasks, activeGrantMinutes, unlocked: activeGrantMinutes > 0 };
   }
 
-  const [tasksRes, focusRes] = await Promise.all([
+  const [tasksRes, focusRes, settingsRes] = await Promise.all([
     ctx.supabase
       .from("daily_plan_tasks")
       .select("id, task_id, kind, required_focus_minutes, sort_order, created_at, tasks!inner(title, status)")
@@ -149,8 +152,14 @@ export async function getAgentTodayPlan(request?: Request): Promise<AgentPlanSna
       .eq("user_id", ctx.userId)
       .eq("daily_plan_id", planRow.id)
       .eq("is_valid", true),
+    ctx.supabase
+      .from("user_settings")
+      .select("min_valid_focus_minutes")
+      .eq("user_id", ctx.userId)
+      .maybeSingle(),
   ]);
 
+  if (settingsRes.error) throw new Error(settingsRes.error.message);
   const rawTasks = unwrapSupabase(tasksRes) as Array<{
     id: string;
     task_id: string;
@@ -212,6 +221,7 @@ export async function getAgentTodayPlan(request?: Request): Promise<AgentPlanSna
     plan: {
       id: planRow.id,
       planDate: String(planRow.plan_date).slice(0, 10),
+      minValidMinutes: settingsRes.data?.min_valid_focus_minutes ?? 5,
       status: planRow.status,
       allTasksTotal,
       allTasksCompleted,

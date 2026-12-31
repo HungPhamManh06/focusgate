@@ -139,7 +139,7 @@ export function SettingsForm({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="block text-[12px]">
               <span className="text-muted">
-                {isVi ? "Mục tiêu Focus / ngày (phút)" : "Daily Focus Goal (min)"}
+                {isVi ? "Mục tiêu tập trung mỗi ngày (phút)" : "Daily Focus Goal (min)"}
               </span>
               <Input
                 type="number"

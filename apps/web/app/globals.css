@@ -1444,3 +1444,13 @@ html {
     scroll-behavior: auto !important;
   }
 }
+
+/* Leave room for the mobile dock when jumping to a task or keyboard focus. */
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-block-end: calc(6rem + env(safe-area-inset-bottom));
+  }
+  html:has([data-focus-island]) {
+    scroll-padding-block-end: calc(11rem + env(safe-area-inset-bottom));
+  }
+}

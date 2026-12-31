@@ -38,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -50,6 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.focusgate.app.policy.RemotePlanTask
+import com.focusgate.app.policy.RemotePlanSnapshot
+import com.focusgate.app.util.focusRelayMinutes
+import com.focusgate.app.util.FocusUnconfirmedException
 import com.focusgate.app.ui.FocusGateWidgetProvider
 import com.focusgate.app.ui.v2.LocalFgHost
 import com.focusgate.app.ui.v2.data.AgentRepository
@@ -62,6 +64,7 @@ import com.focusgate.app.ui.v2.design.FgSectionHeader
 import com.focusgate.app.ui.v2.design.FgSpace
 import com.focusgate.app.ui.v2.design.FgStat
 import com.focusgate.app.ui.v2.nav.AppNavigator
+import com.focusgate.app.ui.v2.nav.AppTab
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.Notifications
 import com.focusgate.app.util.PlanSyncManager
@@ -100,6 +103,7 @@ fun FocusScreen(
     onOpenSoundscape: (() -> Unit)? = null,
     onOpenRoom3D: (() -> Unit)? = null,
     onOpenMoodRestart: (() -> Unit)? = null,
+    onPlanRefresh: (RemotePlanSnapshot) -> Unit = {},
     onSessionChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -115,7 +119,7 @@ fun FocusScreen(
     var rewardApplied by rememberSaveable { mutableStateOf(false) }
 
     var selectedMinutes by rememberSaveable { mutableIntStateOf(25) }
-    var selectedTaskId by remember(initialTaskId) { mutableStateOf(initialTaskId) }
+    var selectedTaskId by rememberSaveable(initialTaskId) { mutableStateOf(initialTaskId) }
     var busy by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
 
@@ -137,35 +141,124 @@ fun FocusScreen(
         }
     }
 
-    LaunchedEffect(activeRunning, endsAtMs) {
-        while (activeRunning) {
-            nowMs = System.currentTimeMillis()
-            activeRunning = AgentPreferences.isActiveFocusRunning(context)
-            endsAtMs = AgentPreferences.getActiveFocusEndsAt(context)
-            plannedMin = AgentPreferences.getActiveFocusPlannedMinutes(context).coerceAtLeast(1)
-            activeTitle = AgentPreferences.getActiveFocusTitle(context)
-            sessionId = AgentPreferences.getActiveFocusSessionId(context)
+    var startedAtMs by remember { mutableLongStateOf(AgentPreferences.getActiveFocusStartedAt(context)) }
+    var needsSync by rememberSaveable { mutableStateOf(false) }
+    var savedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showRecap by rememberSaveable { mutableStateOf(false) }
+    var breakUntil by rememberSaveable { mutableLongStateOf(0L) }
+
+    fun readTimer() {
+        activeRunning = AgentPreferences.isActiveFocusRunning(context)
+        if (activeRunning || breakUntil > 0L) nowMs = System.currentTimeMillis()
+        endsAtMs = AgentPreferences.getActiveFocusEndsAt(context)
+        startedAtMs = AgentPreferences.getActiveFocusStartedAt(context)
+        plannedMin = AgentPreferences.getActiveFocusPlannedMinutes(context).coerceAtLeast(1)
+        activeTitle = AgentPreferences.getActiveFocusTitle(context)
+        sessionId = AgentPreferences.getActiveFocusSessionId(context)
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            readTimer()
+            if (activeRunning || breakUntil <= nowMs) breakUntil = 0L
             delay(1000L)
         }
     }
 
-    val openTasks = remember(plannedTasks) {
-        plannedTasks.filter { it.status != "completed" }
-    }
-    val selectedTask = remember(openTasks, selectedTaskId) {
-        openTasks.firstOrNull { it.taskId == selectedTaskId || it.planTaskId == selectedTaskId }
+    val openTasks = remember(plannedTasks) { plannedTasks.filter { it.status != "completed" && it.status != "cancelled" } }
+    val selectedTask = openTasks.firstOrNull { it.taskId == selectedTaskId || it.planTaskId == selectedTaskId }
+    val suggested = selectedTask?.takeUnless { needsSync }?.let(::focusRelayMinutes)
+    LaunchedEffect(selectedTask, suggested) {
+        selectedMinutes = suggested ?: selectedMinutes.takeIf { minutes ->
+            FOCUS_PRESETS.any { it.minutes == minutes }
+        } ?: 25
     }
 
-    val totalDurationMs = (if (activeRunning) plannedMin else selectedMinutes).coerceAtLeast(1) * 60_000L
-    val remainingMs = if (activeRunning && endsAtMs > 0L) (endsAtMs - nowMs).coerceAtLeast(0L) else totalDurationMs
-    val progress = if (activeRunning && totalDurationMs > 0L) {
-        ((totalDurationMs - remainingMs).toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
-    } else {
-        0f
+    fun submit(action: String) {
+        if (busy) return
+        busy = true
+        feedback = null
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        val task = selectedTask
+        val minutes = selectedMinutes
+        val id = sessionId
+        if (action == "complete") savedTaskId = PlanSyncManager.activeTaskId(context)
+        if (action == "start") {
+            showRecap = false
+            savedTaskId = null
+        }
+        scope.launch {
+            try {
+                if (!signedIn) {
+                    val start = action == "start"
+                    val now = System.currentTimeMillis()
+                    val title = task?.title ?: tr("Free focus", "Tập trung tự do")
+                    AgentPreferences.setActiveFocusRunning(context, start)
+                    AgentPreferences.setActiveFocusStartedAt(context, if (start) now else 0L)
+                    AgentPreferences.setActiveFocusEndsAt(context, if (start) now + minutes * 60_000L else 0L)
+                    if (start) {
+                        AgentPreferences.setActiveFocusPlannedMinutes(context, minutes)
+                        AgentPreferences.setActiveFocusTitle(context, title)
+                        Notifications.showLiveFocusNotification(context, title, now + minutes * 60_000L, false)
+                    } else Notifications.cancelLiveFocusNotification(context)
+                    feedback = tr("Local timer only. Progress is not synced.", "Đồng hồ trên máy. Tiến độ chưa đồng bộ.")
+                    return@launch
+                }
+                withContext(Dispatchers.IO) {
+                    when (action) {
+                        "start" -> PlanSyncManager.startRemoteFocusSession(context, minutes, taskId = task?.taskId)
+                        "sync" -> PlanSyncManager.reconcileFocusSession(context)
+                        else -> if (id != null) PlanSyncManager.updateRemoteFocusSession(context, action, id)
+                            else PlanSyncManager.updateActiveRemoteFocusSession(context, action)
+                    }
+                }
+                needsSync = false
+                if (action == "complete" || action == "sync") {
+                    if (action == "complete") showRecap = true
+                    val plan = try {
+                        withContext(Dispatchers.IO) { PlanSyncManager.fetchFocusProgress(context) }
+                    } catch (error: kotlinx.coroutines.CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (plan != null) onPlanRefresh(plan)
+                    val saved = plan?.plan?.tasks?.find { it.taskId == savedTaskId }
+                    if (saved != null) selectedTaskId = saved.taskId
+                    needsSync = plan == null || (savedTaskId != null && saved?.focusConfirmed != true)
+                    feedback = when {
+                        needsSync -> tr("Progress unconfirmed. Sync again.", "Chưa xác nhận tiến độ. Hãy đồng bộ lại.")
+                        action == "sync" -> tr("Session status refreshed.", "Đã cập nhật trạng thái phiên.")
+                        else -> tr("Session saved.", "Đã lưu phiên.")
+                    }
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                needsSync = true
+                feedback = if (error is FocusUnconfirmedException || action == "sync") {
+                    tr("Session unconfirmed. Check before retrying.", "Chưa xác nhận phiên. Hãy kiểm tra trước khi thử lại.")
+                } else tr("Request failed. Check the session.", "Gửi yêu cầu thất bại. Hãy kiểm tra phiên.")
+            } finally {
+                readTimer()
+                busy = false
+                FocusGateWidgetProvider.updateAll(context)
+                onSessionChanged()
+            }
+        }
     }
-    val mins = (remainingMs / 1000L) / 60L
-    val secs = (remainingMs / 1000L) % 60L
-    val timeText = "%02d:%02d".format(Locale.US, mins, secs)
+
+    val paused = !activeRunning && sessionId != null
+    val totalDurationMs = (if (activeRunning) plannedMin else selectedMinutes).coerceAtLeast(1) * 60_000L
+    val elapsed = (nowMs - startedAtMs).coerceAtLeast(0L)
+    val displayMs = when {
+        activeRunning && startedAtMs > 0L -> elapsed
+        activeRunning -> (totalDurationMs - (endsAtMs - nowMs)).coerceAtLeast(0L)
+        breakUntil > 0L -> (breakUntil - nowMs).coerceAtLeast(0L)
+        else -> totalDurationMs
+    }
+    val progress = (displayMs.toFloat() / totalDurationMs).coerceIn(0f, 1f)
+    val timeText = "%02d:%02d".format(Locale.US, displayMs / 60_000L, displayMs / 1000L % 60L)
 
     val primaryColor = MaterialTheme.colorScheme.primary
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
@@ -187,20 +280,24 @@ fun FocusScreen(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = if (activeRunning) {
-                        Color(0xFF10B981).copy(alpha = 0.16f)
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
                     } else {
                         MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
                     },
                 ) {
                     Text(
-                        text = if (activeRunning) {
-                            tr("● FOCUS ACTIVE", "● ĐANG TẬP TRUNG")
+                        text = if (breakUntil > 0L) {
+                            tr("BREAK", "ĐANG NGHỈ")
+                        } else if (paused) {
+                            tr("PAUSED", "ĐÃ TẠM DỪNG")
+                        } else if (activeRunning) {
+                            tr("TIME FOCUSED", "ĐÃ TẬP TRUNG")
                         } else {
                             tr("FOCUS STUDIO", "PHÒNG TẬP TRUNG")
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = if (activeRunning) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     )
                 }
@@ -256,65 +353,54 @@ fun FocusScreen(
                     }
                 }
 
-                if (!activeRunning) {
+                if (needsSync) {
+                    Button(enabled = !busy, onClick = { submit("sync") }) {
+                        Text(tr("Check session", "Đồng bộ lại"))
+                    }
+                } else if (paused) {
+                    Button(enabled = !busy, onClick = { submit("resume") }) {
+                        Text(tr("Resume", "Tiếp tục phiên"))
+                    }
+                } else if (breakUntil > 0L) {
+                    OutlinedButton(onClick = { breakUntil = 0L }) {
+                        Text(tr("End break", "Kết thúc nghỉ"))
+                    }
+                } else if (!activeRunning) {
+                    if (selectedTask != null && selectedTask.requiredFocusMinutes > 0 && selectedTask.focusConfirmed) {
+                        val done = selectedTask.focusDone
+                        val goal = selectedTask.requiredFocusMinutes
+                        Text(tr("$done/$goal min credited", "Đã ghi nhận $done/$goal phút"))
+                        if (suggested != null && goal - done < suggested) {
+                            Text(tr("Minimum session: $suggested min", "Phiên hợp lệ cần ít nhất $suggested phút"))
+                        }
+                    }
+                    val reached = selectedTask != null && selectedTask.focusConfirmed &&
+                        selectedTask.requiredFocusMinutes > 0 && selectedTask.focusDone >= selectedTask.requiredFocusMinutes
                     Button(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         enabled = !busy,
                         shape = RoundedCornerShape(16.dp),
-                        onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            busy = true
-                            feedback = null
-                            val taskTitle = selectedTask?.title
-                                ?: tr("Focus (${selectedMinutes}m)", "Tập trung (${selectedMinutes}p)")
-                            val newEndsAt = System.currentTimeMillis() + selectedMinutes * 60_000L
-                            AgentPreferences.setActiveFocusRunning(context, true)
-                            AgentPreferences.setActiveFocusEndsAt(context, newEndsAt)
-                            AgentPreferences.setActiveFocusPlannedMinutes(context, selectedMinutes)
-                            AgentPreferences.setActiveFocusTitle(context, taskTitle)
-                            Notifications.showLiveFocusNotification(
-                                context = context,
-                                taskTitle = taskTitle,
-                                endsAtEpochMs = newEndsAt,
-                                isPaused = false,
-                            )
-                            FocusGateWidgetProvider.updateAll(context)
-                            activeRunning = true
-                            endsAtMs = newEndsAt
-                            plannedMin = selectedMinutes
-                            activeTitle = taskTitle
-                            scope.launch {
-                                try {
-                                    if (signedIn) {
-                                        withContext(Dispatchers.IO) {
-                                            PlanSyncManager.startRemoteFocusSession(
-                                                context = context,
-                                                plannedMinutes = selectedMinutes,
-                                                taskId = selectedTask?.taskId,
-                                            )
-                                            PlanSyncManager.syncRemoteFocusSession(context)
-                                        }
-                                        sessionId = AgentPreferences.getActiveFocusSessionId(context)
-                                    }
-                                    onSessionChanged()
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        },
+                        onClick = { if (reached) nav.selectTab(AppTab.PLAN) else submit("start") },
                     ) {
-                        Text(
-                            text = if (busy) {
-                                tr("Starting...", "Đang bắt đầu...")
-                            } else {
-                                tr("▶ Start ${selectedMinutes}m Focus", "▶ Bắt đầu Tập trung ${selectedMinutes}p")
-                            },
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Text(when {
+                            reached -> tr("Review task", "Xem lại việc")
+                            busy -> tr("Starting…", "Đang bắt đầu…")
+                            suggested == selectedMinutes && (selectedTask?.focusDone ?: 0) > 0 ->
+                                tr("Focus another ${selectedMinutes}m", "Tập trung thêm $selectedMinutes phút")
+                            else -> tr("Focus for ${selectedMinutes}m", "Tập trung $selectedMinutes phút")
+                        }, fontWeight = FontWeight.Bold)
                     }
-                    if (onOpenMoodRestart != null) {
+                    if (showRecap) {
+                        OutlinedButton(onClick = { breakUntil = System.currentTimeMillis() + 300_000L }) {
+                            Text(tr("Take a 5 min break", "Nghỉ 5 phút"))
+                        }
+                        openTasks.firstOrNull { it.taskId != savedTaskId }?.let { next ->
+                            OutlinedButton(onClick = { selectedTaskId = next.taskId; savedTaskId = null; showRecap = false }) {
+                                Text(tr("Next · ", "Việc tiếp theo · ") + next.title)
+                            }
+                        }
+                    }
+                    if (!showRecap && onOpenMoodRestart != null) {
                         OutlinedButton(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
@@ -337,72 +423,17 @@ fun FocusScreen(
                             modifier = Modifier.weight(1f),
                             enabled = !busy,
                             shape = RoundedCornerShape(14.dp),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        val earned = if (signedIn) {
-                                            withContext(Dispatchers.IO) {
-                                                val sid = sessionId
-                                                if (!sid.isNullOrBlank()) {
-                                                    PlanSyncManager.updateRemoteFocusSession(context, "complete", sid)
-                                                } else {
-                                                    PlanSyncManager.updateActiveRemoteFocusSession(context, "complete")
-                                                }
-                                            }
-                                        } else 0
-                                        AgentPreferences.setActiveFocusRunning(context, false)
-                                        AgentPreferences.setActiveFocusEndsAt(context, 0L)
-                                        Notifications.cancelLiveFocusNotification(context)
-                                        FocusGateWidgetProvider.updateAll(context)
-                                        activeRunning = false
-                                        feedback = if (earned > 0) {
-                                            tr("Session complete! +$earned 🪙", "Hoàn thành phiên! +$earned 🪙")
-                                        } else {
-                                            tr("Session completed!", "Đã hoàn thành phiên tập trung!")
-                                        }
-                                        onSessionChanged()
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            },
+                            onClick = { submit("complete") },
                         ) {
-                            Text(tr("✓ Complete", "✓ Hoàn thành"), maxLines = 1)
+                            Text(tr("Save session", "Lưu phiên"))
                         }
                         OutlinedButton(
                             modifier = Modifier.weight(1f),
                             enabled = !busy,
                             shape = RoundedCornerShape(14.dp),
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                busy = true
-                                scope.launch {
-                                    try {
-                                        if (signedIn) {
-                                            withContext(Dispatchers.IO) {
-                                                val sid = sessionId
-                                                if (!sid.isNullOrBlank()) {
-                                                    PlanSyncManager.updateRemoteFocusSession(context, "cancel", sid)
-                                                } else {
-                                                    PlanSyncManager.updateActiveRemoteFocusSession(context, "cancel")
-                                                }
-                                            }
-                                        }
-                                        AgentPreferences.setActiveFocusRunning(context, false)
-                                        AgentPreferences.setActiveFocusEndsAt(context, 0L)
-                                        Notifications.cancelLiveFocusNotification(context)
-                                        FocusGateWidgetProvider.updateAll(context)
-                                        activeRunning = false
-                                        onSessionChanged()
-                                    } finally {
-                                        busy = false
-                                    }
-                                }
-                            },
+                            onClick = { submit("cancel") },
                         ) {
-                            Text(tr("Cancel", "Hủy"), maxLines = 1)
+                            Text(tr("Cancel", "Hủy"))
                         }
                     }
                     if (onOpenSanctuary != null) {
@@ -423,7 +454,7 @@ fun FocusScreen(
         }
 
         // Mode & Duration Presets (when idle)
-        if (!activeRunning) {
+        if (!activeRunning && !paused && !busy && !needsSync && breakUntil == 0L) {
             FgSectionHeader(
                 title = tr("Session Mode", "Chế độ tập trung"),
                 subtitle = tr("Pick a rhythm before starting", "Chọn nhịp độ phù hợp lúc này"),
@@ -548,7 +579,7 @@ fun FocusScreen(
                     Text(
                         text = tr("✓ Checked in today (+$todayCoins 🪙)", "✓ Đã điểm danh năng lượng (+$todayCoins 🪙)"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF10B981),
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
                 Row(

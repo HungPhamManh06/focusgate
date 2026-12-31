@@ -151,12 +151,12 @@ export function QuickAddTaskBar() {
               ? 'Thêm nhanh nhiệm vụ… (VD: "Đọc sách 30m !must" rồi nhấn Enter)'
               : 'Quick-add task… (e.g. "Read book 30m !must" and press Enter)'
           }
-          className="h-9 flex-1 bg-transparent text-[13.5px] text-ink placeholder:text-muted/75 focus:outline-none"
+          className="h-11 min-w-0 flex-1 bg-transparent text-[13.5px] text-ink placeholder:text-muted/75 focus:outline-none"
         />
         <button
           type="submit"
           disabled={pending || !parsed?.title}
-          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-xl bg-ink px-3.5 text-[12px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-35"
+          className="inline-flex h-11 shrink-0 items-center gap-1 rounded-xl bg-ink px-3.5 text-[12px] font-semibold text-canvas transition-opacity hover:opacity-90 disabled:opacity-35"
         >
           <span>{isVi ? "Thêm" : "Add"}</span>
           <CornerDownLeft className="size-3" aria-hidden="true" />

@@ -14,6 +14,7 @@ export interface FocusRelayTaskInfo {
   /** Focus requirement snapshot for the task/plan. */
   focusRequired: number;
   isCompleted: boolean;
+  activePlanTaskId?: string;
   inTodayPlan: boolean;
 }
 
@@ -78,6 +79,18 @@ export function getRelayBlockMinutes(
   return Math.max(safeBase, Math.ceil(safeMinValid / 2));
 }
 
+/** Standard web sessions allow 5–180 minutes. Only use verified task totals. */
+export function getAdaptiveRelayMinutes(
+  focusRequired: number,
+  focusDone: number,
+  minValidMinutes: number,
+): number | null {
+  if (![focusRequired, focusDone, minValidMinutes].every(Number.isFinite)) return null;
+  const remaining = Math.ceil(focusRequired - Math.max(0, focusDone));
+  if (remaining <= 0 || minValidMinutes > 180) return null;
+  return Math.min(180, Math.max(5, Math.ceil(minValidMinutes), remaining));
+}
+
 /**
  * Effort recap appears only when a linked task is still open and has partial
  * verified progress: at least 1 credited minute, below its focus requirement.
@@ -90,8 +103,10 @@ export function buildEffortRecap(
   const task = state.currentTask;
   if (task.isCompleted) return null;
   if (task.focusRequired <= 0) return null;
-  const focusDone = Math.max(0, Math.floor(task.focusDone));
-  const focusRequired = Math.max(0, Math.floor(task.focusRequired));
+  const resumeMinutes = getAdaptiveRelayMinutes(task.focusRequired, task.focusDone, state.minValidMinutes);
+  if (resumeMinutes === null) return null;
+  const focusDone = Math.max(0, task.focusDone);
+  const focusRequired = Math.max(0, task.focusRequired);
   if (focusDone <= 0 || focusDone >= focusRequired) return null;
 
   return {
@@ -99,12 +114,9 @@ export function buildEffortRecap(
     taskTitle: task.title,
     focusDone,
     focusRequired,
-    remainingMinutes: focusRequired - focusDone,
-    percent: Math.min(100, Math.round((focusDone / focusRequired) * 100)),
-    resumeMinutes: getRelayBlockMinutes(
-      state.minValidMinutes,
-      FOCUS_RELAY_SHORT_BLOCK_MINUTES,
-    ),
+    remainingMinutes: Math.ceil(focusRequired - focusDone),
+    percent: Math.min(99, Math.round((focusDone / focusRequired) * 100)),
+    resumeMinutes,
     sessionCreditedMinutes: Math.max(0, state.sessionCreditedMinutes),
   };
 }
@@ -122,12 +134,16 @@ export function buildFocusRelayViewModel(
     FOCUS_RELAY_NEXT_BLOCK_MINUTES,
   );
 
+  const task = state.currentTask;
+  const minutes = task && task.focusRequired > 0
+    ? getAdaptiveRelayMinutes(task.focusRequired, task.focusDone, state.minValidMinutes)
+    : shortBlockMinutes;
   const currentAction =
-    state.currentTask && !state.currentTask.isCompleted
+    task && !task.isCompleted && minutes !== null
       ? {
-          taskId: state.currentTask.id,
-          taskTitle: state.currentTask.title,
-          minutes: shortBlockMinutes,
+          taskId: task.id,
+          taskTitle: task.title,
+          minutes,
         }
       : null;
 

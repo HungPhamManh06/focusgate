@@ -734,17 +734,18 @@ async function loadRelayBaseSupabase(
     .eq("user_id", ctx.userId)
     .maybeSingle();
   if (sessionError) throw new Error(sessionError.message);
-  if (!sessionData) return null;
+  if (!sessionData || sessionData.status !== "completed") return null;
   const row = sessionData as RelaySessionRow;
 
   let currentTask: FocusRelayTaskInfo | null = null;
   if (row.task_id) {
-    const { data: taskData } = await ctx.supabase
+    const { data: taskData, error: taskError } = await ctx.supabase
       .from("tasks")
       .select("id, title, required_focus_minutes, status")
       .eq("id", row.task_id)
       .eq("user_id", ctx.userId)
       .maybeSingle();
+    if (taskError) throw new Error(taskError.message);
     if (taskData) {
       const task = taskData as {
         id: string;
@@ -752,20 +753,23 @@ async function loadRelayBaseSupabase(
         required_focus_minutes: number;
         status: string;
       };
+      let activePlanTaskId: string | undefined;
       let focusRequired = task.required_focus_minutes;
       let isCompleted = task.status === "completed";
       if (row.daily_plan_id) {
-        const { data: planTaskData } = await ctx.supabase
+        const { data: planTaskData, error: planError } = await ctx.supabase
           .from("daily_plan_tasks")
-          .select("required_focus_minutes, completed_at")
+          .select("id, required_focus_minutes, completed_at, daily_plans!inner(status)")
           .eq("plan_id", row.daily_plan_id)
           .eq("task_id", row.task_id)
           .eq("user_id", ctx.userId)
           .maybeSingle();
-        const planTask = planTaskData as
-          | { required_focus_minutes: number; completed_at: string | null }
+        if (planError) throw new Error(planError.message);
+        const planTask = planTaskData as unknown as
+          | { id: string; required_focus_minutes: number; completed_at: string | null; daily_plans: { status: string } }
           | null;
         if (planTask) {
+          if (planTask.daily_plans.status === "active") activePlanTaskId = planTask.id;
           focusRequired =
             task.required_focus_minutes === 0
               ? 0
@@ -784,7 +788,8 @@ async function loadRelayBaseSupabase(
       if (row.daily_plan_id) {
         focusQuery = focusQuery.eq("daily_plan_id", row.daily_plan_id);
       }
-      const { data: focusData } = await focusQuery;
+      const { data: focusData, error: focusError } = await focusQuery;
+      if (focusError) throw new Error(focusError.message);
       const focusDone = ((focusData ?? []) as Array<{ credited_minutes: number | null }>).reduce(
         (sum, entry) => sum + Math.max(0, entry.credited_minutes ?? 0),
         0,
@@ -795,6 +800,7 @@ async function loadRelayBaseSupabase(
         title: task.title,
         focusDone,
         focusRequired,
+        activePlanTaskId,
         isCompleted,
         inTodayPlan: Boolean(row.daily_plan_id),
       };
@@ -827,7 +833,7 @@ async function loadRelayBaseLocal(
     [sessionId, LOCAL_USER_ID],
   );
   const row = sessionResult.rows[0];
-  if (!row) return null;
+  if (!row || row.status !== "completed") return null;
 
   let currentTask: FocusRelayTaskInfo | null = null;
   if (row.task_id) {
@@ -845,21 +851,26 @@ async function loadRelayBaseLocal(
     );
     const task = taskResult.rows[0];
     if (task) {
+      let activePlanTaskId: string | undefined;
       let focusRequired = task.required_focus_minutes;
       let isCompleted = task.status === "completed";
       if (row.daily_plan_id) {
         const ptResult = await db.query<{
+          id: string;
+          plan_status: string;
           required_focus_minutes: number;
           completed_at: string | Date | null;
         }>(
-          `select required_focus_minutes, completed_at
-           from public.daily_plan_tasks
-           where plan_id = $1 and task_id = $2 and user_id = $3
+          `select pt.id, pt.required_focus_minutes, pt.completed_at, p.status as plan_status
+           from public.daily_plan_tasks pt
+           join public.daily_plans p on p.id = pt.plan_id
+           where pt.plan_id = $1 and pt.task_id = $2 and pt.user_id = $3
            limit 1`,
           [row.daily_plan_id, row.task_id, LOCAL_USER_ID],
         );
         const pt = ptResult.rows[0];
         if (pt) {
+          if (pt.plan_status === "active") activePlanTaskId = pt.id;
           focusRequired =
             task.required_focus_minutes === 0
               ? 0
@@ -889,6 +900,7 @@ async function loadRelayBaseLocal(
         title: task.title,
         focusDone: Math.max(0, focusResult.rows[0]?.total ?? 0),
         focusRequired,
+        activePlanTaskId,
         isCompleted,
         inTodayPlan: Boolean(row.daily_plan_id),
       };

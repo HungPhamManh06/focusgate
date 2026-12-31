@@ -4,6 +4,7 @@ import {
   buildEffortRecap,
   buildFocusRelayViewModel,
   getRelayBlockMinutes,
+  getAdaptiveRelayMinutes,
   type FocusRelayState,
 } from "../lib/domain/focus-relay.ts";
 import { buildMobileMissionSummary } from "../lib/domain/dashboard-state.ts";
@@ -47,7 +48,7 @@ test("Focus Relay chooses valid short/next blocks and offers explicit next actio
   assert.deepEqual(vm.currentAction, {
     taskId: "task-current",
     taskTitle: "Write the launch brief",
-    minutes: 10,
+    minutes: 25,
   });
   assert.deepEqual(vm.nextAction, {
     taskId: "task-next",
@@ -95,7 +96,7 @@ test("Effort recap shows accumulated verified focus only for partially completed
     focusRequired: 40,
     remainingMinutes: 25,
     percent: 38,
-    resumeMinutes: 10,
+    resumeMinutes: 25,
     sessionCreditedMinutes: 15,
   });
 
@@ -167,7 +168,7 @@ test("Effort recap shows accumulated verified focus only for partially completed
 
   // A higher minimum valid threshold raises the resume block length.
   const raised = buildEffortRecap(makeRelayState({ minValidMinutes: 50 }));
-  assert.equal(raised?.resumeMinutes, 25);
+  assert.equal(raised?.resumeMinutes, 50);
 });
 
 test("Mobile mission summary uses authoritative remaining Must-do count and next task", () => {
@@ -236,4 +237,23 @@ test("Mobile mission summary uses authoritative remaining Must-do count and next
   assert.equal(noPlan.hasPlan, false);
   assert.equal(noPlan.remainingMustDo, 0);
   assert.equal(noPlan.allMustDosDone, false);
+});
+
+test("Relay uses credited progress, skips met goals and preserves free and untargeted choices", () => {
+  const state = makeRelayState({ sessionCreditedMinutes: 0, sessionActiveSeconds: 3600 });
+  for (const [done, minutes] of [[30, 15], [42, 5], [45, null], [50, null], [0, 45]] as const) {
+    const currentTask = { ...state.currentTask!, focusRequired: 45, focusDone: done };
+    const vm = buildFocusRelayViewModel({ ...state, currentTask })!;
+    assert.equal(vm.currentAction?.minutes ?? null, minutes);
+    assert.equal(vm.effortRecap?.resumeMinutes ?? null, done ? minutes : null);
+    assert.equal(vm.breakMinutes, 5);
+    assert.equal(vm.nextAction?.taskId, "task-next");
+  }
+  assert.equal(getAdaptiveRelayMinutes(45, 30.1, 5), 15);
+  assert.equal(getAdaptiveRelayMinutes(45, 44, 1), 5);
+  assert.equal(getAdaptiveRelayMinutes(500, 0, 5), 180);
+  assert.equal(getAdaptiveRelayMinutes(45, NaN, 5), null);
+  assert.equal(buildFocusRelayViewModel({ ...state, currentTask: null })?.currentAction, null);
+  const currentTask = { ...state.currentTask!, focusRequired: 0 };
+  assert.equal(buildFocusRelayViewModel({ ...state, currentTask })?.currentAction?.minutes, 10);
 });
