@@ -1,0 +1,126 @@
+.frame {
+  position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:-1;
+}
+.frame::after {
+  content:""; position:absolute; inset:0;
+  background:linear-gradient(#211a4255,#25143760 45%,#140c35ae);
+}
+.art {
+  position:absolute; top:50%; left:50%; translate:-50% -50%;
+  width:max(100vw,203.4dvh); aspect-ratio:718/353;
+  background:var(--art) center/cover no-repeat;
+  animation:camera 34s ease-in-out infinite alternate;
+}
+.art[data-scene=dusk] {width:max(100vw,177.7dvh);aspect-ratio:1672/941}
+.art[data-scene=custom] {width:100%;height:100%;aspect-ratio:auto}
+.art i {position:absolute;inset:0;display:block}
+@keyframes camera {from{transform:scale(1.003)}to{transform:scale(1.047) translate(-.65%,.45%)}}
+@keyframes glide {from{transform:translateX(-2%)}to{transform:translateX(2%)}}
+@keyframes breathe {from{opacity:.12}to{opacity:.88}}
+@keyframes tide {
+  0%,100% {transform:scale(1.012) translate(-.25%,0)}
+  48% {transform:scale(1.019) translate(.32%,.68%)}
+}
+@keyframes sway {from{transform:rotate(-1.8deg)}to{transform:rotate(2.2deg)}}
+.clouds,.water,.sail,.vortex,.cape,.cat,.canopy,.stream,.reflection {
+  background:var(--art) center/cover no-repeat;
+}
+.clouds {
+  mask-image:linear-gradient(transparent,#000 10%,#000 38%,transparent 67%);
+  animation:glide 19s ease-in-out infinite alternate;
+  scale:1.055;
+}
+.art[data-scene=pastel] .clouds {mask-image:linear-gradient(transparent,#000 12%,transparent 40%)}
+.water {
+  mask-image:linear-gradient(transparent 83%,#000 90%,transparent 99%);
+  animation:tide 5s ease-in-out infinite;
+  transform-origin:center 86%;
+}
+.art[data-scene=pastel] .water {
+  mask-image:radial-gradient(ellipse 51% 32% at 20% 80%,black 34%,transparent 95%);
+  transform-origin:center 55%;
+}
+.glints {
+  background:repeating-linear-gradient(176deg,transparent 0 6px,#fff5c775 7px,transparent 9px 18px);
+  mask-image:radial-gradient(ellipse 23% 9% at 51% 90%,#000,transparent);
+  animation:glide 4s ease-in-out infinite alternate,breathe 3s infinite alternate;
+}
+.art[data-scene=pastel] .glints {mask-image:radial-gradient(ellipse 12% 21% at 36% 60%,#000,transparent)}
+.beacon {
+  background:radial-gradient(ellipse 3% 5% at 90.2% 17.6%,#fffeda,transparent),
+    conic-gradient(from 260deg at 90.2% 17.6%,transparent,#ffe2ac66 9deg,transparent 16deg);
+  mask-image:linear-gradient(90deg,transparent 36%,black 90%);
+  transform-origin:90.2% 17.6%;animation:sway 7s infinite alternate,breathe 3.5s infinite alternate;
+}
+.sail {mask-image:radial-gradient(ellipse 3.6% 6% at 92.6% 79%,black 65%,transparent);transform-origin:92.6% 81%;animation:sway 3s infinite alternate}
+.vortex {
+  mask-image:radial-gradient(ellipse 13% 18% at 56% 16%,#000 24%,transparent);
+  transform-origin:56% 16%; animation:swirl 15s infinite alternate ease-in-out;
+}
+@keyframes swirl {from{transform:rotate(-14deg)}to{transform:rotate(18deg)}}
+.moon {background:radial-gradient(ellipse 15% 30% at 88% 12%,#ffeda0aa,transparent);animation:breathe 6s infinite alternate}
+.starlight {
+  background:radial-gradient(ellipse 4% 8% at 31% 6%,#ffffd9,transparent),
+    radial-gradient(ellipse 5% 10% at 41% 8%,#ffedb5,transparent),
+    radial-gradient(ellipse 4% 8% at 72% 34%,#ffefbb,transparent);
+  animation:breathe 3s infinite alternate-reverse;
+}
+.lamp {
+  background:radial-gradient(ellipse 19% 35% at 77% 79%,#ffbf693d,transparent),
+    radial-gradient(ellipse 12% 16% at 84% 36%,#ffb56b88,transparent);
+  animation:breathe 5.5s infinite alternate;
+}
+.windows {
+  background:radial-gradient(ellipse 6% 7% at 71% 52%,#ffca7988,transparent),
+    radial-gradient(ellipse 6% 11% at 19% 42%,#ffab4899,transparent);
+  animation:breathe 2.8s infinite alternate-reverse;
+}
+.art .steam {
+  inset:50% auto auto 81%;width:4%;height:22%;
+  background:radial-gradient(ellipse 19% 64%,#ffe6cb9c,transparent);
+  animation:rise 4s infinite ease-out;
+}
+@keyframes rise {
+  0% {transform:translate(0,28%) scale(.35);opacity:0}
+  32% {opacity:.9}
+  60% {transform:translate(-24%,-24%) skew(12deg);opacity:.45}
+  100% {transform:translate(18%,-74%) scale(1.7);opacity:0}
+}
+.cat {mask-image:radial-gradient(ellipse 8% 10% at 24% 85%,black,transparent);transform-origin:24% 93%;animation:nap 2.6s infinite alternate ease-in-out}
+@keyframes nap {to{transform:scaleY(1.055)}}
+.cape {mask-image:radial-gradient(ellipse 9% 16% at 23% 52%,black 35%,transparent);transform-origin:36% 35%;animation:sway 3.5s infinite alternate ease-in-out}
+.art .fog,.art .mist {
+  inset:0 -16%;background:radial-gradient(ellipse 25% 13% at 59% 59%,#daeaf5aa,transparent),
+    radial-gradient(ellipse 20% 9% at 76% 42%,#cbdeed99,transparent);
+  animation:fog 20s infinite alternate ease-in-out;
+}
+.art .mist {top:15%;opacity:.6;animation: fog 13s infinite alternate-reverse ease-in-out}
+@keyframes fog {from{transform:translateX(-9%)}to{transform:translateX(10%)}}
+.neon {
+  background:radial-gradient(ellipse 10% 26% at 44% 15%,#ff13dd96,transparent),
+    radial-gradient(ellipse 12% 20% at 65% 53%,#00fbff80,transparent),
+    radial-gradient(ellipse 14% 23% at 83% 21%,#ff37e599,transparent);
+  animation:breathe 3s infinite alternate;
+}
+.reflection {mask-image:linear-gradient(transparent 62%,black 90%,transparent);animation:tide 2.1s infinite;transform-origin:50% 75%}
+.art .showers {
+  inset:-160px -12%;transform:skewX(-7deg);
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='150'%3E%3Cpath d='M7 26v16M53 117v21M84 59v12' stroke='%23c6eaff' opacity='.25'/%3E%3C/svg%3E");
+  animation:rain .72s linear infinite;
+}
+@keyframes rain {to{translate:0 150px}}
+.canopy {mask-image:linear-gradient(black,transparent 56%);animation:leaves 4.5s infinite alternate ease-in-out}
+@keyframes leaves {to{transform:scale(1.012) skewX(.4deg)}}
+.rays {
+  background:conic-gradient(from 196deg at 70% -5%,transparent,#fff8af66 9deg,transparent 13deg,#fff9bb6b 19deg,transparent 22deg,#fffecc55 30deg,transparent 34deg);
+  mask-image:linear-gradient(black,transparent 72%);
+  transform-origin:70% 0;animation:sway 9s infinite alternate,breathe 6s infinite alternate;
+}
+.stream {mask-image:radial-gradient(ellipse 16% 19% at 64% 81%,black 15%,transparent);animation:tide 1.65s infinite;transform-origin:52% 61%}
+.frame[data-running=false] .art,.frame[data-running=false] .art i,
+:global(html[data-motion=reduced]) .frame .art,:global(html[data-motion=reduced]) .frame .art i {animation:none}
+:global(html[data-motion=reduced]) .frame .art i {display:none}
+@media(prefers-reduced-motion:reduce){
+  .frame .art {animation:none}
+  .frame .art i {display:none}
+}

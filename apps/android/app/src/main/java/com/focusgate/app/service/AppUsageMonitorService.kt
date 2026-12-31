@@ -66,6 +66,7 @@ class AppUsageMonitorService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var overlayController: BlockOverlayController
+    private val focusClockOverlay by lazy { FocusClockOverlay(this) }
 
     @Volatile
     private var blockedPackages: Set<String> = emptySet()
@@ -558,6 +559,11 @@ class AppUsageMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_SHOW_FOCUS_CLOCK) {
+            focusClockOverlay.show()
+        } else if (intent?.action == ACTION_HIDE_FOCUS_CLOCK) {
+            focusClockOverlay.hide()
+        }
         if (intent?.action == ACTION_FLIP_SETTING_CHANGED) {
             if (AgentPreferences.isFlipToFocusEnabled(this)) {
                 flipToFocusController?.start()
@@ -583,6 +589,7 @@ class AppUsageMonitorService : Service() {
     }
 
     override fun onDestroy() {
+        focusClockOverlay.hide()
         isRunning = false
         if (screenReceiverRegistered) {
             runCatching { unregisterReceiver(screenStateReceiver) }
@@ -1312,6 +1319,8 @@ class AppUsageMonitorService : Service() {
             type == UsageEvents.Event.ACTIVITY_STOPPED
 
     companion object {
+        const val ACTION_SHOW_FOCUS_CLOCK = "com.focusgate.app.action.SHOW_FOCUS_CLOCK"
+        const val ACTION_HIDE_FOCUS_CLOCK = "com.focusgate.app.action.HIDE_FOCUS_CLOCK"
         const val ACTION_FLIP_SETTING_CHANGED = "com.focusgate.app.ACTION_FLIP_SETTING_CHANGED"
         private const val TAG = "FocusGateMonitor"
         private const val POLL_INTERVAL_MS = 350L

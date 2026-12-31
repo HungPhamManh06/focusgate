@@ -429,7 +429,7 @@ export default async function FocusPage({
           </div>
           <div className="order-first min-w-0 space-y-4 lg:order-none">
           {active ? (
-            <FocusTimer
+            <FocusTimer completed={summary.validSessions} completedSeconds={summary.completedSeconds} timezone={timezone} owner={workspace.profile.id}
               initialNow={Date.now()}
               session={active}
               minValidMinutes={workspace.settings.minValidFocusMinutes}

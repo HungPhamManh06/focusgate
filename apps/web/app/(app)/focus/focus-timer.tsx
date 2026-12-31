@@ -27,7 +27,7 @@ import {
   pauseFocusAction,
   resumeFocusAction,
 } from "@/lib/actions/focus";
-import { formatMinutes } from "@/lib/data/format";
+import { formatClock, formatMinutes } from "@/lib/data/format";
 import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
 import type { FocusSession } from "@/lib/data/types";
 import { trackFocusSessionEvent } from "@/lib/domain/focus-session-analytics";
@@ -62,13 +62,12 @@ import { MobileDisclosure } from "@/components/ui/mobile-disclosure";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FocusSoundscape } from "@/components/focus-soundscape";
 import { AdaptiveFocusRadio } from "@/components/domain/adaptive-focus-radio";
-import { AmbientStudioBackdrop } from "@/components/domain/ambient-studio-backdrop";
+import { Studio } from "./studio";
 import { FocusSanctuaryTools } from "@/components/domain/focus-sanctuary-tools";
 import { BREAK_AUTOSTART_STORAGE_KEY, BREAK_START_EVENT } from "./break-timer-card";
 import { INTENTION_STORAGE_KEY } from "./focus-intention-card";
 import { DEBRIEF_STORAGE_KEY } from "@/components/domain/session-debrief-modal";
 import { broadcastFocusGateSync } from "@/components/shell/live-sync-heartbeat";
-import type { SoundPreset } from "@/lib/domain/soundscapes";
 import { ProgressRing } from "@/components/ui/progress";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
@@ -153,11 +152,16 @@ export function FocusTimer({
   initialNow,
   session,
   minValidMinutes,
+  completed = 0, completedSeconds, timezone, owner,
   queueItems = [],
 }: {
   initialNow: number;
   session: FocusSession;
   minValidMinutes: number;
+  completed?: number;
+  completedSeconds: number;
+  timezone: string;
+  owner: string;
   queueItems?: Array<{ id: string; title: string; requiredMinutes: number }>;
 }) {
   const isVi = useLocale() === "vi";
@@ -168,6 +172,7 @@ export function FocusTimer({
   const [pending, startTransition] = useTransition();
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [studioOffset,setStudioOffset]=useState(0);
   const [zenMode, setZenMode] = useState(false);
   const [breatheMode, setBreatheMode] = useState(false);
   const [nudgeVisible, setNudgeVisible] = useState(false);
@@ -198,7 +203,6 @@ export function FocusTimer({
       // ignore
     }
   }
-  const [activeSound, setActiveSound] = useState<SoundPreset>("off");
   const [clockStyle, setClockStyle] = useState<"dial" | "flip" | "minimal">("dial");
   const [pipSupported, setPipSupported] = useState(false);
   const [pipActive, setPipActive] = useState(false);
@@ -402,11 +406,12 @@ export function FocusTimer({
   useEffect(() => {
     const prevTitle = document.title;
     const label = session.taskTitle || (isVi ? "Đang tập trung" : "Focusing");
-    document.title = `${timerState.clockDisplay} · ${label} | FocusGate`;
+    const time = zenMode && session.mode !== "open_ended" ? formatClock(session.plannedMinutes * 60 - timerState.elapsedSeconds + studioOffset) : timerState.clockDisplay;
+    document.title = `${time} · ${label} | FocusGate`;
     return () => {
       document.title = prevTitle;
     };
-  }, [timerState.clockDisplay, session.taskTitle, optimisticSession.status, isVi]);
+  }, [studioOffset, zenMode, session.mode, session.plannedMinutes, timerState.elapsedSeconds, timerState.clockDisplay, session.taskTitle, optimisticSession.status, isVi]);
 
   const uiLabels = getFocusSubmissionUiLabels(submission, pending);
   const rankFocusHint = buildRankFocusHint(submission, session.taskId !== null, isVi);
@@ -503,6 +508,7 @@ export function FocusTimer({
   }
 
   function endSession() {
+    setZenMode(false);
     if (uiLabels.isBusy) return;
     if (!timerState.meetsMinimumThreshold && submission.status !== "complete_error") {
       setConfirmEndOpen(true);
@@ -585,6 +591,7 @@ export function FocusTimer({
           },
         );
       }
+      return result.status === "paused" && !result.error;
     } catch {
       setOptimisticSession(prev);
       toast.push("error", "Could not update session state. Please try again.");
@@ -606,7 +613,7 @@ export function FocusTimer({
     return {
       title: session.taskTitle || (isVi ? "Tập trung tự do" : "Free focus"),
       isVi,
-      startedAtMs: new Date(session.startedAt).getTime(),
+      startedAtMs: new Date(session.startedAt).getTime()+studioOffset*1000,
       plannedSeconds: Math.max(60, session.plannedMinutes * 60),
       status: optimisticSession.status === "paused" ? "paused" : "running",
       pausedAtMs: optimisticSession.pausedAt ? new Date(optimisticSession.pausedAt).getTime() : null,
@@ -672,7 +679,7 @@ export function FocusTimer({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.code !== "Space" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.defaultPrevented || event.code !== "Space" || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName?.toLowerCase();
       if (
@@ -708,7 +715,6 @@ export function FocusTimer({
           : cn("surface-card overflow-hidden", !timerState.isPaused && "fg-focus-breathing"),
       )}
     >
-      {zenMode ? <AmbientStudioBackdrop preset={activeSound} /> : null}
 
       {/* Top Status Bar */}
       <div
@@ -747,6 +753,9 @@ export function FocusTimer({
             </Badge>
           ) : null}
         </div>
+        <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-accent-ink lg:hidden" onClick={() => setZenMode(true)}>
+          <Maximize2 className="size-4" /> {isVi ? "Buồng lái Studio" : "Focus Studio"}
+        </button>
         <MobileDisclosure title={isVi ? "Tùy chọn phiên" : "Session options"}>
         <div
           className={cn(
@@ -838,7 +847,7 @@ export function FocusTimer({
             type="button"
             onClick={() => setZenMode((prev) => !prev)}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
+              "hidden lg:inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11.5px] font-medium transition-colors",
               zenMode
                 ? "border-white/20 bg-white/10 text-white hover:bg-white/20"
                 : "border-line bg-surface-2 text-ink hover:border-accent/40 hover:text-accent",
@@ -1419,12 +1428,20 @@ export function FocusTimer({
         </div>
 
         <div className="mt-4 w-full max-w-xl">
+        <Studio onOffset={setStudioOffset} closePip={()=>pipDomRef.current?.close()} completed={completed} completedSeconds={completedSeconds} timezone={timezone} owner={owner} key={session.id} active={zenMode} vi={isVi}
+          title={session.taskTitle || (isVi ? "Tập trung tự do" : "Free focus")}
+          intention={pinnedIntention} tasks={queueItems} elapsed={timerState.elapsedSeconds}
+          target={session.mode === "open_ended" ? null : session.plannedMinutes * 60}
+          paused={timerState.isPaused} busy={uiLabels.isBusy} toggle={togglePauseResume}
+          pip={pipSupported ? toggleFloatingPip : undefined}
+          finish={endSession} exit={() => setZenMode(false)}>
         <MobileDisclosure title={isVi ? "Âm thanh tập trung" : "Focus audio"}>
-        <FocusSoundscape onPresetChange={setActiveSound} darkSurface={zenMode} />
-        <div className="mt-2 w-full max-w-xl">
+        <FocusSoundscape studio={zenMode} darkSurface={zenMode} />
+        <div hidden={zenMode} className="mt-2 w-full max-w-xl">
           <AdaptiveFocusRadio elapsedSeconds={timerState.elapsedSeconds} />
         </div>
         </MobileDisclosure>
+        </Studio>
         </div>
 
         {splitView ? (

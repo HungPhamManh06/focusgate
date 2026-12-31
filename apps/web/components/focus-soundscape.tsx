@@ -1,6 +1,6 @@
 "use client";
 
-import { Headphones, Volume2, VolumeX } from "lucide-react";
+import { Play, Pause, Headphones, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import {
@@ -79,9 +79,11 @@ function createCrackleBuffer(ctx: AudioContext, seconds = 6): AudioBuffer {
 
 export function FocusSoundscape({
   onPresetChange,
+  studio = false,
   darkSurface = false,
 }: {
   onPresetChange?: (preset: SoundPreset) => void;
+  studio?: boolean;
   darkSurface?: boolean;
 } = {}) {
   const isVi = useLocale() === "vi";
@@ -665,6 +667,26 @@ export function FocusSoundscape({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [preset, lastPreset]);
+
+  if (studio) {
+    const channels = SOUNDSCAPE_PRESETS.filter(item=>item.id!=="off")
+      .sort((a,b)=>Number(b.id==="lofi")-Number(a.id==="lofi"));
+    return <>
+      <div className="max-h-40 overflow-y-auto">
+        {channels.map(item=><button type="button" key={item.id} aria-pressed={preset===item.id}
+          className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-white hover:bg-white/10 aria-pressed:bg-white/15"
+          onClick={()=>setPreset(preset===item.id?"off":item.id)}>
+          {preset===item.id?<Pause size={18} className="shrink-0"/>:<Play size={18} className="shrink-0"/>}
+          <span><strong>{isVi?item.labelVi:item.label}</strong><small>{isVi?item.descriptionVi:item.description}</small></span>
+        </button>)}
+      </div>
+      <div className="flex items-center gap-3 py-2">
+        <Volume2 size={18}/>
+        <input type="range" min="0" max="0.8" step="0.01" value={volume}
+          aria-label={isVi?"Âm lượng":"Volume"} onChange={e=>setVolume(Number(e.target.value))}/>
+      </div>
+    </>;
+  }
 
   const activeDef = SOUNDSCAPE_PRESETS.find((item) => item.id === preset);
 

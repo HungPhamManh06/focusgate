@@ -9,16 +9,18 @@ const LanguageContext = createContext<AppLocale>("en");
 export function LanguageProvider({
   language,
   children,
+  syncDocument = true,
 }: {
   language: AppLocale;
+  syncDocument?:boolean;
   children: React.ReactNode;
 }) {
   // Keep <html lang> in sync with the chosen UI language for screen readers.
   useEffect(() => {
-    if (typeof document !== "undefined") {
+    if (syncDocument && typeof document !== "undefined") {
       document.documentElement.lang = language;
     }
-  }, [language]);
+  }, [language,syncDocument]);
 
   return <LanguageContext.Provider value={language}>{children}</LanguageContext.Provider>;
 }
