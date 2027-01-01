@@ -1613,6 +1613,13 @@ body:has([data-focus-presets]) [data-buddy-anchor=default] { bottom: 80px; }
 :root .fg-mobile-head { top: 6px; margin: 6px 8px 0; border-radius: var(--glass-radius); }
 :root .fg-dock { padding: 2px; border-radius: var(--glass-radius); }
 :root .fg-dialog { --glass-alpha: 95%; }
+/* Keep the sheet readable without nested GPU blur layers in Android WebView. */
+:root body .fg-dialog.fg-mobile-menu {
+  background: var(--canvas);
+  background: linear-gradient(var(--surface), var(--surface)), var(--canvas);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 :root .fg-button:not(:disabled):is(.bg-accent,.bg-surface) {
   box-shadow: inset 0 1px var(--glass-sheen), 0 2px 6px rgb(0 0 0 / 8%);
 }

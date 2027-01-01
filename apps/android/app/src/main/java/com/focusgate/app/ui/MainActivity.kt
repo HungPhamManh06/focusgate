@@ -33,6 +33,7 @@ import com.focusgate.app.util.AgentPreferences
 
 class MainActivity : ComponentActivity() {
 
+    private val dashboardLaunch = mutableStateOf(0)
     private val openAddTaskState = mutableStateOf(false)
     private val startQuickFocusState = mutableStateOf(false)
     private val openScratchpadState = mutableStateOf(false)
@@ -41,24 +42,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_ADD_TASK, false)) {
-            openAddTaskState.value = true
+        readLaunchActions(intent)
+        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
+            dashboardLaunch.value++
         }
-        if (intent.getBooleanExtra(EXTRA_START_QUICK_FOCUS, false)) {
-            startQuickFocusState.value = true
-        }
-        if (intent.getBooleanExtra(EXTRA_OPEN_SCRATCHPAD, false)) {
-            openScratchpadState.value = true
-        }
-        intent.getStringExtra(EXTRA_OPEN_DISCOVER)?.let { openDiscoverState.value = it }
+    }
+
+    private fun readLaunchActions(intent: Intent) {
+        openAddTaskState.value = intent.getBooleanExtra(EXTRA_OPEN_ADD_TASK, false)
+        startQuickFocusState.value = intent.getBooleanExtra(EXTRA_START_QUICK_FOCUS, false)
+        openScratchpadState.value = intent.getBooleanExtra(EXTRA_OPEN_SCRATCHPAD, false)
+        openDiscoverState.value = intent.getStringExtra(EXTRA_OPEN_DISCOVER)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        openAddTaskState.value = intent?.getBooleanExtra(EXTRA_OPEN_ADD_TASK, false) == true
-        startQuickFocusState.value = intent?.getBooleanExtra(EXTRA_START_QUICK_FOCUS, false) == true
-        openScratchpadState.value = intent?.getBooleanExtra(EXTRA_OPEN_SCRATCHPAD, false) == true
-        openDiscoverState.value = intent?.getStringExtra(EXTRA_OPEN_DISCOVER)
+        readLaunchActions(intent)
         installPersonalLauncherShortcuts()
         setContent {
             val context = LocalContext.current
@@ -87,6 +86,7 @@ class MainActivity : ComponentActivity() {
                         },
                     ) {
                         FocusGateRoot(
+                            dashboardLaunch = dashboardLaunch.value,
                             openAddTaskOnLaunch = openAddTaskState.value,
                             startQuickFocusOnLaunch = startQuickFocusState.value,
                             openScratchpadOnLaunch = openScratchpadState.value,
@@ -197,6 +197,7 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 
 @Composable
 private fun FocusGateRoot(
+    dashboardLaunch: Int = 0,
     openAddTaskOnLaunch: Boolean = false,
     startQuickFocusOnLaunch: Boolean = false,
     openScratchpadOnLaunch: Boolean = false,
@@ -211,6 +212,7 @@ private fun FocusGateRoot(
 
     if (onboardingComplete) {
         HomeScreen(
+            dashboardLaunch = dashboardLaunch,
             onOpenSetup = {
                 AgentPreferences.setOnboardingComplete(context, false)
                 onboardingComplete = false

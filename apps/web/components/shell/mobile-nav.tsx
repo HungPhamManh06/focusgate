@@ -121,8 +121,8 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
         onClose={() => setMoreOpen(false)}
         ariaLabelledBy={titleId}
         initialFocusRef={closeButtonRef}
-        overlayClassName="z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4 lg:hidden"
-        className="fg-glass fg-animate-panel flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border border-line/90 bg-surface shadow-lift sm:rounded-[24px]"
+        overlayClassName="z-[100] flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4 lg:hidden"
+        className="fg-mobile-menu relative flex h-[85vh] max-h-[85dvh] w-full min-w-0 max-w-md flex-col overflow-hidden rounded-t-[28px] border border-line/90 bg-surface text-ink shadow-lift sm:rounded-[24px]"
       >
         <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
           <h2 id={titleId} className="font-display text-[22px] leading-none text-ink">
@@ -139,7 +139,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 py-3">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-3">
           <ul className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2">
             <li className="col-span-full">
               <button type="button" onClick={() => {

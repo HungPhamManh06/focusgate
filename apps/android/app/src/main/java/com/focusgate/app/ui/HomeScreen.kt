@@ -196,6 +196,7 @@ private fun matchesAppCategory(packageName: String, label: String, category: Str
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
+    dashboardLaunch: Int = 0,
     onOpenSetup: () -> Unit,
     openAddTaskOnLaunch: Boolean = false,
     startQuickFocusOnLaunch: Boolean = false,
@@ -2962,11 +2963,8 @@ fun HomeScreen(
     val compactNav = LocalConfiguration.current.screenWidthDp < 440 || LocalDensity.current.fontScale > 1.1f
     val iconOnlyNav = LocalDensity.current.fontScale > 1.25f || LocalConfiguration.current.screenWidthDp < 340
     // Keep policy, alarm and plan observers mounted in either presentation.
-    val displayPrefs = remember { context.getSharedPreferences("dashboard_display", 0) }
-    var mobileDashboard by androidx.compose.runtime.saveable.rememberSaveable {
-        mutableStateOf(displayPrefs.getBoolean("mobile", true))
-    }
-    var nativePanel by androidx.compose.runtime.saveable.rememberSaveable {
+    // Android tools are temporary. Never restore an old native-mode preference on launch.
+    var nativePanel by remember(dashboardLaunch) {
         mutableStateOf(openAddTaskOnLaunch || startQuickFocusOnLaunch ||
             openScratchpadOnLaunch || openDiscoverOnLaunch != null)
     }
@@ -2974,18 +2972,16 @@ fun HomeScreen(
         if (startQuickFocusOnLaunch || openDiscoverOnLaunch != null || openScratchpadOnLaunch || openAddTaskOnLaunch) nativePanel = true
     }
     fun switchDashboard(mobile: Boolean) {
-        displayPrefs.edit().putBoolean("mobile", mobile).apply()
-        mobileDashboard = mobile
-        nativePanel = false
+        nativePanel = !mobile
         activeHubRoute = null
         bottomTab = HomeBottomTab.TODAY
     }
-    BackHandler(enabled = mobileDashboard && nativePanel && activeHubRoute == null && !showExploreHubSheet) {
+    BackHandler(enabled = nativePanel && activeHubRoute == null && !showExploreHubSheet) {
         nativePanel = false
         bottomTab = HomeBottomTab.TODAY
     }
     var lastDashboardUrl by remember { mutableStateOf<String?>(null) }
-    if (mobileDashboard && !nativePanel) {
+    if (!nativePanel) {
         MobileDashboard(
             initialUrl = lastDashboardUrl,
             onRouteChanged = { lastDashboardUrl = it },
