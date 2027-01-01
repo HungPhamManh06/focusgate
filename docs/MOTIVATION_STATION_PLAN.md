@@ -419,19 +419,14 @@ Ba nguyên nhân khiến video im lặng trong WebView, đã xử lý:
 
 ### TikTok lỗi dù YouTube chạy (WebView)
 
-YouTube chạy được nhưng TikTok đen/thử lại không ăn vì ba thứ riêng của TikTok:
+Trình phát TikTok dùng iframe chính thức trong Android WebView. Khi kiểm tra lỗi khung đen, phân biệt ba giai đoạn sau.
 
-| Nguyên nhân | Cách sửa |
+| Giai đoạn | Cách xử lý |
 |---|---|
-| WebView **tắt third-party cookie** mặc định → CDN video TikTok trả `403`, player báo `3001 PLAYBACK_ERROR` / `1004` | `CookieManager.setAcceptThirdPartyCookies(view, true)` + `setAcceptCookie(true)` + `flush()` cho mọi WebView của player |
-| `player/v1` không tự phát khi là **document gốc** và không báo lỗi ra ngoài | Nạp qua **host page** (`loadDataWithBaseURL` + `<iframe>`), nghe `postMessage`: `onPlayerReady` → gửi `play`, `onPlayerError` → báo về native qua `@JavascriptInterface` (`MotivJsBridge`) |
-| Ua/referer | UA Chrome (bỏ `wv`) + `Referer` theo từng nguồn (`MotivationStationEngine.playerReferer`: tiktok.com, facebook.com, instagram.com, focusgate.app) |
+| Khởi tạo | Đăng ký nhận sự kiện trước khi gán URL cho iframe. Dùng thông tin phiên bản WebView của máy. Chờ tối đa 30 giây khi tải lần đầu. |
+| Chờ phát | Khi nhận `onPlayerReady`, gửi `play`. Trạng thái tải đệm và sự kiện trang tải xong chưa chứng minh video đang phát. Chỉ xác nhận khi `onCurrentTime` báo thời gian tiến lên. Lỗi 3002 hiện nút **Chạm để phát**. |
+| Thử nguồn khác | Nếu TikTok báo lỗi phát hoặc hết 10 giây sau khi trình phát sẵn sàng mà thời gian vẫn đứng yên, chuyển từ `player/v1` sang `embed/v2`, sau đó tới trang gốc. Tạm dừng sau khi video đã phát sẽ hủy bộ đếm chờ. |
 
-Chuỗi dự phòng tự động: **`player/v1` (host page) → `embed/v2` → trang gốc**, không hiện lỗi khi còn bước tiếp theo;
-hết bước thì hiện mã lỗi + "Thử lại" + "Mở bằng app …". WebView còn lại (YouTube/Facebook/Instagram) được
-probe bằng JS sau 3s/7s/11s: có `<video>` chạy thì giữ, lỗi thì nhảy bước kế tiếp.
+Các trang TikTok mở trực tiếp được kiểm tra khung hình sau 3, 7 và 11 giây. Nếu hết nguồn, ứng dụng báo lỗi và cho phép thử lại hoặc mở ứng dụng gốc.
 
-Thêm: `mediaPlaybackRequiresUserGesture=false` (giữ nguyên), `mixedContentMode`, spinner khi tải, thông báo lỗi + **"Thử lại"**,
-nút **"Trang gốc"** (nạp `card.url` ngay trong WebView), nút **"Mở bằng app …"**, chặn scheme lạ
-(`tiktok://`, `intent://`, `market://`) để đẩy ra app ngoài thay vì im lặng, và cảnh báo khi máy thiếu
-`Android System WebView`.
+`MotivationPlayerTest` kiểm tra iframe giả lập khi tải đệm, khi phát và khi gặp lỗi. Để thử video công khai trong WebView thật, truyền `-e tiktokId <id> -e tiktokAuthor <tên_không_có_@>` cho AndroidJUnitRunner khi chạy `liveTikTokVideo`. Mặc định bộ kiểm thử bỏ qua ca cần mạng này.
