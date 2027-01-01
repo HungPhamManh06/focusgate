@@ -401,6 +401,27 @@ object Notifications {
         post(context, NotificationIds.BLOCK_FAILED_ALERT, notification)
     }
 
+    internal fun showGoal(context: Context, target: AlarmTarget, muted: Boolean) {
+        val vi = AgentPreferences.getLanguage(context) == "vi"
+        val open = PendingIntent.getActivity(context, 20, Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
+        val builder = NotificationCompat.Builder(context, NotificationIds.CHANNEL_ALERTS)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("GateBot · " + target.minutes + " min · " + AgentPreferences.getActiveFocusTitle(context).orEmpty())
+            .setContentText(if (muted) (if (vi) "Chọn nghỉ hoặc tập trung tiếp" else "Rest or keep focusing")
+                else if (vi) "Đã đạt mục tiêu" else "Goal reached")
+            .setOngoing(true).setSilent(true).setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_ALARM).setContentIntent(open)
+        if (!muted) {
+            val stop = PendingIntent.getBroadcast(context, 24,
+                Intent(context, com.focusgate.app.service.FocusNotificationActionReceiver::class.java)
+                    .setAction(com.focusgate.app.service.FocusNotificationActionReceiver.ACTION_SILENCE)
+                    .setData(android.net.Uri.fromParts("focusalarm", target.key, null)), PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(android.R.drawable.ic_media_pause, if (vi) "Tắt chuông" else "Silence", stop)
+        }
+        post(context, NotificationIds.LIVE_FOCUS_NOTIFICATION, builder.build())
+    }
+
     fun showLiveFocusNotification(
         context: Context,
         taskTitle: String,
@@ -430,15 +451,8 @@ object Notifications {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val extendIntent = PendingIntent.getBroadcast(
-            context,
-            23,
-            Intent(context, com.focusgate.app.service.FocusNotificationActionReceiver::class.java).apply {
-                action = com.focusgate.app.service.FocusNotificationActionReceiver.ACTION_EXTEND_5M
-            },
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
+        FocusAlarm.arm(context)
+        if (FocusAlarm.waiting()) return
         val builder = NotificationCompat.Builder(context, NotificationIds.CHANNEL_PROTECTION)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle(if (isVi) "Đang tập trung · $taskTitle" else "Focusing · $taskTitle")
@@ -455,30 +469,27 @@ object Notifications {
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openIntent)
-            .addAction(
+        if (AgentPreferences.getBreakEndsAtMs(context) <= System.currentTimeMillis()) builder.addAction(
                 android.R.drawable.ic_menu_save,
                 if (isVi) "Hoàn thành" else "Complete",
                 completeIntent,
             )
-            .addAction(
+        if (!isPaused && AgentPreferences.getActiveFocusSessionId(context) != null) builder.addAction(
                 android.R.drawable.ic_media_pause,
-                if (isVi) "Nghỉ ngắn" else "Short break",
+                if (isVi) "Tạm dừng" else "Pause",
                 pauseIntent,
             )
-            .addAction(
-                android.R.drawable.ic_input_add,
-                if (isVi) "+5p" else "+5m",
-                extendIntent,
-            )
+
 
         if (!isPaused && endsAtEpochMs > System.currentTimeMillis()) {
-            val remainingMin = ((endsAtEpochMs - System.currentTimeMillis()) / 60_000L).toInt().coerceIn(0, 25)
+            val goal = AgentPreferences.getActiveFocusPlannedMinutes(context)
+            val remainingMin = ((endsAtEpochMs - System.currentTimeMillis()) / 60_000L).toInt().coerceIn(0, goal)
             builder
                 .setWhen(endsAtEpochMs)
                 .setShowWhen(true)
                 .setUsesChronometer(true)
                 .setChronometerCountDown(true)
-                .setProgress(25, (25 - remainingMin).coerceIn(0, 25), false)
+                .setProgress(goal, goal - remainingMin, false)
         }
 
         post(context, NotificationIds.LIVE_FOCUS_NOTIFICATION, builder.build())

@@ -35,6 +35,7 @@ import com.focusgate.app.ui.LockScreenWallpaperRenderer
 import com.focusgate.app.ui.MainActivity
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.EmergencyAccess
+import com.focusgate.app.util.FocusAlarm
 import com.focusgate.app.util.MobileRpgEngine
 import com.focusgate.app.util.NotificationIds
 import com.focusgate.app.util.Notifications
@@ -114,7 +115,6 @@ class AppUsageMonitorService : Service() {
     private var screenReceiverRegistered = false
     private var flipToFocusController: FlipToFocusController? = null
     private var timedPauseResumeJob: kotlinx.coroutines.Job? = null
-    private var focusCompletionJob: kotlinx.coroutines.Job? = null
     private var breakCompletionJob: kotlinx.coroutines.Job? = null
 
     private val screenStateReceiver = object : BroadcastReceiver() {
@@ -131,13 +131,7 @@ class AppUsageMonitorService : Service() {
                         flipToFocusController?.start()
                     }
                     // First check wall-clock 25m completion (immune to Xiaomi/Android Doze pausing delay()!)
-                    if (checkAndCompleteFocusIfDue(phoneIsFaceUp = flipToFocusController?.isCurrentlyFaceDown() != true)) {
-                        // Already transitioned to 5m Break!
-                    } else if (AgentPreferences.isPendingBreakAfterFocus(this@AppUsageMonitorService) &&
-                        flipToFocusController?.isCurrentlyFaceDown() != true
-                    ) {
-                        startFiveMinuteBreak()
-                    } else if (AgentPreferences.isActiveFocusRunning(this@AppUsageMonitorService) &&
+                    if (!checkAndCompleteFocusIfDue() && AgentPreferences.isActiveFocusRunning(this@AppUsageMonitorService) &&
                         AgentPreferences.isFlipFocusSessionActive(this@AppUsageMonitorService) &&
                         flipToFocusController?.isCurrentlyFaceDown() != true
                     ) {
@@ -160,14 +154,7 @@ class AppUsageMonitorService : Service() {
                     }
                     FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
                     // Re-trigger on unlock: check wall-clock 25m completion FIRST so completed sessions
-                    // enter 5m Break instead of showing the 15s Flip-Up Lock Overlay!
-                    if (checkAndCompleteFocusIfDue(phoneIsFaceUp = flipToFocusController?.isCurrentlyFaceDown() != true)) {
-                        // Already transitioned to 5m Break!
-                    } else if (AgentPreferences.isPendingBreakAfterFocus(this@AppUsageMonitorService) &&
-                        flipToFocusController?.isCurrentlyFaceDown() != true
-                    ) {
-                        startFiveMinuteBreak()
-                    } else if (AgentPreferences.isActiveFocusRunning(this@AppUsageMonitorService) &&
+                    if (!checkAndCompleteFocusIfDue() && AgentPreferences.isActiveFocusRunning(this@AppUsageMonitorService) &&
                         AgentPreferences.isFlipFocusSessionActive(this@AppUsageMonitorService) &&
                         flipToFocusController?.isCurrentlyFaceDown() != true
                     ) {
@@ -181,7 +168,9 @@ class AppUsageMonitorService : Service() {
     }
 
     private fun handleFlipToFocus(faceDown: Boolean) {
-        if (!AgentPreferences.isFlipToFocusEnabled(this)) return
+        if (!AgentPreferences.isFlipToFocusEnabled(this) || checkAndCompleteFocusIfDue() ||
+            AgentPreferences.getBreakEndsAtMs(this) > System.currentTimeMillis() ||
+            (!AgentPreferences.isActiveFocusRunning(this) && AgentPreferences.getActiveFocusSessionId(this) != null)) return
 
         if (faceDown) {
             // Case A: User flipped back face-down during the 15s Decision Overlay -> auto-resume!
@@ -231,20 +220,12 @@ class AppUsageMonitorService : Service() {
                 isPaused = false,
             )
             FocusGateWidgetProvider.updateAll(this)
-            scheduleFocusCompletionTimer(endsAt)
             scope.launch(Dispatchers.IO) {
                 runCatching { PlanSyncManager.startRemoteFocusSession(this@AppUsageMonitorService, 25) }
             }
         } else {
             // Phone lifted FACE-UP:
-            // 0) Wall-clock check: if 25m focus ALREADY finished while screen was asleep/Doze,
-            //    immediately complete focus & enter 5-minute Break instead of showing 15s lock overlay!
-            if (checkAndCompleteFocusIfDue(phoneIsFaceUp = true)) {
-                return
-            }
-            // 1) If we just finished a 25m Focus session -> transition into the 5-minute Break!
-            if (AgentPreferences.isPendingBreakAfterFocus(this)) {
-                startFiveMinuteBreak()
+            if (checkAndCompleteFocusIfDue()) {
                 return
             }
             // 2) Otherwise, if currently inside an active Flip-to-Focus session -> show 15s Decision Overlay!
@@ -252,99 +233,14 @@ class AppUsageMonitorService : Service() {
         }
     }
 
-    /**
-     * Wall-clock check for completed timed Focus sessions (immune to Doze freezing coroutine delay()).
-     * Returns true if the session had reached >= planned duration and was completed + moved to break.
-     */
-    private fun checkAndCompleteFocusIfDue(phoneIsFaceUp: Boolean): Boolean {
-        if (!AgentPreferences.isActiveFocusRunning(this)) return false
-        val mode = AgentPreferences.getActiveFocusMode(this)
-        if (mode == "open_ended") return false
-        val now = System.currentTimeMillis()
-        val endsAt = AgentPreferences.getActiveFocusEndsAt(this)
-        val startedAt = AgentPreferences.getActiveFocusStartedAt(this)
-        val plannedMs = AgentPreferences.getActiveFocusPlannedMinutes(this).coerceAtLeast(1) * 60_000L
-        val dueByEndsAt = endsAt > 0L && now >= endsAt
-        val dueByElapsed = startedAt > 0L && (now - startedAt) >= plannedMs
-        if (!dueByEndsAt && !dueByElapsed) return false
-
-        completeFocusAndEnterBreakFlow(phoneIsFaceUp)
+    private fun checkAndCompleteFocusIfDue(): Boolean {
+        if (!FocusAlarm.checkDue(this)) return false
+        scope.launch(Dispatchers.Main.immediate) { hideOverlayNow() }
         return true
     }
 
-    private fun completeFocusAndEnterBreakFlow(phoneIsFaceUp: Boolean) {
-        focusCompletionJob?.cancel()
-        val plannedMins = AgentPreferences.getActiveFocusPlannedMinutes(this).coerceAtLeast(5)
-        MobileRpgEngine.recordFocusWin(this, plannedMins)
-        AgentPreferences.recordStreakShieldActivity(this)
-        AgentPreferences.setActiveFocusRunning(this, false)
-        AgentPreferences.setFlipFocusSessionActive(this, false)
-        AgentPreferences.setActiveFocusEndsAt(this, 0L)
-        AgentPreferences.setPendingBreakAfterFocus(this, true)
-        Notifications.cancelLiveFocusNotification(this)
-        Notifications.cancelFlipUpWarningNotification(this)
-        scope.launch(Dispatchers.Main.immediate) { hideOverlayNow() }
-
-        val alertMode = AgentPreferences.getSessionEndAlertMode(this)
-        FlipToFocusController.triggerSessionAlert(this, alertMode)
-        Notifications.showSessionCompleteBreakReadyNotification(this)
-        FocusGateWidgetProvider.updateAll(this)
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                PlanSyncManager.updateActiveRemoteFocusSession(this@AppUsageMonitorService, "complete")
-            }
-        }
-        if (phoneIsFaceUp) {
-            startFiveMinuteBreak()
-        }
-    }
-
-    private fun scheduleFocusCompletionTimer(endsAtMs: Long) {
-        focusCompletionJob?.cancel()
-        val delayMs = (endsAtMs - System.currentTimeMillis()).coerceAtLeast(1_000L)
-        focusCompletionJob = scope.launch {
-            delay(delayMs)
-            if (!AgentPreferences.isActiveFocusRunning(this@AppUsageMonitorService)) return@launch
-            completeFocusAndEnterBreakFlow(
-                phoneIsFaceUp = flipToFocusController?.isCurrentlyFaceDown() != true,
-            )
-        }
-    }
-
-    private fun startFiveMinuteBreak() {
-        if (!AgentPreferences.isPendingBreakAfterFocus(this)) return
-        AgentPreferences.setPendingBreakAfterFocus(this, false)
-        val breakEndsAt = System.currentTimeMillis() + 5 * 60_000L
-        AgentPreferences.setBreakEndsAtMs(this, breakEndsAt)
-        restoreNormalDnd()
-        FlipToFocusController.vibrateConfirm(this)
-
-        val isVi = AgentPreferences.getLanguage(this) == "vi"
-        val breakTitle = if (isVi) "☕ Đang nghỉ 5 phút (Ngửa máy)" else "☕ 5-Min Break (Face-Up)"
-        Notifications.showLiveFocusNotification(
-            context = this,
-            taskTitle = breakTitle,
-            endsAtEpochMs = breakEndsAt,
-            isPaused = false,
-        )
-        FocusGateWidgetProvider.updateAll(this)
-
-        breakCompletionJob?.cancel()
-        breakCompletionJob = scope.launch {
-            delay(5 * 60_000L)
-            if (AgentPreferences.getBreakEndsAtMs(this@AppUsageMonitorService) != breakEndsAt) return@launch
-            AgentPreferences.setBreakEndsAtMs(this@AppUsageMonitorService, 0L)
-            Notifications.cancelLiveFocusNotification(this@AppUsageMonitorService)
-            val alertMode = AgentPreferences.getSessionEndAlertMode(this@AppUsageMonitorService)
-            FlipToFocusController.triggerSessionAlert(this@AppUsageMonitorService, alertMode)
-            Notifications.showBreakEndedResumeNotification(this@AppUsageMonitorService)
-            FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
-        }
-    }
-
     private fun triggerFlipUpDecisionOverlay() {
-        // Safety guard: if 25m focus ALREADY finished by wall-clock time, enter 5m Break instead of locking!
-        if (checkAndCompleteFocusIfDue(phoneIsFaceUp = true)) return
+        if (checkAndCompleteFocusIfDue()) return
         if (!AgentPreferences.isActiveFocusRunning(this)) return
         if (!AgentPreferences.isFlipFocusSessionActive(this)) return
         if (overlayController.isShowingFlipDecision()) return
@@ -365,12 +261,14 @@ class AppUsageMonitorService : Service() {
                     Notifications.cancelFlipUpWarningNotification(this@AppUsageMonitorService)
                     hideOverlayNow()
                 },
-                onPauseFocus = { pauseMinutes ->
+                onPauseFocus = pause@{ pauseMinutes ->
+                    if (checkAndCompleteFocusIfDue()) return@pause
                     Notifications.cancelFlipUpWarningNotification(this@AppUsageMonitorService)
                     hideOverlayNow()
                     val nowMs = System.currentTimeMillis()
+                    val pausedId = AgentPreferences.getActiveFocusSessionId(this@AppUsageMonitorService)
                     val remainingMs = (AgentPreferences.getActiveFocusEndsAt(this@AppUsageMonitorService) - nowMs)
-                        .coerceAtLeast(60_000L)
+                        .coerceAtLeast(1L)
                     val resumeAtMs = nowMs + pauseMinutes * 60_000L
                     val isVi = AgentPreferences.getLanguage(this@AppUsageMonitorService) == "vi"
                     val pauseTitle = if (isVi) {
@@ -396,11 +294,15 @@ class AppUsageMonitorService : Service() {
                     }
 
                     // Auto-resume Focus when exact pause duration expires so rhythm is never lost!
-                    focusCompletionJob?.cancel()
                     timedPauseResumeJob?.cancel()
                     timedPauseResumeJob = scope.launch {
                         delay(pauseMinutes * 60_000L)
+                        if (FocusAlarm.waiting() || AgentPreferences.isActiveFocusRunning(this@AppUsageMonitorService) ||
+                            pausedId != AgentPreferences.getActiveFocusSessionId(this@AppUsageMonitorService) ||
+                            AgentPreferences.getActiveFocusEndsAt(this@AppUsageMonitorService) <= 0L) return@launch
                         val newEndsAt = System.currentTimeMillis() + remainingMs
+                        AgentPreferences.setActiveFocusStartedAt(this@AppUsageMonitorService, newEndsAt -
+                            AgentPreferences.getActiveFocusPlannedMinutes(this@AppUsageMonitorService) * 60_000L)
                         AgentPreferences.setActiveFocusRunning(this@AppUsageMonitorService, true)
                         AgentPreferences.setFlipFocusSessionActive(this@AppUsageMonitorService, true)
                         AgentPreferences.setActiveFocusEndsAt(this@AppUsageMonitorService, newEndsAt)
@@ -419,7 +321,6 @@ class AppUsageMonitorService : Service() {
                             isPaused = false,
                         )
                         FocusGateWidgetProvider.updateAll(this@AppUsageMonitorService)
-                        scheduleFocusCompletionTimer(newEndsAt)
                         scope.launch(Dispatchers.IO) {
                             runCatching {
                                 PlanSyncManager.updateActiveRemoteFocusSession(this@AppUsageMonitorService, "resume")
@@ -427,8 +328,8 @@ class AppUsageMonitorService : Service() {
                         }
                     }
                 },
-                onGiveUpFocus = {
-                    focusCompletionJob?.cancel()
+                onGiveUpFocus = giveUp@{
+                    if (checkAndCompleteFocusIfDue()) return@giveUp
                     timedPauseResumeJob?.cancel()
                     Notifications.cancelFlipUpWarningNotification(this@AppUsageMonitorService)
                     hideOverlayNow()
@@ -462,11 +363,11 @@ class AppUsageMonitorService : Service() {
      * Stops an active Flip-to-Focus session cleanly: focus state, alerts, DND and timer jobs.
      */
     private fun disableFlipToFocusSession() {
+        if (FocusAlarm.waiting() || FocusAlarm.state.value.breakEnd > 0) return
         val hadFlipFocus = AgentPreferences.isFlipFocusSessionActive(this)
         val inFlipBreak = AgentPreferences.isPendingBreakAfterFocus(this) ||
             AgentPreferences.getBreakEndsAtMs(this) > System.currentTimeMillis()
         if (hadFlipFocus || inFlipBreak) {
-            focusCompletionJob?.cancel()
             timedPauseResumeJob?.cancel()
             breakCompletionJob?.cancel()
             if (hadFlipFocus) {
@@ -493,27 +394,6 @@ class AppUsageMonitorService : Service() {
             }
         }
         AgentPreferences.setFlipFocusSessionActive(this, false)
-    }
-
-    /** Re-arms the wall-clock focus completion timer after a service restart. */
-    private fun restoreActiveFocusTimerIfNeeded() {
-        if (!AgentPreferences.isActiveFocusRunning(this)) return
-        if (AgentPreferences.getActiveFocusMode(this) == "open_ended") return
-        val plannedMs = AgentPreferences.getActiveFocusPlannedMinutes(this).coerceAtLeast(1) * 60_000L
-        val startedAt = AgentPreferences.getActiveFocusStartedAt(this)
-        val storedEndsAt = AgentPreferences.getActiveFocusEndsAt(this)
-        val endsAt = when {
-            storedEndsAt > 0L -> storedEndsAt
-            startedAt > 0L -> startedAt + plannedMs
-            else -> return
-        }
-        if (System.currentTimeMillis() >= endsAt) {
-            completeFocusAndEnterBreakFlow(
-                phoneIsFaceUp = flipToFocusController?.isCurrentlyFaceDown() != true,
-            )
-        } else {
-            scheduleFocusCompletionTimer(endsAt)
-        }
     }
 
     override fun onCreate() {
@@ -576,7 +456,6 @@ class AppUsageMonitorService : Service() {
             started = true
             scope.launch { monitorLoop() }
             scope.launch(Dispatchers.IO) { liveSurfaceSyncLoop() }
-            restoreActiveFocusTimerIfNeeded()
         }
         return START_STICKY
     }
@@ -601,7 +480,6 @@ class AppUsageMonitorService : Service() {
             disableFlipToFocusSession()
         }
         timedPauseResumeJob?.cancel()
-        focusCompletionJob?.cancel()
         breakCompletionJob?.cancel()
         flipToFocusController?.stop()
         flipToFocusController = null
@@ -696,6 +574,7 @@ class AppUsageMonitorService : Service() {
             try {
                 val hasToken = !AgentPreferences.getAccessToken(this).isNullOrBlank()
                 if (hasToken) {
+                    if (!FocusAlarm.waiting()) PlanSyncManager.syncRemoteFocusSession(this)
                     val snapshot = runCatching { PlanSyncManager.syncNow(this) }.getOrNull()
                     if (snapshot != null) {
                         FocusGateWidgetProvider.updateAll(this)

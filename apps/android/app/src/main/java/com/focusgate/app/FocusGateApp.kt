@@ -19,6 +19,7 @@ class FocusGateApp : Application() {
     override fun onCreate() {
         super.onCreate()
         createChannels()
+        com.focusgate.app.util.FocusAlarm.restore(this)
         ProtectionWatchdog.schedule(this)
     }
 

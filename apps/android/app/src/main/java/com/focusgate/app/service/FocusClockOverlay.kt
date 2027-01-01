@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.focusgate.app.ui.MainActivity
 import com.focusgate.app.util.AgentPreferences
+import com.focusgate.app.util.FocusAlarm
 import android.os.Handler
 import android.os.Looper
 import java.util.Locale
@@ -28,6 +29,13 @@ internal class FocusClockOverlay(private val context: Context) {
     private val tick = object : Runnable {
         override fun run() {
             if (root == null) return
+            val alarm = FocusAlarm.state.value
+            if (alarm.target != null) {
+                val vi = AgentPreferences.getLanguage(context) == "vi"
+                clock?.text = if (!alarm.muted) (if (vi) "Tắt chuông" else "Silence") else "00:00"
+                handler.postDelayed(this, 1000L)
+                return
+            }
             if (!AgentPreferences.isActiveFocusRunning(context)) {
                 hide()
                 return
@@ -127,7 +135,9 @@ internal class FocusClockOverlay(private val context: Context) {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (kotlin.math.abs(event.rawX - downX) < 8 && kotlin.math.abs(event.rawY - downY) < 8) {
-                        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                        val alarm = FocusAlarm.state.value
+                        if (alarm.target != null && !alarm.muted) FocusAlarm.silence(context, alarm.target.key)
+                        else context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                     }
                     true
                 }

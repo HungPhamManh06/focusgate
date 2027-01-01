@@ -39,5 +39,6 @@ internal fun controlFocus(
 
 internal fun focusElapsedMs(now: Long, started: Long, end: Long, duration: Long, frozen: Long?): Long {
     val origin = if (started > 0L) started else end - duration
-    return (frozen ?: if (origin > 0L) now - origin else 0L).coerceAtLeast(0L)
+    val elapsed = (frozen ?: if (origin > 0L) now - origin else 0L).coerceAtLeast(0L)
+    return if (end > 0L && duration > 0L) elapsed.coerceAtMost(duration) else elapsed
 }

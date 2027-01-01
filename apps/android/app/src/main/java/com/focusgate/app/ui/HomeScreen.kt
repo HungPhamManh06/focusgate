@@ -157,6 +157,8 @@ import com.focusgate.app.util.AppUpdater
 import com.focusgate.app.util.EmergencyAccess
 import com.focusgate.app.util.EntertainmentBudgetTracker
 import com.focusgate.app.util.FocusSoundscapePlayer
+import com.focusgate.app.util.FocusAlarm
+import androidx.compose.runtime.collectAsState
 import com.focusgate.app.util.GuardEventReporter
 import com.focusgate.app.util.Notifications
 import com.focusgate.app.util.SoundscapeMode
@@ -214,8 +216,11 @@ fun HomeScreen(
     var autoNightOled by remember { mutableStateOf(AgentPreferences.isAutoNightOledEnabled(context)) }
     LaunchedEffect(startQuickFocusOnLaunch) {
         if (startQuickFocusOnLaunch) {
-            if (!AgentPreferences.isActiveFocusRunning(context)) {
+            if (!FocusAlarm.waiting() && !AgentPreferences.isActiveFocusRunning(context) && AgentPreferences.getActiveFocusSessionId(context) == null) {
                 val endsAt = System.currentTimeMillis() + 25 * 60_000L
+                AgentPreferences.setActiveFocusStartedAt(context, endsAt - 25 * 60_000L)
+                AgentPreferences.setActiveFocusMode(context, "custom")
+                AgentPreferences.setActiveFocusPlannedMinutes(context, 25)
                 AgentPreferences.setActiveFocusRunning(context, true)
                 AgentPreferences.setActiveFocusEndsAt(context, endsAt)
                 AgentPreferences.setActiveFocusTitle(context, if (AgentPreferences.getLanguage(context) == "vi") "Tập trung nhanh (25p)" else "Quick Focus (25m)")
@@ -815,13 +820,16 @@ fun HomeScreen(
     }
 
     fun startGuardFocus(minutes: Int, title: String?, taskId: String?) {
-        if (AgentPreferences.isActiveFocusRunning(context)) {
+        if (FocusAlarm.waiting() || AgentPreferences.isActiveFocusRunning(context)) {
             banner = tr("A focus session is already running.", "Đang có phiên tập trung chạy.")
             return
         }
         val endsAt = System.currentTimeMillis() + minutes * 60_000L
         val focusTitle = title?.takeIf { it.isNotBlank() }
             ?: tr("Quick Focus (${minutes}m)", "Tập trung nhanh (${minutes}p)")
+        AgentPreferences.setActiveFocusStartedAt(context, endsAt - minutes * 60_000L)
+        AgentPreferences.setActiveFocusMode(context, "custom")
+        AgentPreferences.setActiveFocusPlannedMinutes(context, minutes)
         AgentPreferences.setActiveFocusRunning(context, true)
         AgentPreferences.setActiveFocusEndsAt(context, endsAt)
         AgentPreferences.setActiveFocusTitle(context, focusTitle)
@@ -1294,10 +1302,18 @@ fun HomeScreen(
         }
     }
 
-    if (showSanctuaryFullscreen) {
+    val alarm by FocusAlarm.state.collectAsState()
+    var showGateBot by remember { mutableStateOf(false) }
+    LaunchedEffect(alarm.target, alarm.breakEnd, alarm.rested) {
+        focusSyncVersion++
+        showGateBot = alarm.target != null || alarm.breakEnd > 0 || alarm.rested
+        if (showGateBot) showSanctuaryFullscreen = false
+        if (alarm.breakEnd > 0 && signedInEmail != null) syncPlanFromWeb(silent = true)
+    }
+
+    if (showSanctuaryFullscreen && alarm.target == null) {
         val endsAt = AgentPreferences.getActiveFocusEndsAt(context)
-            .takeIf { it > System.currentTimeMillis() }
-            ?: (System.currentTimeMillis() + 25 * 60_000L)
+            .coerceAtLeast(0L)
         FocusSanctuaryOverlay(
             taskTitle = AgentPreferences.getActiveFocusTitle(context)
                 ?: tr("Deep Focus Sprint", "Phiên tập trung sâu"),
@@ -1433,7 +1449,8 @@ fun HomeScreen(
             MoodRecoverySheetContent(
                 isVi = isVi,
                 tasks = recoveryTasks,
-                onStartFocus = { minutes, linkedId, taskTitle ->
+                onStartFocus = start@{ minutes, linkedId, taskTitle ->
+                    if (FocusAlarm.waiting()) { showGateBot = true; return@start }
                     showMoodRecoverySheet = false
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     val duration = minutes.coerceIn(1, 180)
@@ -1780,6 +1797,14 @@ fun HomeScreen(
         }
     }
 
+    if (showGateBot) GateBotPanel(isVi, alarm, today, session,
+        dismiss = { showGateBot = false },
+        focus = { id ->
+            activeHubRoute = null
+            focusPreselectedTaskId = id
+            bottomTab = HomeBottomTab.FOCUS
+        }, finish = ::completeTaskFromPhone, ai = { showAiSheet = true })
+
     if (signedInEmail != null && showDailyTools) {
         ModalBottomSheet(onDismissRequest = { showDailyTools = false }) {
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -1890,8 +1915,12 @@ fun HomeScreen(
                                 OutlinedButton(
                                     onClick = {
                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        if (FocusAlarm.waiting()) { showGateBot = true; return@OutlinedButton }
                                         val endsAt = System.currentTimeMillis() + 5 * 60_000L
                                         val warmTitle = if (isVi) "▶ Khởi động nhanh 5p" else "▶ 5m Quick Warm-up"
+                                        AgentPreferences.setActiveFocusStartedAt(context, endsAt - 5 * 60_000L)
+                                        AgentPreferences.setActiveFocusMode(context, "custom")
+                                        AgentPreferences.setActiveFocusPlannedMinutes(context, 5)
                                         AgentPreferences.setActiveFocusRunning(context, true)
                                         AgentPreferences.setFlipFocusSessionActive(context, true)
                                         AgentPreferences.setActiveFocusEndsAt(context, endsAt)
@@ -3107,7 +3136,20 @@ fun HomeScreen(
                 )
                 val activeFocusRunning = liveFocus || pausedFocus
                 val activeFocusTitle = AgentPreferences.getActiveFocusTitle(context)
-                if (soundscapePlaying || showIsland) {
+                if (alarm.target != null || alarm.breakEnd > 0 || alarm.rested && !session) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton({ showGateBot = true }, Modifier.weight(1f)) {
+                            Text(when {
+                                alarm.breakEnd > 0 -> tr("GateBot · Break", "GateBot · Đang nghỉ")
+                                alarm.rested -> tr("GateBot · Next task", "GateBot · Việc tiếp theo")
+                                else -> "GateBot · 00:00"
+                            })
+                        }
+                        if (alarm.target != null && !alarm.muted) Button({
+                            alarm.target?.let { FocusAlarm.silence(context, it.key) }
+                        }) { Text(tr("Silence", "Tắt chuông")) }
+                    }
+                } else if (soundscapePlaying || showIsland) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -3444,6 +3486,7 @@ fun HomeScreen(
                         nav = hubNavigator,
                         isVi = isVi,
                         plannedTasks = today.focusChoices,
+                        onGateBot = { showGateBot = true },
                         initialTaskId = focusPreselectedTaskId,
                         soundscapePlaying = soundscapePlaying,
                         onOpenSanctuary = {
@@ -4289,8 +4332,12 @@ fun HomeScreen(
                             Button(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    if (FocusAlarm.waiting()) { showGateBot = true; return@Button }
                                     val endsAt = System.currentTimeMillis() + 60 * 60_000L
                                     AgentPreferences.setMonitorEnabled(context, true)
+                                    AgentPreferences.setActiveFocusStartedAt(context, endsAt - 60 * 60_000L)
+                                    AgentPreferences.setActiveFocusMode(context, "custom")
+                                    AgentPreferences.setActiveFocusPlannedMinutes(context, 60)
                                     AgentPreferences.setActiveFocusRunning(context, true)
                                     AgentPreferences.setFlipFocusSessionActive(context, true)
                                     AgentPreferences.setActiveFocusEndsAt(context, endsAt)

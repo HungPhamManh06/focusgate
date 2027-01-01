@@ -1,4 +1,5 @@
 "use client";
+import { useFocusGain } from "@/lib/client/focus-chime";
 
 import { Sliders, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -24,6 +25,14 @@ export function AmbientMixerCard() {
   const ctxRef = useRef<AudioContext | null>(null);
   const gainsRef = useRef<Partial<Record<LayerId, GainNode>>>({});
   const sourcesRef = useRef<Partial<Record<LayerId, AudioBufferSourceNode>>>({});
+
+  const factor = useFocusGain();
+  useEffect(() => {
+    for (const { id } of LAYERS) {
+      const output = gainsRef.current[id];
+      if (output) output.gain.value = (levels[id] / 100) * 0.35 * factor;
+    }
+  }, [levels, factor]);
 
   const anyActive = levels.rain > 0 || levels.brown > 0 || levels.fireplace > 0;
 
@@ -73,7 +82,7 @@ export function AmbientMixerCard() {
     filter.frequency.value = id === "rain" ? 1350 : id === "fireplace" ? 420 : 340;
 
     const gain = ctx.createGain();
-    gain.gain.value = (initialVol / 100) * 0.35;
+    gain.gain.value = (initialVol / 100) * 0.35 * factor;
 
     src.connect(filter);
     filter.connect(gain);
@@ -102,9 +111,7 @@ export function AmbientMixerCard() {
     setLevels((prev) => ({ ...prev, [id]: value }));
     if (value <= 0) {
       stopLayer(id);
-    } else if (gainsRef.current[id]) {
-      gainsRef.current[id]!.gain.value = (value / 100) * 0.35;
-    } else {
+    } else if (!gainsRef.current[id]) {
       startLayer(id, value);
     }
   }

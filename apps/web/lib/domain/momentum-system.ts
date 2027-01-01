@@ -126,6 +126,7 @@ export type NormalizeAgentFocusStartResult =
  * Missing plannedMinutes defaults per session type (25 for standard).
  */
 export function normalizeAgentFocusStart(input: {
+  taskId?: string | null;
   sessionType?: unknown;
   plannedMinutes?: unknown;
 }): NormalizeAgentFocusStartResult {
@@ -154,10 +155,10 @@ export function normalizeAgentFocusStart(input: {
       : (rawPlanned as number);
 
   if (sessionType === "standard_focus") {
-    if (plannedMinutes < 5 || plannedMinutes > 180) {
+    if (plannedMinutes < (input.taskId ? 1 : 5) || plannedMinutes > 180) {
       return {
         ok: false,
-        error: "Standard focus sessions need between 5 and 180 minutes.",
+        error: `Standard focus sessions need between ${input.taskId ? 1 : 5} and 180 minutes.`,
       };
     }
     return { ok: true, value: { sessionType, plannedMinutes } };

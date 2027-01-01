@@ -1,4 +1,5 @@
 "use client";
+import {alarmClient} from "@/lib/client/focus-chime";
 import {AiRobotAvatar} from "@/components/ui/ai-robot-avatar";
 
 import Image from "next/image";
@@ -242,7 +243,7 @@ export function SessionDebriefModal() {
           : minutes === 50
             ? "pomodoro_50_10"
             : "custom";
-      const result = await startFocusAction({ taskId, mode, minutes }).catch(() => null);
+      const result = await startFocusAction({ clientId: alarmClient(), taskId, mode, minutes }).catch(() => null);
       if (!result) {
         toast.push("error", isVi ? "Chưa xác nhận được phiên. Hãy kiểm tra trang Tập trung." : "Session unconfirmed. Check Focus.");
         router.refresh();

@@ -1,4 +1,5 @@
 "use client";
+import { useRest, openRest, clearRest, restClock, pauseOrResume } from "@/lib/client/rest-clock";
 import {
   useEffect,
   useRef,
@@ -398,52 +399,18 @@ export function FocusIsland({
 }
 
 export function BreakIsland({ vi }: { vi: boolean }) {
-  const [left, setLeft] = useState(0);
-  const [total, setTotal] = useState(1);
-  useEffect(() => {
-    let timer: number | undefined;
-    function sync() {
-      clearInterval(timer);
-      let end = 0;
-      try {
-        end = Number(localStorage.getItem("focusgate:break-ends-at"));
-      } catch {}
-      const tick = () => {
-        const seconds = Math.max(0, Math.ceil((end - Date.now()) / 1000));
-        setLeft(seconds);
-        if (!seconds) clearInterval(timer);
-      };
-      tick();
-      if (end > Date.now()) {
-        setTotal(Math.ceil((end - Date.now()) / 1000));
-        timer = window.setInterval(tick, 1000);
-      }
-    }
-    const storage = (e: StorageEvent) => {
-      if (e.key === "focusgate:break-ends-at") sync();
-    };
-    sync();
-    window.addEventListener("storage", storage);
-    window.addEventListener("focusgate:break-change", sync);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener("storage", storage);
-      window.removeEventListener("focusgate:break-change", sync);
-    };
-  }, []);
-  if (!left)
-    return <FocusIsland vi={vi} idle title="FocusGate" time="" progress={0} />;
+  const state = useRest();
+  if (!state?.left) return <FocusIsland vi={vi} idle title="FocusGate" time="" progress={0} />;
+  const paused = state.rest.pausedMs !== null;
   return (
-    <FocusIsland
-      rest
-      vi={vi}
-      title={vi ? "Nghỉ giải lao" : "Break"}
-      progress={left / total}
-      time={Math.floor(left / 60) + ":" + String(left % 60).padStart(2, "0")}
-    >
-      <a href="/focus" className="py-2">
-        {vi ? "Mở phòng tập trung" : "Open Focus"}
-      </a>
+    <FocusIsland rest vi={vi} paused={paused}
+      title={paused ? (vi ? "Đã tạm dừng nghỉ" : "Break paused") : (vi ? "Nghỉ giải lao" : "Break")}
+      progress={state.left / state.rest.duration} time={restClock(state.left)}>
+      <button type="button" onClick={openRest} className="di-primary">GateBot</button>
+      <button type="button" onClick={pauseOrResume} className="py-2">
+        {paused ? (vi ? "Tiếp tục" : "Resume") : (vi ? "Tạm dừng" : "Pause")}
+      </button>
+      <button type="button" className="py-2" onClick={clearRest}>{vi ? "Kết thúc" : "End"}</button>
     </FocusIsland>
   );
 }

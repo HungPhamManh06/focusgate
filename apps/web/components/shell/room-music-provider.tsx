@@ -101,6 +101,7 @@ export function useRoomMusic(): RoomMusicContextValue {
   return ctx;
 }
 
+import {focusGain,useFocusGain} from "@/lib/client/focus-chime";
 export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [history, setHistory] = useState<RoomMusicTrack[]>([]);
@@ -149,8 +150,10 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const duck = useFocusGain();
+  useEffect(()=>{sendYtCommand("setVolume",[Math.round(prefsRef.current.volume*duck)])},[duck,sendYtCommand]);
   const applyTransportPrefs = useCallback(() => {
-    sendYtCommand("setVolume", [prefsRef.current.volume]);
+    sendYtCommand("setVolume", [Math.round(prefsRef.current.volume*focusGain())]);
     sendYtCommand(prefsRef.current.muted ? "mute" : "unMute");
   }, [sendYtCommand]);
 
@@ -447,7 +450,7 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
         persistPrefsTimerRef.current = null;
         saveRoomMusicPrefs(prefsRef.current);
       }, 300);
-      sendYtCommand("setVolume", [clamped]);
+      sendYtCommand("setVolume", [Math.round(clamped*focusGain())]);
       if (clamped > 0) sendYtCommand("unMute");
     },
     [sendYtCommand],

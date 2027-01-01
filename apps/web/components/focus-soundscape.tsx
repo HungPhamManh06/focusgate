@@ -1,6 +1,7 @@
 "use client";
 
 import { Play, Pause, Headphones, Volume2, VolumeX } from "lucide-react";
+import {useFocusGain} from "@/lib/client/focus-chime";
 import { useEffect, useRef, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import {
@@ -93,6 +94,7 @@ export function FocusSoundscape({
   const [layer2, setLayer2] = useState<"off" | "rain" | "fireplace" | "cafe">("off");
   const [layer2Volume, setLayer2Volume] = useState(0.22);
   const [favorites, setFavorites] = useState<string[]>([]);
+  const duck = useFocusGain();
   const ctxRef = useRef<AudioContext | null>(null);
   const gainRef = useRef<GainNode | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
@@ -167,14 +169,14 @@ export function FocusSoundscape({
 
   useEffect(() => {
     if (gainRef.current) {
-      gainRef.current.gain.value = volume;
+      gainRef.current.gain.value = volume * duck;
     }
     try {
       window.localStorage.setItem(VOLUME_STORAGE_KEY, String(volume));
     } catch {
       // ignore
     }
-  }, [volume]);
+  }, [volume,duck]);
 
   useEffect(() => {
     onPresetChange?.(preset);
@@ -200,7 +202,7 @@ export function FocusSoundscape({
     }
 
     const master = ctx.createGain();
-    master.gain.value = volume;
+    master.gain.value = volume * duck;
     master.connect(ctx.destination);
     gainRef.current = master;
 
@@ -560,16 +562,16 @@ export function FocusSoundscape({
 
   useEffect(() => {
     if (layer2GainRef.current) {
-      layer2GainRef.current.gain.value = layer2Volume;
+      layer2GainRef.current.gain.value = layer2Volume * duck;
     }
-  }, [layer2Volume]);
+  }, [layer2Volume,duck]);
 
   useEffect(() => {
     stopLayer2();
     if (preset === "off" || layer2 === "off" || !ctxRef.current) return;
     const ctx = ctxRef.current;
     const g = ctx.createGain();
-    g.gain.value = layer2Volume;
+    g.gain.value = layer2Volume * duck;
     g.connect(ctx.destination);
     layer2GainRef.current = g;
 

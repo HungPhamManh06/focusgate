@@ -1,4 +1,5 @@
 "use client";
+import {alarmClient} from "@/lib/client/focus-chime";
 
 import Link from "next/link";
 import { Play } from "lucide-react";
@@ -79,7 +80,7 @@ export function MobileMissionStrip({
     if (!task || !minutes || pending || session || !canStartNewSession || syncError) return;
     startTransition(async () => {
       try {
-        const result = await startFocusAction({
+        const result = await startFocusAction({ clientId: alarmClient(),
           taskId: task.id,
           mode: minutes === 25 ? "pomodoro_25_5" : minutes === 50 ? "pomodoro_50_10" : "custom",
           minutes,

@@ -184,7 +184,7 @@ export default async function FocusPage({
     }
   }
   const { timezone } = workspace.profile;
-  const initialTaskId = resolveInitialFocusTaskId(candidates, params.taskId ?? null);
+  const initialTaskId = params.taskId === "free" ? "free" : resolveInitialFocusTaskId(candidates, params.taskId ?? null);
   const parsedInitialMinutes = params.minutes ? Number.parseInt(params.minutes, 10) : null;
   const initialMinutes =
     parsedInitialMinutes !== null && Number.isFinite(parsedInitialMinutes)

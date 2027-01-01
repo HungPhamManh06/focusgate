@@ -1,7 +1,15 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { AiRobotAvatar } from "@/components/ui/ai-robot-avatar";
-import { breakIdea } from "@/lib/domain/gatebot-break";
+import {
+  Armchair,
+  Eye,
+  GlassWater,
+  Moon,
+  Package,
+  PersonStanding,
+} from "lucide-react";
+import { anotherIdea, breakIdea } from "@/lib/domain/gatebot-break";
 
 export function GateBotBreak({
   vi,
@@ -16,23 +24,43 @@ export function GateBotBreak({
   ended?: boolean;
   children?: ReactNode;
 }) {
-  const [sitting, sit] = useState(false);
+  const [sitting, sit] = useState(() => left < 30);
   const [index, change] = useState(round);
   const [state, set] = useState<"ready" | "done" | "skip">("ready");
   const [budget, limit] = useState(left);
   const idea = breakIdea(budget, index, sitting, vi);
   const t = (a: string, b: string) => (vi ? a : b);
-  const ready = state === "ready" && idea && left > 0;
-  const next = breakIdea(left, index, sitting, vi);
+  const ready = state === "ready" && idea && left >= 20;
+  const Icon =
+    idea &&
+    {
+      water: GlassWater,
+      view: Eye,
+      desk: Package,
+      rest: Moon,
+      stretch: sitting ? Armchair : PersonStanding,
+    }[idea.icon];
+  const next = anotherIdea(left, sitting, idea, vi);
   function choose(seat: boolean) {
     limit(left);
     sit(seat);
-    change((n) => (seat === sitting ? n + 1 : n));
+    change(seat === sitting ? (next ?? 0) : 0);
   }
   return (
     <div className="gb-break">
       <div className="gb-message" role="status" aria-atomic="true">
-        <AiRobotAvatar size={64} mood={state === "done" ? "success" : "idle"} />
+        <span className="relative inline-flex shrink-0">
+          <AiRobotAvatar
+            size={60}
+            mood={state === "done" || left <= 0 ? "success" : "sleepy"}
+          />
+          {ready && Icon && (
+            <Icon
+              aria-hidden="true"
+              className="absolute bottom-0 right-0 size-6 rounded-full bg-sky-100 p-1 text-sky-950"
+            />
+          )}
+        </span>
         <div>
           <strong>
             GateBot ·{" "}
@@ -41,23 +69,28 @@ export function GateBotBreak({
               : t("Giờ nghỉ", "Break time")}
           </strong>
           <div>
-            {state === "done"
+            {left <= 0
               ? t(
-                  "Tốt lắm! Cứ nghỉ ngơi đến khi chuông reo nhé.",
-                  "Nice work! Enjoy the rest of your break.",
+                  "Hết giờ nghỉ. Chọn việc tiếp theo nhé!",
+                  "Break over. Pick your next task!",
                 )
-              : state === "skip" || !ready
+              : state === "done"
                 ? t(
-                    "Bạn cứ nghỉ ngơi, không cần làm thêm gì cả.",
-                    "Take the rest of the break for yourself.",
+                    "Tốt lắm! Cứ nghỉ ngơi đến khi chuông reo nhé.",
+                    "Nice work! Enjoy the rest of your break.",
                   )
-                : idea.text +
-                  (left >= idea.seconds
-                    ? " · " + idea.seconds + t(" giây", " sec")
-                    : t(
-                        " Dừng khi hết giờ nghỉ nhé.",
-                        " Stop when the break ends.",
-                      ))}
+                : state === "skip" || !ready
+                  ? t(
+                      "Bạn cứ nghỉ ngơi, không cần làm thêm gì cả.",
+                      "Take the rest of the break for yourself.",
+                    )
+                  : idea.text +
+                    (left >= idea.seconds
+                      ? " · " + idea.seconds + t(" giây", " sec")
+                      : t(
+                          " Dừng khi hết giờ nghỉ nhé.",
+                          " Stop when the break ends.",
+                        ))}
           </div>
         </div>
       </div>
@@ -80,7 +113,7 @@ export function GateBotBreak({
                 ? t("Đứng dậy", "Standing")
                 : t("Ngồi tại chỗ", "Seated")}
             </button>
-            {next && next.count > 1 && (
+            {next !== null && (
               <button type="button" onClick={() => choose(sitting)}>
                 {t("Đổi gợi ý", "Another idea")}
               </button>

@@ -110,7 +110,7 @@ export const focusStartSchema = z
   })
   .superRefine((data, ctx) => {
     if (data.sessionType === "standard_focus") {
-      if (data.minutes < 5) {
+      if (data.minutes < 5 && !data.taskId) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["minutes"],

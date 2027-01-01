@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.focusgate.app.util.AgentPreferences
+import com.focusgate.app.util.FocusAlarm
 import com.focusgate.app.util.Notifications
 import com.focusgate.app.util.PlanSyncManager
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,11 @@ import kotlinx.coroutines.launch
 class FocusNotificationActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
+        if (action == ACTION_SILENCE) {
+            FocusAlarm.silence(context, intent.data?.schemeSpecificPart ?: return)
+            return
+        }
+        if (FocusAlarm.checkDue(context) || action == ACTION_CHECK_TIMER) return
         val sessionId = AgentPreferences.getActiveFocusSessionId(context)
         val pendingResult = goAsync()
 
@@ -33,20 +39,6 @@ class FocusNotificationActionReceiver : BroadcastReceiver() {
                                 PlanSyncManager.updateRemoteFocusSession(context, "complete", sessionId)
                             }
                         }
-                    }
-                    ACTION_EXTEND_5M -> {
-                        val title = AgentPreferences.getActiveFocusTitle(context) ?: "FocusGate Sprint"
-                        val baseEndsAt = AgentPreferences.getActiveFocusEndsAt(context)
-                            .coerceAtLeast(System.currentTimeMillis())
-                        val nextEndsAt = baseEndsAt + 5 * 60_000L
-                        AgentPreferences.setActiveFocusRunning(context, true)
-                        AgentPreferences.setActiveFocusEndsAt(context, nextEndsAt)
-                        Notifications.showLiveFocusNotification(
-                            context = context,
-                            taskTitle = title,
-                            endsAtEpochMs = nextEndsAt,
-                            isPaused = false,
-                        )
                     }
                     ACTION_PAUSE_FOCUS -> {
                         val title = AgentPreferences.getActiveFocusTitle(context) ?: "FocusGate Sprint"
@@ -72,6 +64,7 @@ class FocusNotificationActionReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_COMPLETE_FOCUS = "com.focusgate.app.ACTION_COMPLETE_FOCUS"
         const val ACTION_PAUSE_FOCUS = "com.focusgate.app.ACTION_PAUSE_FOCUS"
-        const val ACTION_EXTEND_5M = "com.focusgate.app.ACTION_EXTEND_5M"
+        const val ACTION_CHECK_TIMER = "com.focusgate.app.CHECK_TIMER"
+        const val ACTION_SILENCE = "com.focusgate.app.SILENCE"
     }
 }

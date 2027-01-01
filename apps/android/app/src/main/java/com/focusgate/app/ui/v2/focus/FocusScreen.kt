@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -71,6 +72,8 @@ import com.focusgate.app.ui.v2.design.FgStat
 import com.focusgate.app.ui.v2.nav.AppNavigator
 import com.focusgate.app.ui.v2.nav.AppTab
 import com.focusgate.app.util.AgentPreferences
+import com.focusgate.app.util.FocusAlarm
+import androidx.compose.runtime.collectAsState
 import com.focusgate.app.util.Notifications
 import com.focusgate.app.util.PlanSyncManager
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +101,7 @@ private val FOCUS_PRESETS = listOf(
 
 @Composable
 fun FocusScreen(
+    onGateBot: () -> Unit = {},
     nav: AppNavigator,
     isVi: Boolean,
     modifier: Modifier = Modifier,
@@ -202,6 +206,7 @@ fun FocusScreen(
                     AgentPreferences.setActiveFocusStartedAt(context, if (start) now else 0L)
                     AgentPreferences.setActiveFocusEndsAt(context, if (start) now + minutes * 60_000L else 0L)
                     if (start) {
+                        AgentPreferences.setActiveFocusMode(context, "custom")
                         AgentPreferences.setActiveFocusPlannedMinutes(context, minutes)
                         AgentPreferences.setActiveFocusTitle(context, title)
                         Notifications.showLiveFocusNotification(context, title, now + minutes * 60_000L, false)
@@ -253,10 +258,13 @@ fun FocusScreen(
         }
     }
 
-    val paused = !activeRunning && sessionId != null
+    val alarm by FocusAlarm.state.collectAsState()
+    LaunchedEffect(alarm.breakEnd) { breakUntil = alarm.breakEnd }
+    val paused = !activeRunning && (sessionId != null || alarm.target != null)
     val inSession = activeRunning || paused
     val totalDurationMs = (if (inSession) plannedMin else selectedMinutes).coerceAtLeast(1) * 60_000L
     val displayMs = when {
+        alarm.target != null -> 0L
         inSession -> focusElapsedMs(nowMs, startedAtMs, endsAtMs, totalDurationMs,
             if (paused) PlanSyncManager.pausedElapsedMs(context) else null)
         breakUntil > 0L -> (breakUntil - nowMs).coerceAtLeast(0L)
@@ -359,12 +367,17 @@ fun FocusScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                if (needsSync) {
+                TextButton(onClick = onGateBot) { Text("🪐 GateBot") }
+                if (!FocusAlarm.audioAvailable(context) && alarm.target == null)
+                    Text(tr("Alarm sound off. Check the alarm volume and alert mode.", "Chuông đang tắt. Kiểm tra âm lượng báo thức và chế độ báo."))
+                if (alarm.target != null) {
+                    Button(onClick = onGateBot) { Text(tr("Goal reached", "Đã đạt mục tiêu")) }
+                } else if (needsSync) {
                     Button(enabled = !busy, onClick = { submit("sync") }) {
                         Text(tr("Check session", "Đồng bộ lại"))
                     }
                 } else if (breakUntil > 0L) {
-                    OutlinedButton(onClick = { breakUntil = 0L }) {
+                    OutlinedButton(onClick = { FocusAlarm.resetBreak(context); breakUntil = 0L }) {
                         Text(tr("End break", "Kết thúc nghỉ"))
                     }
                 } else if (!inSession) {
@@ -393,7 +406,7 @@ fun FocusScreen(
                         }, fontWeight = FontWeight.Bold)
                     }
                     if (showRecap) {
-                        OutlinedButton(onClick = { breakUntil = System.currentTimeMillis() + 300_000L }) {
+                        OutlinedButton(onClick = { FocusAlarm.startBreak(context, System.currentTimeMillis() + 300_000L, savedTaskId) }) {
                             Text(tr("Take a 5 min break", "Nghỉ 5 phút"))
                         }
                         openTasks.firstOrNull { it.taskId != savedTaskId }?.let { next ->

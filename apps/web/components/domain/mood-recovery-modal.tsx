@@ -1,4 +1,5 @@
 "use client";
+import {alarmClient} from "@/lib/client/focus-chime";
 
 import Link from "next/link";
 import {
@@ -706,7 +707,7 @@ export function MoodRecoveryModal({
       const taskTitle = task?.title ?? null;
       const smallAction = (options.smallAction ?? "").trim().slice(0, 120);
 
-      const result = await startShortFocusAction({
+      const result = await startShortFocusAction({ clientId: alarmClient(),
         taskId,
         minutes: options.plannedMinutes,
         sessionType: options.sessionType,

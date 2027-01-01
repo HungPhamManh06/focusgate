@@ -1,0 +1,136 @@
+.panel,
+.badge {
+  color: #f6f9ff;
+  background:
+    radial-gradient(ellipse at top, #29466780, transparent 59%),
+    linear-gradient(145deg, #192033f7, #0c1124fa);
+  border: 1px solid #ffffff38;
+  box-shadow:
+    inset 0 1px 0 #ffffff1c,
+    0 26px 80px #01051660;
+  backdrop-filter: blur(22px);
+}
+.panel {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: min(392px, 94vw);
+  max-height: 94dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px;
+  border-radius: 32px;
+  text-align: center;
+  font-size: 14px;
+}
+.panel::backdrop {
+  background: #06082080;
+  backdrop-filter: blur(6px);
+}
+.panel h2 {
+  font-size: clamp(20px, 5vw, 24px);
+  font-weight: 700;
+  line-height: 1.24;
+}
+.panel p {
+  margin: 10px 0;
+  color: #c1cde0;
+}
+.panel .task {
+  overflow-wrap: anywhere;
+  margin: 8px 0 18px;
+}
+.panel .kicker {
+  color: #9fdcff;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.orb {
+  display: grid;
+  place-items: center;
+  filter: drop-shadow(0 4px 16px #73c7ff55);
+}
+.panel fieldset {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  border: 0;
+}
+.panel button,
+.panel input,
+.badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  border-radius: 18px;
+  font-weight: 600;
+}
+.panel button,
+.panel input {
+  background: #ffffff10;
+  border: 1px solid #ffffff18;
+}
+.panel button:hover {
+  background: #ffffff20;
+}
+.panel button:disabled {
+  opacity: 0.45;
+}
+.panel .primary {
+  background: linear-gradient(110deg, #b2ebff, #97baff);
+  color: #0f1c32;
+  width: 100%;
+  min-height: 50px;
+}
+.panel .primary:hover {
+  background: #bce8ff;
+}
+.panel .close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  border-radius: 50%;
+  z-index: 1;
+}
+.row {
+  display: flex;
+  gap: 6px;
+}
+.row > * {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-size: 13px;
+}
+.badge {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 68px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  z-index: 2147483646;
+  white-space: nowrap;
+  font-size: 14px;
+}
+@media (max-height: 650px) {
+  .panel {
+    padding: 15px;
+  }
+  .orb {
+    height: 64px;
+    transform: scale(0.65);
+    align-content: center;
+  }
+  .panel p {
+    margin: 5px 0;
+  }
+  .panel fieldset {
+    gap: 6px;
+  }
+}

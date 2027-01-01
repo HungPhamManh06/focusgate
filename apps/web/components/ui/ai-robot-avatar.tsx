@@ -11,6 +11,7 @@ export type RobotMood =
   | "success"
   | "error"
   | "petted"
+  | "alarm"
   | "focus"
   | "sleepy";
 
@@ -120,7 +121,7 @@ export function AiRobotAvatar({
                 />
               </g>
             ))}
-            {mood === "listening" ? (
+            {mood === "listening" || mood === "alarm" ? (
               <circle cx="56" cy="54" r="3.5" />
             ) : (
               <path d="M49 53Q56 65 63 53Z" />
@@ -133,6 +134,12 @@ export function AiRobotAvatar({
             strokeLinecap="round"
           />
           <path d="M7 65C18 74 103 50 105 40" stroke="white" opacity=".7" />
+          {mood === "focus" && !happy && (
+            <path d="M34 37l11 3m22 0 11-3" stroke="#203864" strokeWidth="3" strokeLinecap="round" />
+          )}
+          {mood === "alarm" && (
+            <path d="M17 15l6 8m-14 3 8 4M95 15l-6 8m14 3-8 4" stroke="#ffd15f" strokeWidth="5" strokeLinecap="round" />
+          )}
           {mood === "thinking" && (
             <g fill="#fff">
               {[0, 1, 2].map((i) => (
@@ -151,6 +158,37 @@ export function AiRobotAvatar({
       </svg>
     </span>
   );
+}
+
+export function useBotGaze(hostRef: React.RefObject<HTMLButtonElement | null>) {
+  const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 });
+  useEffect(() => {
+    let raf = 0;
+    const onMove = (e: MouseEvent) => {
+      if (raf || document.hidden || document.documentElement.dataset.motion === "reduced" ||
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        const rect = hostRef.current?.getBoundingClientRect();
+        if (!rect?.width) return;
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const dx = (e.clientX - cx) / 140;
+        const dy = (e.clientY - cy) / 140;
+        setEyeOffset({
+          x: Math.max(-1.4, Math.min(1.4, dx)),
+          y: Math.max(-1.0, Math.min(1.0, dy)),
+        });
+      });
+    };
+    window.addEventListener("mousemove", onMove, { passive: true });
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [hostRef]);
+
+  return eyeOffset;
 }
 
 const PET_WHISPERS_VI = [
@@ -214,7 +252,7 @@ export function InteractiveGateBuddy({
   const [petted, setPetted] = useState(false);
   const [whisper, setWhisper] = useState<string | null>(null);
   const [petCount, setPetCount] = useState(0);
-  const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 });
+  const eyeOffset = useBotGaze(hostRef);
   const [isNight, setIsNight] = useState(false);
 
   useEffect(() => {
@@ -228,31 +266,6 @@ export function InteractiveGateBuddy({
     }
     const hr = new Date().getHours();
     setIsNight(hr >= 22 || hr < 6);
-  }, []);
-
-  useEffect(() => {
-    let raf = 0;
-    const onMove = (e: MouseEvent) => {
-      if (raf) return;
-      raf = window.requestAnimationFrame(() => {
-        raf = 0;
-        const rect = hostRef.current?.getBoundingClientRect();
-        if (!rect) return;
-        const cx = rect.left + rect.width / 2;
-        const cy = rect.top + rect.height / 2;
-        const dx = (e.clientX - cx) / 140;
-        const dy = (e.clientY - cy) / 140;
-        setEyeOffset({
-          x: Math.max(-1.4, Math.min(1.4, dx)),
-          y: Math.max(-1.0, Math.min(1.0, dy)),
-        });
-      });
-    };
-    window.addEventListener("mousemove", onMove, { passive: true });
-    return () => {
-      window.removeEventListener("mousemove", onMove);
-      if (raf) window.cancelAnimationFrame(raf);
-    };
   }, []);
 
   function handlePet() {

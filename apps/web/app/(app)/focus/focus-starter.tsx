@@ -1,4 +1,5 @@
 "use client";
+import {alarmClient} from "@/lib/client/focus-chime";
 
 import { AlertTriangle, Loader2, Play } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition } from "react";
@@ -54,6 +55,7 @@ export function FocusStarter({
   );
 
   const [taskId, setTaskId] = useState(() => {
+    if (initialTaskId === "free") return "";
     if (initialTaskId && candidates.some((candidate) => candidate.id === initialTaskId)) {
       return initialTaskId;
     }
@@ -61,6 +63,7 @@ export function FocusStarter({
     return planned?.id ?? candidates[0]?.id ?? "";
   });
 
+  const minimum = taskId ? Math.max(1, starterConfig.minValidMinutes) : starterConfig.minAllowedCustomMinutes;
   const [mode, setMode] = useState<FocusMode>(() => {
     if (initialMinutes && initialMinutes > 0) {
       const matchingPreset = starterConfig.presets.find(
@@ -68,7 +71,7 @@ export function FocusStarter({
       );
       if (matchingPreset) return matchingPreset.mode;
       if (
-        initialMinutes >= starterConfig.minAllowedCustomMinutes &&
+        initialMinutes >= minimum &&
         initialMinutes <= 180
       ) {
         return "custom";
@@ -81,12 +84,12 @@ export function FocusStarter({
   const [customMinutes, setCustomMinutes] = useState(() => {
     if (
       initialMinutes &&
-      initialMinutes >= starterConfig.minAllowedCustomMinutes &&
+      initialMinutes >= minimum &&
       initialMinutes <= 180
     ) {
       return initialMinutes;
     }
-    return Math.max(30, starterConfig.minAllowedCustomMinutes);
+    return Math.max(30, minimum);
   });
   const [validationError, setValidationError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -196,13 +199,13 @@ export function FocusStarter({
 
       let result;
       if (recovery.mechanism === "micro_focus") {
-        result = await startShortFocusAction({ taskId: null, minutes: 1, sessionType: "micro_focus_1m" });
+        result = await startShortFocusAction({ clientId: alarmClient(), taskId: null, minutes: 1, sessionType: "micro_focus_1m" });
       } else if (recovery.mechanism === "quick_focus") {
-        result = await startShortFocusAction({ taskId: null, minutes: 2, sessionType: "quick_focus_2m" });
+        result = await startShortFocusAction({ clientId: alarmClient(), taskId: null, minutes: 2, sessionType: "quick_focus_2m" });
       } else if (recovery.mechanism === "momentum") {
-        result = await startShortFocusAction({ taskId: null, minutes: 5, sessionType: "momentum_focus_5m" });
+        result = await startShortFocusAction({ clientId: alarmClient(), taskId: null, minutes: 5, sessionType: "momentum_focus_5m" });
       } else {
-        result = await startShortFocusAction({ taskId: null, minutes: 2, sessionType: "quick_focus_2m" });
+        result = await startShortFocusAction({ clientId: alarmClient(), taskId: null, minutes: 2, sessionType: "quick_focus_2m" });
       }
       if (result.error) {
         toast.push("error", result.error);
@@ -259,17 +262,17 @@ export function FocusStarter({
         minValidFocusMinutes: starterConfig.minValidMinutes,
       });
     }
-    if (!Number.isFinite(selectedPlannedMinutes) || selectedPlannedMinutes < 5) {
+    if (!Number.isFinite(selectedPlannedMinutes) || selectedPlannedMinutes < minimum) {
       return {
         valid: false as const,
-        minPlannedMinutes: starterConfig.minAllowedCustomMinutes,
-        error: `Enter a duration between ${starterConfig.minAllowedCustomMinutes} and 180 minutes.`,
+        minPlannedMinutes: minimum,
+        error: `Enter a duration between ${minimum} and 180 minutes.`,
       };
     }
     if (selectedPlannedMinutes > 180) {
       return {
         valid: false as const,
-        minPlannedMinutes: starterConfig.minAllowedCustomMinutes,
+        minPlannedMinutes: minimum,
         error: "Keep custom sessions at or under 180 minutes.",
       };
     }
@@ -279,7 +282,7 @@ export function FocusStarter({
     });
   }, [
     selectedPlannedMinutes,
-    starterConfig.minAllowedCustomMinutes,
+    minimum,
     starterConfig.minValidMinutes,
   ]);
 
@@ -296,7 +299,7 @@ export function FocusStarter({
     setValidationError(null);
 
     startTransition(async () => {
-      const result = await startFocusAction({
+      const result = await startFocusAction({ clientId: alarmClient(),
         taskId: taskId || null,
         mode,
         minutes: selectedPlannedMinutes,
@@ -490,8 +493,8 @@ export function FocusStarter({
             </p>
             <p className="text-[11px] text-muted tabular-nums">
               {isVi
-                ? `Hợp lệ tối thiểu: ${formatMinutes(starterConfig.minValidMinutes)} (cần đặt ≥ ${formatMinutes(starterConfig.minAllowedCustomMinutes)})`
-                : `Minimum valid session: ${formatMinutes(starterConfig.minValidMinutes)} (requires ≥ ${formatMinutes(starterConfig.minAllowedCustomMinutes)} planned)`}
+                ? `Hợp lệ tối thiểu: ${formatMinutes(starterConfig.minValidMinutes)} (cần đặt ≥ ${formatMinutes(minimum)})`
+                : `Minimum valid session: ${formatMinutes(starterConfig.minValidMinutes)} (requires ≥ ${formatMinutes(minimum)} planned)`}
             </p>
           </div>
 
@@ -510,7 +513,7 @@ export function FocusStarter({
                   Because focus credit is capped at 2× the planned duration, select a Custom
                   session of at least{" "}
                   <span className="font-semibold text-ink">
-                    {formatMinutes(starterConfig.minAllowedCustomMinutes)}
+                    {formatMinutes(minimum)}
                   </span>{" "}
                    below.
                 </p>
@@ -616,8 +619,8 @@ export function FocusStarter({
                     ? `${customMinutes} phút (tối đa ${customMinutes * 2}m)`
                     : `${customMinutes} min (max ${customMinutes * 2}m credit)`
                   : isVi
-                    ? `Tối thiểu ${starterConfig.minAllowedCustomMinutes} phút`
-                    : `Min ${starterConfig.minAllowedCustomMinutes} min`}
+                    ? `Tối thiểu ${minimum} phút`
+                    : `Min ${minimum} min`}
               </span>
             </button>
             </div>
@@ -629,7 +632,7 @@ export function FocusStarter({
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="number"
-                  min={starterConfig.minAllowedCustomMinutes}
+                  min={minimum}
                   max={180}
                   step={5}
                   value={customMinutes}
@@ -648,8 +651,8 @@ export function FocusStarter({
                 />
                 <span className="text-[11px] text-muted tabular-nums">
                   {isVi
-                    ? `phút (${starterConfig.minAllowedCustomMinutes}–180 · tối đa ${Math.max(0, customMinutes * 2)}m được tính)`
-                    : `minutes (${starterConfig.minAllowedCustomMinutes}–180 · max ${Math.max(0, customMinutes * 2)}m credit)`}
+                    ? `phút (${minimum}–180 · tối đa ${Math.max(0, customMinutes * 2)}m được tính)`
+                    : `minutes (${minimum}–180 · max ${Math.max(0, customMinutes * 2)}m credit)`}
                 </span>
               </div>
               {!durationCheck.valid ? (

@@ -144,9 +144,9 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
             <li className="col-span-full">
               <button type="button" onClick={() => {
                 setMoreOpen(false);
-                window.dispatchEvent(new CustomEvent("focusgate:open-ai"));
+                window.dispatchEvent(new CustomEvent("focusgate:open-plan"));
               }} className="flex min-h-11 w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-[13px] font-medium text-ink-soft hover:bg-surface-2">
-                <Sparkles className="size-4 shrink-0 text-accent" aria-hidden /> GateBuddy AI
+                <Sparkles className="size-4 shrink-0 text-accent" aria-hidden /> GateBot · {isVi ? "Kế hoạch & AI" : "Plan & AI"}
               </button>
             </li>
           </ul>

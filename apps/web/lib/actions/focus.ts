@@ -42,6 +42,7 @@ export async function getActiveFocusSessionStatusAction(): Promise<{
 }
 
 export async function startFocusAction(input: {
+  clientId?: string;
   taskId: string | null;
   mode: FocusMode;
   minutes: number;
@@ -63,6 +64,7 @@ export async function startFocusAction(input: {
     }
 
     const started = await startFocusSession({
+      clientId: input.clientId,
       taskId: parsed.data.taskId ?? null,
       mode: parsed.data.mode,
       plannedMinutes: parsed.data.minutes,
@@ -82,6 +84,7 @@ export async function startFocusAction(input: {
 
 /** Starts an explicit short-focus session (1m launch, 2m timer, Momentum blocks). */
 export async function startShortFocusAction(input: {
+  clientId?: string;
   taskId: string | null;
   minutes: number;
   sessionType: "quick_focus_2m" | "micro_focus_1m" | "momentum_focus_5m";
@@ -91,6 +94,7 @@ export async function startShortFocusAction(input: {
 
   try {
     const started = await startFocusSession({
+      clientId: input.clientId,
       taskId: parsed.data.taskId ?? null,
       mode: "custom",
       plannedMinutes: parsed.data.minutes,

@@ -83,6 +83,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000055_victory_jar_completed_tasks.sql",
   "supabase/migrations/20260101000056_grant_web_table_privileges.sql",
   "supabase/migrations/20260101000057_task_priority.sql",
+  "supabase/migrations/20260101000058_focus_alarms.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -5356,6 +5357,85 @@ await asUser(USER_B, async () => {
   );
 });
 check("motivation: seeded card still exists for its owner", Boolean(motivationSeed), motivationSeed);
+
+// Use the same RPCs used by the browser and Android. Move only fixture clocks.
+await setMinValidSetting(USER_A11, 5);
+const startTimer = async (key, mode = "custom") => asUser(USER_A11, async () =>
+  (await db.query("select public.rpc_start_timed_focus($1,25,$2,null,null,'standard_focus','origin-tab','web') as r",
+    [key, mode])).rows[0].r.sessionId);
+const alarm = (id, action, client = "origin-tab", target = 25, minutes = null, user = USER_A11) =>
+  asUser(user, async () => (await db.query("select public.rpc_focus_alarm($1,$2,$3,$4,$5) as r",
+    [id, client, action, target, minutes])).rows[0].r);
+const expireTimer = (id, seconds) => asSuperuser(() => db.query(
+  "update public.focus_sessions set started_at=now()-make_interval(secs=>$2), paused_seconds=120 where id=$1",
+  [id, seconds + 120]));
+const timer = await startTimer("alarm-timer-01");
+await expectError("alarm: foreign account denied", () => alarm(timer,"silence","stranger",25,null,USER_B), "Forbidden");
+check("alarm: no early playback", (await alarm(timer,"claim")).phase === "running");
+await expireTimer(timer, 1501);
+check("alarm: reserve first 30s for initiating tab", !(await alarm(timer,"claim","backup-apk")).owner);
+check("alarm: primary may play", (await alarm(timer,"claim")).owner);
+await alarm(timer,"fail");
+check("alarm: immediate handoff", (await alarm(timer,"claim","backup-apk")).owner);
+await alarm(timer,"ringing","backup-apk");
+await asSuperuser(() => db.query(
+  "update public.focus_sessions set started_at=started_at-interval '6 minutes', paused_at=paused_at-interval '6 minutes' where id=$1",
+  [timer]));
+const waiting = await alarm(timer,"claim","third-tab");
+check("alarm: confirmed playback excludes backup even after six minutes", waiting.ringing && !waiting.owner);
+check("alarm: no reward before choice", (await db.query("select status,credited_minutes from public.focus_sessions where id=$1",[timer])).rows[0]?.credited_minutes === 0);
+await alarm(timer,"silence","third-tab");
+await expectError("alarm: oversized extension denied", () => alarm(timer,"extend","third-tab",25,600),"Invalid extension");
+const added = await alarm(timer,"extend","third-tab",25,10);
+check("alarm: adds 10 minutes to same session", added.round === 2 && added.plannedMinutes === 35 &&
+  Math.abs(Date.parse(added.dueAt) - Date.parse(added.serverNow) - 600000) < 1100);
+check("alarm: stale choice returns winning decision", (await alarm(timer,"break")).choice === "extend");
+await expireTimer(timer, 2131);
+check("alarm: backup after 30 seconds", (await alarm(timer,"claim","backup-apk",35)).owner);
+check("alarm: stale silence ignored", (await alarm(timer,"silence")).phase === "alarm");
+await alarm(timer,"silence","origin-tab",35);
+const saved = await alarm(timer,"break","origin-tab",35);
+check("alarm: completion capped and coins granted", saved.completion.activeSeconds === 2100 &&
+  saved.completion.creditedMinutes === 35 && saved.coinsEarned === 70, JSON.stringify(saved));
+const retry = await alarm(timer,"new","third-tab",35);
+check("alarm: first decision wins, no second award", retry.choice === "break" && !retry.coinsEarned && !retry.nextSessionId);
+const nextTimer = await startTimer("alarm-timer-02");
+await expireTimer(nextTimer,1860);
+await alarm(nextTimer,"silence");
+const replacement = await alarm(nextTimer,"new");
+check("alarm: replay new returns same session", replacement.nextSessionId &&
+  replacement.nextSessionId === (await alarm(nextTimer,"new")).nextSessionId && replacement.completion.activeSeconds === 1500);
+await expireTimer(replacement.nextSessionId,1860);
+const manual = await asUser(USER_A11, () => db.query("select public.rpc_complete_focus_session($1) as r",[replacement.nextSessionId]));
+check("alarm: manual complete without polling still capped",manual.rows[0].r.activeSeconds === 1500);
+for (const [type, base] of [["micro_focus_1m", 1], ["quick_focus_2m", 2], ["momentum_focus_5m", 5]]) {
+  const startShort = (minutes) => asUser(USER_A11, async () =>
+    (await db.query("select public.rpc_start_timed_focus($1,$2,'custom',null,null,$3,'origin-tab','web') as r",
+      [`alarm-${type}-${minutes}`, minutes, type])).rows[0].r.sessionId);
+  await expectError(`alarm: ${type} rejects invalid preset`, () => startShort(base + 1),
+    "focus_sessions_session_type_planned_check");
+  const short = await startShort(base);
+  let target = base;
+  for (const minutes of [5, 3]) {
+    await expireTimer(short, target * 60 + 360);
+    await alarm(short, "silence", "origin-tab", target);
+    const extended = await alarm(short, "extend", "origin-tab", target, minutes);
+    target += minutes;
+    check(`alarm: ${type} extends to ${target} minutes`, extended.phase === "running" &&
+      extended.plannedMinutes === target && extended.sessionId === short);
+  }
+  await expireTimer(short, target * 60 + 360);
+  await alarm(short, "silence", "origin-tab", target);
+  const finished = await alarm(short, "new", "origin-tab", target);
+  check(`alarm: ${type} tracks time without standard credit or coins`,
+    finished.completion.activeSeconds === target * 60 && finished.completion.sessionType === type &&
+    !finished.completion.isValid && finished.completion.creditedMinutes === 0 && !finished.coinsEarned);
+  const restarted = await alarm(finished.nextSessionId, "status", "origin-tab", base);
+  check(`alarm: ${type} restarts original preset`, restarted.plannedMinutes === base && restarted.round === 1);
+  await asUser(USER_A11, () => db.query("select public.rpc_cancel_focus_session($1)", [finished.nextSessionId]));
+}
+const free = await startTimer("alarm-timer-03","open_ended");
+await expectError("alarm: no open-ended alerts", () => alarm(free,"claim"),"No timer");
 
 await db.close();
 

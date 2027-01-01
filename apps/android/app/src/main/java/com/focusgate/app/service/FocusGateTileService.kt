@@ -29,12 +29,16 @@ class FocusGateTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        if (com.focusgate.app.util.FocusAlarm.checkDue(this)) return
         val isFocusing = AgentPreferences.isActiveFocusRunning(this)
         if (!isFocusing) {
             // Enable gate protection + launch 25-min focus sprint
             AgentPreferences.setMonitorEnabled(this, true)
             AgentPreferences.setActiveFocusRunning(this, true)
             val endsAt = System.currentTimeMillis() + 25 * 60_000L
+            AgentPreferences.setActiveFocusStartedAt(this, endsAt - 25 * 60_000L)
+            AgentPreferences.setActiveFocusMode(this, "pomodoro_25_5")
+            AgentPreferences.setActiveFocusPlannedMinutes(this, 25)
             AgentPreferences.setActiveFocusEndsAt(this, endsAt)
             ContextCompat.startForegroundService(
                 this,

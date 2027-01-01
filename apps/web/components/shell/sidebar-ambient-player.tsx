@@ -1,4 +1,5 @@
 "use client";
+import { useFocusGain } from "@/lib/client/focus-chime";
 
 import { createPortal } from "react-dom";
 import { Headphones, Volume2, VolumeX } from "lucide-react";
@@ -16,6 +17,7 @@ const PRESETS: Array<{ id: MiniPreset; label: string; labelVi: string }> = [
 ];
 
 export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
+  const factor = useFocusGain();
   const [playing, setPlaying] = useState(false);
   const [preset, setPreset] = useState<MiniPreset>("brown");
   const [volume, setVolume] = useState<number>(0.25);
@@ -40,9 +42,11 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
 
   useEffect(() => {
     if (gainRef.current) {
-      gainRef.current.gain.value = volume;
+      const output = gainRef.current;
+      output.gain.cancelScheduledValues(output.context.currentTime);
+      output.gain.setValueAtTime(volume * factor, output.context.currentTime);
     }
-  }, [volume]);
+  }, [volume, factor]);
 
   const stop = () => {
     if (ctxRef.current) {
@@ -133,7 +137,7 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.001, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(volume, ctx.currentTime + 0.25);
+    gain.gain.linearRampToValueAtTime(volume * factor, ctx.currentTime + 0.25);
     gainRef.current = gain;
 
     src.connect(filter);

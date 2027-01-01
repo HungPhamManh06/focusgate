@@ -15,7 +15,7 @@ export function LiveSyncHeartbeat() {
 
   useEffect(() => {
     if (session === undefined) return;
-    const status = session ? `${session.id}:${session.status}` : "idle";
+    const status = session ? `${session.id}:${session.status}:${session.plannedMinutes}` : "idle";
     if (lastStatus.current !== undefined && lastStatus.current !== status) router.refresh();
     lastStatus.current = status;
   }, [session, router]);

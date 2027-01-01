@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Play, Timer } from "lucide-react";
 import { suggest, minutesLeft, type Suggestion } from "@/lib/domain/island";
+import { canPrompt } from "@/lib/actions/island";
 import { completePlanTaskAction } from "@/lib/actions/planner";
 import {
   useFocusSessionSnapshot,
@@ -22,17 +23,38 @@ export function GateBotPlan({
   close: () => void;
 }) {
   const session = useFocusSessionSnapshot();
+  const [dismissed, dismiss] = useState<string[]>([]);
+  const skipKey = "fg:skipped-plan-tasks";
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(skipKey) || "[]");
+      if (Array.isArray(saved)) dismiss(saved);
+    } catch { /* In-memory only. */ }
+  }, []);
+  function skip(ids: string[]) {
+    dismiss(ids);
+    try {
+      sessionStorage.setItem(skipKey, JSON.stringify(ids));
+    } catch { /* In-memory only. */ }
+  }
   const [all, expand] = useState(false);
   const [pending, setPending] = useState("");
   const [feedback, say] = useState("");
   const router = useRouter();
-  const first = suggest(tasks, pin);
+  const first = suggest(tasks.filter(t => !dismissed.includes(t.id + "/" + t.focusDone)), pin);
   const t = (vn: string, en: string) => (vi ? vn : en);
   async function finish(task: Suggestion) {
     if (pending || minutesLeft(task) || session?.taskId === task.taskId) return;
     setPending(task.id);
     say("");
     try {
+      const valid = await canPrompt(task.id);
+      if (valid !== true) {
+        say(valid === "busy" ? t("Hãy lưu phiên trước khi xác nhận.", "Save the current session first.") :
+          t("Kế hoạch đã thay đổi. Đang cập nhật…", "Plan changed. Refreshing…"));
+        router.refresh();
+        return;
+      }
       const res = await completePlanTaskAction(task.id);
       if (res.error) {
         say(res.error);
@@ -66,12 +88,12 @@ export function GateBotPlan({
         <strong>
           {t("Việc còn lại hôm nay", "Open today")} · {tasks.length}
         </strong>
-        {tasks.length > 1 && (
+        {(tasks.length > 1 || dismissed.length > 0) && (
           <button
             type="button"
             aria-expanded={all}
             className="min-h-9 px-1 text-accent"
-            onClick={() => expand(!all)}
+            onClick={() => { skip([]); expand(!all); }}
           >
             {all ? t("Thu gọn", "Show less") : t("Xem tất cả", "Show all")}
           </button>
@@ -99,6 +121,13 @@ export function GateBotPlan({
                     : t("Chờ xác nhận", "Ready to confirm")}
                 </span>
               </div>
+              {!all && !session && (
+                <button type="button" disabled={!!pending}
+                  className="min-h-10 px-2 text-muted hover:text-ink"
+                  onClick={() => skip([...dismissed, task.id + "/" + task.focusDone])}>
+                  {t("Bỏ qua", "Skip")}
+                </button>
+              )}
               {!session && left > 0 && (
                 <Link
                   className="inline-flex min-h-10 items-center gap-1 rounded-full bg-accent px-3 font-semibold text-accent-ink"
@@ -111,10 +140,10 @@ export function GateBotPlan({
                   onClick={close}
                 >
                   <Play size={13} />
-                  {t("Tập trung", "Focus")}
+                  {task.focusDone > 0 ? t("Làm tiếp", "Resume") : t("Tập trung", "Focus")}
                 </Link>
               )}
-              {!left && session?.taskId !== task.taskId && (
+              {!left && !session && (
                 <button
                   type="button"
                   disabled={!!pending}
@@ -129,16 +158,19 @@ export function GateBotPlan({
           );
         })
       ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+        {!session && <Link href="/focus?taskId=free" onClick={close}
+          className="inline-flex min-h-10 items-center gap-1 rounded-full bg-accent px-3 font-semibold text-accent-ink">
+          <Play size={13} />{t("Tập trung tự do", "Free focus")}
+        </Link>}
         <Link
           href="/planner"
           className="block py-2 text-accent"
           onClick={close}
         >
-          {t(
-            "Không còn việc trong kế hoạch · Mở kế hoạch",
-            "No open tasks · View plan",
-          )}
+          {t("Mở kế hoạch", "View plan")}
         </Link>
+        </div>
       )}
       <div role="status" className="break-words">
         {feedback}

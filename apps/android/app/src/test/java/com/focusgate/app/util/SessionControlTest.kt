@@ -62,9 +62,10 @@ class SessionControlTest {
         assertEquals(listOf("complete", "start write"), calls)
     }
 
-    @Test fun pausedClockIsFrozenIncludingOvertime() {
-        assertEquals(80_000L, focusElapsedMs(100_000L, 20_000L, 80_000L, 60_000L, null))
-        assertEquals(80_000L, focusElapsedMs(500_000L, 20_000L, 80_000L, 60_000L, 80_000L))
+    @Test fun timedClockCapsAtGoalButUntimedClockContinues() {
+        assertEquals(80_000L, focusElapsedMs(100_000L, 20_000L, 0L, 60_000L, null))
+        assertEquals(60_000L, focusElapsedMs(100_000L, 20_000L, 80_000L, 60_000L, null))
+        assertEquals(60_000L, focusElapsedMs(500_000L, 20_000L, 80_000L, 60_000L, 80_000L))
         assertEquals(30_000L, focusElapsedMs(50_000L, 0L, 80_000L, 60_000L, null))
     }
 }

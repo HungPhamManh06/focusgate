@@ -167,16 +167,13 @@ export function FocusTimer({
   const isVi = useLocale() === "vi";
   const router = useRouter();
   const [now, setNow] = useState(initialNow);
-  const [keepFocusingOvertime, setKeepFocusingOvertime] = useState(false);
   const [submission, setSubmission] = useState<FocusSubmissionState>({ status: "idle" });
   const [pending, startTransition] = useTransition();
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
-  const [studioOffset,setStudioOffset]=useState(0);
   const [zenMode, setZenMode] = useState(false);
   const [breatheMode, setBreatheMode] = useState(false);
   const [nudgeVisible, setNudgeVisible] = useState(false);
-  const [extraGoalMinutes, setExtraGoalMinutes] = useState(0);
   const [splitView, setSplitView] = useState(false);
   const [splitTab, setSplitTab] = useState<"notes" | "queue">("notes");
   const [splitNote, setSplitNote] = useState("");
@@ -289,7 +286,7 @@ export function FocusTimer({
 
   // Proactive nudge policy: only while paused, once per session, with cooldown.
   useEffect(() => {
-    if (optimisticSession.status !== "paused") {
+    if (optimisticSession.status !== "paused" || (session.mode!=="open_ended" && optimisticSession.pausedAt && Date.parse(optimisticSession.pausedAt)>=Date.parse(session.startedAt)+(session.plannedMinutes*60+optimisticSession.pausedSeconds)*1000)) {
       setNudgeVisible(false);
       return;
     }
@@ -301,7 +298,7 @@ export function FocusTimer({
       !shouldShowMoodRecoveryNudge(state, {
         sessionId: session.id,
         paused: true,
-        nowMs: now,
+        nowMs: session.mode==="open_ended"?now:Math.min(now,Date.parse(session.startedAt)+(session.plannedMinutes*60+optimisticSession.pausedSeconds)*1000),
         config: MOOD_RECOVERY_NUDGE_CONFIG,
       })
     ) {
@@ -396,7 +393,7 @@ export function FocusTimer({
     plannedMinutes: session.plannedMinutes,
     minValidMinutes: effectiveMinValidMinutes,
     mode: session.mode,
-    keepFocusingOvertime,
+    keepFocusingOvertime:false,
     status: optimisticSession.status,
     pausedAtIso: optimisticSession.pausedAt,
     pausedSeconds: optimisticSession.pausedSeconds,
@@ -407,12 +404,12 @@ export function FocusTimer({
   useEffect(() => {
     const prevTitle = document.title;
     const label = session.taskTitle || (isVi ? "Đang tập trung" : "Focusing");
-    const time = zenMode && session.mode !== "open_ended" ? formatClock(session.plannedMinutes * 60 - timerState.elapsedSeconds + studioOffset) : timerState.clockDisplay;
+    const time = zenMode && session.mode !== "open_ended" ? formatClock(session.plannedMinutes * 60 - timerState.elapsedSeconds) : timerState.clockDisplay;
     document.title = `${time} · ${label} | FocusGate`;
     return () => {
       document.title = prevTitle;
     };
-  }, [studioOffset, zenMode, session.mode, session.plannedMinutes, timerState.elapsedSeconds, timerState.clockDisplay, session.taskTitle, optimisticSession.status, isVi]);
+  }, [zenMode, session.mode, session.plannedMinutes, timerState.elapsedSeconds, timerState.clockDisplay, session.taskTitle, optimisticSession.status, isVi]);
 
   const uiLabels = getFocusSubmissionUiLabels(submission, pending);
   const rankFocusHint = buildRankFocusHint(submission, session.taskId !== null, isVi);
@@ -616,7 +613,7 @@ export function FocusTimer({
     return {
       title: session.taskTitle || (isVi ? "Tập trung tự do" : "Free focus"),
       isVi,
-      startedAtMs: new Date(session.startedAt).getTime()+studioOffset*1000,
+      startedAtMs: new Date(session.startedAt).getTime(),
       plannedSeconds: Math.max(60, session.plannedMinutes * 60),
       status: optimisticSession.status === "paused" ? "paused" : "running",
       pausedAtMs: optimisticSession.pausedAt ? new Date(optimisticSession.pausedAt).getTime() : null,
@@ -1041,7 +1038,7 @@ export function FocusTimer({
 
         {/* Task & Authoritative State Banner */}
         <div className="mt-7 w-full max-w-md text-center">
-          {/* FocusGate 10.0 + 24.0: Mid-Session Milestone Bar + Quick Extend +5p/+10p */}
+          {/* FocusGate 10.0 + 24.0: Mid-Session Milestone Bar */}
           <div className="mb-3 flex flex-wrap items-center justify-center gap-1.5">
             {[15, 30, 45, 60].map((m) => {
               const reached = timerState.elapsedMinutes >= m;
@@ -1068,29 +1065,7 @@ export function FocusTimer({
                 </span>
               );
             })}
-            {[5, 10].map((ext) => (
-              <button
-                key={ext}
-                type="button"
-                onClick={() => {
-                  setExtraGoalMinutes((prev) => prev + ext);
-                  toast.push(
-                    "success",
-                    isVi
-                      ? `Đã nối thêm +${ext}p cho mục tiêu phiên này (+${extraGoalMinutes + ext}p).`
-                      : `Extended session flow goal by +${ext}m (+${extraGoalMinutes + ext}m).`,
-                  );
-                }}
-                className={cn(
-                  "rounded-full border px-2 py-0.5 font-mono text-[11px] font-semibold transition-colors",
-                  zenMode
-                    ? "border-white/25 bg-white/10 text-white hover:bg-white/20"
-                    : "border-accent/35 bg-accent-soft/70 text-accent hover:bg-accent hover:text-accent-ink",
-                )}
-              >
-                +{ext}{isVi ? "p" : "m"}
-              </button>
-            ))}
+
           </div>
           <p className="text-[16px] font-semibold text-ink">
             {session.taskTitle ?? (isVi ? "Tập trung tự do" : "Free focus")}
@@ -1387,17 +1362,7 @@ export function FocusTimer({
                 </Button>
               ) : null}
 
-              {timerState.phase === "target_reached" && !keepFocusingOvertime ? (
-                <Button
-                  onClick={() => setKeepFocusingOvertime(true)}
-                  disabled={uiLabels.isBusy}
-                  variant="outline"
-                  size="lg"
-                >
-                  <Play className="size-3.5" />
-                  {isVi ? "Tiếp tục tập trung" : "Keep focusing"}
-                </Button>
-              ) : null}
+
 
               {submission.status === "complete_error" ? (
                 <Button
@@ -1431,7 +1396,7 @@ export function FocusTimer({
         </div>
 
         <div className="mt-4 w-full max-w-xl">
-        <Studio sessionId={session.id} onOffset={setStudioOffset} closePip={()=>pipDomRef.current?.close()} completed={completed} completedSeconds={completedSeconds} timezone={timezone} owner={owner} key={session.id} active={zenMode} vi={isVi}
+        <Studio sessionId={session.id} closePip={()=>pipDomRef.current?.close()} completed={completed} completedSeconds={completedSeconds} timezone={timezone} owner={owner} key={session.id} active={zenMode} vi={isVi}
           title={session.taskTitle || (isVi ? "Tập trung tự do" : "Free focus")}
           intention={pinnedIntention} tasks={queueItems} elapsed={timerState.elapsedSeconds}
           target={session.mode === "open_ended" ? null : session.plannedMinutes * 60}

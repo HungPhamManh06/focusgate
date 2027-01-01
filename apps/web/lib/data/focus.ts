@@ -62,6 +62,13 @@ interface SessionRow {
 }
 
 function mapSession(row: SessionRow): FocusSession {
+  // Project the exact freeze even before an alarm client has woken to persist it.
+  if (row.mode !== "open_ended" && (row.status === "running" || row.status === "paused")) {
+    const due = new Date(row.started_at).getTime() + (row.planned_minutes * 60 + (row.paused_seconds ?? 0)) * 1000;
+    if ((row.paused_at ? new Date(row.paused_at).getTime() : Date.now()) >= due) {
+      row = { ...row, status: "paused", paused_at: new Date(due).toISOString() };
+    }
+  }
   return {
     id: row.id,
     taskId: row.task_id,
@@ -497,6 +504,7 @@ export interface StartedFocusSession {
 }
 
 export async function startFocusSession(input: {
+  clientId?: string;
   taskId: string | null;
   mode: FocusMode;
   plannedMinutes: number;
@@ -510,22 +518,13 @@ export async function startFocusSession(input: {
   if (shortDurationError) {
     throw new Error(shortDurationError);
   }
+  const origin = input.clientId ?? null;
+  if (origin !== null && (typeof origin !== "string" || origin.length < 8 || origin.length > 128)) {
+    throw new Error("Invalid focus client.");
+  }
+  const platform = request?.headers.has("authorization") ? "android" : "web";
   const ctx = await getSupabaseContext(request);
   if (ctx) {
-    const devices = unwrapSupabase(
-      await ctx.supabase
-        .from("devices")
-        .select("id")
-        .eq("user_id", ctx.userId)
-        .eq("status", "active")
-        .order("created_at", { ascending: true })
-        .limit(1),
-    ) as Array<{ id: string }>;
-
-    if (!devices[0]) {
-      throw new Error("Register an active device before starting a focus session.");
-    }
-
     let planId: string | null = null;
     if (input.taskId) {
       const timezone = await getSupabaseUserTimezone(ctx.supabase, ctx.userId);
@@ -543,16 +542,28 @@ export async function startFocusSession(input: {
       planId = planTasks[0]?.plan_id ?? null;
     }
 
+    const args = {
+      p_client_id: `${platform}-${crypto.randomUUID()}`,
+      p_planned_minutes: input.plannedMinutes,
+      p_mode: input.mode,
+      p_task_id: input.taskId,
+      p_daily_plan_id: planId,
+      p_session_type: sessionType,
+    };
+    let started = await ctx.supabase.rpc("rpc_start_timed_focus", {
+      ...args, p_origin: origin, p_platform: platform,
+    });
+    // Only a missing function permits fallback. Never retry an ambiguous write.
+    if (started.error?.code === "PGRST202") {
+      const devices = unwrapSupabase(
+        await ctx.supabase.from("devices").select("id")
+          .eq("user_id", ctx.userId).eq("status", "active").order("updated_at", { ascending: false }).limit(1),
+      );
+      if (!devices[0]) throw new Error("Register an active device before starting a focus session.");
+      started = await ctx.supabase.rpc("rpc_start_focus_session", { ...args, p_device_id: devices[0].id });
+    }
     const payload = unwrapSupabase(
-      await ctx.supabase.rpc("rpc_start_focus_session", {
-        p_device_id: devices[0].id,
-        p_client_id: `web-${crypto.randomUUID()}`,
-        p_planned_minutes: input.plannedMinutes,
-        p_mode: input.mode,
-        p_task_id: input.taskId,
-        p_daily_plan_id: planId,
-        p_session_type: sessionType,
-      }),
+      started,
       "Could not start the focus session.",
     ) as {
       sessionId: string;
@@ -570,15 +581,6 @@ export async function startFocusSession(input: {
   }
 
   return withUser(async (db) => {
-    const device = await db.query<{ id: string }>(
-      `select id from public.devices
-       where user_id = $1 and status = 'active' order by created_at limit 1`,
-      [LOCAL_USER_ID],
-    );
-    if (!device.rows[0]) {
-      throw new Error("Register an active device before starting a focus session.");
-    }
-
     let planId: string | null = null;
     if (input.taskId) {
       const planTask = await db.query<{ plan_id: string }>(
@@ -604,17 +606,18 @@ export async function startFocusSession(input: {
         sessionType?: string;
       };
     }>(
-      `select public.rpc_start_focus_session(
-         $1, $2, $3, $4::public.focus_mode, $5, $6, $7
+      `select public.rpc_start_timed_focus(
+         $1, $2, $3::public.focus_mode, $4, $5, $6, $7, $8
        ) as result`,
       [
-        device.rows[0].id,
-        `web-${crypto.randomUUID()}`,
+        `${platform}-${crypto.randomUUID()}`,
         input.plannedMinutes,
         input.mode,
         input.taskId,
         planId,
         sessionType,
+        origin,
+        platform,
       ],
     );
     const payload = result.rows[0]?.result;

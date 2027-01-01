@@ -24,6 +24,8 @@ import { CommandPalette } from "@/components/shell/command-palette";
 import { AmbientVisualShell } from "@/components/shell/ambient-visual-shell";
 import { AiAssistantDrawer } from "@/components/shell/ai-assistant-drawer";
 import { BrainDumpDrawer } from "@/components/shell/brain-dump-drawer";
+import { GateBotRest } from "@/components/shell/gatebot-rest";
+import { FocusAlarm } from "@/components/shell/focus-alarm";
 import { FloatingFocusPill } from "@/components/shell/floating-focus-pill";
 import { FocusHeaderRibbon } from "@/components/shell/focus-header-ribbon";
 import { KeyboardShortcuts } from "@/components/shell/keyboard-shortcuts";
@@ -182,6 +184,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <FloatingFocusPill />
           </IslandContext>
           <LiveSyncHeartbeat />
+          <GateBotRest key={'rest'+workspace.profile.id} vi={isVi} owner={workspace.profile.id} />
+          <FocusAlarm key={workspace.profile.id} vi={isVi} />
           <KeyboardShortcuts />
           <MoodRecoveryHub />
 

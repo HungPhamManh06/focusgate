@@ -122,7 +122,7 @@ fun FocusSanctuaryOverlay(
         if (liftedGraceLeft > 0) {
             delay(1_000L)
             liftedGraceLeft -= 1
-        } else if (liftedWasTriggered) {
+        } else if (liftedWasTriggered && !com.focusgate.app.util.FocusAlarm.checkDue(context)) {
             // Over 15s without pausing or flipping face-down -> CANCEL the session!
             liftedWasTriggered = false
             AgentPreferences.setActiveFocusRunning(context, false)
@@ -785,6 +785,7 @@ fun FocusSanctuaryOverlay(
                     Button(
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            if (com.focusgate.app.util.FocusAlarm.checkDue(context)) return@Button
                             val mins = ((totalDurationMs / 60_000L).toInt()).coerceIn(5, 120)
                             MobileRpgEngine.recordFocusWin(context, mins)
                             FocusGateWidgetProvider.updateAll(context)

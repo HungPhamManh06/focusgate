@@ -108,6 +108,7 @@ internal fun PausedSwitchDialog(
 @Composable
 internal fun SessionQuickControl(isVi: Boolean, paused: Boolean, version: Int, onChanged: (Boolean) -> Unit) {
     val context = LocalContext.current
+    if (com.focusgate.app.util.FocusAlarm.waiting()) return
     val id = remember(version, paused) { AgentPreferences.getActiveFocusSessionId(context) } ?: return
     SessionAction(id, paused, onChanged) { busy, submit ->
         val label = if (paused) (if (isVi) "Tiếp tục" else "Resume")

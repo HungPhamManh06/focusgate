@@ -72,7 +72,7 @@ function Step({label,value,change,min=1,max=60,locked=false,unit=""}:{
 
 export function Settings({vi,language,options:o,save,minutes,setMinutes,locked,reset,preview,notify,notifications,toggleNotify,blocked,elapsed}:{
   vi:boolean;language:(v:boolean)=>void;options:Options;save:(v:Options)=>void;minutes:number[];
-  setMinutes:(i:number,v:number)=>void;locked:number;reset:()=>void;preview:(tone:number,v:number)=>void;
+  setMinutes:(i:number,v:number)=>void;locked:number;reset?:()=>void;preview:(tone:number,v:number)=>void;
   notify:boolean;notifications:string;toggleNotify:()=>void;blocked:boolean;elapsed:number;
 }){
   const t=(a:string,b:string)=>vi?a:b;
@@ -88,23 +88,21 @@ export function Settings({vi,language,options:o,save,minutes,setMinutes,locked,r
       </select>
     </label>
     <hr/>
-    <div className={s.row}>{t("Thời lượng phiên","Durations")}<button onClick={reset}>{t("Đặt lại bộ đếm hiện tại","Reset current timer")}</button></div>
+    <div className={s.row}>{t("Thời lượng phiên","Durations")}{reset&&<button onClick={reset}>{t("Đặt lại bộ đếm hiện tại","Reset current timer")}</button>}</div>
     <div className={s.times}>{minutes.map((v,i)=><div key={i}>{names[i]}
       <Step label={names[i]!} value={v} locked={i===locked||(i===0&&locked>0)||!v} max={i===0?180:60} change={n=>setMinutes(i,n)} unit={v?t("phút","min"):"∞"}/>
     </div>)}</div>
-    {locked>=0&&<small>{t("Thời lượng đang chạy đã khóa. Đặt lại chỉ khởi động lại bộ đếm Studio, giữ thời gian đã tập trung.","Current duration locked. Reset restarts the Studio timer and keeps focused time.")}</small>}
+    {locked>=0&&reset&&<small>{t("Thời lượng đang chạy đã khóa. Đặt lại chỉ khởi động lại bộ đếm Studio, giữ thời gian đã tập trung.","Current duration locked. Reset restarts the Studio timer and keeps focused time.")}</small>}
     <hr/><h4>{t("Chu kỳ","Cycles")}</h4>
-    <div className={s.row}>{t("Số phiên trước khi nghỉ dài","Rounds before long break")}
-      <Step label={t("Chu kỳ","Cycle")} value={o.every} max={12} change={every=>update({every})}/></div>
-    {toggle(t("Tự động bắt đầu nghỉ","Auto-start breaks"),o.autoRest,()=>update({autoRest:!o.autoRest}))}
+    <small>{t("Khi hết phiên, tắt chuông để chọn nghỉ hoặc tiếp tục.","Silence the focus alarm to choose a break or continue.")}</small>
     {toggle(t("Tự động bắt đầu tập trung","Auto-start focus"),o.autoFocus,()=>update({autoFocus:!o.autoFocus}))}
-    <hr/>{toggle(t("Chuông báo","Alarm"),o.sound,()=>update({sound:!o.sound}))}
+    <hr/>{toggle(t("Chuông nghỉ","Break alarm"),o.sound,()=>update({sound:!o.sound}))}
     {o.sound&&<>
       <div className={s.tones}>{(vi?["Chuông ngắn","Chuông","Kỹ thuật số","Nhẹ nhàng","Piano"]:["Short","Bell","Digital","Gentle","Piano"]).map((name,i)=>
         <button key={name} aria-pressed={i===o.tone} onClick={()=>{update({tone:i});preview(i,o.volume)}}>{i===o.tone&&<Check size={13}/>}{name}</button>)}</div>
       <label className={s.row}>{t("Âm lượng","Volume")}<input type="range" value={o.volume} onChange={e=>update({volume:+e.target.value})}/>{o.volume}%</label>
-      {toggle(t("Đổ chuông cho đến khi tôi tắt","Ring until dismissed"),o.repeat,()=>update({repeat:!o.repeat}))}
-      <small>{t("Tự tắt sau 3 phút.","Stops after 3 minutes.")}</small>
+      {toggle(t("Lặp chuông nghỉ","Repeat break chime"),o.repeat,()=>update({repeat:!o.repeat}))}
+      <small>{t("Chuông nghỉ tự tắt sau 3 phút. Chuông hết phiên chờ bạn tắt.","Break alerts stop after 3 minutes. Focus alarms wait for dismissal.")}</small>
     </>}
     <hr/>{toggle(notifications,notify,toggleNotify)}
     {blocked&&<small>{t("Trình duyệt chưa cho phép thông báo.","Notifications unavailable.")}</small>}

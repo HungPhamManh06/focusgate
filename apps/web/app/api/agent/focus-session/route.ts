@@ -20,6 +20,7 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
 const actionSchema = z.discriminatedUnion("action", [
       z.object({
       action: z.literal("start"),
+      clientId: z.string().min(8).max(128).optional(),
       plannedMinutes: z.number().int().min(1).max(600).optional(),
       taskId: z.string().uuid().nullable().optional(),
       mode: z
@@ -78,7 +79,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ active: false, session: null }, { headers: NO_STORE_HEADERS });
     }
     const { elapsedSeconds, remainingSeconds } = computeSessionTiming(session);
-    const endsAt = new Date(Date.now() + remainingSeconds * 1000).toISOString();
+    const endsAt = new Date(Date.parse(session.startedAt) + (session.plannedMinutes * 60 + (session.pausedSeconds ?? 0)) * 1000).toISOString();
     return NextResponse.json(
       {
         active: true,
@@ -125,6 +126,7 @@ export async function POST(request: Request) {
     let coinBalance: number | undefined;
     if (cmd.action === "start") {
       const normalized = normalizeAgentFocusStart({
+        taskId: cmd.taskId,
         sessionType: cmd.sessionType,
         plannedMinutes: cmd.plannedMinutes,
       });
@@ -135,6 +137,7 @@ export async function POST(request: Request) {
         );
       }
       await startFocusSession({
+        clientId: cmd.clientId,
         taskId: cmd.taskId ?? null,
         mode: cmd.mode,
         plannedMinutes: normalized.value.plannedMinutes,
@@ -172,7 +175,7 @@ export async function POST(request: Request) {
       );
     }
     const { elapsedSeconds, remainingSeconds } = computeSessionTiming(session);
-    const endsAt = new Date(Date.now() + remainingSeconds * 1000).toISOString();
+    const endsAt = new Date(Date.parse(session.startedAt) + (session.plannedMinutes * 60 + (session.pausedSeconds ?? 0)) * 1000).toISOString();
     return NextResponse.json(
       {
         active: true,

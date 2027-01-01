@@ -31,6 +31,8 @@ object FocusSoundscapePlayer {
     private var currentMode = SoundscapeMode.BROWN
     private var workerThread: Thread? = null
 
+    @Volatile internal var alarmGain = 1f
+
     fun isPlaying(): Boolean = playing
 
     fun getMode(): SoundscapeMode = currentMode
@@ -161,7 +163,7 @@ object FocusSoundscapePlayer {
                             }
                         }
                         sampleIndex += 1
-                        pcm[i] = (normalized * 12000.0).toInt().coerceIn(-32767, 32767).toShort()
+                        pcm[i] = (normalized * 12000.0 * alarmGain).toInt().coerceIn(-32767, 32767).toShort()
                     }
                     track.write(pcm, 0, pcm.size)
                 }

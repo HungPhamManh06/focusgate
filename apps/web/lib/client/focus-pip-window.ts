@@ -203,10 +203,12 @@ export async function openFocusPipWindow(options: {
     ringEl.setAttribute("stroke-dashoffset", String(RING_CIRCUMFERENCE * (view.openEnded ? 0 : view.progress)));
 
 
-    const pauseKey = `${view.paused ? "p" : "r"}:${source.isVi ? "vi" : "en"}`;
+    const alarm=document.documentElement.dataset.focusAlarm;
+    finishBtn.disabled=!!alarm;
+    const pauseKey = String(alarm)+ `${view.paused ? "p" : "r"}:${source.isVi ? "vi" : "en"}`;
     if (pauseKey !== lastPauseKey) {
       lastPauseKey = pauseKey;
-      const pauseLabel = view.paused
+      const pauseLabel = alarm?(alarm==="ring"?(source.isVi?"Tắt chuông":"Silence"):(source.isVi?"Mở":"Open")):view.paused
         ? source.isVi
           ? "Tiếp tục"
           : "Resume"
@@ -221,7 +223,7 @@ export async function openFocusPipWindow(options: {
     }
   };
 
-  pauseBtn.addEventListener("click", () => options.onTogglePause());
+  pauseBtn.addEventListener("click", () => {if(document.documentElement.dataset.focusAlarm){window.dispatchEvent(new Event("fg-alarm-dismiss"));window.focus()}else options.onTogglePause()});
   finishBtn.addEventListener("click", () => options.onFinish());
 
   const unsubscribe = subscribeStudioAccent(color => {

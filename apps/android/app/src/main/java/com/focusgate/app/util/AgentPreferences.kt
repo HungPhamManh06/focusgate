@@ -86,6 +86,7 @@ object AgentPreferences {
         val previous = getUserId(context)
         val normalized = userId?.trim()?.takeIf { it.isNotEmpty() }
         if (previous != null && normalized != null && previous != normalized) {
+            FocusAlarm.signOut(context)
             clearRankPreferences(context)
         }
         val editor = prefs(context).edit()
@@ -127,6 +128,7 @@ object AgentPreferences {
     }
 
     fun clearAuthSession(context: Context) {
+        FocusAlarm.signOut(context)
         prefs(context).edit()
             .remove(KEY_ACCESS_TOKEN)
             .remove(KEY_REFRESH_TOKEN)

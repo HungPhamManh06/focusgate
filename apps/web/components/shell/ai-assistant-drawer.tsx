@@ -1,4 +1,6 @@
 "use client";
+import { useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
+import { isDrag, placeBot } from "@/lib/domain/gatebot-position";
 import { GateBotPlan } from "./gatebot-plan";
 import type {Suggestion} from "@/lib/domain/island";
 
@@ -24,7 +26,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AiRobotAvatar, InteractiveGateBuddy, type RobotMood } from "@/components/ui/ai-robot-avatar";
+import { AiRobotAvatar, InteractiveGateBuddy, useBotGaze, type RobotMood } from "@/components/ui/ai-robot-avatar";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useDialogA11y } from "@/components/ui/dialog-shell";
 import { executeWebAiCommands } from "@/lib/client/ai-web-executor";
@@ -106,7 +108,7 @@ const VOICE_LANG_STORAGE_KEY = "focusgate_ai_voice_lang";
 const FAB_POS_STORAGE_KEY = "focusgate_ai_fab_pos";
 const SPOTLIGHT_MODE_STORAGE_KEY = "focusgate_ai_spotlight_mode";
 
-function clampPosition(x: number, y: number, width = 176, height = 52): FabPosition {
+function clampPosition(x: number, y: number, width = 176, height = 52, preview = false): FabPosition {
   if (typeof window === "undefined") return { x, y };
   const margin = 12;
   const effectiveW = window.innerWidth < 640 ? Math.max(width, 152) : Math.max(width, 184);
@@ -114,13 +116,22 @@ function clampPosition(x: number, y: number, width = 176, height = 52): FabPosit
   const maxY = Math.max(margin, window.innerHeight - height - (window.innerWidth < 1024 ? 84 : margin));
   // Keep the floating companion outside the entire sidebar, including its footer.
   const left = window.innerWidth >= 1024 ? 262 : margin;
-  return { x: Math.min(Math.max(left, x), maxX), y: Math.min(Math.max(margin, y), maxY) };
+  const point = { x: Math.min(Math.max(left, x), maxX), y: Math.min(Math.max(margin, y), maxY) };
+  if (preview || innerWidth < 1024) return point;
+  const obstacles = Array.from(document.querySelectorAll(
+    '[role=timer], [data-focus-island], [data-focus-presets], main button, main input, main [role=slider]'
+  )).map(el => el.getBoundingClientRect()).filter(r =>
+    r.width && r.height && r.top < innerHeight && r.bottom > 0 &&
+    r.left < point.x + effectiveW + 4 && r.right > point.x - 4);
+  return placeBot(point, { left, right: innerWidth - margin, top: margin, bottom: innerHeight - margin }, effectiveW, height, obstacles) ?? point;
 }
 
 export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|null}) {
   const router = useRouter();
   const pathname = usePathname();
   const isVi = useLocale() === "vi";
+  const session = useFocusSessionSnapshot();
+  const [planOpen, showPlan] = useState(false);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -160,6 +171,14 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
   const restartCountRef = useRef(0);
 
   const fabRef = useRef<HTMLButtonElement | null>(null);
+  const eyes = useBotGaze(fabRef);
+  const planRef = useDialogA11y<HTMLElement>({
+    open: planOpen && !open,
+    onClose: () => showPlan(false),
+  });
+  useEffect(() => {
+    if (open) showPlan(false);
+  }, [open]);
   const dragStateRef = useRef<{
     pointerId: number;
     startX: number;
@@ -213,9 +232,12 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
       window.setTimeout(() => inputRef.current?.focus(), 80);
     };
     window.addEventListener("focusgate:device-result", onDeviceResult);
+    const onPlan = () => { setOpen(false); showPlan(true); };
+    window.addEventListener("focusgate:open-plan", onPlan);
     window.addEventListener("focusgate:open-ai", onOpenAi);
     return () => {
       window.removeEventListener("focusgate:device-result", onDeviceResult);
+      window.removeEventListener("focusgate:open-plan", onPlan);
       window.removeEventListener("focusgate:open-ai", onOpenAi);
     };
   }, []);
@@ -240,44 +262,6 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
   useEffect(() => {
     if (open && messages.length > 1) listEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy, open]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    try {
-      if (window.sessionStorage.getItem("focusgate_gatebot_greeted") === "1") return;
-    } catch {
-      return;
-    }
-    const showTimer = window.setTimeout(() => {
-      const hr = new Date().getHours();
-      const msg = isVi
-        ? hr < 12
-          ? "Chào buổi sáng! Lên 3 việc Bắt buộc cùng mình nhé?"
-          : hr < 18
-            ? "Chiều rồi! Bấm 1 phiên 25p để giữ nhịp tập trung nhé!"
-            : "Buổi tối nhẹ nhàng — hoàn thành nốt việc rồi nghỉ sớm nhé!"
-        : hr < 12
-          ? "Good morning! Ready to pick today's Must-dos?"
-          : hr < 18
-            ? "Afternoon check-in — want to run a quick 25m focus?"
-            : "Evening wind-down — finish strong and earn your rest!";
-      setProactiveGreeting(msg);
-      try {
-        window.sessionStorage.setItem("focusgate_gatebot_greeted", "1");
-      } catch {
-        // Ignore storage errors
-      }
-    }, 2500);
-
-    const hideTimer = window.setTimeout(() => {
-      setProactiveGreeting(null);
-    }, 9500);
-
-    return () => {
-      window.clearTimeout(showTimer);
-      window.clearTimeout(hideTimer);
-    };
-  }, [isVi]);
 
   const clearVoiceTimers = useCallback(() => {
     if (silenceTimerRef.current !== null) {
@@ -814,12 +798,12 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
     if (!state || state.pointerId !== event.pointerId) return;
     const dx = event.clientX - state.startX;
     const dy = event.clientY - state.startY;
-    if (!state.moved && Math.hypot(dx, dy) > 6) {
+    if (!state.moved && isDrag(dx, dy)) {
       state.moved = true;
       setDragging(true);
     }
     if (state.moved) {
-      setFabPos(clampPosition(state.originX + dx, state.originY + dy, state.width, state.height));
+      setFabPos(clampPosition(state.originX + dx, state.originY + dy, state.width, state.height, true));
     }
   };
 
@@ -849,8 +833,8 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
         // Ignore storage errors
       }
     } else {
-      setOpen((prev) => !prev);
-      window.setTimeout(() => inputRef.current?.focus(), 80);
+      if (open) setOpen(false);
+      else showPlan(prev => !prev);
     }
   };
 
@@ -950,7 +934,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
         ? "error"
         : celebrating
           ? "success"
-          : "idle";
+          : session ? "focus" : "idle";
 
   const robotStatusText = listening
     ? isVi
@@ -1015,6 +999,10 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
           <button
             ref={fabRef}
             type="button"
+            onClick={e => {
+              if (!e.detail) showPlan(prev => !prev);
+            }}
+            aria-expanded={planOpen}
             onPointerDown={handleFabPointerDown}
             onPointerMove={handleFabPointerMove}
             onPointerUp={handleFabPointerUp}
@@ -1024,10 +1012,10 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
             }}
             title={
               isVi
-                ? "Kéo thả tự do mọi nơi · Bấm để trò chuyện với GateBot (Alt+A)"
-                : "Drag freely anywhere · Click to chat with GateBot (Alt+A)"
+                ? "Kéo để di chuyển · Bấm để xem kế hoạch · Alt+A để trò chuyện"
+                : "Drag to move · Click for your plan · Alt+A to chat"
             }
-            aria-label="Toggle or drag FocusGate GateBot AI companion"
+            aria-label={isVi ? "GateBot · Kế hoạch hôm nay" : "GateBot · Today’s plan"}
             className={`group flex touch-none select-none items-center gap-2 rounded-full border border-line bg-surface/96 py-1 pl-1.5 pr-3.5 text-ink shadow-lift backdrop-blur-md transition-all hover:border-accent/60 hover:shadow-xl ${
               listening ? "ring-4 ring-accent/30 border-accent" : ""
             } ${dragging ? "cursor-grabbing scale-105 border-accent shadow-2xl" : "cursor-grab"}`}
@@ -1036,6 +1024,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
               size={38}
               mood={robotMood}
               petted={fabPetted}
+              eyeOffset={eyes}
               className="transition-transform duration-200 group-hover:scale-105"
             />
             <div className="flex flex-col items-start text-left">
@@ -1052,7 +1041,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
                         : "bg-emerald-500"
                   }`}
                 />
-                {isVi ? "Kéo tự do · AI" : "Drag me · AI"}
+                {isVi ? "Kế hoạch" : "Today’s plan"}
               </span>
             </div>
           </button>
@@ -1075,6 +1064,22 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
           </button>
         </div>
       </div>
+
+      {planOpen && !open && (
+        <section role="dialog" aria-label="GateBot" ref={planRef} tabIndex={-1}
+          className="fixed bottom-24 right-4 z-50 max-h-[72dvh] w-[min(90vw,380px)] overflow-y-auto rounded-3xl border border-line bg-surface p-3 text-sm text-ink shadow-lift">
+          <div className="mb-2 flex items-center justify-between">
+            <AiRobotAvatar size={42} mood="success" />
+            <button type="button" className="min-h-11 px-2 font-semibold text-accent" onClick={() => setOpen(true)}>
+              {isVi ? "Trò chuyện với GateBot" : "Chat with GateBot"}
+            </button>
+            <button type="button" className="grid size-11 place-items-center" aria-label={isVi ? "Thu gọn" : "Collapse"} onClick={() => showPlan(false)}>
+              <X size={18} />
+            </button>
+          </div>
+          <GateBotPlan tasks={tasks} pin={pin} vi={isVi} close={() => showPlan(false)} />
+        </section>
+      )}
 
       {/* Interactive Drawer / Center Spotlight */}
       {open && spotlightMode && (
