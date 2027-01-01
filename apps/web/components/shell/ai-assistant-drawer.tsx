@@ -975,6 +975,7 @@ export function AiAssistantDrawer() {
       {/* Unified Draggable Anchor for GateBot + Proactive Greeting Bubble */}
       <div
         style={fabStyle}
+        data-buddy-anchor={fabPos ? "custom" : "default"}
         className={`fixed z-40 max-lg:hidden ${fabPos ? "" : "bottom-[82px] right-3 lg:bottom-5 lg:right-[68px]"}`}
       >
         {/* GateBot Proactive Greeting Whisper — always anchored cleanly above/below GateBot */}

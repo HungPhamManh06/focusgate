@@ -27,7 +27,7 @@ function classifyPlatform(platform: string): "web" | "pc" | "android" {
 
 function CircuitConnector({ active }: { active: boolean }) {
   return (
-    <div className="hidden items-center justify-center md:flex" aria-hidden>
+    <div className="hidden items-center justify-center xl:flex" aria-hidden>
       <svg className="h-6 w-14 overflow-visible" viewBox="0 0 56 24" fill="none">
         <line
           x1="2"
@@ -150,12 +150,12 @@ export function EcosystemTopologyCard({
         </div>
       </div>
 
-      <div className="relative mt-5 grid grid-cols-1 items-center gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
+      <div className="relative mt-5 grid grid-cols-1 items-center gap-3 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
         {nodes.map((node, idx) => (
           <div key={node.key} className="contents">
             <div
               className={cn(
-                "flex items-center gap-3.5 rounded-2xl border p-4 transition-colors",
+                "flex min-w-0 items-center gap-3.5 rounded-2xl border p-4 transition-colors",
                 node.active
                   ? "border-accent/30 bg-surface-2/60"
                   : "border-line bg-surface-2/25 opacity-80",
@@ -178,8 +178,8 @@ export function EcosystemTopologyCard({
                 />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-[13px] font-semibold text-ink">{node.title}</p>
-                <p className="mt-0.5 truncate text-[11px] text-muted">{node.subtitle}</p>
+                <p className="break-words text-[13px] font-semibold text-ink">{node.title}</p>
+                <p className="mt-0.5 break-words text-[11px] text-muted">{node.subtitle}</p>
                 <span
                   className={cn(
                     "mt-1.5 inline-block rounded-full px-2 py-0.5 text-[11px] font-semibold",

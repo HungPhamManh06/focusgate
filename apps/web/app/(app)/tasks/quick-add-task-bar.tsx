@@ -138,6 +138,7 @@ export function QuickAddTaskBar() {
           )}
         </span>
         <input
+          id="quick-add-task"
           ref={inputRef}
           type="text"
           aria-label={isVi ? "Thêm nhanh nhiệm vụ" : "Quick-add a task"}

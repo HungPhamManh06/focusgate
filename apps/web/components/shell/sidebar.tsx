@@ -179,11 +179,11 @@ export function Sidebar({
             }}
             className="mt-4 flex w-full items-center justify-between gap-2 rounded-xl border border-line bg-surface-2/70 px-3 py-2 text-[12px] text-muted transition-all hover:border-accent/35 hover:text-ink active:scale-[0.98]"
           >
-            <span className="flex items-center gap-2">
-              <Search className="size-3.5" />
-              {isVi ? "Lệnh nhanh..." : "Quick command..."}
+            <span className="flex min-w-0 items-center gap-2 whitespace-nowrap">
+              <Search className="size-3.5 shrink-0" />
+              {isVi ? "Lệnh nhanh..." : "Command…"}
             </span>
-            <kbd className="rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-muted">
+            <kbd className="shrink-0 whitespace-nowrap rounded-md border border-line bg-surface px-1.5 py-0.5 font-mono text-[11px] font-semibold text-muted">
               Ctrl K
             </kbd>
           </button>
@@ -247,12 +247,6 @@ export function Sidebar({
                           : "text-ink-soft hover:bg-surface-2 hover:text-ink",
                       )}
                     >
-                      {active && !collapsed ? (
-                        <span
-                          aria-hidden="true"
-                          className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-accent shadow-[0_0_8px_var(--accent)]"
-                        />
-                      ) : null}
                       <item.icon
                         className={cn(
                           "size-[16px] shrink-0",
@@ -287,12 +281,6 @@ export function Sidebar({
                     : "text-ink-soft hover:bg-surface-2 hover:text-ink",
                 )}
               >
-                {pathname === "/devices" && !collapsed ? (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-accent shadow-[0_0_8px_var(--accent)]"
-                  />
-                ) : null}
                 <Laptop
                   className={cn(
                     "size-[16px] shrink-0",

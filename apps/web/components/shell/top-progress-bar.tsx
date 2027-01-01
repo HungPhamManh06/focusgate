@@ -8,6 +8,7 @@ export function TopProgressBar({ percent }: { percent: number }) {
   return (
     <div
       aria-hidden
+      data-plan-progress=""
       className="pointer-events-none fixed inset-x-0 top-0 z-[70] h-[2.5px] bg-transparent"
     >
       <div

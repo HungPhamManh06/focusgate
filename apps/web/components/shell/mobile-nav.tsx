@@ -61,7 +61,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                       "relative flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[12px] font-medium leading-none transition-colors motion-reduce:transition-none",
                       "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                       active
-                        ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/35"
+                        ? "bg-accent-soft text-accent"
                         : "text-ink-soft hover:text-ink",
                     )}
                   >
@@ -75,12 +75,6 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                     <span className="max-w-full whitespace-normal text-center leading-tight">
                       {isVi ? item.shortLabelVi : item.shortLabel}
                     </span>
-                    {active ? (
-                      <span
-                        aria-hidden="true"
-                        className="absolute inset-x-4 top-0 h-0.5 rounded-full bg-accent"
-                      />
-                    ) : null}
                   </Link>
                 </li>
               );
@@ -96,7 +90,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                   "relative flex min-h-[52px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[12px] font-medium leading-none transition-colors motion-reduce:transition-none",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
                   moreIsActive
-                    ? "bg-accent-soft text-accent ring-1 ring-inset ring-accent/35"
+                    ? "bg-accent-soft text-accent"
                     : "text-ink-soft hover:text-ink",
                 )}
               >

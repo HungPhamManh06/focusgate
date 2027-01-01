@@ -388,12 +388,7 @@ export default async function PlannerPage() {
                     <Card key={kind} className="overflow-hidden">
                       <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
                         <div>
-                          <div className="flex items-center gap-2">
-                            <h2 className="text-[13px] font-semibold">
-                              {getKindLabel(kind, locale)}
-                            </h2>
-                            <KindBadge kind={kind} locale={locale} />
-                          </div>
+                          <h2 className="text-[13px] font-semibold">{getKindLabel(kind, locale)}</h2>
                           <p className="mt-1 text-[11px] text-muted">
                             {isVi ? kindDescriptionsVi[kind] : kindDescriptions[kind]}
                           </p>

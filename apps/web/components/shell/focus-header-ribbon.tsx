@@ -125,6 +125,7 @@ export function FocusHeaderRibbon() {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(progressPct)}
+      data-session-progress=""
       className="pointer-events-none fixed left-0 right-0 top-0 z-[60] h-[2.5px] bg-ink/8"
     >
       <div

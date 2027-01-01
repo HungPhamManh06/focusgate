@@ -34,14 +34,15 @@ export function DashboardActivityTabs({
   );
 
   return (
-    <Card className="flex h-full flex-col">
-      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-3">
-        <div className="inline-flex rounded-xl border border-line bg-surface-2/60 p-1">
+    <Card className="flex h-full min-w-0 flex-col">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+        <div className="grid w-full min-w-0 grid-cols-2 rounded-xl border sm:w-auto border-line bg-surface-2/60 p-1">
           <button
             type="button"
+            aria-pressed={tab === "due"}
             onClick={() => setTab("due")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors",
+              "inline-flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 py-1.5 sm:px-3 text-[12px] font-semibold transition-colors",
               tab === "due" ? "bg-surface text-ink shadow-xs" : "text-muted hover:text-ink",
             )}
           >
@@ -52,9 +53,10 @@ export function DashboardActivityTabs({
           </button>
           <button
             type="button"
+            aria-pressed={tab === "sessions"}
             onClick={() => setTab("sessions")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors",
+              "inline-flex min-h-10 min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 py-1.5 sm:px-3 text-[12px] font-semibold transition-colors",
               tab === "sessions" ? "bg-surface text-ink shadow-xs" : "text-muted hover:text-ink",
             )}
           >

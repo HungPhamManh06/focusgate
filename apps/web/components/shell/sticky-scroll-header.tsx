@@ -47,54 +47,37 @@ export function StickyScrollHeader() {
 
   const entry = PAGE_TITLES[pathname] ?? { en: "FocusGate", vi: "FocusGate" };
 
+  const back = isVi ? "Lên đầu trang" : "Back to top";
+  const command = isVi ? "Lệnh nhanh" : "Command";
+  const tasks = isVi ? "Thêm việc" : "Add task";
+  const focus = isVi ? "Tập trung" : "Focus";
+  const title = isVi ? entry.vi : entry.en;
+
   return (
-    <div className="fg-glass fg-topbar fixed left-0 right-0 top-0 z-30 hidden border-b border-line/80 bg-surface/82 shadow-xs backdrop-blur-xl lg:left-[var(--sidebar-w,250px)] lg:block">
-      <div className="mx-auto flex max-w-[1280px] items-center justify-between px-8 py-2">
-        <div className="flex items-center gap-2">
-          <span className="text-[12.5px] font-semibold text-ink">
-            {isVi ? entry.vi : entry.en}
-          </span>
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 font-mono text-[11px] font-semibold text-muted tabular-nums">
-            {scrollPct}%
-          </span>
-          <button
-            type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-            title={isVi ? "Lên đầu trang" : "Back to top"}
-            aria-label={isVi ? "Lên đầu trang" : "Back to top"}
-            className="inline-flex size-7 items-center justify-center rounded-lg border border-line/80 bg-surface-2/80 text-muted transition-colors hover:border-accent/40 hover:text-ink active:scale-95"
-          >
-            <ArrowUp className="size-3.5" />
-          </button>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent("focusgate:open-command-palette"))}
-            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-line bg-surface-2/80 px-2.5 text-[11.5px] font-medium text-ink-soft transition-colors hover:border-accent/40 hover:text-ink"
-          >
-            <Search className="size-3.5 text-muted" />
-            <span>{isVi ? "Lệnh nhanh" : "Command"}</span>
-            <kbd className="rounded bg-surface px-1 py-0.5 font-mono text-[11px] text-muted">
-              Ctrl K
-            </kbd>
-          </button>
-          <Link
-            href="/tasks"
-            className="inline-flex h-8 items-center gap-1 rounded-xl border border-line bg-surface-2/80 px-3 text-[11.5px] font-medium text-ink-soft transition-colors hover:border-accent/40 hover:text-ink"
-          >
-            <Plus className="size-3.5" />
-            {isVi ? "Thêm việc" : "Add task"}
-          </Link>
-          <Link
-            href="/focus"
-            className="inline-flex h-8 items-center gap-1 rounded-xl bg-accent px-3 text-[11.5px] font-semibold text-accent-ink shadow-xs transition-opacity hover:opacity-95"
-          >
-            <Timer className="size-3.5" />
-            {isVi ? "Tập trung" : "Focus"}
-          </Link>
-        </div>
-      </div>
+    <div className="fg-glass fg-topbar fixed z-30 hidden items-center lg:flex">
+      <button
+        type="button"
+        aria-label={back}
+        title={title + " · " + back}
+        onClick={() => window.scrollTo({top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"})}
+      >
+        <ArrowUp size={16} />
+        <span className="fg-page-name truncate">{title}</span>
+        <span className="tabular-nums text-muted">{scrollPct}%</span>
+      </button>
+      <span aria-hidden className="mx-1 h-4 w-px bg-line" />
+      <button type="button" aria-label={command} title={command + " (Ctrl K)"}
+        onClick={() => window.dispatchEvent(new CustomEvent("focusgate:open-command-palette"))}>
+        <Search size={16} />
+      </button>
+      {pathname !== "/tasks" && (
+        <Link href="/tasks#quick-add-task" aria-label={tasks} title={tasks}><Plus size={17} /></Link>
+      )}
+      {pathname !== "/focus" && (
+        <Link href="/focus" aria-label={focus} title={focus} className="bg-accent text-accent-ink">
+          <Timer size={16} />
+        </Link>
+      )}
     </div>
   );
 }

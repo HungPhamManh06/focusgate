@@ -224,7 +224,7 @@ export function FloatingFocusPill() {
           <Timer className="size-4" />
         </button>
       ) : (
-      <div className="fg-glass fixed bottom-5 right-5 z-30 hidden items-center gap-1 rounded-full border border-line bg-surface/94 p-1 shadow-lift backdrop-blur-md lg:inline-flex">
+      <div data-focus-presets="" className="fg-glass fixed bottom-5 right-5 z-30 hidden items-center gap-1 rounded-full border border-line bg-surface/94 p-1 shadow-lift backdrop-blur-md lg:inline-flex">
         <span className="flex items-center gap-1 pl-2 pr-1 text-[11px] font-semibold text-muted">
           <Timer className="size-3 text-accent" />
           {isVi ? "Focus:" : "Focus:"}

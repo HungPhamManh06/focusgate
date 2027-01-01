@@ -41,6 +41,7 @@ export function NetworkStatusBanner() {
     <div
       role="status"
       aria-live="polite"
+      data-network-banner=""
       className={`fixed left-1/2 top-3 z-[90] flex -translate-x-1/2 items-center gap-2 rounded-full border px-4 py-1.5 text-[12px] font-semibold shadow-lift backdrop-blur-md ${
         isOffline
           ? "border-warning/40 bg-warning-soft text-warning"
