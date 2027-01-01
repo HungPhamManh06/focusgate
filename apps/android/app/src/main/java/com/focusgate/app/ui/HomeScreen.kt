@@ -2961,6 +2961,49 @@ fun HomeScreen(
     }
     val compactNav = LocalConfiguration.current.screenWidthDp < 440 || LocalDensity.current.fontScale > 1.1f
     val iconOnlyNav = LocalDensity.current.fontScale > 1.25f || LocalConfiguration.current.screenWidthDp < 340
+    // Keep policy, alarm and plan observers mounted in either presentation.
+    val displayPrefs = remember { context.getSharedPreferences("dashboard_display", 0) }
+    var mobileDashboard by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(displayPrefs.getBoolean("mobile", true))
+    }
+    var nativePanel by androidx.compose.runtime.saveable.rememberSaveable {
+        mutableStateOf(openAddTaskOnLaunch || startQuickFocusOnLaunch ||
+            openScratchpadOnLaunch || openDiscoverOnLaunch != null)
+    }
+    LaunchedEffect(startQuickFocusOnLaunch, openDiscoverOnLaunch, openScratchpadOnLaunch, openAddTaskOnLaunch) {
+        if (startQuickFocusOnLaunch || openDiscoverOnLaunch != null || openScratchpadOnLaunch || openAddTaskOnLaunch) nativePanel = true
+    }
+    fun switchDashboard(mobile: Boolean) {
+        displayPrefs.edit().putBoolean("mobile", mobile).apply()
+        mobileDashboard = mobile
+        nativePanel = false
+        activeHubRoute = null
+        bottomTab = HomeBottomTab.TODAY
+    }
+    BackHandler(enabled = mobileDashboard && nativePanel && activeHubRoute == null && !showExploreHubSheet) {
+        nativePanel = false
+        bottomTab = HomeBottomTab.TODAY
+    }
+    var lastDashboardUrl by remember { mutableStateOf<String?>(null) }
+    if (mobileDashboard && !nativePanel) {
+        MobileDashboard(
+            initialUrl = lastDashboardUrl,
+            onRouteChanged = { lastDashboardUrl = it },
+            isVi = isVi,
+            monitoring = monitorEnabled && !emergencyActive && (managedActive || serviceRunning),
+            onGuard = {
+                activeHubRoute = null
+                bottomTab = HomeBottomTab.GUARD
+                nativePanel = true
+                refreshRuntime()
+                if (signedInEmail != null) syncPlanFromWeb(silent = true)
+            },
+            onNative = { switchDashboard(false) },
+            onSync = { if (signedInEmail != null) syncPlanFromWeb(silent = true) },
+            onAlarm = if (alarm.target != null || alarm.breakEnd > 0) ({ showGateBot = true }) else null,
+        )
+        return
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -3055,6 +3098,13 @@ fun HomeScreen(
                             expanded = showTopMenu,
                             onDismissRequest = { showTopMenu = false },
                         ) {
+                            DropdownMenuItem(
+                                text = { Text(tr("Mobile dashboard", "Giao diện web di động")) },
+                                onClick = {
+                                    showTopMenu = false
+                                    switchDashboard(true)
+                                },
+                            )
                             DropdownMenuItem(
                                 text = {
                                     Text(
@@ -5287,7 +5337,7 @@ private fun NavExploreIcon(active: Boolean) {
 }
 
 @Composable
-private fun NavGuardIcon(active: Boolean) {
+internal fun NavGuardIcon(active: Boolean) {
     val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
     Canvas(modifier = Modifier.size(20.dp)) {
         val w = size.width

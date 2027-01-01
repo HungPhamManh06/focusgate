@@ -11,6 +11,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.view.View
+import android.webkit.ValueCallback
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -141,8 +144,15 @@ fun WebDashboardScreen(
     onSyncToNative: () -> Unit,
     requestedUrl: String? = null,
     requestedUrlVersion: Int = 0,
+    immersive: Boolean = false,
+    onRouteChanged: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var pendingPicker by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pendingPicker?.onReceiveValue(uri?.let { arrayOf(it) })
+        pendingPicker = null
+    }
     val haptic = LocalHapticFeedback.current
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var canGoBack by remember { mutableStateOf(false) }
@@ -178,8 +188,12 @@ fun WebDashboardScreen(
             failed = true
             return@LaunchedEffect
         }
-        currentUrl = nextUrl
-        browser.loadUrl(nextUrl)
+        if (immersive && browser.url != null) {
+            browser.reload()
+        } else {
+            currentUrl = nextUrl
+            browser.loadUrl(nextUrl)
+        }
     }
 
     BackHandler(enabled = canGoBack) {
@@ -220,6 +234,7 @@ fun WebDashboardScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
+        if (!immersive) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -322,12 +337,13 @@ fun WebDashboardScreen(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
             )
         }
+        }
         if (progress in 1..99) {
             LinearProgressIndicator(
                 progress = { progress / 100f },
                 modifier = Modifier.fillMaxWidth(),
             )
-        } else {
+        } else if (!immersive) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
 
@@ -343,7 +359,15 @@ fun WebDashboardScreen(
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
                         settings.useWideViewPort = true
-                        settings.loadWithOverviewMode = true
+                        settings.loadWithOverviewMode = false
+                        settings.allowFileAccess = false
+                        settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                        settings.setSupportZoom(true)
+                        settings.builtInZoomControls = true
+                        settings.displayZoomControls = false
+                        if (immersive) {
+                            settings.textZoom = (resources.configuration.fontScale.coerceAtLeast(1f) * 100).toInt()
+                        }
                         val cookieManager = CookieManager.getInstance()
                         cookieManager.setAcceptCookie(true)
                         cookieManager.setAcceptThirdPartyCookies(this, true)
@@ -379,7 +403,12 @@ fun WebDashboardScreen(
 
                             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                                 canGoBack = view.canGoBack()
-                                if (url != null) currentUrl = url
+                                if (url != null) {
+                                    currentUrl = url
+                                    val uri = Uri.parse(url)
+                                    if (immersive && uri.scheme == "https" && uri.host == Uri.parse(baseUrl).host &&
+                                        !uri.path.orEmpty().startsWith("/auth/")) onRouteChanged(url)
+                                }
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
@@ -387,17 +416,34 @@ fun WebDashboardScreen(
                                 canGoBack = view?.canGoBack() == true
                                 if (url != null) currentUrl = url
                                 val host = url?.let { runCatching { android.net.Uri.parse(it).host }.getOrNull() }
-                                if (!failed && isAllowedWebHost(host)) {
+                                if (!failed && isAllowedWebHost(host) && immersive) {
+                                    view?.evaluateJavascript(MOBILE_LAYOUT, null)
+                                } else if (!failed && isAllowedWebHost(host)) {
                                     view?.evaluateJavascript(WebCoinsBridge.pageReadyScript(), null)
                                 }
                             }
                         }
                         webChromeClient = object : WebChromeClient() {
+                            override fun onShowFileChooser(
+                                webView: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams,
+                            ): Boolean {
+                                if (!immersive || pendingPicker != null || failed) return false
+                                val page = Uri.parse(webView.url ?: return false)
+                                if (page.scheme != "https" || page.host != Uri.parse(baseUrl).host) return false
+                                val types = params.acceptTypes.flatMap { it.split(",") }.map { it.trim() }
+                                    .filter { it.startsWith("image/") || it.startsWith("video/") }
+                                if (types.isEmpty()) return false
+                                pendingPicker = callback
+                                return runCatching { picker.launch(types.toTypedArray()); true }.getOrElse {
+                                    pendingPicker = null
+                                    false
+                                }
+                            }
                             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                                 progress = newProgress
                             }
                         }
-                        addJavascriptInterface(
+                        if (!immersive) addJavascriptInterface(
                             WebCoinsBridge(ctx.applicationContext, this),
                             "FocusGateNative",
                         )
@@ -405,6 +451,8 @@ fun WebDashboardScreen(
                     }
                 },
                 onRelease = { view ->
+                    pendingPicker?.onReceiveValue(null)
+                    pendingPicker = null
                     view.stopLoading()
                     view.removeJavascriptInterface("FocusGateNative")
                     view.webChromeClient = null
