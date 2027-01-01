@@ -1,5 +1,11 @@
 "use client";
-import { useRest, openRest, clearRest, restClock, pauseOrResume } from "@/lib/client/rest-clock";
+import {
+  useRest,
+  openRest,
+  clearRest,
+  restClock,
+  pauseOrResume,
+} from "@/lib/client/rest-clock";
 import {
   useEffect,
   useRef,
@@ -22,6 +28,7 @@ import { useIslandSettings } from "./island-studio";
 import { useIslandAudio, Wave, Player } from "./island-audio";
 import { IslandQuick, Reminder } from "./island-quick";
 import { useIslandContext, NextTask } from "./island-context";
+import { useWeather, IslandClock, WeatherSettings } from "./island-weather";
 import { minutesLeft } from "@/lib/domain/island";
 
 type Props = {
@@ -75,7 +82,8 @@ export function FocusIsland({
   children,
 }: Props) {
   const { prefs } = useIslandSettings();
-  const { owner, preview, task, prompt, dismiss } = useIslandContext();
+  const { owner, preview, task, prompt, dismiss, clock, zone } =
+    useIslandContext();
   const song = useIslandAudio(prefs.external, preview);
   const [expanded, open] = useState(false);
   const [tab, select] = useState<Tab | null>(null);
@@ -103,6 +111,14 @@ export function FocusIsland({
         ? "music"
         : "focus";
   const music = active === "music" && song;
+  const showClock = idle && clock && !song && !prompt && !expanded;
+  const weather = useWeather(
+    !!idle &&
+      !preview &&
+      prefs.enabled &&
+      !prefs.privacy &&
+      (!!showClock || expanded),
+  );
   const side = music ? "focus" : "music";
   function close() {
     if (prompt) dismiss?.();
@@ -155,7 +171,11 @@ export function FocusIsland({
       return;
     const t = setTimeout(
       () => {
-        if (!host.current?.matches(":has(:focus-visible, input:active)"))
+        if (
+          !host.current?.matches(
+            ":has(:focus-visible, input:active,select:focus,details[open])",
+          )
+        )
           open(false);
       },
       Number(prefs.delay) * 1000,
@@ -179,7 +199,16 @@ export function FocusIsland({
           ? "Đang tập trung"
           : "Focusing";
   const minutes = task ? minutesLeft(task) : 0;
-  const timer = idle ? (minutes ? minutes + "m" : task ? "✓" : "") : time;
+  const timer =
+    idle && clock
+      ? ""
+      : idle
+        ? minutes
+          ? minutes + "m"
+          : task
+            ? "✓"
+            : ""
+        : time;
   const name = prefs.privacy ? label : idle ? task?.title || title : title;
   const reminders = (
     <Reminder owner={owner} hidden={!idle || expanded} masked={prefs.privacy} />
@@ -231,79 +260,89 @@ export function FocusIsland({
             aria-expanded={expanded}
             onClick={() => (expanded ? close() : open(true))}
           >
-            {offline ? (
-              <WifiOff size={17} />
-            ) : music ? (
-              !prefs.privacy && song.artwork ? (
-                <img
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  src={song.artwork}
-                  className={
-                    expanded
-                      ? "size-9 shrink-0 rounded-xl object-cover"
-                      : "size-7 shrink-0 rounded-lg object-cover"
-                  }
-                />
-              ) : (
-                <Headphones size={18} />
-              )
+            {showClock ? (
+              <IslandClock
+                temperature={prefs.privacy ? "" : weather.temperature}
+                vi={vi}
+                zone={zone}
+              />
             ) : (
-              <span className="relative grid size-7 shrink-0 place-items-center">
-                <svg
-                  className="absolute inset-0 -rotate-90"
-                  viewBox="0 0 28 28"
-                  aria-hidden
-                >
-                  <circle
-                    cx="14"
-                    cy="14"
-                    r="12"
-                    fill="none"
-                    stroke="#ffffff32"
-                    strokeWidth="2"
-                  />
-                  <circle
-                    cx="14"
-                    cy="14"
-                    r="12"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    pathLength="100"
-                    strokeDasharray="100"
-                    strokeDashoffset={100 - progress * 100}
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <Icon size={13} />
-              </span>
-            )}
-            <span className="min-w-0 flex-1 text-left font-medium text-white">
-              <span
-                className="block truncate"
-                title={music && !prefs.privacy ? song.title : undefined}
-              >
-                {music
-                  ? prefs.privacy
-                    ? "•••"
-                    : song.title
-                  : expanded
-                    ? label
-                    : name}
-              </span>
-              {music && expanded && !prefs.privacy && (
-                <span className="block truncate text-xs font-normal opacity-75">
-                  {song.artist || song.source}
+              <>
+                {offline ? (
+                  <WifiOff size={17} />
+                ) : music ? (
+                  !prefs.privacy && song.artwork ? (
+                    <img
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      src={song.artwork}
+                      className={
+                        expanded
+                          ? "size-9 shrink-0 rounded-xl object-cover"
+                          : "size-7 shrink-0 rounded-lg object-cover"
+                      }
+                    />
+                  ) : (
+                    <Headphones size={18} />
+                  )
+                ) : (
+                  <span className="relative grid size-7 shrink-0 place-items-center">
+                    <svg
+                      className="absolute inset-0 -rotate-90"
+                      viewBox="0 0 28 28"
+                      aria-hidden
+                    >
+                      <circle
+                        cx="14"
+                        cy="14"
+                        r="12"
+                        fill="none"
+                        stroke="#ffffff32"
+                        strokeWidth="2"
+                      />
+                      <circle
+                        cx="14"
+                        cy="14"
+                        r="12"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        pathLength="100"
+                        strokeDasharray="100"
+                        strokeDashoffset={100 - progress * 100}
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <Icon size={13} />
+                  </span>
+                )}
+                <span className="min-w-0 flex-1 text-left font-medium text-white">
+                  <span
+                    className="block truncate"
+                    title={music && !prefs.privacy ? song.title : undefined}
+                  >
+                    {music
+                      ? prefs.privacy
+                        ? "•••"
+                        : song.title
+                      : expanded
+                        ? label
+                        : name}
+                  </span>
+                  {music && expanded && !prefs.privacy && (
+                    <span className="block truncate text-xs font-normal opacity-75">
+                      {song.artist || song.source}
+                    </span>
+                  )}
                 </span>
-              )}
-            </span>
-            {music ? (
-              <Wave playing={song.playing} />
-            ) : (
-              <strong className="tabular-nums">{timer}</strong>
+                {music ? (
+                  <Wave playing={song.playing} />
+                ) : (
+                  <strong className="tabular-nums">{timer}</strong>
+                )}
+              </>
             )}
-            <ChevronDown size={14} />
+            {!showClock && <ChevronDown size={14} />}
           </button>
           {song && (
             <button
@@ -374,7 +413,12 @@ export function FocusIsland({
             ) : music ? (
               <Player song={song} vi={vi} />
             ) : idle ? (
-              <NextTask key={task?.id} vi={vi} masked={prefs.privacy} />
+              <>
+                <NextTask key={task?.id} vi={vi} masked={prefs.privacy} />
+                {!preview && !prefs.privacy && (
+                  <WeatherSettings vi={vi} weather={weather} />
+                )}
+              </>
             ) : (
               <>
                 <p className="mb-3 line-clamp-2 text-base font-semibold break-words text-white">
@@ -400,17 +444,35 @@ export function FocusIsland({
 
 export function BreakIsland({ vi }: { vi: boolean }) {
   const state = useRest();
-  if (!state?.left) return <FocusIsland vi={vi} idle title="FocusGate" time="" progress={0} />;
+  if (!state?.left)
+    return <FocusIsland vi={vi} idle title="FocusGate" time="" progress={0} />;
   const paused = state.rest.pausedMs !== null;
   return (
-    <FocusIsland rest vi={vi} paused={paused}
-      title={paused ? (vi ? "Đã tạm dừng nghỉ" : "Break paused") : (vi ? "Nghỉ giải lao" : "Break")}
-      progress={state.left / state.rest.duration} time={restClock(state.left)}>
-      <button type="button" onClick={openRest} className="di-primary">GateBot</button>
-      <button type="button" onClick={pauseOrResume} className="py-2">
-        {paused ? (vi ? "Tiếp tục" : "Resume") : (vi ? "Tạm dừng" : "Pause")}
+    <FocusIsland
+      rest
+      vi={vi}
+      paused={paused}
+      title={
+        paused
+          ? vi
+            ? "Đã tạm dừng nghỉ"
+            : "Break paused"
+          : vi
+            ? "Nghỉ giải lao"
+            : "Break"
+      }
+      progress={state.left / state.rest.duration}
+      time={restClock(state.left)}
+    >
+      <button type="button" onClick={openRest} className="di-primary">
+        GateBot
       </button>
-      <button type="button" className="py-2" onClick={clearRest}>{vi ? "Kết thúc" : "End"}</button>
+      <button type="button" onClick={pauseOrResume} className="py-2">
+        {paused ? (vi ? "Tiếp tục" : "Resume") : vi ? "Tạm dừng" : "Pause"}
+      </button>
+      <button type="button" className="py-2" onClick={clearRest}>
+        {vi ? "Kết thúc" : "End"}
+      </button>
     </FocusIsland>
   );
 }

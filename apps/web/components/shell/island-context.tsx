@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Clock3, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import {
   useFocusSessionSnapshot,
@@ -14,14 +15,18 @@ import {
 } from "@/lib/client/focus-session-sync";
 import { suggest, minutesLeft, type Suggestion } from "@/lib/domain/island";
 import { completePlanTaskAction } from "@/lib/actions/planner";
-import {useRoadmap} from "./roadmap";
-import {completeTaskAction} from "@/lib/actions/tasks";
+import { useRoadmap } from "./roadmap";
+import { completeTaskAction } from "@/lib/actions/tasks";
 import { canPrompt } from "@/lib/actions/island";
 
 const Context = createContext<{
   owner: string;
   preview: boolean;
   task?: Suggestion;
+  choices?: Suggestion[];
+  choose?: (id: string) => void;
+  clock?: boolean;
+  zone?: string;
   prompt?: boolean;
   dismiss?: () => void;
 }>({ owner: "preview", preview: true });
@@ -45,17 +50,45 @@ export function IslandContext({
   const [due, setDue] = useState("");
   const [revision, bump] = useState(0);
   const roadmap = useRoadmap();
-  const scheduled = roadmap?.board.items.filter(i => i.task && i.date === roadmap.today) ?? [];
-  function lookup(id:string | null):Suggestion | undefined {
-    const planned = tasks.find(t=>t.taskId===id);
-    if(planned) return planned;
-    const t=roadmap?.tasks.find(t=>t.id===id && (t.status==="todo"||t.status==="in_progress"));
-    return t && {...t,taskId:t.id,focusDone:0};
+  const scheduled =
+    roadmap?.board.items.filter((i) => i.task && i.date === roadmap.today) ??
+    [];
+  function lookup(id: string | null): Suggestion | undefined {
+    const planned = tasks.find((t) => t.taskId === id);
+    if (planned) return planned;
+    const t = roadmap?.tasks.find(
+      (t) => t.id === id && (t.status === "todo" || t.status === "in_progress"),
+    );
+    return t && { ...t, taskId: t.id, focusDone: 0 };
   }
-  const recent=tasks.find(t=>t.taskId===last && !minutesLeft(t));
-  const candidate = recent ?? lookup(pin) ??
-    scheduled.filter(i=>i.slot===roadmap?.slot).map(i=>lookup(i.task!)).find(Boolean) ??
-    suggest(tasks.filter(t=>!scheduled.some(i=>i.task===t.taskId)),null);
+  const selectionKey = "fg:island-next:" + owner;
+  const [picked, setPicked] = useState("");
+  useEffect(() => {
+    try {
+      setPicked(sessionStorage.getItem(selectionKey) ?? "");
+    } catch {}
+  }, [selectionKey]);
+  const choices = [...tasks];
+  for (const item of scheduled) {
+    const match = lookup(item.task!);
+    if (match && !choices.some((t) => t.taskId === match.taskId))
+      choices.push(match);
+  }
+  const selected = choices.find((t) => t.taskId === picked);
+  const recent = tasks.find((t) => t.taskId === last && !minutesLeft(t));
+  const priority =
+    recent ??
+    lookup(pin) ??
+    scheduled
+      .filter((i) => i.slot === roadmap?.slot)
+      .map((i) => lookup(i.task!))
+      .find(Boolean);
+  const candidate =
+    priority ??
+    suggest(
+      tasks.filter((t) => !scheduled.some((i) => i.task === t.taskId)),
+      null,
+    );
   useEffect(() => {
     if (previous.current && session === null) {
       setLast(previous.current.taskId ?? null);
@@ -140,7 +173,8 @@ export function IslandContext({
       setLast(null);
     }
   }, [due, tasks]);
-  const task = tasks.find((t) => t.id === due) ?? candidate;
+  const task =
+    tasks.find((t) => t.id === due) ?? selected ?? candidate ?? choices[0];
   function dismiss() {
     if (!task) return;
     try {
@@ -159,6 +193,16 @@ export function IslandContext({
         owner,
         preview: false,
         task,
+        choices,
+        zone: roadmap?.zone,
+        clock: !due && (picked === "clock" || (!selected && !priority)),
+        choose: (id) => {
+          if (due && id !== task?.taskId) dismiss();
+          setPicked(id);
+          try {
+            sessionStorage.setItem(selectionKey, id);
+          } catch {}
+        },
         prompt: !!due && task?.id === due,
         dismiss,
       }}
@@ -169,7 +213,7 @@ export function IslandContext({
 }
 
 export function NextTask({ vi, masked }: { vi: boolean; masked: boolean }) {
-  const { task, dismiss } = useIslandContext();
+  const { task, dismiss, choices, choose, clock } = useIslandContext();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -183,7 +227,10 @@ export function NextTask({ vi, masked }: { vi: boolean; masked: boolean }) {
   async function confirm(id: string) {
     setBusy(true);
     try {
-      const res = task?.taskId === id ? await completeTaskAction(id, vi ? "vi" : "en") : await completePlanTaskAction(id);
+      const res =
+        task?.taskId === id
+          ? await completeTaskAction(id, vi ? "vi" : "en")
+          : await completePlanTaskAction(id);
       if (res.error) setError(res.error);
       else {
         broadcastFocusGateSync();
@@ -197,8 +244,51 @@ export function NextTask({ vi, masked }: { vi: boolean; masked: boolean }) {
   }
   return (
     <div className="space-y-2">
-      <strong className="block truncate">{masked ? "•••" : task.title}</strong>
-      {left ? (
+      {choices && choose && !masked ? (
+        <div className="flex items-center gap-1">
+          <label className="relative flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl bg-white/10 px-3 py-2 text-left text-sm text-white focus-within:ring-1">
+            <span className="min-w-0 break-words">
+              {clock
+                ? vi
+                  ? "Chọn việc tiếp theo"
+                  : "Choose next task"
+                : task.title}
+            </span>
+            <ChevronDown className="shrink-0" size={15} />
+            <select
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              aria-label={vi ? "Chọn việc tiếp theo" : "Choose next task"}
+              disabled={busy}
+              value={clock ? "" : task.taskId}
+              onChange={(e) => choose(e.target.value)}
+            >
+              <option disabled value="" className="bg-zinc-900">
+                {vi ? "Chọn việc tiếp theo" : "Choose next task"}
+              </option>
+              {choices.map((t) => (
+                <option className="bg-zinc-900" key={t.taskId} value={t.taskId}>
+                  {t.title} · {minutesLeft(t) ? minutesLeft(t) + " min" : "✓"}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!clock && (
+            <button
+              disabled={busy}
+              onClick={() => choose("clock")}
+              aria-label={vi ? "Hiển thị đồng hồ" : "Show clock"}
+              title={vi ? "Hiển thị đồng hồ" : "Show clock"}
+            >
+              <Clock3 size={17} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <strong className="block truncate">
+          {masked ? "•••" : task.title}
+        </strong>
+      )}
+      {clock && !masked ? null : left ? (
         <a
           className="di-primary"
           href={
@@ -219,7 +309,7 @@ export function NextTask({ vi, masked }: { vi: boolean; masked: boolean }) {
           >
             {vi ? "Xác nhận xong" : "Confirm done"}
           </button>
-          <button onClick={dismiss}>
+          <button disabled={busy} onClick={dismiss}>
             {vi ? "Nhắc sau 15 phút" : "In 15 minutes"}
           </button>
         </div>

@@ -107,11 +107,8 @@ export function LivingGateVisual({
       <div
         className={cn(
           "relative flex items-center justify-center rounded-2xl border px-3.5 py-3 transition-all",
-          open
-            ? "border-success/45 bg-gradient-to-b from-[#0b231b] via-[#0d1915] to-[#08110e] text-[#faf7f5] shadow-[0_16px_40px_-14px_rgba(16,185,129,0.5)]"
-            : isDraft
-              ? "border-dashed border-line bg-surface-2/70"
-              : "border-white/10 bg-gradient-to-b from-[#211516] via-[#150e0f] to-[#0d090a] text-[#faf7f5] shadow-[0_16px_40px_-16px_rgba(0,0,0,0.65)]",
+          "bg-surface/40 backdrop-blur-md shadow-sm text-ink",
+          open ? "border-success/45" : isDraft ? "border-dashed border-line" : "border-line",
         )}
       >
         <svg viewBox="0 0 176 164" className="h-[154px] w-[166px] overflow-visible" fill="none">
@@ -179,7 +176,7 @@ export function LivingGateVisual({
           {/* Deep dark portal chamber */}
           <path
             d="M44 142V78a44 44 0 0 1 88 0v64H44Z"
-            fill={isDraft ? "rgba(0,0,0,0.08)" : "#0b0708"}
+            fill="var(--surface)" fillOpacity="0.55"
           />
           <path
             d="M44 142V78a44 44 0 0 1 88 0v64H44Z"
@@ -291,7 +288,7 @@ export function LivingGateVisual({
             y="95"
             textAnchor="middle"
             className="font-display tabular-nums"
-            fill={isDraft ? "var(--ink)" : "#faf7f5"}
+            fill="var(--ink)"
             fontSize="28"
             fontWeight="600"
           >
@@ -301,7 +298,7 @@ export function LivingGateVisual({
             x="88"
             y="114"
             textAnchor="middle"
-            fill={open ? "#6ee7b7" : isDraft ? "var(--muted)" : "rgba(253,230,138,0.85)"}
+            fill="var(--ink)"
             fontSize="9"
             fontWeight="700"
             letterSpacing="1.8"

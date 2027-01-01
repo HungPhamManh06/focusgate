@@ -50,17 +50,7 @@ export function LivingSanctuaryBanner({
   // Physical door parting offset inside clipped portal (0px sealed -> 23px wide open)
   const doorOffset = Math.round(progress * 23);
 
-  const skyGradient =
-    isUnlocked
-      ? "linear-gradient(110deg, #091f19 0%, #103328 52%, #194738 100%)"
-      : phase === "dawn"
-        ? "linear-gradient(110deg, #241215 0%, #3d1d18 55%, #5c2d1e 100%)"
-        : phase === "midday"
-          ? "linear-gradient(110deg, #1b1013 0%, #291418 52%, #3a191e 100%)"
-          : phase === "evening"
-            ? "linear-gradient(110deg, #130c17 0%, #20111a 52%, #301419 100%)"
-            : "linear-gradient(110deg, #0a0912 0%, #120f1c 55%, #1c1421 100%)";
-
+  const glow = isUnlocked ? "#34d399" : phase === "dawn" ? "#fb923c" : phase === "midday" ? "#fbbf24" : phase === "evening" ? "#fb7185" : "#a78bfa";
   const phaseLabel =
     phase === "dawn"
       ? isVi
@@ -88,8 +78,8 @@ export function LivingSanctuaryBanner({
 
   return (
     <div
-      className="relative flex h-[102px] w-full items-center justify-between overflow-hidden border-b border-white/10 px-5 text-[#faf7f5] ring-1 ring-inset ring-white/10 sm:px-7"
-      style={{ background: skyGradient }}
+      className="relative flex h-[102px] w-full items-center justify-between overflow-hidden border-b border-line px-5 text-ink backdrop-blur-md sm:px-7"
+      style={{ background: `linear-gradient(110deg, color-mix(in srgb,var(--surface) 65%,transparent),color-mix(in srgb,${glow} 11%,transparent))` }}
     >
       {/* Atmospheric horizon glow */}
       <div
@@ -104,14 +94,14 @@ export function LivingSanctuaryBanner({
       />
 
       <div className="relative z-10 flex items-center gap-3">
-        <span className="flex size-9 items-center justify-center rounded-xl border border-white/15 bg-white/10 shadow-inner backdrop-blur-xs">
-          <PhaseIcon className="size-4 text-[#fde68a]" />
+        <span className="flex size-9 items-center justify-center rounded-xl border border-line bg-surface/40 shadow-inner backdrop-blur-xs">
+          <PhaseIcon className="size-4 text-ink" />
         </span>
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/70">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
             {phaseLabel} · {isVi ? theme.nameVi : theme.nameEn}
           </p>
-          <p className="mt-0.5 text-[13.5px] font-semibold text-white">
+          <p className="mt-0.5 text-[13.5px] font-semibold text-ink">
             {isUnlocked
               ? isVi
                 ? "Cánh cổng đã mở toang — Chào mừng tự do!"
