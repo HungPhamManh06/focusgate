@@ -111,7 +111,18 @@ export function FocusIsland({
         ? "music"
         : "focus";
   const music = active === "music" && song;
-  const showClock = idle && clock && !song && !prompt && !expanded;
+  // A suggested task or a paused track is not an active session.
+  const quiet = !!idle && !song?.playing && !prompt && !expanded && !preview;
+  const [idleElapsed, setIdleElapsed] = useState(false);
+  useEffect(() => {
+    if (!quiet) {
+      setIdleElapsed(false);
+      return;
+    }
+    const timeout = window.setTimeout(() => setIdleElapsed(true), 30_000);
+    return () => window.clearTimeout(timeout);
+  }, [quiet]);
+  const showClock = quiet && (idleElapsed || (clock && !song));
   const weather = useWeather(
     !!idle &&
       !preview &&
@@ -344,7 +355,7 @@ export function FocusIsland({
             )}
             {!showClock && <ChevronDown size={14} />}
           </button>
-          {song && (
+          {song && !showClock && (
             <button
               className="di-switch"
               onClick={() => select(side)}
