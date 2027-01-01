@@ -119,15 +119,15 @@ export function Wave({ playing }: { playing: boolean }) {
     </span>
   );
 }
-export function Player({
-  song,
-  vi,
-  masked,
-}: {
-  song: IslandAudio;
-  vi: boolean;
-  masked: boolean;
-}) {
+function formatTime(seconds: number) {
+  return (
+    Math.floor(seconds / 60) +
+    ":" +
+    String(Math.floor(seconds % 60)).padStart(2, "0")
+  );
+}
+
+export function Player({ song, vi }: { song: IslandAudio; vi: boolean }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     if (!song.playing || !song.duration) return;
@@ -145,34 +145,19 @@ export function Player({
       : "Play music";
   return (
     <div className="di-player">
-      <div className="flex items-center gap-3">
-        {!masked && song.artwork && (
-          <img
-            alt=""
-            referrerPolicy="no-referrer"
-            className="size-12 rounded-xl object-cover"
-            src={song.artwork}
-          />
-        )}
-        <div className="min-w-0 flex-1">
-          <strong className="block truncate">
-            {masked ? "♫ •••" : song.title}
-          </strong>
-          <span className="block truncate text-xs opacity-75">
-            {masked ? "•••" : song.artist || song.source}
-          </span>
-        </div>
-        <Wave playing={song.playing} />
-      </div>
       {song.duration > 0 && (
-        <input
-          aria-label={vi ? "Tua nhạc" : "Seek"}
-          type="range"
-          min="0"
-          max={song.duration}
-          value={Math.min(song.duration, elapsed)}
-          onChange={(e) => song.control("seek", +e.target.value)}
-        />
+        <div className="di-seek">
+          <span>{formatTime(Math.min(song.duration, elapsed))}</span>
+          <input
+            aria-label={vi ? "Tua nhạc" : "Seek"}
+            type="range"
+            min="0"
+            max={song.duration}
+            value={Math.floor(Math.min(song.duration, elapsed))}
+            onInput={(e) => song.control("seek", +e.currentTarget.value)}
+          />
+          <span>{formatTime(song.duration)}</span>
+        </div>
       )}
       <div className="flex justify-center gap-3">
         <button
@@ -196,7 +181,7 @@ export function Player({
         </button>
       </div>
       {song.volume !== null && (
-        <label className="flex items-center gap-3">
+        <label className="di-volume">
           <Volume2 size={16} />
           <input
             aria-label={vi ? "Âm lượng" : "Volume"}
@@ -205,8 +190,9 @@ export function Player({
             max="1"
             step=".01"
             value={song.volume}
-            onChange={(e) => song.control("volume", +e.target.value)}
+            onInput={(e) => song.control("volume", +e.currentTarget.value)}
           />
+          <span>{Math.round(song.volume * 100)}%</span>
         </label>
       )}
     </div>

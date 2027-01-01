@@ -154,7 +154,7 @@ export function FocusIsland({
       return;
     const t = setTimeout(
       () => {
-        if (!host.current?.matches(":focus-within:has(:focus-visible)"))
+        if (!host.current?.matches(":has(:focus-visible, input:active)"))
           open(false);
       },
       Number(prefs.delay) * 1000,
@@ -205,6 +205,7 @@ export function FocusIsland({
             "--di-opacity": Math.max(0.65, prefs.opacity / 100),
           } as CSSProperties
         }
+        onPointerUp={() => touch((n) => n + 1)}
         onPointerDown={() => touch((n) => n + 1)}
         onKeyDown={() => touch((n) => n + 1)}
         onBlur={(e) => {
@@ -224,7 +225,7 @@ export function FocusIsland({
           }}
         >
           <button
-            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 text-sm"
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 py-1 text-sm"
             ref={trigger}
             aria-expanded={expanded}
             onClick={() => (expanded ? close() : open(true))}
@@ -237,7 +238,11 @@ export function FocusIsland({
                   alt=""
                   referrerPolicy="no-referrer"
                   src={song.artwork}
-                  className="size-7 rounded-lg object-cover"
+                  className={
+                    expanded
+                      ? "size-9 shrink-0 rounded-xl object-cover"
+                      : "size-7 shrink-0 rounded-lg object-cover"
+                  }
                 />
               ) : (
                 <Headphones size={18} />
@@ -273,14 +278,24 @@ export function FocusIsland({
                 <Icon size={13} />
               </span>
             )}
-            <span className="min-w-0 flex-1 truncate text-left font-medium text-white">
-              {music
-                ? prefs.privacy
-                  ? "•••"
-                  : song.title
-                : expanded
-                  ? label
-                  : name}
+            <span className="min-w-0 flex-1 text-left font-medium text-white">
+              <span
+                className="block truncate"
+                title={music && !prefs.privacy ? song.title : undefined}
+              >
+                {music
+                  ? prefs.privacy
+                    ? "•••"
+                    : song.title
+                  : expanded
+                    ? label
+                    : name}
+              </span>
+              {music && expanded && !prefs.privacy && (
+                <span className="block truncate text-xs font-normal opacity-75">
+                  {song.artist || song.source}
+                </span>
+              )}
             </span>
             {music ? (
               <Wave playing={song.playing} />
@@ -356,7 +371,7 @@ export function FocusIsland({
             {active === "quick" ? (
               <IslandQuick owner={owner} vi={vi} preview={preview} />
             ) : music ? (
-              <Player song={song} vi={vi} masked={prefs.privacy} />
+              <Player song={song} vi={vi} />
             ) : idle ? (
               <NextTask key={task?.id} vi={vi} masked={prefs.privacy} />
             ) : (
