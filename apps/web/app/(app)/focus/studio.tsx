@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { GateBotBreak } from "@/components/domain/gatebot-break";
+import { AiRobotAvatar } from "@/components/ui/ai-robot-avatar";
 import { Challenge, defaults, Settings, useStudioAlarm } from "./studio-controls";
 import { LanguageProvider } from "@/components/i18n/language-provider";
 import { localDateKeyInTimezone } from "@/lib/domain/focus-tracking";
@@ -130,13 +132,15 @@ export function Studio(p: Props) {
     if(rest){
       if(options.autoFocus && p.paused){ advance(); void p.toggle(); }
     }else if(!nextRound){
+      setPanel("");
+      showChallenge(false);
       setNextRound(true);
       setRounds(n=>n+1);
-      if(options.autoRest&&!p.paused) void select(((p.completed??0)+rounds+1)%options.every===0?2:1);
+      if(options.autoRest&&!p.paused) void select(((p.completed??0)+rounds+1)%options.every===0?2:1,false);
       else if(!p.paused) void p.toggle();
     }
     if(notify && "Notification" in window && Notification.permission==="granted") {
-      try { new Notification(rest?t("Hết giờ nghỉ","Break over"):t("Đã đạt mục tiêu","Focus complete")); } catch {}
+      try { new Notification(rest?t("Hết giờ nghỉ","Break over"):t("Đã hết phiên tập trung · Đến giờ nghỉ","Focus complete · Time for a break")); } catch {}
     }
   },[seconds,p.active,p.target,notify,rest,vi,disabled]);
   const togglePanel = (name:string) => setPanel(panel === name ? "" : name);
@@ -173,8 +177,9 @@ export function Studio(p: Props) {
     };
   }, [rest, finished]);
 
-  async function select(index:number) {
+  async function select(index:number, manual=true) {
     if (disabled || index === mode) return;
+    if (manual) sound.stop();
     if (!index) { advance(); return; }
     const minutes = durations[index-1];
     if (!minutes) return;
@@ -208,6 +213,9 @@ export function Studio(p: Props) {
   const beauty=t("Thẩm mỹ","Appearance");
   const notifications=t("Thông báo trên màn hình","Desktop notifications");
   const completed=(p.completed??0)+rounds;
+  const shortMinutes=durations[0]??5;
+  const coach=options.coach!==false;
+  const showCoach=coach&&!finished&&(!!rest||(!p.initial&&nextRound&&p.paused&&seconds===0));
   function closePanel(){setPanel("");}
   const dataSide=panel===audio?"music":panel===tasks?"tasks":"left";
   return <dialog ref={dialog} style={{"--studio":tint} as React.CSSProperties}
@@ -242,7 +250,7 @@ export function Studio(p: Props) {
         <button onClick={()=>setPanel(settings)}>{t("Mở cài đặt","Open settings")}</button></div>
         <button aria-label={t("Đóng","Close")} onClick={()=>dismiss(false)}><X size={16}/></button>
       </div>}
-      <header><strong>Pomodoro Timer</strong>
+      <header><strong className={styles.brand}>{coach&&<AiRobotAvatar size={42} mood={nextRound?"success":"focus"}/>}Pomodoro Timer</strong>
         <button onClick={p.exit} aria-label={t("Thoát Studio","Exit Studio")}><X/></button>
       </header>
       <aside className={styles.glass}>
@@ -252,7 +260,7 @@ export function Studio(p: Props) {
         <button aria-label={settings} title={settings} onClick={()=>togglePanel(settings)}><Settings2/></button>
         <button aria-label={t("Toàn màn hình","Fullscreen")} onClick={()=>void (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.())?.catch(()=>{})}><Maximize/></button>
       </aside>
-      <section>
+      <section data-coaching={showCoach}>
         <nav>{modes.map((label,i)=><button disabled={disabled} key={i} aria-pressed={i===mode} onClick={()=>void select(i)}>{label}{i===0 && <small>{completed}</small>}</button>)}</nav>
         <div className={styles.dial} data-paused={rest ? rest.frozen !== undefined : p.paused && !p.initial} data-digits={digits}>
           <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -264,12 +272,14 @@ export function Studio(p: Props) {
             {clock.split("").map((char,i)=>char===":"?<b key={i}>:</b>:char)}
           </span>
         </div>
-        <p role="status">{finished ? t("Hết giờ nghỉ · Tiếp tục khi sẵn sàng","Break over · Resume when ready") :
-          rest && options.koko ? "🐣 Koko · "+[t("Vươn vai trong 10 giây","Stretch for 10 seconds"),t("Nhìn ra xa trong 20 giây","Look into the distance for 20 seconds"),t("Đứng lên và uống chút nước","Stand up and drink some water")][completed%3] :
+        {showCoach ? <GateBotBreak key={completed} vi={vi} round={completed} ended={nextRound}
+          left={rest?left:shortMinutes*60}>
+          {!rest && <button type="button" disabled={disabled} onClick={()=>void select(1)}>{t("Nghỉ ","Break ")+shortMinutes+t(" phút"," min")}</button>}
+        </GateBotBreak> : <p role="status">{finished ? t("Hết giờ nghỉ · Tiếp tục khi sẵn sàng","Break over · Resume when ready") :
           rest ? t("Thả lỏng vai và nhìn ra xa","Relax your shoulders and look away") :
           seconds===0 && nextRound && !p.paused && !disabled ? t("Phiên vẫn đang chạy · Nhấn Tạm dừng để thử lại","Still running · Press Pause to retry") :
           seconds===0 && p.target ? t("Đã đạt mục tiêu","Target reached") :
-          studioQuote(p.sessionId ?? "", p.elapsed, vi, p.intention)}</p>
+          studioQuote(p.sessionId ?? "", p.elapsed, vi, p.intention)}</p>}
       </section>
       <footer className={styles.glass}>
         <button aria-label={audio} onClick={()=>togglePanel(audio)}><Music2/><span>{audio}</span></button>

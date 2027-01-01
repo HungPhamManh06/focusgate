@@ -355,7 +355,7 @@ export function FocusIsland({
               </button>
               {prefs.buddy && !preview && (
                 <button
-                  aria-label="GateBuddy"
+                  aria-label="GateBot"
                   onClick={() => {
                     close();
                     window.dispatchEvent(new CustomEvent("focusgate:open-ai"));

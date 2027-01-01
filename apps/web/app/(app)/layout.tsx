@@ -59,6 +59,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       getTaskPriority().catch(() => null),
     ]);
 
+  const openTasks = (todayPlan?.tasks ?? [])
+    .filter(t => !t.completedAt && t.status !== "completed" && t.status !== "cancelled")
+    .map(({ id, taskId, title, focusDone, requiredFocusMinutes, kind }) => ({
+      id, taskId, title, focusDone, requiredFocusMinutes, kind,
+    }));
   const planTotal = todayPlan?.tasks.length ?? 0;
   const planDone = (todayPlan?.tasks ?? []).filter((t) => Boolean(t.completedAt)).length;
   const topProgressPct = planTotal > 0 ? Math.round((planDone / planTotal) * 100) : 0;
@@ -167,15 +172,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <TopProgressBar percent={topProgressPct} />
           <CommandPalette />
           <BrainDumpDrawer />
-          <AiAssistantDrawer />
+          <AiAssistantDrawer tasks={openTasks} pin={pin?.taskId ?? null} />
           <RewardIsland owner={workspace.profile.id} />
           <IslandContext
             owner={workspace.profile.id}
-            tasks={(todayPlan?.tasks ?? [])
-              .filter(t => !t.completedAt && t.status !== "completed" && t.status !== "cancelled")
-              .map(({ id, taskId, title, focusDone, requiredFocusMinutes, kind }) => ({
-                id, taskId, title, focusDone, requiredFocusMinutes, kind,
-              }))}
+            tasks={openTasks}
             pin={pin?.taskId ?? null}
           >
             <FloatingFocusPill />

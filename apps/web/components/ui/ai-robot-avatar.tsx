@@ -4,7 +4,15 @@ import { Heart } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
-export type RobotMood = "idle" | "listening" | "thinking" | "success" | "error" | "petted" | "focus" | "sleepy";
+export type RobotMood =
+  | "idle"
+  | "listening"
+  | "thinking"
+  | "success"
+  | "error"
+  | "petted"
+  | "focus"
+  | "sleepy";
 
 interface AiRobotAvatarProps {
   size?: number;
@@ -14,11 +22,7 @@ interface AiRobotAvatarProps {
   eyeOffset?: { x: number; y: number };
 }
 
-/**
- * GateBuddy — Cute Interactive Living Chibi AI Companion (SVG).
- * Articulated breathing torso, swaying head, blinking cursor-tracking eyes,
- * continuous barbell curls, and smooth pet hop + hearts (no hard sprite swaps!).
- */
+/** GateBot's translucent planet. All instances share the same mood and gaze API. */
 export function AiRobotAvatar({
   size = 36,
   mood = "idle",
@@ -27,209 +31,123 @@ export function AiRobotAvatar({
   eyeOffset = { x: 0, y: 0 },
 }: AiRobotAvatarProps) {
   const uid = useId().replace(/:/g, "");
-  const bodyGradId = `gb-chibi-${uid}`;
-  const isLifting = mood === "focus" || mood === "thinking";
-  const isPetHappy = petted || mood === "petted";
-  const isHappy = mood === "success" || isPetHappy;
-  const isSleepy = mood === "sleepy" && !isPetHappy;
-
-  const ex = Math.max(-1.6, Math.min(1.6, eyeOffset.x));
-  const ey = Math.max(-1.2, Math.min(1.2, eyeOffset.y));
-
+  const happy = petted || mood === "petted" || mood === "success";
+  const ex = Math.max(-2, Math.min(2, eyeOffset.x));
+  const ey = Math.max(-2, Math.min(2, eyeOffset.y));
   return (
     <span
+      aria-hidden="true"
+      style={{ width: size, height: size }}
       className={cn(
         "relative inline-flex shrink-0 items-center justify-center select-none",
-        isPetHappy && "fg-buddy-squish",
+        petted && "fg-buddy-squish",
         className,
       )}
-      style={{ width: size, height: size }}
-      aria-hidden="true"
     >
-      <svg
-        width={size}
-        height={size}
-        viewBox="0 0 64 64"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className="overflow-visible"
-      >
+      <svg width={size} height={size} viewBox="0 0 112 100" fill="none">
         <defs>
-          <linearGradient id={bodyGradId} x1="16" y1="8" x2="48" y2="58" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#8eb374" />
-            <stop offset="55%" stopColor="#779c5f" />
-            <stop offset="100%" stopColor="#62854d" />
+          <radialGradient id={uid + "orb"} cx=".42" cy=".38" r=".68">
+            <stop stopColor="#e3f6ff" stopOpacity=".88" />
+            <stop offset=".54" stopColor="#98c7ed" stopOpacity=".9" />
+            <stop offset=".85" stopColor="#608dc4" />
+            <stop offset="1" stopColor="#c0f1ff" />
+          </radialGradient>
+          <linearGradient id={uid + "ring"}>
+            <stop stopColor="#7ea7de" />
+            <stop offset=".46" stopColor="#e0faff" />
+            <stop offset="1" stopColor="#91c9f3" />
           </linearGradient>
         </defs>
-
-        {/* Listening side soundwaves */}
-        {mood === "listening" && (
-          <g stroke="#f43f5e" strokeWidth="2.2" strokeLinecap="round" opacity="0.85">
-            <path d="M5 24v6" className="fg-robot-wave" />
-            <path d="M9 20v14" className="fg-robot-wave" style={{ animationDelay: "120ms" }} />
-            <path d="M55 20v14" className="fg-robot-wave" style={{ animationDelay: "180ms" }} />
-            <path d="M59 24v6" className="fg-robot-wave" style={{ animationDelay: "60ms" }} />
-          </g>
-        )}
-
-        {/* Success celebration sparkles */}
-        {mood === "success" && (
-          <g fill="#fbbf24">
-            <path d="M10 8l1.3 3 3 1.3-3 1.3-1.3 3-1.3-3-3-1.3 3-1.3z" className="animate-pulse" />
-            <path d="M54 9l1 2.2 2.2 1-2.2 1-1 2.2-1-2.2-2.2-1 2.2-1z" className="animate-pulse" style={{ animationDelay: "180ms" }} />
-          </g>
-        )}
-
-        {/* Petted floating hearts */}
-        {isPetHappy && (
-          <g fill="#fb7185">
-            <path
-              d="M15 11c0-1.6 2-2.2 2.8-.8.8-1.4 2.8-.8 2.8.8 0 1.8-2.8 3.4-2.8 3.4S15 12.8 15 11z"
-              className="fg-buddy-heart"
-            />
-            <path
-              d="M44 9c0-1.4 1.8-2 2.5-.7.7-1.3 2.5-.7 2.5.7 0 1.6-2.5 3-2.5 3S44 10.6 44 9z"
-              className="fg-buddy-heart"
-              style={{ animationDelay: "140ms" }}
-            />
-          </g>
-        )}
-
-        {/* Sleepy nightcap + Zzz */}
-        {isSleepy && (
-          <g>
-            <path d="M18 14 C22 3 40 3 48 11 L43 16 Z" fill="#4c6b94" />
-            <circle cx="49" cy="11" r="2.6" fill="#fef3c7" />
-            <text x="48" y="8" fill="#cbd5e1" fontSize="8" fontWeight="700" className="fg-buddy-zzz">
-              zZ
-            </text>
-          </g>
-        )}
-
-        {/* Ground shadow */}
-        <ellipse cx="32" cy="59.5" rx="14" ry="2.6" fill="#000000" opacity="0.22" />
-
-        {/* Little stubby cream feet */}
-        <ellipse cx="25.5" cy="57.2" rx="5.2" ry="3.4" fill="#e5f2d6" />
-        <ellipse cx="38.5" cy="57.2" rx="5.2" ry="3.4" fill="#e5f2d6" />
-
-        {/* Chunky rounded chibi torso (gentle continuous breathing) */}
-        <g className="fg-buddy-breathe">
-          <rect
-            x="19.5"
-            y="39"
-            width="25"
-            height="18"
-            rx="9"
-            fill={`url(#${bodyGradId})`}
+        <ellipse cx="56" cy="91" rx="32" ry="4" fill="#1d356b" opacity=".22" />
+        <g className="motion-safe:animate-[gatebot-orbit_5s_ease-in-out_infinite]">
+          <ellipse
+            cx="56"
+            cy="52"
+            rx="52"
+            ry="10"
+            transform="rotate(-14 56 52)"
+            stroke="#a4dcff"
+            strokeWidth="2.3"
           />
-        </g>
-
-        {/* Articulated swaying head group */}
-        <g className="fg-buddy-head-sway">
-        {/* Chunky rounded-square chibi head */}
-        <rect
-          x="15.5"
-          y="10.5"
-          width="33"
-          height="32.5"
-          rx="12.5"
-          fill={`url(#${bodyGradId})`}
-        />
-
-        {/* Sporty cream headband across forehead */}
-        <path
-          d="M16.2 19.2 Q32 16.2 47.8 19.2 L47.4 23 Q32 20 16.6 23 Z"
-          fill="#e5f2d6"
-          opacity="0.94"
-        />
-
-        {/* Rosy cheeks */}
-        <ellipse
-          cx="21.5"
-          cy="33.5"
-          rx="2.6"
-          ry="1.6"
-          fill="#fda4af"
-          opacity={isHappy ? "0.78" : "0.42"}
-        />
-        <ellipse
-          cx="42.5"
-          cy="33.5"
-          rx="2.6"
-          ry="1.6"
-          fill="#fda4af"
-          opacity={isHappy ? "0.78" : "0.42"}
-        />
-
-        {/* Expressive Eyes */}
-        {isHappy ? (
-          <g stroke="#1b2416" strokeWidth="2.4" strokeLinecap="round" fill="none">
-            <path d="M22.2 30.2 Q25.5 26.2 28.8 30.2" />
-            <path d="M35.2 30.2 Q38.5 26.2 41.8 30.2" />
-          </g>
-        ) : isSleepy ? (
-          <g stroke="#1b2416" strokeWidth="2.2" strokeLinecap="round" fill="none">
-            <path d="M22.5 29.8 Q25.5 31.8 28.5 29.8" />
-            <path d="M35.5 29.8 Q38.5 31.8 41.5 29.8" />
-          </g>
-        ) : mood === "error" ? (
-          <g fill="#1b2416">
-            <circle cx="25.5" cy="29.5" r="2.2" />
-            <circle cx="38.5" cy="29.5" r="2.2" />
-          </g>
-        ) : (
-          <g className="fg-robot-blink" style={{ transformOrigin: "32px 29.5px" }}>
-            <circle cx={25.5 + ex} cy={29.5 + ey} r={mood === "listening" ? 2.8 : 2.4} fill="#1b2416" />
-            <circle cx={38.5 + ex} cy={29.5 + ey} r={mood === "listening" ? 2.8 : 2.4} fill="#1b2416" />
-            <circle cx={24.8 + ex} cy={28.7 + ey} r="0.85" fill="#ffffff" />
-            <circle cx={37.8 + ex} cy={28.7 + ey} r="0.85" fill="#ffffff" />
-          </g>
-        )}
-
-        {/* Cute tiny cat ω smile */}
-        {mood === "error" ? (
           <path
-            d="M29.2 36.2 Q32 34.4 34.8 36.2"
-            stroke="#1b2416"
-            strokeWidth="2"
-            strokeLinecap="round"
-            fill="none"
+            d="M29 55Q2 68 13 73Q20 77 32 66M84 54Q108 64 99 70Q90 73 79 64"
+            fill="#a5cff5"
+            stroke="#d1f4ff"
+            strokeWidth="1.5"
           />
-        ) : mood === "listening" ? (
-          <circle cx="32" cy="35.6" r="2" fill="#1b2416" />
-        ) : (
           <path
-            d="M28.6 34.8 Q30.3 37.2 32 35.3 Q33.7 37.2 35.4 34.8"
-            stroke="#1b2416"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            fill="none"
+            d="M19 53C19 28 32 11 56 11S93 29 93 53C93 76 81 85 56 85S19 76 19 53Z"
+            fill={"url(#" + uid + "orb)"}
+            stroke="#d7f6ff"
+            strokeWidth="1.6"
           />
-        )}
+          <ellipse
+            cx="39"
+            cy="27"
+            rx="7.5"
+            ry="4.4"
+            transform="rotate(-31 39 27)"
+            fill="white"
+            opacity=".85"
+          />
+          <circle cx="51" cy="22" r="2" fill="white" opacity=".65" />
+          <g transform={"translate(" + ex + " " + ey + ")"} fill="#12132d">
+            {[40, 72].map((x) => (
+              <g key={x}>
+                {happy || mood === "sleepy" ? (
+                  <path
+                    d={mood === "sleepy" ? "M-5 0q5 5 10 0" : "M-5 1q5-8 10 0"}
+                    transform={"translate(" + x + " 48)"}
+                    stroke="#12132d"
+                    strokeLinecap="round"
+                    strokeWidth="3.5"
+                    fill="none"
+                  />
+                ) : (
+                  <g>
+                    <ellipse cx={x} cy="48" rx="5.7" ry="6.4" />
+                    <circle cx={x + 1.5} cy="45.5" r="2" fill="white" />
+                    <circle cx={x - 2} cy="50" r="1" fill="white" />
+                  </g>
+                )}
+                <ellipse
+                  cx={x}
+                  cy="57"
+                  rx="5"
+                  ry="2.5"
+                  fill="#ffaecf"
+                  opacity={happy ? 0.95 : 0.4}
+                />
+              </g>
+            ))}
+            {mood === "listening" ? (
+              <circle cx="56" cy="54" r="3.5" />
+            ) : (
+              <path d="M49 53Q56 65 63 53Z" />
+            )}
+          </g>
+          <path
+            d="M6 64C7 77 108 51 106 39"
+            stroke={"url(#" + uid + "ring)"}
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
+          <path d="M7 65C18 74 103 50 105 40" stroke="white" opacity=".7" />
+          {mood === "thinking" && (
+            <g fill="#fff">
+              {[0, 1, 2].map((i) => (
+                <circle
+                  key={i}
+                  cx={76 + 7 * i}
+                  cy={15 - i * 3}
+                  r="2.5"
+                  className="motion-safe:animate-pulse"
+                  style={{ animationDelay: i * 150 + "ms" }}
+                />
+              ))}
+            </g>
+          )}
         </g>
-
-        {/* Props & Stubby Paws */}
-        {isLifting ? (
-          <g className="fg-buddy-barbell">
-            {/* Cute mini barbell inspired by reference */}
-            <rect x="7.5" y="45.8" width="49" height="2.6" rx="1.3" fill="#9ca3af" />
-            <rect x="9.5" y="42.5" width="3.8" height="9.2" rx="1.6" fill="#6b7280" />
-            <rect x="13.8" y="44" width="2.8" height="6.2" rx="1.2" fill="#9ca3af" />
-            <rect x="50.7" y="42.5" width="3.8" height="9.2" rx="1.6" fill="#6b7280" />
-            <rect x="47.4" y="44" width="2.8" height="6.2" rx="1.2" fill="#9ca3af" />
-            {/* Cream paws gripping the bar */}
-            <circle cx="23.5" cy="47.1" r="4" fill="#e5f2d6" />
-            <circle cx="40.5" cy="47.1" r="4" fill="#e5f2d6" />
-          </g>
-        ) : (
-          <g>
-            {/* Resting / waving stubby cream paws */}
-            <circle cx="21.5" cy={mood === "success" ? 41.5 : 46.5} r="3.8" fill="#e5f2d6" />
-            <circle cx="42.5" cy={mood === "success" ? 41.5 : 46.5} r="3.8" fill="#e5f2d6" />
-          </g>
-        )}
       </svg>
     </span>
   );
@@ -254,7 +172,10 @@ const PET_WHISPERS_EN = [
 function playSoftBoop() {
   if (typeof window === "undefined") return;
   try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     const osc = ctx.createOscillator();
@@ -298,7 +219,9 @@ export function InteractiveGateBuddy({
 
   useEffect(() => {
     try {
-      const saved = Number(window.localStorage.getItem("focusgate-buddy-pets") || "0");
+      const saved = Number(
+        window.localStorage.getItem("focusgate-buddy-pets") || "0",
+      );
       if (Number.isFinite(saved)) setPetCount(saved);
     } catch {
       // ignore
@@ -352,7 +275,9 @@ export function InteractiveGateBuddy({
     baseMood === "idle" && isNight ? "sleepy" : baseMood;
 
   return (
-    <div className={cn("relative inline-flex flex-col items-center", className)}>
+    <div
+      className={cn("relative inline-flex flex-col items-center", className)}
+    >
       {whisper ? (
         <div
           role="status"
@@ -379,7 +304,12 @@ export function InteractiveGateBuddy({
         aria-label={isVi ? "Xoa đầu GateBuddy" : "Pet GateBuddy"}
         className="group cursor-pointer rounded-full p-0.5 transition-transform hover:scale-105 focus:outline-none"
       >
-        <AiRobotAvatar size={size} mood={effectiveMood} petted={petted} eyeOffset={eyeOffset} />
+        <AiRobotAvatar
+          size={size}
+          mood={effectiveMood}
+          petted={petted}
+          eyeOffset={eyeOffset}
+        />
       </button>
     </div>
   );

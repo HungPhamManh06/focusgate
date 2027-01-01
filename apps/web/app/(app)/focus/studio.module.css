@@ -179,3 +179,21 @@
 .accept,.silence {padding:12px 20px;border-radius:32px;color:#16142b;background:var(--studio);font-weight:700;margin-left:auto}
 .silence {position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:5}
 @media(max-width:410px){.settings .times,.tones{grid-template-columns:1fr 1fr}.settings .times>div:first-child{grid-column:1/-1}}
+
+.brand{display:flex;gap:8px;align-items:center}
+.stage > section[data-coaching=true]{gap:clamp(8px,2dvh,22px)}
+.stage > section[data-coaching=true] .dial {width:min(66vw,36dvh,390px);min-width:138px}
+.stage :global(.gb-break){
+  width:min(90vw,510px); background:linear-gradient(145deg,#292344ef,#151128eb);
+  border-color:#ffffff38; color:white; box-shadow:inset 0 1px #ffffff21,0 10px 36px #100d2833;
+  text-shadow:none;
+}
+.stage :global(.gb-message strong){color:var(--studio)}
+.stage :global(.gb-actions button:first-child){background:var(--studio);color:#14122a}
+@media(max-width:740px){
+  .stage > section[data-coaching=true] .dial{width:min(57vw,30dvh)}
+}
+@media(max-height:680px){
+  .stage > section[data-coaching=true] .dial{width:22dvh;min-width:112px}
+  .stage > section[data-coaching=true]{padding-block:4px}
+}

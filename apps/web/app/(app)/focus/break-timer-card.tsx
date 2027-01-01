@@ -1,4 +1,5 @@
 "use client";
+import {GateBotBreak} from "@/components/domain/gatebot-break";
 
 import { ArrowUp, Coffee, Pause, Play, RotateCcw, Sparkles } from "lucide-react";
 import Link from "next/link";
@@ -124,15 +125,16 @@ export function BreakTimerCard() {
         </div>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        {running && remainingSec>0 && <GateBotBreak vi={isVi} left={remainingSec} />}
         <div>
           <p className="font-mono text-[30px] font-bold leading-none tabular-nums text-ink">
             {mm}:{ss}
           </p>
-          <p className="mt-1 text-[11.5px] text-muted">
+          {!running && <p className="mt-1 text-[11.5px] text-muted">
             {isVi
               ? "Nghỉ ngắn thư giãn mắt & uống nước — không ảnh hưởng thống kê tập trung."
               : "Rest your eyes & hydrate — kept separate from verified focus stats."}
-          </p>
+          </p>}
         </div>
         <div className="flex items-center gap-2">
           <Button

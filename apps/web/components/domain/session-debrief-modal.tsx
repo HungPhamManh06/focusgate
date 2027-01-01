@@ -1,4 +1,5 @@
 "use client";
+import {AiRobotAvatar} from "@/components/ui/ai-robot-avatar";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -307,9 +308,11 @@ export function SessionDebriefModal() {
             </button>
           </div>
 
-          <h2 className="pr-20 text-base font-semibold text-ink">
+          <h2 className="flex items-center gap-2 pr-20 text-base font-semibold text-ink">
+            <AiRobotAvatar size={42} mood="success"/>
             {isVi ? "Tổng kết phiên" : "Session recap"}
           </h2>
+          <p role="status" className="mt-2 text-sm text-ink-soft">{isVi?"GateBot · Phiên đã kết thúc. Nếu có thể, hãy đứng dậy và đi vài bước trong 30 giây nhé.":"GateBot · Session complete. If you can, stand up and walk for 30 seconds."}</p>
           <p className="mt-3 text-base font-medium text-ink [overflow-wrap:anywhere]">
             {task?.title ?? payload.taskTitle ?? (isVi ? "Tập trung tự do" : "Free focus")}
           </p>

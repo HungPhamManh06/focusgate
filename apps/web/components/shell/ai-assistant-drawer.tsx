@@ -1,4 +1,6 @@
 "use client";
+import { GateBotPlan } from "./gatebot-plan";
+import type {Suggestion} from "@/lib/domain/island";
 
 import {
   BarChart3,
@@ -115,7 +117,7 @@ function clampPosition(x: number, y: number, width = 176, height = 52): FabPosit
   return { x: Math.min(Math.max(left, x), maxX), y: Math.min(Math.max(margin, y), maxY) };
 }
 
-export function AiAssistantDrawer() {
+export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|null}) {
   const router = useRouter();
   const pathname = usePathname();
   const isVi = useLocale() === "vi";
@@ -140,8 +142,8 @@ export function AiAssistantDrawer() {
       id: "welcome",
       role: "assistant",
       text: isVi
-        ? "Chào bạn! Mình là GateBot — trợ lý đồng hành FocusGate. Bạn có thể kéo mình tới bất kỳ góc nào, nhắn yêu cầu hoặc bấm Micro để nói chuyện nhé!"
-        : "Hi there! I'm GateBot — your FocusGate companion. Drag me anywhere, type a request, or tap the Mic to chat!",
+        ? "Mình là GateBot. Cùng chọn một việc để tập trung nhé. Mình sẽ giúp bạn xem phần còn lại và xác nhận khi đã làm xong."
+        : "I’m GateBot. Let’s pick one task to focus on. I’ll help you review what’s left and confirm finished tasks.",
     },
   ]);
 
@@ -236,7 +238,7 @@ export function AiAssistantDrawer() {
   }, []);
 
   useEffect(() => {
-    listEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (open && messages.length > 1) listEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy, open]);
 
   useEffect(() => {
@@ -1008,7 +1010,7 @@ export function AiAssistantDrawer() {
           </div>
         )}
 
-        {/* Draggable Floating GateBuddy Companion Trigger + 1-Tap Pet Button */}
+        {/* Draggable Floating GateBot Companion Trigger + 1-Tap Pet Button */}
         <div className="flex items-center gap-1.5">
           <button
             ref={fabRef}
@@ -1022,10 +1024,10 @@ export function AiAssistantDrawer() {
             }}
             title={
               isVi
-                ? "Kéo thả tự do mọi nơi · Bấm để trò chuyện với GateBuddy (Alt+A)"
-                : "Drag freely anywhere · Click to chat with GateBuddy (Alt+A)"
+                ? "Kéo thả tự do mọi nơi · Bấm để trò chuyện với GateBot (Alt+A)"
+                : "Drag freely anywhere · Click to chat with GateBot (Alt+A)"
             }
-            aria-label="Toggle or drag FocusGate GateBuddy AI companion"
+            aria-label="Toggle or drag FocusGate GateBot AI companion"
             className={`group flex touch-none select-none items-center gap-2 rounded-full border border-line bg-surface/96 py-1 pl-1.5 pr-3.5 text-ink shadow-lift backdrop-blur-md transition-all hover:border-accent/60 hover:shadow-xl ${
               listening ? "ring-4 ring-accent/30 border-accent" : ""
             } ${dragging ? "cursor-grabbing scale-105 border-accent shadow-2xl" : "cursor-grab"}`}
@@ -1038,7 +1040,7 @@ export function AiAssistantDrawer() {
             />
             <div className="flex flex-col items-start text-left">
               <span className="text-[12px] font-semibold leading-none tracking-tight text-ink">
-                {listening ? (isVi ? "Đang nghe..." : "Listening...") : "GateBuddy"}
+                {listening ? (isVi ? "Đang nghe..." : "Listening...") : "GateBot"}
               </span>
               <span className="mt-0.5 hidden items-center gap-1 text-[11px] font-medium text-muted sm:flex">
                 <span
@@ -1065,8 +1067,8 @@ export function AiAssistantDrawer() {
               window.setTimeout(() => setFabPetted(false), 750);
               window.setTimeout(() => setProactiveGreeting(null), 3200);
             }}
-            title={isVi ? "Xoa đầu GateBuddy" : "Pet GateBuddy"}
-            aria-label={isVi ? "Xoa đầu GateBuddy" : "Pet GateBuddy"}
+            title={isVi ? "Xoa đầu GateBot" : "Pet GateBot"}
+            aria-label={isVi ? "Xoa đầu GateBot" : "Pet GateBot"}
             className="flex size-8 items-center justify-center rounded-full border border-line bg-surface/94 text-[13px] text-rose-400 shadow-lift backdrop-blur-md transition-transform hover:scale-110 hover:border-rose-400/50 active:scale-95"
           >
             <Heart className="size-4" aria-hidden="true" />
@@ -1200,6 +1202,7 @@ export function AiAssistantDrawer() {
 
           {/* Messages */}
           <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5 text-[12.5px]">
+            <GateBotPlan tasks={tasks} pin={pin} vi={isVi} close={()=>setOpen(false)}/>
             {messages.map((msg) => (
               <div
                 key={msg.id}

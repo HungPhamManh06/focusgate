@@ -326,7 +326,7 @@ export function Sidebar({
           <>
             <button type="button" className="fg-buddy flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-ink"
               onClick={() => window.dispatchEvent(new CustomEvent("focusgate:open-ai"))}>
-              <Bot className="size-4 text-accent" aria-hidden="true" /> GateBuddy
+              <Bot className="size-4 text-accent" aria-hidden="true" /> GateBot
               <span className="ml-auto text-[10px] text-muted">Alt + A</span>
             </button>
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Flame, Globe, Keyboard, Database, X } from "lucide-react";
 import s from "./studio.module.css";
 
-export const defaults = { every:4, autoRest:false, autoFocus:false, sound:true, tone:3, volume:70, repeat:false, koko:false };
+export const defaults = { every:4, autoRest:false, autoFocus:false, sound:true, tone:3, volume:70, repeat:false, coach:true };
 type Options = typeof defaults;
 
 export function useStudioAlarm(active:boolean, options:Options) {
@@ -108,7 +108,7 @@ export function Settings({vi,language,options:o,save,minutes,setMinutes,locked,r
     </>}
     <hr/>{toggle(notifications,notify,toggleNotify)}
     {blocked&&<small>{t("Trình duyệt chưa cho phép thông báo.","Notifications unavailable.")}</small>}
-    {toggle(t("Koko, người bạn của bạn","Koko, your companion"),o.koko,()=>update({koko:!o.koko}))}
+    {toggle(t("GateBot · Nhắc nghỉ","GateBot · Break coach"),o.coach!==false,()=>update({coach:o.coach===false}))}
     <small>{t("Cổ vũ và gợi ý một bài tập nhỏ mỗi lần nghỉ.","Encouragement and a small exercise each break.")}</small>
     <details><summary><Keyboard/>{t("Phím tắt","Shortcuts")}</summary>
       <p>{t("Phím cách · Tạm dừng / tiếp tục","Space · Pause / resume")}<br/>1 / 2 / 3 · {names.join(" / ")}<br/>Esc · {t("Đóng","Close")}</p></details>
