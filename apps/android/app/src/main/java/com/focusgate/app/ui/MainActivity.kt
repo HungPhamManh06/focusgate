@@ -43,9 +43,8 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         readLaunchActions(intent)
-        if (intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)) {
-            dashboardLaunch.value++
-        }
+        // Launchers, widgets and shortcuts enter Android. Resuming a picker sends no new intent.
+        dashboardLaunch.value++
     }
 
     private fun readLaunchActions(intent: Intent) {

@@ -268,7 +268,7 @@ fun HomeScreen(
     var showLockScreenThemeSheet by remember { mutableStateOf(false) }
     var showExploreHubSheet by remember { mutableStateOf(false) }
     var showQuickOrbMenu by remember { mutableStateOf(false) }
-    var activeHubRoute by remember { mutableStateOf<HubDestination?>(null) }
+    var activeHubRoute by remember(dashboardLaunch) { mutableStateOf<HubDestination?>(null) }
     var focusPreselectedTaskId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val hubNavigator = rememberAppNavigator(AppRoute.TODAY)
     val hubHost = remember { FgHostState() }
@@ -1563,20 +1563,14 @@ fun HomeScreen(
         }
     }
 
-    // Android tools are temporary. Never restore an old native-mode preference on launch.
-    var nativePanel by remember(dashboardLaunch) {
-        mutableStateOf(openAddTaskOnLaunch || startQuickFocusOnLaunch ||
-            openScratchpadOnLaunch || openDiscoverOnLaunch != null)
-    }
-    LaunchedEffect(startQuickFocusOnLaunch, openDiscoverOnLaunch, openScratchpadOnLaunch, openAddTaskOnLaunch) {
-        if (startQuickFocusOnLaunch || openDiscoverOnLaunch != null || openScratchpadOnLaunch || openAddTaskOnLaunch) nativePanel = true
-    }
+    // The web dashboard is opt-in for this launch only.
+    var showMobileDashboard by remember(dashboardLaunch) { mutableStateOf(false) }
+    var lastDashboardUrl by remember(dashboardLaunch) { mutableStateOf<String?>(null) }
     fun switchDashboard(mobile: Boolean) {
-        nativePanel = !mobile
+        showMobileDashboard = mobile
         activeHubRoute = null
         bottomTab = HomeBottomTab.TODAY
     }
-    var lastDashboardUrl by remember { mutableStateOf<String?>(null) }
 
     if (showMotivationSheet) {
         ModalBottomSheet(
@@ -2983,11 +2977,9 @@ fun HomeScreen(
     val compactNav = LocalConfiguration.current.screenWidthDp < 440 || LocalDensity.current.fontScale > 1.1f
     val iconOnlyNav = LocalDensity.current.fontScale > 1.25f || LocalConfiguration.current.screenWidthDp < 340
     // Keep policy, alarm and plan observers mounted in either presentation.
-    BackHandler(enabled = nativePanel && activeHubRoute == null && !showExploreHubSheet) {
-        nativePanel = false
-        bottomTab = HomeBottomTab.TODAY
-    }
-    if (!nativePanel) {
+    if (showMobileDashboard) {
+        // WebDashboardScreen handles history first. At its root Back returns to Android.
+        BackHandler { switchDashboard(false) }
         MobileDashboard(
             initialUrl = lastDashboardUrl,
             onRouteChanged = { lastDashboardUrl = it },
@@ -2996,7 +2988,7 @@ fun HomeScreen(
             onGuard = {
                 activeHubRoute = null
                 bottomTab = HomeBottomTab.GUARD
-                nativePanel = true
+                showMobileDashboard = false
                 refreshRuntime()
                 if (signedInEmail != null) syncPlanFromWeb(silent = true)
             },
