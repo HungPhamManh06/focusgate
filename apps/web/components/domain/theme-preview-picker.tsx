@@ -3,6 +3,7 @@
 import { Check, LayoutGrid, Palette, Sparkles, Sunrise, Type, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { WorkspaceBackgroundSettings } from "@/components/shell/workspace-background";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   isGateSfxEnabled,
@@ -395,6 +396,7 @@ export function ThemePreviewPicker() {
           );
         })}
 
+        <WorkspaceBackgroundSettings />
         <div className="col-span-full mt-2 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
           <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2/60 px-3.5 py-2.5">
             <div className="flex items-center gap-2 text-[12px] font-medium text-ink">

@@ -25,10 +25,15 @@ export const StudioLandscape = memo(function StudioLandscape({picture,video}:{
         if (error.name === "NotAllowedError") blocked = true;
       });
     };
+    let watchdog:number | undefined;
     const sync = () => {
+      window.clearInterval(watchdog);
       stalled = reloads = 0;
       blocked = false;
-      if (allowed()) play();
+      if (allowed()) {
+        play();
+        watchdog=window.setInterval(recover,2500);
+      }
       else el.pause();
     };
     const recover = () => {
@@ -53,7 +58,6 @@ export const StudioLandscape = memo(function StudioLandscape({picture,video}:{
     };
     const retry = () => { if (blocked || el.paused || reloads >= 2) sync(); };
     sync();
-    const watchdog = window.setInterval(recover, 2500);
     el.addEventListener("ended", play);
     window.addEventListener("pageshow", sync);
     document.addEventListener("pointerdown", retry);

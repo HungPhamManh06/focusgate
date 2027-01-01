@@ -1,14 +1,27 @@
 import {useEffect,useState} from "react";
 import {Check,Eye,Heart,ImagePlus,Play,Trash2} from "lucide-react";
 import {mediaTypes,type useStudioMedia} from "./studio-media";
-import {presets,type Theme,type Library} from "./studio-library";
+import {presets,storageSize,type Theme,type Library} from "./studio-library";
 import s from "./studio.module.css";
+import {useBackgroundPolicy} from "@/components/shell/backdrop-host";
+
+export function BatterySaver({vi}:{vi:boolean}) {
+  const {saver,setSaver}=useBackgroundPolicy();
+  return <label className="my-3 flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm">
+    <span>{vi?"Tiết kiệm pin":"Battery saver"}
+      <span className="mt-1 block text-xs opacity-80">{vi?"Dùng nền tĩnh và tạm dừng đổi nền trên cả web và Studio.":"Use still backgrounds and pause rotation in both the workspace and Studio."}</span>
+    </span>
+    <input type="checkbox" role="switch" checked={saver} onChange={e=>setSaver(e.target.checked)}
+      className="size-5 shrink-0 accent-emerald-500"/>
+  </label>;
+}
+
 
 function normalize(text:string){
   return text.toLowerCase().normalize("NFD").replace(/\p{M}/gu,"").replaceAll("đ","d");
 }
 
-export function ThemeGallery({vi,library}:{vi:boolean;library:ReturnType<typeof useStudioMedia>}) {
+export function ThemeGallery({vi,library,workspace=false}:{vi:boolean;library:ReturnType<typeof useStudioMedia>;workspace?:boolean}) {
   const {lib,current,ready,busy,error,setPeek,peek}=library;
   const [tab,setTab]=useState(current.size?1:0);
   const [query,setQuery]=useState("");
@@ -19,6 +32,15 @@ export function ThemeGallery({vi,library}:{vi:boolean;library:ReturnType<typeof 
   const title=(item:Theme)=>names[presets.indexOf(item.id)]??item.name;
   const personal=lib.themes.filter(item=>item.size);
   const total=personal.reduce((sum,item)=>sum+item.size,0);
+  const [free,setFree]=useState<number>();
+  useEffect(()=>{
+    if(!ready || busy || !navigator.storage?.estimate) return;
+    let cancelled=false;
+    navigator.storage.estimate().then(({quota,usage})=>{
+      if(!cancelled && quota!==undefined && usage!==undefined)setFree(Math.max(0,quota-usage));
+    }).catch(()=>{if(!cancelled)setFree(undefined)});
+    return ()=>{cancelled=true};
+  },[ready,busy,total]);
   const groups=[lib.themes.filter(item=>!item.size),personal,lib.themes.filter(item=>item.favorite)];
   const tabs=vi?["Có sẵn","Của tôi","Yêu thích"]:["Presets","Mine","Favorites"];
   const filtered=groups[tab]!.filter(item=>normalize(title(item)).includes(normalize(query.trim())));
@@ -27,6 +49,7 @@ export function ThemeGallery({vi,library}:{vi:boolean;library:ReturnType<typeof 
   const disabled=busy||!ready;
   function switchTab(i:number){setTab(i);setQuery("");setConfirm("");}
   return <div className={s.gallery}>
+    {!workspace && <BatterySaver vi={vi}/>}
     <h4>{t("Thư viện hình nền","Background library")}</h4>
     <div className={s.tabs}>{tabs.map((label,i)=>
       <button key={i} aria-pressed={i===tab} onClick={()=>switchTab(i)}>{label} {i>0 && groups[i]!.length}</button>)}</div>
@@ -38,7 +61,11 @@ export function ThemeGallery({vi,library}:{vi:boolean;library:ReturnType<typeof 
         if(files.length){switchTab(1);void library.upload(files)}
       }}/>
     </label>
-    <small>{(total/1048576).toFixed(1)} MB · {t("Chỉ lưu trong trình duyệt này","Stored only in this browser")}</small>
+    <small>{t("Tệp trong thư viện","Library files")} · {storageSize(total)}<br/>
+      {free===undefined?t("Trình duyệt chưa cung cấp dung lượng còn lại.","Available space unavailable."):
+        t("Còn khoảng ","About ")+storageSize(free)+t(" cho toàn bộ trang web."," available for this site.")}
+      <br/>{t("Chỉ lưu trong trình duyệt này","Stored only in this browser")}
+    </small>
     {error && <p role="alert">{error}</p>}
     <input type="search" aria-label={t("Tìm hình nền","Find a background")} value={query}
       placeholder={t("Tìm theo tên…","Search by name…")} onChange={e=>{setQuery(e.target.value);setConfirm("")}}/>
@@ -75,20 +102,21 @@ export function ThemeGallery({vi,library}:{vi:boolean;library:ReturnType<typeof 
         </div>}
       </article>;
     })}</div>
-    <small>{t("Màu nhấn, hiệu ứng và kiểu đồng hồ được lưu riêng cho từng nền.","Each theme saves its accent, effects and clock style.")}</small>
+    {!workspace && <small>{t("Màu nhấn, hiệu ứng và kiểu đồng hồ được lưu riêng cho từng nền.","Each theme saves its accent, effects and clock style.")}</small>}
     <h4>{t("Tự động đổi nền","Rotation")}</h4>
-    <select aria-label={t("Tự động đổi nền","Rotation")} value={lib.mode} disabled={disabled}
+    {library.saver && <small>{t("Đang tạm dừng để tiết kiệm pin.","Paused for battery saver.")}</small>}
+    <select aria-label={t("Tự động đổi nền","Rotation")} value={lib.mode} disabled={disabled || library.saver}
       onChange={e=>library.mode(e.target.value as Library["mode"])}>
       <option value="manual">{t("Tắt · Giữ nền đã chọn","Off · Keep selected background")}</option>
       <option value="interval">{t("Đổi sau mỗi khoảng thời gian","Rotate every few minutes")}</option>
-      <option value="random">{t("Ngẫu nhiên mỗi phiên","Shuffle each session")}</option>
+      <option value="random">{workspace?t("Ngẫu nhiên mỗi lần mở web","Shuffle on page load"):t("Ngẫu nhiên mỗi phiên","Shuffle each session")}</option>
       <option value="schedule">{t("Theo buổi trong ngày","Time of day")}</option>
     </select>
     {lib.mode==="interval" && <>
       <label className={s.period}>
         {t("Đổi sau (phút)","Every (minutes)")}
         <input type="number" inputMode="numeric" min={1} max={1440} step={1} required
-          disabled={disabled} defaultValue={library.minutes}
+          disabled={disabled || library.saver} defaultValue={library.minutes}
           onChange={e=>{if(e.currentTarget.validity.valid) library.setMinutes(e.currentTarget.valueAsNumber)}}
           onBlur={e=>{if(!e.currentTarget.validity.valid) e.currentTarget.value=String(library.minutes)}}/>
       </label>
@@ -100,7 +128,7 @@ export function ThemeGallery({vi,library}:{vi:boolean;library:ReturnType<typeof 
       <small>{t("Theo giờ trên thiết bị","Device time")}</small>
       {(["morning","afternoon","evening"] as const).map((period,i)=>
         <label className={s.period} key={period}>{(vi?["Sáng · 06–12h","Chiều · 12–18h","Tối · 18–06h"]:["06:00–12:00","12:00–18:00","18:00–06:00"])[i]}
-          <select disabled={disabled} value={lib.schedule[period]} onChange={e=>library.schedule(period,e.target.value)}>
+          <select disabled={disabled || library.saver} value={lib.schedule[period]} onChange={e=>library.schedule(period,e.target.value)}>
             {lib.themes.map(item=><option key={item.id} value={item.id}>{title(item)}</option>)}
           </select>
         </label>)}

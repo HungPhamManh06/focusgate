@@ -42,6 +42,16 @@ export function periodAt(hour:number):Period {
   return hour>=6 && hour<12 ? "morning" : hour>=12 && hour<18 ? "afternoon" : "evening";
 }
 
+export function storageSize(bytes:number){
+  if(bytes<1024) return bytes+" B";
+  if(bytes<1048576) return (bytes/1024).toFixed(1)+" KB";
+  return bytes>=1073741824 ? (bytes/1073741824).toFixed(1)+" GB" : (bytes/1048576).toFixed(1)+" MB";
+}
+
+export function heavyVideo(bytes:number,width:number,height:number) {
+  return bytes>=50*1024*1024 || Math.max(width,height)>1920 || Math.min(width,height)>1080;
+}
+
 export function rotationMinutes(value?:number) {
   return value && Number.isInteger(value) && value>=1 && value<=1440 ? value : 5;
 }

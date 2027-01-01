@@ -10,6 +10,7 @@ import { studioAccent, publishStudioAccent } from "@/lib/client/studio-accent";
 import { formatClock } from "@/lib/data/format";
 import { useStudioMedia } from "./studio-media";
 import { StudioLandscape } from "./studio-landscape";
+import { useStudioForeground } from "@/components/shell/backdrop-host";
 import { studioQuote } from "./studio-quotes";
 import styles from "./studio.module.css";
 
@@ -40,6 +41,7 @@ type Props = {
 };
 
 export function Studio(p: Props) {
+  useStudioForeground(p.active);
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState("");
   const [vi,setVi]=useSaved("vi",p.vi);
@@ -64,7 +66,8 @@ export function Studio(p: Props) {
   const [blocked,setBlocked]=useState(false);
   const session=p.sessionId && !p.initial ? p.sessionId+":"+offset : "";
   const custom=useStudioMedia(p.owner??"demo",p.active,vi,session);
-  const {digits,effect,accent,id:scene}=custom.current;
+  const {digits,accent,id:scene}=custom.current;
+  const effect=custom.saver || custom.hidden ? "off" : custom.current.effect;
   const tint=studioAccent(accent,scene);
   useEffect(()=>{
     if(!p.active || !custom.ready)return;

@@ -7,6 +7,7 @@ import { MatchaVideoBackdrop } from "@/components/shell/matcha-video-backdrop";
 import { MossTerrariumBackdrop } from "@/components/shell/moss-terrarium-backdrop";
 import { VisionGateBackdrop } from "@/components/shell/vision-gate-backdrop";
 import "./globals.css";
+import { BackdropHost } from "@/components/shell/backdrop-host";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -41,11 +42,12 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
       </head>
       <body>
-        <VisionGateBackdrop />
-        <FrostgateBackdrop />
-        <MatchaVideoBackdrop />
-        <MossTerrariumBackdrop />
-        {children}
+        <BackdropHost defaults={<>
+          <VisionGateBackdrop />
+          <FrostgateBackdrop />
+          <MatchaVideoBackdrop />
+          <MossTerrariumBackdrop />
+        </>}>{children}</BackdropHost>
       </body>
     </html>
   );

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { WorkspaceBackground } from "@/components/shell/workspace-background";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { getTodayPlan } from "@/lib/data/planner";
@@ -96,6 +97,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <LanguageProvider language={language}>
       <ToastProvider>
       <RoomMusicProvider>
+      <WorkspaceBackground key={workspace.profile.id} owner={workspace.profile.id} vi={isVi}>
       <AmbientVisualShell gateUnlocked={gateUnlocked} />
       <a
         href="#main-content"
@@ -168,6 +170,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <MobileNav language={language} />
         </div>
       </div>
+      </WorkspaceBackground>
       </RoomMusicProvider>
       </ToastProvider>
     </LanguageProvider>

@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {heavyVideo} from "../app/(app)/focus/studio-library.ts";
+
+test("warn on large or above-Full-HD clips in either orientation",()=>{
+  assert.equal(heavyVideo(1024,1080,1920),false);
+  assert.equal(heavyVideo(1024,1920,1080),false);
+  assert.equal(heavyVideo(50*1048576,640,360),true);
+  assert.equal(heavyVideo(1024,2160,3840),true);
+  assert.equal(heavyVideo(1024,1440,1440),true);
+});
 import { initialLibrary,periodAt,rotate,selectTheme,removeTheme,userTheme,nextBackground,rotationMinutes } from "../app/(app)/focus/studio-library.ts";
 
 const look={digits:false,effect:"snow",accent:"auto"};

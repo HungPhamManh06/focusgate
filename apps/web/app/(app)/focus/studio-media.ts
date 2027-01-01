@@ -1,10 +1,11 @@
 import {useEffect, useRef, useState} from "react";
-import {nextBackground,rotationMinutes} from "./studio-library";
+import {useBackgroundPolicy} from "@/components/shell/backdrop-host";
+import {heavyVideo,nextBackground,rotationMinutes,storageSize} from "./studio-library";
 import {initialLibrary,periodAt,readFile,removeTheme,rotate,selectTheme,updateLibrary,userTheme,type Library,type Look,type Theme} from "./studio-library";
 
 export const mediaTypes = "image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime";
 
-async function preview(file: File) {
+async function preview(file: File,approve?:(w:number,h:number)=>boolean) {
   if (!file.size || !mediaTypes.split(",").includes(file.type)) throw Error("format");
   const url = URL.createObjectURL(file);
   const media = file.type.startsWith("video/") ? document.createElement("video") : new Image();
@@ -25,6 +26,7 @@ async function preview(file: File) {
     }
     const [w,h] = media instanceof HTMLVideoElement ? [media.videoWidth,media.videoHeight] : [media.naturalWidth,media.naturalHeight];
     if (!w || !h) throw Error("format");
+    if(media instanceof HTMLVideoElement && approve && heavyVideo(file.size,w,h) && !approve(w,h)) return "";
     const canvas = document.createElement("canvas");
     const scale = Math.min(1, 520 / Math.max(w,h));
     canvas.width = Math.max(1, Math.round(w*scale));
@@ -54,7 +56,10 @@ function timeSlot() {
   return {period,stamp:now.toDateString()+period};
 }
 
-export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:string) {
+export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:string,scope:"studio"|"workspace"="studio") {
+  const {saver,hidden,studio}=useBackgroundPolicy();
+  const covered=scope==="workspace" && studio;
+  const suspended=covered || hidden || saver;
   const [saved,setSaved]=useState<{owner:string;lib:Library}>();
   const [busy,setBusy]=useState(false);
   const [failure,setFailure]=useState("");
@@ -66,7 +71,7 @@ export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:st
   const current=lib.themes.find(t=>t.id===lib.selected)!;
   const shown=lib.themes.find(t=>t.id===peek)??current;
   const key=owner+":"+shown.id;
-  const url=source?.key===key ? source.url : undefined;
+  const url=!covered && !saver && source?.key===key ? source.url : undefined;
   const generation=useRef(0);
   const errors:Record<string,string>=vi ? {
     storage:"Không thể lưu thư viện. Hãy kiểm tra dung lượng và quyền lưu trữ của trình duyệt.",
@@ -81,7 +86,7 @@ export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:st
     setPeek("");
     setBusy(false);
     setFailure("");
-    const scene=local<string>("scene","pastel");
+    const scene=scope==="studio"?local<string>("scene","pastel"):"pastel";
     const look={accent:local("accent","auto"),effect:local("effect","snow"),digits:local("digits",false)};
     const seed=initialLibrary(scene,look);
     async function load(){
@@ -97,19 +102,19 @@ export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:st
       if(epoch===generation.current) setSaved({owner,lib:data});
     }
     void load().catch(()=>{if(epoch===generation.current)setFailure("storage")});
+    return ()=>{generation.current++};
+  },[owner,active,scope]);
+
+  useEffect(()=>{
+    if(!active || suspended || lib.mode!=="schedule") return;
     const tick=()=>{const next=timeSlot();setSlot(old=>old.stamp===next.stamp?old:next)};
     tick();
     const interval=window.setInterval(tick,60000);
-    document.addEventListener("visibilitychange",tick);
-    return ()=>{
-      generation.current++;
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange",tick);
-    };
-  },[owner,active]);
+    return ()=>clearInterval(interval);
+  },[active,suspended,lib.mode]);
 
   useEffect(()=>{
-    if(!active || !shown.size) return;
+    if(!active || !shown.size || covered || saver) return;
     let cancelled=false;
     let src="";
     readFile(owner,shown.id).then(file=>{
@@ -118,7 +123,7 @@ export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:st
       setSource({key,url:src});
     }).catch(()=>{if(!cancelled)setFailure("missing")});
     return ()=>{cancelled=true;if(src)URL.revokeObjectURL(src);setSource(undefined)};
-  },[owner,active,shown.id,shown.size,key]);
+  },[owner,active,shown.id,shown.size,key,covered,saver]);
 
   async function change(fn:(l:Library)=>Library,add:{id:string;file:File}[]=[],remove?:string) {
     if(!ready)return false;
@@ -135,21 +140,31 @@ export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:st
   }
 
   useEffect(()=>{
-    if(!active || !ready || busy) return;
+    if(!active || !ready || busy || suspended || document.hidden) return;
+    const now=timeSlot();
     if((lib.mode==="random" && session && lib.lastSession!==session) ||
-       (lib.mode==="schedule" && lib.lastPeriod!==slot.stamp))
-      void change(l=>rotate(l,session,slot.period,slot.stamp));
-  },[active,ready,busy,session,slot,lib.mode,lib.lastSession,lib.lastPeriod]);
+       (lib.mode==="schedule" && lib.lastPeriod!==now.stamp))
+      void change(l=>rotate(l,session,now.period,now.stamp));
+  },[active,ready,busy,suspended,session,slot,lib.mode,lib.lastSession,lib.lastPeriod]);
 
   const minutes=rotationMinutes(lib.intervalMinutes);
+  const remaining=useRef(0);
   useEffect(()=>{
-    if(!active || !ready || busy || peek || lib.mode!=="interval") return;
-    const timer=window.setInterval(()=>{
+    remaining.current=minutes*60000;
+  },[owner,active,lib.mode,lib.selected,minutes]);
+  useEffect(()=>{
+    if(!active || !ready || busy || peek || suspended || lib.mode!=="interval") return;
+    const start=performance.now();
+    const timer=window.setTimeout(()=>{
+      if(document.hidden) return;
       void change(l=>l.selected===lib.selected && rotationMinutes(l.intervalMinutes)===minutes
         ? nextBackground(l) : l);
-    },minutes*60000);
-    return ()=>window.clearInterval(timer);
-  },[active,ready,busy,peek,owner,lib.mode,lib.selected,minutes]);
+    },remaining.current);
+    return ()=>{
+      window.clearTimeout(timer);
+      remaining.current=Math.max(0,remaining.current-(performance.now()-start));
+    };
+  },[active,ready,busy,peek,owner,lib.mode,lib.selected,minutes,suspended]);
 
   async function upload(files:File[]) {
     if(!files.length || busy || !ready)return;
@@ -158,17 +173,27 @@ export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:st
     setPeek("");
     const items:Theme[]=[];
     const add:{id:string;file:File}[]=[];
+    let invalid=false;
     for(const file of files){
       try {
+        const poster=await preview(file,(w,h)=>{
+          if(epoch!==generation.current) return false;
+          const info=file.name+" · "+storageSize(file.size)+" · "+w+" × "+h;
+          return window.confirm(info+"\n"+(vi
+            ?"Video lớn hoặc có độ phân giải cao có thể gây giật và hao pin. Vẫn thêm vào thư viện?"
+            :"Large or high-resolution videos may stutter and drain the battery. Add anyway?"));
+        });
+        if(epoch!==generation.current)return;
+        if(!poster)continue;
         const id=crypto.getRandomValues(new Uint32Array(4)).join("-");
-        items.push(userTheme(id,file,await preview(file),current));
+        items.push(userTheme(id,file,poster,current));
         add.push({id,file});
-      } catch { /* Keep valid files in a mixed selection. */ }
+      } catch { invalid=true; }
       if(epoch!==generation.current)return;
     }
     const ok=!items.length || await change(l=>selectTheme({...l,themes:[...l.themes,...items]},items[0]!.id),add);
     if(epoch===generation.current){
-      if(ok && items.length!==files.length)setFailure("format");
+      if(ok && invalid)setFailure("format");
       setBusy(false);
     }
   }
@@ -178,12 +203,14 @@ export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:st
   }
   function mode(value:Library["mode"]) {
     setPeek("");
-    void change(l=>rotate({...l,mode:value,lastPeriod:undefined,lastSession:session},session,slot.period,slot.stamp));
+    const now=timeSlot();
+    void change(l=>rotate({...l,mode:value,lastPeriod:undefined,lastSession:session},session,now.period,now.stamp));
   }
   function schedule(period:typeof slot.period,id:string) {
-    void change(l=>rotate({...l,schedule:{...l.schedule,[period]:id},lastPeriod:undefined},session,slot.period,slot.stamp));
+    const now=timeSlot();
+    void change(l=>rotate({...l,schedule:{...l.schedule,[period]:id},lastPeriod:undefined},session,now.period,now.stamp));
   }
-  return {lib,current,shown,url,busy,ready,error:errors[failure],upload,style,mode,schedule,peek,setPeek,
+  return {lib,current,shown,url,busy,ready,saver,hidden,error:errors[failure],upload,style,mode,schedule,peek,setPeek,
     minutes, setMinutes:(value:number)=>void change(l=>({...l,intervalMinutes:rotationMinutes(value)})),
     choose:(id:string)=>{setPeek("");void change(l=>selectTheme(l,id))},
     favorite:(id:string)=>void change(l=>({...l,themes:l.themes.map(t=>t.id===id?{...t,favorite:!t.favorite}:t)})),

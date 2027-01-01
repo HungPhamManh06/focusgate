@@ -55,10 +55,19 @@
 .grid i {height:64px}
 .sample {border:2px solid;border-radius:50%;width:74px;aspect-ratio:1;display:grid;place-items:center;font-size:20px}
 .grid svg {position:absolute;right:6px;top:6px;border-radius:50%;background:var(--studio);color:#151432;padding:4px}
-.panel .upload,.add {display:flex;align-items:center;position:relative;gap:8px;margin:10px 0}
+.gallery .upload,.add {display:flex;align-items:center;position:relative;gap:8px;margin:10px 0}
 .upload {border-radius:10px;background:#ffffff12;padding-left:10px!important}
 .upload input {position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
 .gallery {container-type:inline-size}
+.gallery label:has(input[role=switch]) {display:flex}
+.workspace {--studio:#a7ebc0;background:#171c24;color:white;border-radius:18px;padding:clamp(12px,2vw,22px);font-size:14px}
+.workspace h4 {font-weight:600;margin:12px 0 8px}
+.workspace h4:first-child {margin-top:0}
+.workspace small {display:block;color:#d0d5dd;font-size:12px}
+@container(min-width:540px){.workspace .gallery .tiles {grid-template-columns:repeat(auto-fill,minmax(156px,1fr))}}
+.workspace .tiles article {min-width:0}
+.workspace .cover i {justify-content:space-between}
+.workspace .cover svg {flex-shrink:0}
 .tabs,.tiles {display:grid;gap:6px;grid-template-columns:repeat(3,minmax(0,1fr))}
 .tabs button,.gallery select,.gallery input[type=search] {width:100%;min-width:0;min-height:44px;border-radius:12px;background:#ffffff12;padding:6px;font-size:13px;color:white}
 .gallery option {color:white;background:#211937}
