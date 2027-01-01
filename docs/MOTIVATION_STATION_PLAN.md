@@ -419,14 +419,14 @@ Ba nguyên nhân khiến video im lặng trong WebView, đã xử lý:
 
 ### TikTok lỗi dù YouTube chạy (WebView)
 
-Trình phát TikTok dùng iframe chính thức trong Android WebView. Khi kiểm tra lỗi khung đen, phân biệt ba giai đoạn sau.
+Trình phát TikTok dùng iframe chính thức trong Android WebView. Cả hộp thoại phát và bảng điều khiển web trên Android đều đặt kích thước WebView bằng `MATCH_PARENT`. Khi dùng `WRAP_CONTENT`, máy ảo Android 16 từng báo khung Android cao 583 px nhưng iframe bên trong cao 0 px dù thời gian phát vẫn tăng. Sau khi đổi kích thước, iframe đo được 348 × 424 px CSS và hiển thị hình chuyển động.
 
 | Giai đoạn | Cách xử lý |
 |---|---|
 | Khởi tạo | Đăng ký nhận sự kiện trước khi gán URL cho iframe. Dùng thông tin phiên bản WebView của máy. Chờ tối đa 30 giây khi tải lần đầu. |
-| Chờ phát | Khi nhận `onPlayerReady`, gửi `play`. Trạng thái tải đệm và sự kiện trang tải xong chưa chứng minh video đang phát. Chỉ xác nhận khi `onCurrentTime` báo thời gian tiến lên. Lỗi 3002 hiện nút **Chạm để phát**. |
+| Chờ phát | Khi nhận `onPlayerReady`, gửi `play` và `unMute`. Cần hai lần báo thời gian để xác nhận video đang chạy. Hiện **Chạm để phát** khi gặp lỗi 3002 hoặc chưa thấy tiến độ sau 2,5 giây. |
 | Thử nguồn khác | Nếu TikTok báo lỗi phát hoặc hết 10 giây sau khi trình phát sẵn sàng mà thời gian vẫn đứng yên, chuyển từ `player/v1` sang `embed/v2`, sau đó tới trang gốc. Tạm dừng sau khi video đã phát sẽ hủy bộ đếm chờ. |
 
-Các trang TikTok mở trực tiếp được kiểm tra khung hình sau 3, 7 và 11 giây. Nếu hết nguồn, ứng dụng báo lỗi và cho phép thử lại hoặc mở ứng dụng gốc.
+Khi mở trực tiếp trang TikTok, ứng dụng kiểm tra mỗi giây trong tối đa 11 giây. Nếu video đang dừng, ứng dụng yêu cầu phát một lần và chờ thời gian phát tăng. Nếu hết nguồn, ứng dụng báo lỗi và cho phép thử lại hoặc mở ứng dụng gốc.
 
-`MotivationPlayerTest` kiểm tra iframe giả lập khi tải đệm, khi phát và khi gặp lỗi. Để thử video công khai trong WebView thật, truyền `-e tiktokId <id> -e tiktokAuthor <tên_không_có_@>` cho AndroidJUnitRunner khi chạy `liveTikTokVideo`. Mặc định bộ kiểm thử bỏ qua ca cần mạng này.
+`MotivationPlayerTest` kiểm tra iframe giả lập khi tải đệm, khi phát, khi đứng ở khung đầu tiên và khi gặp lỗi. `localVideoRendersInDialog` tạo video ngay trên thiết bị và so sánh các điểm ảnh ở giữa khung phát. Để kiểm tra hình ảnh của video TikTok công khai, truyền `-e tiktokId <id> -e tiktokAuthor <tên_không_có_@>` cho AndroidJUnitRunner khi chạy `liveTikTokVideo`. Mặc định bộ kiểm thử bỏ qua ca cần mạng này.

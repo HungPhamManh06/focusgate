@@ -10,7 +10,7 @@ import com.focusgate.app.ui.v2.design.FgErrorState
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.view.View
+import android.view.ViewGroup.LayoutParams as ViewLayoutParams
 import android.webkit.ValueCallback
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,6 +56,7 @@ import com.focusgate.app.util.AgentPreferences
 
 private const val GAME_LOOP_STORAGE_KEY = "focusgate:game-loop:v1"
 private const val GAME_LOOP_COINS_SYNC_KEY = "focusgate:game-loop:coins-sync:v1"
+private val TIKTOK_PLAYER_PATH = Regex("/player/v1/[0-9]{6,25}")
 
 /** The WebView may only load the FocusGate web app or local dev hosts. */
 private fun isAllowedWebHost(host: String?): Boolean {
@@ -352,9 +353,8 @@ fun WebDashboardScreen(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     WebView(ctx).apply {
-                        // Keep video surfaces on the GPU. Compose overlays can otherwise leave
-                        // embedded players audible while their video layer stays black.
-                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                        // Give viewport-sized media the measured height, including inside iframes.
+                        layoutParams = ViewLayoutParams(ViewLayoutParams.MATCH_PARENT, ViewLayoutParams.MATCH_PARENT)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
                         settings.databaseEnabled = true
@@ -384,6 +384,10 @@ fun WebDashboardScreen(
                                     openExternalMedia(ctx, uri)
                                     return true
                                 }
+                                // Only the mobile dashboard has no native wallet bridge.
+                                if (immersive && !request.isForMainFrame && scheme == "https" &&
+                                    uri.host == "www.tiktok.com" && uri.path?.matches(TIKTOK_PLAYER_PATH) == true
+                                ) return false
                                 // Block other sites so only the FocusGate app can reach the coin bridge.
                                 return !isAllowedWebHost(uri.host)
                             }

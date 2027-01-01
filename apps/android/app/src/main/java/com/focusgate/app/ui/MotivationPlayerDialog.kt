@@ -13,6 +13,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.view.ViewGroup.LayoutParams as ViewLayoutParams
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
@@ -202,8 +203,10 @@ fun MotivationPlayerDialog(
                             factory = { viewContext ->
                                 alive.set(true)
                                 WebView(viewContext).apply {
+                                    // AndroidView defaults to WRAP_CONTENT. Chromium then resolves
+                                    // percentage heights and vh to zero even in a measured Compose box.
+                                    layoutParams = ViewLayoutParams(ViewLayoutParams.MATCH_PARENT, ViewLayoutParams.MATCH_PARENT)
                                     prepareForVideo(useSystemAgent = current.hostHtml != null)
-                                    if (isTikTok) setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
                                     webChromeClient = WebChromeClient()
                                     setOnLongClickListener { true }
                                     if (current.hostHtml != null) {
@@ -243,6 +246,7 @@ fun MotivationPlayerDialog(
                                                 web = view,
                                                 attempt = 0,
                                                 isAlive = { alive.get() && page == navigation },
+                                                tikTok = isTikTok,
                                                 onPlayable = { loading = false },
                                                 onFailed = { advance("") },
                                             )
@@ -531,8 +535,9 @@ internal fun tiktokHostHtml(iframeUrl: String, isVi: Boolean): String = """
   const start = document.getElementById('start');
   const origin = 'https://www.tiktok.com';
   let started = false;
+  let paused = false;
   let timer;
-  let lastTime = 0;
+  let lastTime = null;
   function watch() {
     if (!timer) timer = setTimeout(() => FocusGatePlayer.timeout(), 10000);
   }
@@ -545,6 +550,7 @@ internal fun tiktokHostHtml(iframeUrl: String, isVi: Boolean): String = """
   }
   start.onclick = () => {
     start.hidden = true;
+    paused = false;
     stopWatch();
     watch();
     send('play');
@@ -561,20 +567,36 @@ internal fun tiktokHostHtml(iframeUrl: String, isVi: Boolean): String = """
           watch();
           FocusGatePlayer.ready();
           send('play');
+          send('unMute');
+          // Some WebViews decline autoplay without emitting error 3002.
+          setTimeout(() => { if (!started) start.hidden = false; }, 2500);
         }
         break;
-      case 'onCurrentTime':
-        if (value && value.currentTime > 0 && value.currentTime !== lastTime) {
-          lastTime = value.currentTime;
+      case 'onCurrentTime': {
+        const time = Number(value && value.currentTime);
+        if (!Number.isFinite(time) || time < 0) break;
+        if (!paused && lastTime !== null && time > lastTime) {
           stopWatch();
+          watch();
           start.hidden = true;
           if (!started) FocusGatePlayer.playing();
           started = true;
         }
+        lastTime = time;
         break;
+      }
       case 'onStateChange':
-        if (value === 3 || value === 1) watch();
-        if (started && (value === 2 || value === 0)) stopWatch();
+        if (value === 1 || value === 3) {
+          paused = false;
+          watch();
+        } else if (value === 2 || value === 0) {
+          if (started) {
+            paused = true;
+            stopWatch();
+          } else if (value === 2) {
+            start.hidden = false;
+          }
+        }
         break;
       case 'onPlayerError':
       case 'onError':
@@ -629,7 +651,26 @@ class MotivJsBridge(
 
 private const val JS_BRIDGE_NAME = "FocusGatePlayer"
 
-/** Runs in the page: has a video started, or did the provider print an error? */
+// The direct TikTok pages can show a poster with readyState=2 indefinitely.
+// Request playback once, then verify the clock advanced between samples.
+internal const val TIKTOK_PROBE_JS = """
+    (() => {
+      const v = document.querySelector('video');
+      if (!v) return 'WAIT';
+      if (v.error) return 'ERROR';
+      const previous = v.__fgTime;
+      v.__fgTime = v.currentTime;
+      if (previous === undefined && v.paused && !v.ended) {
+        v.playsInline = true;
+        v.controls = true;
+        v.play().catch(() => {});
+      }
+      return !v.paused && v.readyState >= 2 && v.videoWidth > 0 && v.currentTime > previous
+        ? 'OK' : 'WAIT';
+    })()
+"""
+
+/** Probe for other providers, whose controls may require a tap. */
 private const val PROBE_JS =
     "(function(){" +
         "var v=document.querySelector('video');" +
@@ -641,32 +682,32 @@ private const val PROBE_JS =
         "return 'NONE';})()"
 
 /**
- * Ask the loaded page whether a video is really playing. `OK` keeps the frame,
- * `ERROR` is an explicit provider error, and after three tries anything that is
- * still not playing falls through to the next strategy ([onFailed]).
+ * Poll TikTok more frequently to start a paused video and observe time advancing.
+ * Ignore callbacks that arrive after navigation, retry or dismissal.
  */
 private fun probePlayback(
     web: WebView,
     attempt: Int,
     isAlive: () -> Boolean,
+    tikTok: Boolean,
     onPlayable: () -> Unit,
     onFailed: () -> Unit,
 ) {
     web.postDelayed({
         if (!isAlive()) return@postDelayed
-        web.evaluateJavascript(PROBE_JS) { raw ->
+        web.evaluateJavascript(if (tikTok) TIKTOK_PROBE_JS else PROBE_JS) { raw ->
             if (!isAlive()) return@evaluateJavascript
             when (raw?.trim('"').orEmpty()) {
                 "OK" -> onPlayable()
                 "ERROR" -> onFailed()
-                else -> if (attempt < 2) {
-                    probePlayback(web, attempt + 1, isAlive, onPlayable, onFailed)
+                else -> if (attempt < (if (tikTok) 10 else 2)) {
+                    probePlayback(web, attempt + 1, isAlive, tikTok, onPlayable, onFailed)
                 } else {
                     onFailed()
                 }
             }
         }
-    }, if (attempt == 0) 3000L else 4000L)
+    }, if (tikTok) 1000L else if (attempt == 0) 3000L else 4000L)
 }
 
 /** Keep the real WebView version for the official iframe so it can negotiate media support. */
