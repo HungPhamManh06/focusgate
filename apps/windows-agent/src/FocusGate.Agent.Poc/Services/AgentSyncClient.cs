@@ -14,7 +14,8 @@ public sealed record DeviceRegistrationResult(
 public sealed record ActiveFocusSummary(
     string Id,
     string? TaskTitle,
-    string Status);
+    string Status, DateTimeOffset? StartedAt=null, DateTimeOffset? PausedAt=null,
+    int PausedSeconds=0, int PlannedMinutes=0, string? Mode=null);
 
 public sealed record AgentPolicySnapshot(
     DateTimeOffset PulledAtUtc,

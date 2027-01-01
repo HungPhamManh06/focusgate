@@ -239,7 +239,7 @@ export function DialogShell({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         tabIndex={-1}
-        className={cn("outline-none", className)}
+        className={cn("fg-dialog outline-none", className)}
       >
         {children}
       </div>

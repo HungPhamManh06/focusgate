@@ -332,7 +332,7 @@ export async function getAgentPolicyForDevice(
       getV2Settings(request),
       ctx.supabase
         .from("focus_sessions")
-        .select("id, status, tasks(title)")
+        .select("id, status, started_at, paused_at, paused_seconds, planned_minutes, mode, tasks(title)")
         .eq("user_id", ctx.userId)
         .in("status", ["running", "paused"])
         .order("started_at", { ascending: false })
@@ -372,6 +372,7 @@ export async function getAgentPolicyForDevice(
     }
 
     const activeFocusRow = activeFocusRes.data as {
+      started_at:string; paused_at:string|null; paused_seconds:number|null; planned_minutes:number; mode:string;
       id: string;
       status: string;
       tasks: { title: string } | Array<{ title: string }> | null;
@@ -402,6 +403,8 @@ export async function getAgentPolicyForDevice(
         ? {
             id: activeFocusRow.id,
             status: activeFocusRow.status,
+            startedAt:activeFocusRow.started_at, pausedAt:activeFocusRow.paused_at,
+            pausedSeconds:activeFocusRow.paused_seconds??0, plannedMinutes:activeFocusRow.planned_minutes, mode:activeFocusRow.mode,
             taskTitle: focusTask?.title ?? null,
           }
         : null,
@@ -436,7 +439,7 @@ export async function getAgentPolicyForDevice(
       [deviceId, LOCAL_USER_ID],
     );
 
-    const [grantsRes, rulesRes] = await Promise.all([
+    const [grantsRes, rulesRes, focus] = await Promise.all([
       db.query<{ remaining: number }>(
         `select coalesce(sum(remaining_minutes), 0)::int as remaining
          from public.unlock_grants
@@ -453,11 +456,21 @@ export async function getAgentPolicyForDevice(
          order by identifier asc`,
         [LOCAL_USER_ID, deviceId],
       ),
+      db.query<import("../domain/agent-policy").ActiveFocusSummary>(
+        `select fs.id, fs.status, fs.started_at as "startedAt", fs.paused_at as "pausedAt",
+                fs.paused_seconds as "pausedSeconds", fs.planned_minutes as "plannedMinutes",
+                fs.mode, t.title as "taskTitle"
+           from public.focus_sessions fs left join public.tasks t on t.id=fs.task_id
+          where fs.user_id=$1 and fs.status in ('running','paused')
+          order by fs.started_at desc limit 1`,
+        [LOCAL_USER_ID],
+      ),
     ]);
 
     const activeGrantMinutes = grantsRes.rows[0]?.remaining ?? 0;
     const policy = computeAgentPolicySnapshot({
       activeGrantMinutes,
+      activeFocusSession: focus.rows[0] ?? null,
       rules: rulesRes.rows.map((row) => ({
         ruleType: row.rule_type,
         identifier: row.identifier,

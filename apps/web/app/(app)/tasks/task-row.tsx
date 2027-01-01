@@ -3,7 +3,7 @@ import { TaskPinButton } from "@/components/domain/task-priority";
 
 import Link from "next/link";
 import { MoreHorizontal, Check, Loader2, Play, Plus, Trash2 } from "lucide-react";
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { applyAuthoritativeServerBalance } from "@/lib/domain/coin-wallet-client";
 import { addSuggestedTaskToTodayPlanAction } from "@/lib/actions/planner";
 import {
@@ -267,6 +267,18 @@ export function TaskRow({
     });
   }
 
+  function inspect(row: HTMLElement | null) {
+    const show=()=>setInspectorOpen(true);
+    if(!row || !document.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      document.documentElement.matches('[data-motion=reduced],[data-glass-motion="0"],[data-battery-saver]')) return show();
+    row.style.viewTransitionName="fg-detail";
+    document.startViewTransition(async ()=>{
+      row.style.viewTransitionName="";
+      show();
+      await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())));
+    });
+  }
+  const swipe = useRef<{x:number;y:number}|null>(null);
   const kindAccentBorder =
     task.kind === "must_do"
       ? "border-l-[3px] border-l-accent/85"
@@ -282,10 +294,26 @@ export function TaskRow({
   return (
       <div
         className={cn(
-          "group relative flex items-start gap-3 border-b border-line px-3 py-3 transition-colors last:border-b-0 hover:bg-surface-2/55 sm:px-6",
+          "fg-task group relative flex items-start gap-3 px-3 py-3 transition-colors sm:px-5",
           kindAccentBorder,
           justCompleted && "fg-task-settle",
         )}
+        onTouchStart={event=>{
+          const t=event.touches[0];
+          swipe.current=t && event.touches.length===1 && !(event.target as Element).closest("input,textarea,details,[role=dialog]") ? {x:t.clientX,y:t.clientY} : null;
+        }}
+        onTouchCancel={()=>{swipe.current=null;}}
+        onTouchEnd={event=>{
+          const start=swipe.current;
+          swipe.current=null;
+          const t=event.changedTouches[0];
+          if(!start || !t || Math.abs(t.clientY-start.y)>30 || Math.abs(t.clientX-start.x)<66) return;
+          if(t.clientX>start.x) inspect(event.currentTarget);
+          else {
+            const menu=event.currentTarget.querySelector("details");
+            if(menu) menu.open=!menu.open;
+          }
+        }}
         onAnimationEnd={(event) => {
           if (event.target === event.currentTarget) setJustCompleted(false);
         }}
@@ -319,7 +347,7 @@ export function TaskRow({
         aria-label={isVi ? `${completed ? "Mở lại" : "Hoàn thành"} ${task.title}` : completed ? `Reopen ${task.title}` : `Complete ${task.title}`}
         aria-pressed={completed}
         className={cn(
-          "relative mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-md border transition-all duration-200 after:absolute after:-inset-2.5 after:content-[''] active:scale-90",
+          "relative mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border transition-all duration-200 after:absolute after:-inset-2.5 after:content-[''] active:scale-90",
           completed
             ? "scale-105 border-success bg-success text-white shadow-[0_0_12px_-3px_var(--success)]"
             : "border-line bg-surface hover:scale-105 hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-45",
@@ -358,7 +386,7 @@ export function TaskRow({
             ) : (
               <button
                 type="button"
-                onClick={() => setInspectorOpen(true)}
+                onClick={e => inspect(e.currentTarget.closest<HTMLElement>(".fg-task"))}
                 onDoubleClick={(e) => {
                   e.stopPropagation();
                   setEditingTitle(true);
@@ -442,7 +470,7 @@ export function TaskRow({
           <details className="min-w-0 open:w-full">
             <summary
               aria-label={isVi ? `Thêm thao tác cho ${task.title}` : `More actions for ${task.title}`}
-              className="flex size-11 cursor-pointer list-none items-center justify-center rounded-xl border border-line hover:bg-surface-2"
+              className="fg-more flex size-11 cursor-pointer list-none items-center justify-center rounded-xl border border-line hover:bg-surface-2"
             >
               <MoreHorizontal className="size-5" aria-hidden />
             </summary>

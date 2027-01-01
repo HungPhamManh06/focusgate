@@ -46,9 +46,9 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
     <>
       <nav
         aria-label={isVi ? "Điều hướng chính" : "Primary"}
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[calc(env(safe-area-inset-bottom)+4px)] lg:hidden"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-2 pb-[calc(env(safe-area-inset-bottom)+10px)] lg:hidden"
       >
-        <div className="pointer-events-auto mx-auto max-w-md overflow-hidden rounded-2xl border border-line bg-surface shadow-lift backdrop-blur-lg">
+        <div className="fg-glass fg-dock pointer-events-auto mx-auto max-w-md overflow-hidden rounded-2xl border border-line bg-surface shadow-lift backdrop-blur-lg">
           <ul className="grid grid-cols-5 items-stretch px-1 py-1">
             {mobilePrimaryNavItems.map((item) => {
               const active = isNavActive(item, pathname);
@@ -91,6 +91,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
                 onClick={() => setMoreOpen(true)}
                 aria-haspopup="dialog"
                 aria-expanded={moreOpen}
+                aria-current={moreIsActive ? "page" : undefined}
                 className={cn(
                   "relative flex min-h-[52px] w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl px-0.5 py-1 text-[12px] font-medium leading-none transition-colors motion-reduce:transition-none",
                   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
@@ -127,7 +128,7 @@ export function MobileNav({ language = "en" }: { language?: "en" | "vi" }) {
         ariaLabelledBy={titleId}
         initialFocusRef={closeButtonRef}
         overlayClassName="z-50 flex items-end justify-center bg-black/50 p-0 backdrop-blur-sm sm:items-center sm:p-4 lg:hidden"
-        className="fg-animate-panel flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border border-line/90 bg-surface shadow-lift sm:rounded-[24px]"
+        className="fg-glass fg-animate-panel flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden rounded-t-[28px] border border-line/90 bg-surface shadow-lift sm:rounded-[24px]"
       >
         <div className="flex shrink-0 items-center justify-between border-b border-line px-4 py-3">
           <h2 id={titleId} className="font-display text-[22px] leading-none text-ink">

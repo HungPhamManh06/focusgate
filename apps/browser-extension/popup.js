@@ -308,3 +308,7 @@ document.getElementById("quickTaskForm")?.addEventListener("submit", async (e) =
     if (msg) msg.textContent = isVi ? "Không thể thêm việc lúc này." : "Could not add task right now.";
   }
 });
+
+const islandOptIn = document.getElementById("islandMusic");
+chrome.storage.local.get("islandMusic").then(v=>{islandOptIn.checked=!!v.islandMusic});
+islandOptIn.onchange=()=>chrome.storage.local.set({islandMusic:islandOptIn.checked});

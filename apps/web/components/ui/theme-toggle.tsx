@@ -156,7 +156,7 @@ export function ThemeToggle({
           role="menu"
           aria-label={isVi ? "Chọn giao diện" : "Choose a theme"}
           onKeyDown={onMenuKeyDown}
-          className="fg-animate-in absolute right-0 top-12 z-50 max-h-[70dvh] w-64 overflow-y-auto rounded-2xl border border-line/90 bg-surface/96 p-1.5 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl"
+          className="fg-theme-menu fg-animate-in absolute right-0 top-12 z-50 max-h-[70dvh] w-64 overflow-y-auto rounded-2xl border border-line/90 bg-surface/96 p-1.5 shadow-2xl ring-1 ring-inset ring-white/10 backdrop-blur-2xl"
         >
           <p className="px-2.5 pb-1 pt-1.5 text-[12px] font-semibold text-muted">
             {isVi ? "Giao diện chính" : "Core themes"}

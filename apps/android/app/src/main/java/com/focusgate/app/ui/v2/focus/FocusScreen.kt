@@ -275,6 +275,9 @@ fun FocusScreen(
             .padding(horizontal = FgSpace.screenH, vertical = FgSpace.sm),
         verticalArrangement = Arrangement.spacedBy(FgSpace.md),
     ) {
+        OutlinedButton(onClick = { com.focusgate.app.service.MediaIslandService.configure(context,isVi) }) {
+            Text(tr("Dynamic Island · Music & focus", "Dynamic Island · Nhạc và tập trung"))
+        }
         // Hero Timer Studio Card
         FgHeroCard(contentPadding = 16.dp) {
             Column(

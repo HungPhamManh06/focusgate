@@ -90,7 +90,7 @@ export function TaskInspectorDrawer({
       onClose={onClose}
       ariaLabel={isVi ? "Chi tiết nhiệm vụ" : "Task inspector"}
       overlayClassName="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[2px]"
-      className="fg-animate-in flex h-full w-full max-w-md flex-col border-l border-line bg-surface/95 shadow-2xl backdrop-blur-2xl"
+      className="fg-glass fg-inspector flex h-full w-full max-w-md flex-col border-l border-line bg-surface/95 shadow-2xl backdrop-blur-2xl"
     >
         <div className="flex items-center justify-between gap-2 border-b border-line px-5 py-4">
           <div className="min-w-0 flex-1">

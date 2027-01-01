@@ -26,6 +26,7 @@ export function BreakTimerCard() {
       } else {
         window.localStorage.removeItem(BREAK_ACTIVE_ENDS_AT_KEY);
       }
+      window.dispatchEvent(new Event("focusgate:break-change"));
     } catch {
       // ignore
     }

@@ -12,6 +12,7 @@ export interface EffectiveSchedule {
 }
 
 export interface ActiveFocusSummary {
+  startedAt?:string; pausedAt?:string|null; pausedSeconds?:number; plannedMinutes?:number; mode?:string;
   id: string;
   taskTitle: string | null;
   status: string;

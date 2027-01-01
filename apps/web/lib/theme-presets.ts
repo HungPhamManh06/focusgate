@@ -1,4 +1,5 @@
 export type ThemePresetId =
+  | "mono"
   | "crimson"
   | "espresso"
   | "obsidian"
@@ -22,9 +23,10 @@ export interface ThemePreset {
 }
 
 export const THEME_PRESETS: ReadonlyArray<ThemePreset> = [
+  { id: "mono", label: "Đen trắng · Hệ thống", labelEn: "Monochrome · System", isDark: false, bg: "#eeeeef", accent: "#19191c", primary: true },
   { id: "crimson", label: "Giấy Ấm & Đỏ", labelEn: "Warm Paper & Crimson", isDark: false, bg: "#f4efee", accent: "#b91c1c", primary: true },
   { id: "espresso", label: "Xanh Lá Nhạt Đêm", labelEn: "Soft Leaf Night", isDark: true, bg: "#060a07", accent: "#86efac", primary: true },
-  { id: "nordic", label: "Bắc Âu Tối Giản", labelEn: "Nordic Slate", isDark: false, bg: "#f3f6fa", accent: "#2563eb", primary: true },
+  { id: "nordic", label: "Bắc Âu Tối Giản", labelEn: "Nordic Slate", isDark: false, bg: "#f3f6fa", accent: "#2563eb", primary: false },
   { id: "obsidian", label: "Đen Thuần OLED", labelEn: "Midnight OLED", isDark: true, bg: "#050507", accent: "#f43f5e", primary: false },
   { id: "matcha", label: "Trà Đạo Kyoto", labelEn: "Kyoto Matcha", isDark: false, bg: "#eef5ea", accent: "#2d6a4f", primary: false },
   { id: "wellness", label: "Kính Mờ Liquid", labelEn: "Liquid Glass", isDark: true, bg: "#133c8a", accent: "#facc15", primary: false },
@@ -40,7 +42,7 @@ export function getThemePreset(id: string | null | undefined): ThemePreset | und
 }
 
 export function readCurrentThemePreset(): ThemePresetId {
-  if (typeof document === "undefined") return "espresso";
+  if (typeof document === "undefined") return "mono";
   const attr = document.documentElement.getAttribute("data-preset");
   if (attr && getThemePreset(attr)) return attr as ThemePresetId;
   return document.documentElement.classList.contains("dark") ? "espresso" : "crimson";
@@ -49,14 +51,15 @@ export function readCurrentThemePreset(): ThemePresetId {
 export function applyThemePreset(presetId: ThemePresetId): void {
   const spec = getThemePreset(presetId);
   if (!spec || typeof document === "undefined") return;
-  document.documentElement.classList.toggle("dark", spec.isDark);
+  const dark = spec.id === "mono" ? window.matchMedia("(prefers-color-scheme: dark)").matches : spec.isDark;
+  document.documentElement.classList.toggle("dark", dark);
   if (spec.id === "crimson" || spec.id === "espresso") {
     document.documentElement.removeAttribute("data-preset");
   } else {
     document.documentElement.setAttribute("data-preset", spec.id);
   }
   try {
-    window.localStorage.setItem("focusgate-theme", spec.isDark ? "dark" : "light");
+    window.localStorage.setItem("focusgate-theme", dark ? "dark" : "light");
     window.localStorage.setItem("focusgate-preset", spec.id);
     window.localStorage.setItem("focusgate-auto-sunset", "0");
   } catch {

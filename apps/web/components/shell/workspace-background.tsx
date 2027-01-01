@@ -1,6 +1,7 @@
 "use client";
 
 import {createContext, useContext, useEffect, useState, type ReactNode} from "react";
+import {GlassProvider} from "./glass-settings";
 import {Images} from "lucide-react";
 import {StudioLandscape} from "@/app/(app)/focus/studio-landscape";
 import {useStudioMedia} from "@/app/(app)/focus/studio-media";
@@ -14,6 +15,8 @@ const Background = createContext<{
   toggle:()=>void;
   library:ReturnType<typeof useStudioMedia>;
 } | null>(null);
+
+export const useWallpaper = () => useContext(Background);
 
 export function WorkspaceBackground({owner,vi,children}:{owner:string;vi:boolean;children:ReactNode}) {
   const override = useContext(OverrideBackdrop);
@@ -38,11 +41,13 @@ export function WorkspaceBackground({owner,vi,children}:{owner:string;vi:boolean
     try { localStorage.setItem(key+":enabled",enabled?"0":"1"); } catch {}
   }
   return <Background.Provider value={{vi,enabled,toggle,library}}>
+    <GlassProvider poster={visible ? shown.poster : undefined}>
     {visible && !studio && <div className="pointer-events-none fixed inset-0 z-0 isolate bg-black" aria-hidden="true">
-      <StudioLandscape picture={!shown.video && url ? url : shown.poster} video={shown.video ? url : undefined}/>
+      <div className="fg-photo absolute inset-0"><StudioLandscape picture={!shown.video && url ? url : shown.poster} video={shown.video ? url : undefined}/></div>
       <div className="absolute inset-0 bg-white/60 dark:bg-black/40"/>
     </div>}
     {children}
+    </GlassProvider>
   </Background.Provider>;
 }
 

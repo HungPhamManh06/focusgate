@@ -3,6 +3,8 @@
 import { Check, LayoutGrid, Palette, Sparkles, Sunrise, Type, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
+import { IslandStudio } from "@/components/shell/island-studio";
+import { GlassSettings } from "@/components/shell/glass-settings";
 import { WorkspaceBackgroundSettings } from "@/components/shell/workspace-background";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -13,15 +15,7 @@ import {
 } from "@/lib/domain/gate-sfx";
 import { cn } from "@/lib/utils";
 
-type VisualPreset =
-  | "crimson"
-  | "espresso"
-  | "obsidian"
-  | "matcha"
-  | "nordic"
-  | "wellness"
-  | "velvet"
-  | "smarthome";
+import { applyThemePreset, readCurrentThemePreset, type ThemePresetId as VisualPreset } from "@/lib/theme-presets";
 
 const PRESETS: Array<{
   id: VisualPreset;
@@ -36,6 +30,12 @@ const PRESETS: Array<{
   accent: string;
   border: string;
 }> = [
+  {
+    id: "mono", isDark: false,
+    nameVi: "Kính đen trắng", nameEn: "Monochrome Glass",
+    descVi: "Sáng và tối theo hệ thống", descEn: "Follows device appearance",
+    bg: "#eeeeef", card: "#fff", ink: "#19191c", accent: "#19191c", border: "#cdced0",
+  },
   {
     id: "crimson",
     isDark: false,
@@ -144,7 +144,7 @@ const PRESETS: Array<{
 
 export function ThemePreviewPicker() {
   const isVi = useLocale() === "vi";
-  const [preset, setPreset] = useState<VisualPreset>("crimson");
+  const [preset, setPreset] = useState<VisualPreset>("mono");
   const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
   const [fontStyle, setFontStyle] = useState<"serif" | "sans">("serif");
   const [accent, setAccent] = useState<string>("default");
@@ -159,12 +159,7 @@ export function ThemePreviewPicker() {
   const [dailyGoalMin, setDailyGoalMin] = useState(120);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem("focusgate-preset") as VisualPreset | null;
-    if (saved && PRESETS.some((p) => p.id === saved)) {
-      setPreset(saved);
-    } else if (document.documentElement.classList.contains("dark")) {
-      setPreset("espresso");
-    }
+    setPreset(readCurrentThemePreset());
     if (window.localStorage.getItem("focusgate-density") === "compact") {
       setDensity("compact");
     }
@@ -239,6 +234,24 @@ export function ThemePreviewPicker() {
     }
   };
 
+  useEffect(() => {
+    const sync = () => {
+      setPreset(readCurrentThemePreset());
+      setAutoSunset(false);
+    };
+    window.addEventListener("focusgate:preset-change", sync);
+    return () => window.removeEventListener("focusgate:preset-change", sync);
+  }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      setAccent(document.documentElement.dataset.accent || "default");
+      setRadius("soft");
+    };
+    window.addEventListener("focusgate:glass-restored",sync);
+    return () => window.removeEventListener("focusgate:glass-restored",sync);
+  },[]);
+
   const toggleAutoSunset = () => {
     setAutoSunset((prev) => {
       const next = !prev;
@@ -251,7 +264,7 @@ export function ThemePreviewPicker() {
         const hr = new Date().getHours();
         const isNight = hr >= 19 || hr < 6;
         document.documentElement.classList.toggle("dark", isNight);
-        if (isNight) document.documentElement.removeAttribute("data-preset");
+        document.documentElement.removeAttribute("data-preset");
       }
       return next;
     });
@@ -307,35 +320,14 @@ export function ThemePreviewPicker() {
     }
   };
 
-  const applyPreset = (target: (typeof PRESETS)[number]) => {
-    setPreset(target.id);
-    document.documentElement.classList.toggle("dark", target.isDark);
-    if (
-      target.id === "matcha" ||
-      target.id === "nordic" ||
-      target.id === "obsidian" ||
-      target.id === "wellness" ||
-      target.id === "velvet" ||
-      target.id === "smarthome"
-    ) {
-      document.documentElement.setAttribute("data-preset", target.id);
-    } else {
-      document.documentElement.removeAttribute("data-preset");
-    }
-    try {
-      window.localStorage.setItem("focusgate-preset", target.id);
-      window.localStorage.setItem("focusgate-theme", target.isDark ? "dark" : "light");
-    } catch {
-      // ignore storage errors
-    }
-  };
+
 
   return (
     <Card className="mt-6">
       <CardHeader className="flex flex-wrap items-center justify-between gap-3">
         <CardTitle className="flex items-center gap-2">
           <Palette className="size-4 text-accent" />
-          {isVi ? "FocusGate Themes Studio (8 bộ chủ đề)" : "FocusGate Themes Studio (8 Presets)"}
+          {isVi ? `FocusGate Themes Studio (${PRESETS.length} bộ chủ đề)` : `FocusGate Themes Studio (${PRESETS.length} Presets)`}
         </CardTitle>
         {/* FocusGate 11.0: Live Mini-Preview Pill */}
         <div className="flex items-center gap-3 rounded-xl border border-line bg-surface-2/70 px-3 py-1.5 text-[11px]">
@@ -348,19 +340,21 @@ export function ThemePreviewPicker() {
           </span>
         </div>
       </CardHeader>
-      <CardContent className="grid gap-3.5 pt-3 sm:grid-cols-2 lg:grid-cols-5">
+      <CardContent className="grid gap-3.5 pt-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         {PRESETS.map((item) => {
           const active = preset === item.id;
           return (
             <button
               key={item.id}
               type="button"
-              onClick={() => applyPreset(item)}
+              data-theme-id={item.id}
+              aria-pressed={active}
+              onClick={() => applyThemePreset(item.id)}
               className={cn(
                 "group relative overflow-hidden rounded-2xl border p-3.5 text-left transition-all active:scale-[0.98]",
                 active ? "border-accent ring-2 ring-accent/35" : "border-line hover:border-ink/30",
               )}
-              style={{ background: item.bg, color: item.ink }}
+              style={{ background: item.id === "mono" ? "linear-gradient(118deg,#fafafa 77%,#c2c3c6 77%)" : item.bg, color: item.ink }}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="truncate text-[12.5px] font-bold">
@@ -369,7 +363,7 @@ export function ThemePreviewPicker() {
                 {active && (
                   <span
                     className="flex size-5 shrink-0 items-center justify-center rounded-full text-white"
-                    style={{ background: item.accent }}
+                    style={{ background: item.accent, color: item.isDark && item.id !== "obsidian" ? "#09090b" : "#fff" }}
                   >
                     <Check className="size-3" />
                   </span>
@@ -384,7 +378,7 @@ export function ThemePreviewPicker() {
               >
                 <div
                   className="h-9 w-8 rounded-lg"
-                  style={{ background: item.accent, opacity: 0.9 }}
+                  style={{ background: item.id === "mono" ? "linear-gradient(135deg,#fff 48%,#101114 49%)" : item.accent, opacity: 0.9 }}
                 />
                 <div className="flex-1 space-y-1.5 pt-0.5">
                   <div className="h-2 w-3/4 rounded" style={{ background: item.ink, opacity: 0.8 }} />
@@ -397,6 +391,8 @@ export function ThemePreviewPicker() {
         })}
 
         <WorkspaceBackgroundSettings />
+        <IslandStudio />
+        <GlassSettings vi={isVi} />
         <div className="col-span-full mt-2 grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
           <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2/60 px-3.5 py-2.5">
             <div className="flex items-center gap-2 text-[12px] font-medium text-ink">
@@ -544,6 +540,7 @@ export function ThemePreviewPicker() {
             </div>
             <button
               type="button"
+              disabled={preset === "mono"}
               onClick={toggleAutoSunset}
               className={cn(
                 "rounded-full border px-3 py-0.5 text-[11px] font-semibold transition-colors",
@@ -552,7 +549,7 @@ export function ThemePreviewPicker() {
                   : "border-line bg-surface text-muted hover:text-ink",
               )}
             >
-              {autoSunset ? (isVi ? "Đang bật" : "On") : isVi ? "Đang tắt" : "Off"}
+              {preset === "mono" ? (isVi ? "Theo hệ thống" : "System") : autoSunset ? (isVi ? "Đang bật" : "On") : isVi ? "Đang tắt" : "Off"}
             </button>
           </div>
           <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2/60 px-3.5 py-2.5 sm:col-span-2">

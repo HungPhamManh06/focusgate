@@ -178,6 +178,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === "island-media") return false;
   (async () => {
     try {
       if (msg.type === "SIGN_IN") {
@@ -211,3 +212,5 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   })();
   return true;
 });
+
+importScripts("island-worker.js");

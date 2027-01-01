@@ -94,9 +94,11 @@ const dark = readBlock(".dark");
 const DARK_PRESET_IDS = new Set(["espresso", "obsidian", "wellness", "velvet", "smarthome"]);
 
 function paletteFor(presetId: string): Record<string, string> {
-  const isDark = DARK_PRESET_IDS.has(presetId);
+  const isDark = presetId === "mono-dark" || DARK_PRESET_IDS.has(presetId);
   const tokens: Record<string, string> = { ...root, ...(isDark ? dark : {}) };
-  if (presetId !== "crimson" && presetId !== "espresso") {
+  if (presetId === "mono-dark") {
+    Object.assign(tokens, readBlock(':root.dark[data-preset="mono"]'));
+  } else if (presetId !== "crimson" && presetId !== "espresso") {
     Object.assign(tokens, readBlock(`:root[data-preset="${presetId}"]`));
   }
   return tokens;
@@ -133,8 +135,8 @@ function alphaTokens(presetId: string) {
 }
 
 test("theme presets are unique, bilingual and curated into core + experimental", () => {
-  assert.equal(THEME_PRESETS.length, 8);
-  assert.equal(new Set(THEME_PRESETS.map((preset) => preset.id)).size, 8);
+  assert.equal(THEME_PRESETS.length, 9);
+  assert.equal(new Set(THEME_PRESETS.map((preset) => preset.id)).size, 9);
   assert.equal(PRIMARY_THEME_PRESETS.length, 3);
   for (const preset of THEME_PRESETS) {
     assert.ok(preset.label.length > 0, `${preset.id} needs a Vietnamese label`);
@@ -145,7 +147,7 @@ test("theme presets are unique, bilingual and curated into core + experimental",
   }
 });
 
-for (const preset of THEME_PRESETS) {
+for (const preset of [...THEME_PRESETS, { id: "mono-dark" }]) {
   test(`${preset.id} preset keeps readable text and action contrast`, () => {
     const colors = alphaTokens(preset.id);
     const checks: Array<[string, Rgba, Rgba]> = [

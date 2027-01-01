@@ -38,6 +38,21 @@ export function BackdropHost({children,defaults}:{children:ReactNode; defaults:R
       window.removeEventListener("storage",storage);
     };
   },[]);
+  useEffect(()=>{
+    const scheme=window.matchMedia("(prefers-color-scheme: dark)");
+    const sync=()=>{
+      const root=document.documentElement;
+      if(root.dataset.preset==="mono") root.classList.toggle("dark",scheme.matches);
+    };
+    sync();
+    scheme.addEventListener("change",sync);
+    return ()=>scheme.removeEventListener("change",sync);
+  },[]);
+  useEffect(()=>{
+    const root=document.documentElement;
+    root.toggleAttribute("data-battery-saver",saver);
+    return ()=>root.removeAttribute("data-battery-saver");
+  },[saver]);
   function setSaver(enabled:boolean){
     save(enabled);
     try {localStorage.setItem(preference,enabled?"1":"0");} catch {}

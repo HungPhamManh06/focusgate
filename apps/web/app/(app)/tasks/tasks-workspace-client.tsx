@@ -134,14 +134,14 @@ export function TasksWorkspaceClient({
     }
   }, [ready, layout, sortBy, hideCompleted, smartFilter, durationFilter, categoryFilter, showExtras]);
 
-  function moveTaskBefore(sourceId: string, targetId: string) {
+  function moveTaskBefore(sourceId: string, targetId: string, after = false) {
     if (sourceId === targetId) return;
     const base = tasks.map((t) => t.id);
     const merged = [...customOrder.filter((id) => base.includes(id)), ...base.filter((id) => !customOrder.includes(id))];
     const next = merged.filter((id) => id !== sourceId);
     const targetIdx = next.indexOf(targetId);
     if (targetIdx === -1) next.push(sourceId);
-    else next.splice(targetIdx, 0, sourceId);
+    else next.splice(targetIdx + Number(after), 0, sourceId);
     setCustomOrder(next);
     try {
       window.localStorage.setItem("focusgate-task-order", JSON.stringify(next));
@@ -586,17 +586,22 @@ export function TasksWorkspaceClient({
                   </span>
                 </div>
                 <Card className="overflow-hidden">
-                  {group.tasks.map((task) => (
+                  {group.tasks.map((task,index) => (
                     <div
                       key={task.id}
-                      draggable={sortBy === "default"}
+                      data-order-id={task.id}
+                      onDragEnd={()=>setDragId(null)}
+                      draggable={sortBy === "default" && !selectMode}
                       onDragStart={() => setDragId(task.id)}
                       onDragOver={(e) => {
                         if (sortBy === "default") e.preventDefault();
                       }}
                       onDrop={(e) => {
                         e.preventDefault();
-                        if (dragId && sortBy === "default") moveTaskBefore(dragId, task.id);
+                        if (dragId && sortBy === "default" && group.tasks.some(t=>t.id===dragId)) {
+                          const box=e.currentTarget.getBoundingClientRect();
+                          moveTaskBefore(dragId, task.id, e.clientY>box.top+box.height/2);
+                        }
                         setDragId(null);
                       }}
                       className={cn(
@@ -605,12 +610,38 @@ export function TasksWorkspaceClient({
                       )}
                     >
                       {sortBy === "default" && !selectMode ? (
-                        <span
-                          title={isVi ? "Kéo để sắp xếp lại" : "Drag to reorder"}
-                          className="hidden cursor-grab items-center pl-2 text-muted/45 hover:text-ink sm:flex"
+                        <button
+                          type="button"
+                          title={isVi ? "Kéo hoặc dùng phím ↑ ↓ để sắp xếp" : "Drag or press ↑ ↓ to reorder"}
+                          aria-label={(isVi ? "Sắp xếp " : "Reorder ")+task.title}
+                          aria-keyshortcuts="ArrowUp ArrowDown"
+                          onKeyDown={e=>{
+                            if(e.key!=="ArrowUp" && e.key!=="ArrowDown") return;
+                            e.preventDefault();
+                            const down=e.key==="ArrowDown";
+                            const to=group.tasks[index+(down?1:-1)];
+                            if(to) moveTaskBefore(task.id,to.id,down);
+                          }}
+                          onPointerDown={e=>{
+                            if(e.pointerType==="mouse") return;
+                            e.currentTarget.setPointerCapture(e.pointerId);
+                            setDragId(task.id);
+                          }}
+                          onPointerCancel={()=>setDragId(null)}
+                          onPointerUp={e=>{
+                            if(e.pointerType==="mouse") return;
+                            setDragId(null);
+                            const target=document.elementFromPoint(e.clientX,e.clientY)?.closest<HTMLElement>("[data-order-id]");
+                            const id=target?.dataset.orderId;
+                            if(target && id && group.tasks.some(t=>t.id===id)){
+                              const box=target.getBoundingClientRect();
+                              moveTaskBefore(task.id,id,e.clientY>box.top+box.height/2);
+                            }
+                          }}
+                          className="flex w-8 shrink-0 touch-none cursor-grab items-center justify-center text-muted hover:text-ink"
                         >
-                          <GripVertical className="size-3.5" />
-                        </span>
+                          <GripVertical className="size-4" />
+                        </button>
                       ) : null}
                       {selectMode ? (
                         <button

@@ -1,5 +1,6 @@
 "use client";
 
+import { ControlCenter } from "@/components/shell/control-center";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,6 +10,7 @@ import {
   LockOpen,
   LogOut,
   Minimize2,
+  Bot,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
@@ -81,22 +83,7 @@ export function Sidebar({
       setCompactWin(savedCompact);
       if (savedCompact) document.documentElement.setAttribute("data-compact-window", "1");
 
-      const savedPreset = window.localStorage.getItem("focusgate-preset");
-      if (savedPreset) {
-        setActivePreset(readCurrentThemePreset());
-        if (
-          savedPreset === "matcha" ||
-          savedPreset === "nordic" ||
-          savedPreset === "obsidian" ||
-          savedPreset === "wellness" ||
-          savedPreset === "velvet" ||
-          savedPreset === "smarthome"
-        ) {
-          document.documentElement.setAttribute("data-preset", savedPreset);
-        }
-      } else {
-        setActivePreset(readCurrentThemePreset());
-      }
+      setActivePreset(readCurrentThemePreset());
     } catch {
       // ignore
     }
@@ -147,7 +134,7 @@ export function Sidebar({
   };
 
   return (
-    <aside className="sticky top-0 hidden h-screen flex-col border-r border-line bg-surface transition-all duration-200 lg:flex">
+    <aside data-collapsed={collapsed} className="fg-sidebar fg-glass sticky top-0 hidden h-screen flex-col border-r border-line bg-surface transition-all duration-200 lg:flex">
       <div className={cn("pb-4 pt-6", collapsed ? "px-3" : "px-5")}>
         <div className={cn("flex items-center", collapsed ? "justify-center" : "justify-between")}>
           <Link href="/" aria-label="FocusGate home" className="min-w-0">
@@ -156,7 +143,7 @@ export function Sidebar({
                 F
               </span>
             ) : (
-              <Logo />
+              <Logo hideTagline />
             )}
           </Link>
           {!collapsed ? (
@@ -346,9 +333,15 @@ export function Sidebar({
       </nav>
 
       <div className={cn("space-y-2 pb-3 pt-2", collapsed ? "px-2.5" : "px-3.5")}>
+        <div className={collapsed ? "hidden" : ""}><SidebarAmbientPlayer isVi={isVi} /></div>
         {!collapsed ? (
           <>
-            <SidebarAmbientPlayer isVi={isVi} />
+            <button type="button" className="fg-buddy flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold text-ink"
+              onClick={() => window.dispatchEvent(new CustomEvent("focusgate:open-ai"))}>
+              <Bot className="size-4 text-accent" aria-hidden="true" /> GateBuddy
+              <span className="ml-auto text-[10px] text-muted">Alt + A</span>
+            </button>
+
             <Link
               href="/wallet"
               className="flex items-center justify-between rounded-xl border border-line bg-surface-2/80 px-3 py-2 transition-colors hover:border-accent/40 hover:bg-surface-2"
@@ -395,9 +388,9 @@ export function Sidebar({
                     />
                   </button>
                 ))}
-                <span className="ml-1 text-[11px] text-muted" aria-hidden="true">
+                <Link href="/settings" aria-label={isVi ? "Tất cả chủ đề" : "All themes"} className="ml-1 text-[11px] text-muted">
                   +{THEME_PRESETS.length - PRIMARY_THEME_PRESETS.length}
-                </span>
+                </Link>
               </div>
             </div>
           </>
@@ -498,6 +491,7 @@ export function Sidebar({
                 </button>
               </form>
             ) : null}
+            <ControlCenter />
             <ThemeToggle language={language} />
           </div>
         </div>

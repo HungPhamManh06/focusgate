@@ -1,3 +1,7 @@
+import { IslandContext } from "@/components/shell/island-context";
+import { getTaskPriority } from "@/lib/data/task-priority";
+import { RewardIsland } from "@/components/shell/reward-island";
+import { ControlCenter } from "@/components/shell/control-center";
 import Link from "next/link";
 import { WorkspaceBackground } from "@/components/shell/workspace-background";
 import { redirect } from "next/navigation";
@@ -33,7 +37,7 @@ import { TopProgressBar } from "@/components/shell/top-progress-bar";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [workspaceResult, walletSummaryResult, authUser, v2Settings, todayPlan, rankIdentity] =
+  const [workspaceResult, walletSummaryResult, authUser, v2Settings, todayPlan, rankIdentity, pin] =
     await Promise.all([
     getWorkspace()
       .then((data) => ({ ok: true as const, data }))
@@ -52,6 +56,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       getV2Settings().catch(() => null),
       getTodayPlan().catch(() => null),
       getRankEquippedIdentity().catch(() => null),
+      getTaskPriority().catch(() => null),
     ]);
 
   const planTotal = todayPlan?.tasks.length ?? 0;
@@ -124,7 +129,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <div className="flex min-h-screen min-w-0 flex-col">
           <NetworkStatusBanner />
           <StickyScrollHeader />
-          <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-canvas/85 px-4 backdrop-blur-md lg:hidden">
+          <header className="fg-glass fg-mobile-head sticky top-0 z-30 flex h-16 items-center justify-between border-b border-line bg-canvas/85 px-4 backdrop-blur-md lg:hidden">
             <Link
               href="/"
               aria-label={isVi ? "FocusGate — Trang chủ" : "FocusGate home"}
@@ -133,6 +138,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               <Logo hideTagline />
             </Link>
             <div className="flex items-center gap-1">
+              <ControlCenter />
               <MobileCommandTrigger isVi={isVi} />
               <Link
                 href="/rank"
@@ -162,7 +168,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <CommandPalette />
           <BrainDumpDrawer />
           <AiAssistantDrawer />
-          <FloatingFocusPill />
+          <RewardIsland owner={workspace.profile.id} />
+          <IslandContext
+            owner={workspace.profile.id}
+            tasks={(todayPlan?.tasks ?? [])
+              .filter(t => !t.completedAt && t.status !== "completed" && t.status !== "cancelled")
+              .map(({ id, taskId, title, focusDone, requiredFocusMinutes, kind }) => ({
+                id, taskId, title, focusDone, requiredFocusMinutes, kind,
+              }))}
+            pin={pin?.taskId ?? null}
+          >
+            <FloatingFocusPill />
+          </IslandContext>
           <LiveSyncHeartbeat />
           <KeyboardShortcuts />
           <MoodRecoveryHub />

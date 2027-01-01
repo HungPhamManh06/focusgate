@@ -49,45 +49,7 @@ interface QuickActionItem {
   run: () => void;
 }
 
-function applyThemePreset(
-  preset:
-    | "crimson"
-    | "espresso"
-    | "obsidian"
-    | "matcha"
-    | "nordic"
-    | "wellness"
-    | "velvet"
-    | "smarthome",
-) {
-  const isDark =
-    preset === "espresso" ||
-    preset === "obsidian" ||
-    preset === "wellness" ||
-    preset === "velvet" ||
-    preset === "smarthome";
-  document.documentElement.classList.toggle("dark", isDark);
-  if (
-    preset === "matcha" ||
-    preset === "nordic" ||
-    preset === "obsidian" ||
-    preset === "wellness" ||
-    preset === "velvet" ||
-    preset === "smarthome"
-  ) {
-    document.documentElement.setAttribute("data-preset", preset);
-  } else {
-    document.documentElement.removeAttribute("data-preset");
-  }
-  try {
-    window.localStorage.setItem("focusgate-theme", isDark ? "dark" : "light");
-    window.localStorage.setItem("focusgate-preset", preset);
-    window.localStorage.setItem("focusgate-auto-sunset", "0");
-    window.dispatchEvent(new CustomEvent("focusgate:preset-change", { detail: { preset } }));
-  } catch {
-    // ignore
-  }
-}
+import {applyThemePreset} from "@/lib/theme-presets";
 
 export function CommandPalette() {
   const isVi = useLocale() === "vi";
@@ -340,6 +302,13 @@ export function CommandPalette() {
           setOpen(false);
           window.dispatchEvent(new CustomEvent("focusgate:open-ai"));
         },
+      },
+      {
+        id: "act-theme-mono",
+        labelEn: "Theme: Monochrome Glass", labelVi: "Giao diện: Kính đen trắng",
+        keywords: "theme mono glass den trang system", icon: Palette,
+        swatch: { bg: "#eeeeef", accent: "#19191c" },
+        run: () => { applyThemePreset("mono"); pushRecent("theme mono"); playTabSwitchSfx(); setOpen(false); },
       },
       {
         id: "act-theme-obsidian",

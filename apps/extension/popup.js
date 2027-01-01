@@ -69,3 +69,7 @@ document.getElementById("sign-out-btn").addEventListener("click", () => {
 });
 
 void render();
+
+const islandOptIn = document.getElementById("islandMusic");
+chrome.storage.local.get("islandMusic").then(v=>{islandOptIn.checked=!!v.islandMusic});
+islandOptIn.onchange=()=>chrome.storage.local.set({islandMusic:islandOptIn.checked});

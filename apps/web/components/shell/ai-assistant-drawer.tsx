@@ -110,13 +110,9 @@ function clampPosition(x: number, y: number, width = 176, height = 52): FabPosit
   const effectiveW = window.innerWidth < 640 ? Math.max(width, 152) : Math.max(width, 184);
   const maxX = Math.max(margin, window.innerWidth - effectiveW - margin);
   const maxY = Math.max(margin, window.innerHeight - height - (window.innerWidth < 1024 ? 84 : margin));
-  let safeX = Math.min(Math.max(margin, x), maxX);
-  let safeY = Math.min(Math.max(margin, y), maxY);
-  // Prevent resting over the desktop top-left sidebar logo & Ctrl+K search bar
-  if (window.innerWidth >= 1024 && safeX < 252 && safeY < 150) {
-    safeY = Math.max(margin, window.innerHeight - height - 20);
-  }
-  return { x: safeX, y: safeY };
+  // Keep the floating companion outside the entire sidebar, including its footer.
+  const left = window.innerWidth >= 1024 ? 262 : margin;
+  return { x: Math.min(Math.max(left, x), maxX), y: Math.min(Math.max(margin, y), maxY) };
 }
 
 export function AiAssistantDrawer() {

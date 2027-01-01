@@ -48,7 +48,7 @@ export function StickyScrollHeader() {
   const entry = PAGE_TITLES[pathname] ?? { en: "FocusGate", vi: "FocusGate" };
 
   return (
-    <div className="fixed left-0 right-0 top-0 z-30 hidden border-b border-line/80 bg-surface/82 shadow-xs backdrop-blur-xl lg:left-[var(--sidebar-w,250px)] lg:block">
+    <div className="fg-glass fg-topbar fixed left-0 right-0 top-0 z-30 hidden border-b border-line/80 bg-surface/82 shadow-xs backdrop-blur-xl lg:left-[var(--sidebar-w,250px)] lg:block">
       <div className="mx-auto flex max-w-[1280px] items-center justify-between px-8 py-2">
         <div className="flex items-center gap-2">
           <span className="text-[12.5px] font-semibold text-ink">

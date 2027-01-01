@@ -81,6 +81,7 @@ export interface RoomMusicContextValue {
   playPrev: () => void;
   stop: () => void;
   setVolume: (vol: number) => void;
+  seek: (time:number)=>void;
   toggleMute: () => void;
   cycleLoopMode: () => void;
   toggleShuffle: () => void;
@@ -292,10 +293,20 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
   // Listen to the embed's messages: play/pause state, buffering, ended -> auto-next,
   // and errors (region lock / embedding disabled) so a dead track never looks frozen.
   useEffect(() => {
+    let lastTick=0;
     const onMessage = (event: MessageEvent) => {
       // Only youtube.com frames may drive the jukebox; everything else is ignored
       // (the room also receives postMessages from the Windows agent & co.).
-      if (typeof event.origin === "string" && !event.origin.includes("youtube.com")) return;
+      if (typeof event.origin === "string" && !["https://www.youtube.com","https://www.youtube-nocookie.com"].includes(event.origin)) return;
+      if (event.source!==iframeRef.current?.contentWindow) return;
+      try {
+        const data=typeof event.data==="string" ? JSON.parse(event.data) : event.data;
+        const info=data?.info;
+        if(Date.now()-lastTick>=1000 && Number.isFinite(info?.currentTime) && Number.isFinite(info.duration)){
+          lastTick=Date.now();
+          window.dispatchEvent(new CustomEvent("fg:track-time",{detail:{position:info.currentTime,duration:info.duration,stamp:Date.now()}}));
+        }
+      } catch { /* Non-JSON messages do not carry timing. */ }
       const msg = parseYouTubePlayerMessage(event.data);
       if (!msg) return;
       // Any message proves the widget channel is open and commands will land.
@@ -513,6 +524,7 @@ export function RoomMusicProvider({ children }: { children: React.ReactNode }) {
       playPrev,
       stop,
       setVolume,
+      seek:(time:number)=>sendYtCommand("seekTo",[time,true]),
       toggleMute,
       cycleLoopMode,
       toggleShuffle,

@@ -22,8 +22,11 @@ export function ZenViewToggle() {
   }, []);
 
   useEffect(() => {
+    const root = document.documentElement;
+    const watch = new MutationObserver(()=>setZen(root.dataset.zenMode==="true"));
+    watch.observe(root,{attributes:true,attributeFilter:["data-zen-mode"]});
     function onKeyDown(e: KeyboardEvent) {
-      if (!e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.defaultPrevented || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key.toLowerCase() !== "z") return;
       const target = e.target;
       if (
@@ -48,7 +51,7 @@ export function ZenViewToggle() {
       });
     }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => { watch.disconnect(); window.removeEventListener("keydown", onKeyDown); };
   }, []);
 
   function toggle() {

@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn("animate-pulse rounded-xl bg-line/70", className)} />;
+  return <div className={cn("fg-skeleton animate-pulse rounded-xl bg-line/70", className)} />;
 }
 
 export function PageSkeleton() {

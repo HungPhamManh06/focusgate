@@ -37,6 +37,7 @@ public sealed class TrayAgentContext : ApplicationContext
     private readonly RankSessionCoordinator _rankCoordinator;
     private readonly SynchronizationContext? _uiSyncContext;
     private BlockOverlayForm? _overlayForm;
+    private MediaIsland? _mediaIsland;
     private FloatingTimerForm? _floatingTimer;
     private AiAssistantForm? _aiForm;
 
@@ -136,6 +137,19 @@ public sealed class TrayAgentContext : ApplicationContext
         _openLogsItem = new ToolStripMenuItem("Open logs folder", null, (_, _) => OpenLogsFolder());
         _exitItem = new ToolStripMenuItem("Exit", null, (_, _) => ConfirmExit());
 
+        var island = new ToolStripMenuItem("Dynamic Island · Media") { CheckOnClick = true };
+        island.CheckedChanged += (_,_) => {
+            if (island.Checked) {
+                _mediaIsland = new MediaIsland();
+                _mediaIsland.FormClosed += (_,_) => island.Checked=false;
+                _mediaIsland.Show();
+            } else {
+                var previous=_mediaIsland;
+                _mediaIsland=null;
+                previous?.Dispose();
+            }
+            SyncFloatingTimer();
+        };
         var menu = new ContextMenuStrip();
         menu.Items.AddRange([
             _statusItem,
@@ -147,6 +161,7 @@ public sealed class TrayAgentContext : ApplicationContext
             _openRankWebItem,
             quickFocus25Item,
             toggleFloatingItem,
+            island,
             openFocusStudioItem,
             _syncNowItem,
             _unlockPassItem,
@@ -249,6 +264,7 @@ public sealed class TrayAgentContext : ApplicationContext
                 creds.AccessToken,
                 creds.DeviceId);
             _lastPolicy = policy;
+            if (_mediaIsland is not null) SyncFloatingTimer();
             _policyCache.Save(policy);
             _enforcementEngine.UpdatePolicy(PolicyCacheStore.ToBlockPolicy(policy));
             _logger.Info("agent.policy_pulled", "Pulled policy snapshot from server.", new Dictionary<string, object?>
@@ -575,6 +591,7 @@ public sealed class TrayAgentContext : ApplicationContext
         _rankCoordinator.SignOut();
         _credentials = null;
         _lastPolicy = null;
+        if (_mediaIsland is not null) SyncFloatingTimer();
         UpdateMenuLabels();
         return Task.CompletedTask;
     }
@@ -798,6 +815,11 @@ public sealed class TrayAgentContext : ApplicationContext
     private void SyncFloatingTimer()
     {
         var active = _lastPolicy?.ActiveFocusSession;
+        if(_mediaIsland is { IsDisposed:false } island){
+            _floatingTimer?.HideSession();
+            island.SetFocus(active);
+            return;
+        }
         if (active is not null && string.Equals(active.Status, "running", StringComparison.OrdinalIgnoreCase))
         {
             if (_floatingTimer is null || _floatingTimer.IsDisposed)
@@ -840,6 +862,7 @@ public sealed class TrayAgentContext : ApplicationContext
         _syncTimer.Dispose();
         _desktopForm?.ForceClose();
         _aiForm?.Dispose();
+        _mediaIsland?.Dispose();
         _floatingTimer?.Close();
         _floatingTimer?.Dispose();
         HideOverlay();

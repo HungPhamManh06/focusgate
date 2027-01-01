@@ -358,8 +358,9 @@ export function MissionInteractiveChecklist({
           return (
             <li
               key={task.id}
-              className="group flex items-center gap-1 px-2 py-2.5 sm:gap-2 sm:px-3.5 text-[13px] transition-colors hover:bg-surface-2/45"
+              className="fg-task relative group flex items-center gap-1 px-2 py-2.5 sm:gap-2 sm:px-3.5 text-[13px] transition-colors hover:bg-surface-2/45"
             >
+              {!done && task.focusDone > 0 && task.requiredFocusMinutes > 0 && <span aria-hidden="true" className="absolute bottom-0 h-0.5 bg-accent" style={{width:Math.min(100,100*task.focusDone/task.requiredFocusMinutes)+"%"}}/>}
               {done ? (
                 <CheckCircle2 className="fg-animate-check size-4.5 shrink-0 text-success" strokeWidth={2.2} />
               ) : needsFocusFirst ? (

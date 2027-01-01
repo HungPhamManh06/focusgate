@@ -20,5 +20,27 @@
   "action": {
     "default_popup": "popup.html",
     "default_title": "FocusGate"
-  }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://music.youtube.com/*",
+        "https://open.spotify.com/*"
+      ],
+      "js": [
+        "island-source.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://focusgate-blue.vercel.app/*",
+        "http://localhost:3100/*",
+        "http://localhost:3000/*"
+      ],
+      "js": [
+        "island-host.js"
+      ]
+    }
+  ]
 }

@@ -1,3 +1,4 @@
+import { RewardIsland } from "@/components/shell/reward-island";
 import { redirect } from "next/navigation";
 import { TaskFormDialog } from "./tasks/task-form-dialog";
 import { getTaskPriority } from "@/lib/data/task-priority";
@@ -381,6 +382,7 @@ export default async function DashboardPage({ searchParams }: {
 
   return (
     <TaskPriorityProvider priority={priority} locale={locale}>
+      {rankOverview && <RewardIsland owner={workspace.profile.id} xp={rankOverview.rank.xp} />}
     <div className="mx-auto w-full max-w-[1280px] overflow-x-hidden px-4 py-6 sm:px-8 sm:py-8 lg:px-10">
       {unavailable.length > 0 ? (
         <div className="mb-4 rounded-2xl border border-warning/30 bg-warning-soft px-4 py-3 text-[12.5px] text-ink-soft">

@@ -6,8 +6,6 @@ const BG_IMAGE_1 =
   "https://images.higgs.ai/?default=1&output=webp&url=https%3A%2F%2Fd8j0ntlcm91z4.cloudfront.net%2Fuser_38xzZboKViGWJOttwIXH07lWA1P%2Fhf_20260713_140344_79e1296a-86d7-43fd-9b5f-63ffe560f291.png&w=1280&q=85";
 const FRONT_VIDEO =
   "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260713_162101_0d7498c5-29bb-47bf-a99f-2773c0a880a9.mp4";
-const OVERLAY_IMAGE =
-  "https://soft-zoom-63098134.figma.site/_assets/v11/3f10f1876e118f72a396e05a6c2d099569478272.png";
 
 function isSoftMossDarkActive(): boolean {
   if (typeof document === "undefined") return false;
@@ -21,6 +19,7 @@ function isSoftMossDarkActive(): boolean {
  * (`.dark` without a separate `data-preset`) is active.
  */
 export function MossTerrariumBackdrop() {
+  const [still,setStill]=useState(false);
   const [active, setActive] = useState(false);
 
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -28,23 +27,26 @@ export function MossTerrariumBackdrop() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
-    const sync = () => setActive(isSoftMossDarkActive());
+    const motion=window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => {
+      setActive(isSoftMossDarkActive());
+      setStill(motion.matches || document.documentElement.matches('[data-motion=reduced],[data-glass-motion="0"]'));
+    };
+    motion.addEventListener("change",sync);
     sync();
 
     const observer = new MutationObserver(sync);
     observer.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-preset", "class"],
+      attributeFilter: ["data-preset", "class","data-motion","data-glass-motion"],
     });
-    return () => observer.disconnect();
+    return () => { observer.disconnect(); motion.removeEventListener("change",sync); };
   }, []);
 
   useEffect(() => {
     if (!active) return;
 
-    const reducedMotion =
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      document.documentElement.getAttribute("data-motion") === "reduced";
+    const reducedMotion = still;
 
     const video = videoRef.current;
     if (video) {
@@ -123,7 +125,7 @@ export function MossTerrariumBackdrop() {
       window.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerleave", onPointerLeave);
     };
-  }, [active]);
+  }, [active,still]);
 
   if (!active) return null;
 
@@ -173,14 +175,9 @@ export function MossTerrariumBackdrop() {
         </span>
       </div>
 
-      {/* Layer 4 — Foreground glass depth overlay PNG */}
-      <img
-        src={OVERLAY_IMAGE}
-        alt=""
-        decoding="async"
-        draggable={false}
-        className="pointer-events-none absolute inset-0 z-25 h-full w-full select-none object-cover"
-      />
+      {/* Depth and edge reflections stay local even when offline. */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-25"
+        style={{background: "radial-gradient(ellipse 45% 82% at 50% 68%, transparent 60%, rgb(211 255 225 / 10%) 76%, transparent 77%), linear-gradient(180deg, rgb(3 10 7 / 15%), rgb(3 10 7 / 52%))"}} />
 
       {/* Layer 5 — Cursor-following 260px spotlight reveal (bottom 60% clip) */}
       <div
@@ -191,7 +188,7 @@ export function MossTerrariumBackdrop() {
         <video
           ref={videoRef}
           src={FRONT_VIDEO}
-          autoPlay
+          autoPlay={!still}
           loop
           muted
           playsInline

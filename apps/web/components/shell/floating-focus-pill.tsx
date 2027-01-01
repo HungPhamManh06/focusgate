@@ -1,5 +1,7 @@
 "use client";
 
+import { useBackgroundPolicy } from "./backdrop-host";
+import { FocusIsland, BreakIsland } from "./focus-island";
 import { createPortal } from "react-dom";
 import { completeFocusAction } from "@/lib/actions/focus";
 import Link from "next/link";
@@ -149,6 +151,10 @@ export function FloatingFocusPill() {
     };
   }, [session]);
 
+  const displayTime = session ? formatClock(session.mode === "open_ended"
+    ? elapsedSec
+    : Math.max(0, Math.max(60, session.plannedMinutes * 60) - elapsedSec)) : "";
+
   // Keep the browser tab title updated with the live focus clock on every page outside /focus
   useEffect(() => {
     if (pathname === "/focus" || !session) return;
@@ -159,11 +165,11 @@ export function FloatingFocusPill() {
         ? "Tạm dừng"
         : "Paused"
       : session.taskTitle || (isVi ? "Tập trung" : "Focusing");
-    document.title = `${formatClock(elapsedSec)} · ${label} | FocusGate`;
+    document.title = `${displayTime} · ${label} | FocusGate`;
     return () => {
       document.title = prevTitle;
     };
-  }, [pathname, session, elapsedSec, isVi]);
+  }, [pathname, session, displayTime, isVi]);
 
   // The floating HUD reads the session timestamps on every tick and receives
   // every state change here, so pausing or completing from any surface keeps
@@ -199,25 +205,26 @@ export function FloatingFocusPill() {
     };
   }, [pathname, session?.id]);
 
-  if (pathname === "/focus") return null;
+  const {studio}=useBackgroundPolicy();
+  if(studio) return null;
+  if(pathname==="/focus" && !session)return <BreakIsland vi={isVi}/>;
 
   if (!session) {
-    if (pathname === "/") return null;
-    if (dockCollapsed) {
-      return (
+    if (pathname === "/") return <BreakIsland vi={isVi} />;
+    return <>
+      <BreakIsland vi={isVi} />
+      {dockCollapsed ? (
         <button
           type="button"
           onClick={toggleDockCollapsed}
           title={isVi ? "Mở nhanh Focus 15m/25m/45m" : "Expand quick Focus presets"}
           aria-label={isVi ? "Mở thanh Focus nhanh" : "Expand quick Focus dock"}
-          className="fixed bottom-5 right-5 z-30 hidden size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface/94 text-accent shadow-lift backdrop-blur-md transition-colors hover:border-accent/50 hover:bg-accent-soft/40 lg:inline-flex"
+          className="fg-glass fixed bottom-5 right-5 z-30 hidden size-11 shrink-0 items-center justify-center rounded-full border border-line bg-surface/94 text-accent shadow-lift backdrop-blur-md transition-colors hover:border-accent/50 hover:bg-accent-soft/40 lg:inline-flex"
         >
           <Timer className="size-4" />
         </button>
-      );
-    }
-    return (
-      <div className="fixed bottom-5 right-5 z-30 hidden items-center gap-1 rounded-full border border-line bg-surface/94 p-1 shadow-lift backdrop-blur-md lg:inline-flex">
+      ) : (
+      <div className="fg-glass fixed bottom-5 right-5 z-30 hidden items-center gap-1 rounded-full border border-line bg-surface/94 p-1 shadow-lift backdrop-blur-md lg:inline-flex">
         <span className="flex items-center gap-1 pl-2 pr-1 text-[11px] font-semibold text-muted">
           <Timer className="size-3 text-accent" />
           {isVi ? "Focus:" : "Focus:"}
@@ -251,7 +258,7 @@ export function FloatingFocusPill() {
           <ChevronRight className="size-3" />
         </button>
       </div>
-    );
+    )}</>;
   }
 
   const isPaused = session.status === "paused";
@@ -260,8 +267,7 @@ export function FloatingFocusPill() {
   const progress = isOpenEnded
     ? Math.max(0.05, Math.min(1, (elapsedSec % 3600) / 3600))
     : Math.max(0, Math.min(1, elapsedSec / totalSec));
-  const radius = 11;
-  const circ = 2 * Math.PI * radius;
+
 
   async function togglePause() {
     if (!session || busyAction) return;
@@ -272,6 +278,9 @@ export function FloatingFocusPill() {
       ...session,
       status: isPaused ? "running" : "paused",
       pausedAt: isPaused ? null : new Date().toISOString(),
+      pausedSeconds: isPaused && session.pausedAt
+        ? (session.pausedSeconds ?? 0) + Math.max(0,Math.floor((Date.now()-Date.parse(session.pausedAt))/1000))
+        : session.pausedSeconds,
     });
     try {
       const res = await fetch("/api/agent/focus-session", {
@@ -351,59 +360,12 @@ export function FloatingFocusPill() {
 
   actionsRef.current = { togglePause, quickComplete };
 
-  if (pathname === "/" && clockSlot?.dataset.session === session.id) {
-    return createPortal(<span role="timer" className="font-mono tabular-nums">{formatClock(elapsedSec)}</span>, clockSlot);
-  }
-
-  return (
-    <div data-focus-island="" className="group/pill fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] right-3 z-30 max-w-[calc(100vw-1.5rem)] lg:bottom-5 lg:right-5">
-      <div
-        className={cn(
-          "fg-animate-in relative flex items-center gap-1.5 overflow-hidden rounded-full border border-line/90 bg-surface/85 py-1.5 pl-3 pr-2.5 shadow-2xl ring-1 ring-inset ring-white/15 backdrop-blur-2xl transition-transform duration-200 ease-out group-hover/pill:-translate-y-0.5 group-active/pill:scale-[0.98] sm:gap-2 sm:py-2",
-        )}
-      >
-        <div className="relative flex size-7 shrink-0 items-center justify-center">
-          <svg className="size-7 -rotate-90" viewBox="0 0 28 28" aria-hidden>
-            <circle
-              cx="14"
-              cy="14"
-              r={radius}
-              fill="none"
-              stroke="var(--line)"
-              strokeWidth="2.5"
-            />
-            <circle
-              cx="14"
-              cy="14"
-              r={radius}
-              fill="none"
-              stroke={isPaused ? "#d97706" : "var(--accent)"}
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeDasharray={circ}
-              strokeDashoffset={circ * (1 - progress)}
-            />
-          </svg>
-          <Timer className="absolute size-3 text-accent" />
-        </div>
-
-        <Link href="/focus" className="flex min-h-11 min-w-0 flex-col justify-center pr-1">
-          <div className="flex items-center gap-1.5">
-            <span
-              className={cn(
-                "size-1.5 rounded-full",
-                isPaused ? "bg-warning" : "animate-pulse bg-success",
-              )}
-            />
-            <span className="font-mono text-[13.5px] font-semibold tabular-nums text-ink">
-              {formatClock(elapsedSec)}
-            </span>
-          </div>
-          <p className="max-w-[86px] truncate text-[11px] text-muted sm:max-w-[130px]">
-            {session.taskTitle || (isVi ? "Đang tập trung" : "Active focus")}
-          </p>
-        </Link>
-
+  return <>
+    {pathname === "/" && clockSlot?.dataset.session === session.id &&
+      createPortal(<span role="timer" className="font-mono tabular-nums">{displayTime}</span>, clockSlot)}
+    <FocusIsland key={session.id} vi={isVi} paused={isPaused} progress={progress}
+      title={session.taskTitle || (isVi ? "Tập trung" : "Focus")}
+      time={displayTime}>
         <button
           type="button"
           onClick={togglePause}
@@ -455,20 +417,6 @@ export function FloatingFocusPill() {
           <ArrowUpRight className="size-3.5" />
         </Link>
 
-        {/* Bottom mini session progress hairline */}
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-3 bottom-0 h-[2px] overflow-hidden rounded-full bg-line/40"
-        >
-          <span
-            className={cn(
-              "block h-full rounded-full transition-[width] duration-700 ease-out",
-              isPaused ? "bg-warning" : "bg-accent",
-            )}
-            style={{ width: `${Math.round(progress * 100)}%` }}
-          />
-        </span>
-      </div>
-    </div>
-  );
+    </FocusIsland>
+  </>;
 }

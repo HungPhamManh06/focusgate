@@ -5,6 +5,7 @@ export type FocusSessionSnapshot = {
   startedAt: string;
   pausedAt?: string | null;
   pausedSeconds?: number;
+  taskId?: string | null;
   taskTitle?: string | null;
   plannedMinutes: number;
 };
@@ -18,6 +19,6 @@ export function focusSyncDelay(active: boolean, failed: boolean): number {
 export function focusSessionSignature(session: FocusSessionSnapshot | null): string {
   return session
     ? JSON.stringify([session.id, session.status, session.mode, session.startedAt,
-        session.pausedAt, session.pausedSeconds, session.taskTitle, session.plannedMinutes])
+        session.pausedAt, session.pausedSeconds, session.taskId, session.taskTitle, session.plannedMinutes])
     : "idle";
 }

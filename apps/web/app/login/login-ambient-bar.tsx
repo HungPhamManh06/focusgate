@@ -3,15 +3,7 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 
-const PRESETS = [
-  { id: "crimson", isDark: false, dot: "#b91c1c", label: "Crimson" },
-  { id: "espresso", isDark: true, dot: "#86efac", label: "Soft Moss" },
-  { id: "matcha", isDark: false, dot: "#2d6a4f", label: "Kyoto Matcha" },
-  { id: "nordic", isDark: false, dot: "#2563eb", label: "Nordic Slate" },
-  { id: "wellness", isDark: true, dot: "#1546a0", label: "Liquid Glass" },
-  { id: "velvet", isDark: true, dot: "#7b7cff", label: "Velvet Shield" },
-  { id: "smarthome", isDark: true, dot: "#2dd4bf", label: "VisionOS Glass" },
-] as const;
+import { THEME_PRESETS as PRESETS, applyThemePreset, readCurrentThemePreset } from "@/lib/theme-presets";
 
 export function LoginAmbientBar() {
   const [clock, setClock] = useState("");
@@ -26,40 +18,17 @@ export function LoginAmbientBar() {
     };
     update();
     const id = window.setInterval(update, 15_000);
-    try {
-      const saved = window.localStorage.getItem("focusgate-preset");
-      if (saved) setActive(saved);
-      else if (document.documentElement.classList.contains("dark")) setActive("espresso");
-    } catch {
-      // ignore
-    }
+    setActive(readCurrentThemePreset());
     return () => window.clearInterval(id);
   }, []);
 
   function pick(p: (typeof PRESETS)[number]) {
     setActive(p.id);
-    document.documentElement.classList.toggle("dark", p.isDark);
-    if (
-      p.id === "matcha" ||
-      p.id === "nordic" ||
-      p.id === "wellness" ||
-      p.id === "velvet" ||
-      p.id === "smarthome"
-    ) {
-      document.documentElement.setAttribute("data-preset", p.id);
-    } else {
-      document.documentElement.removeAttribute("data-preset");
-    }
-    try {
-      window.localStorage.setItem("focusgate-theme", p.isDark ? "dark" : "light");
-      window.localStorage.setItem("focusgate-preset", p.id);
-    } catch {
-      // ignore
-    }
+    applyThemePreset(p.id);
   }
 
   return (
-    <div className="flex items-center justify-between rounded-full border border-line bg-surface px-3.5 py-1.5 text-[11.5px]">
+    <div className="fg-glass flex flex-wrap items-center justify-between gap-1 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[11.5px]">
       <span className="font-mono font-semibold text-ink-soft tabular-nums">
         {clock || "—:—"}
       </span>
@@ -70,12 +39,13 @@ export function LoginAmbientBar() {
             type="button"
             title={p.label}
             aria-label={p.label}
+            aria-pressed={active === p.id}
             onClick={() => pick(p)}
             className={cn(
               "size-4 rounded-full border border-white/40 transition-transform hover:scale-125",
               active === p.id && "ring-2 ring-accent ring-offset-1 ring-offset-surface",
             )}
-            style={{ backgroundColor: p.dot }}
+            style={{ backgroundColor: p.accent }}
           />
         ))}
       </div>

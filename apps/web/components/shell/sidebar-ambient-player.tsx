@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { Headphones, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -171,7 +172,14 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
     };
   }, [playing, preset]);
 
-  return (
+  const [slot,setSlot] = useState<HTMLElement|null>(null);
+  useEffect(()=>{
+    const sync=()=>setSlot(document.getElementById("fg-control-audio"));
+    sync();
+    window.addEventListener("focusgate:audio-slot",sync);
+    return ()=>window.removeEventListener("focusgate:audio-slot",sync);
+  },[]);
+  const player = (
     <div className="rounded-xl border border-line bg-surface-2/70 p-2.5">
       <div className="flex items-center justify-between gap-2">
         <button
@@ -276,4 +284,5 @@ export function SidebarAmbientPlayer({ isVi }: { isVi: boolean }) {
       ) : null}
     </div>
   );
+  return slot ? createPortal(player,slot) : player;
 }

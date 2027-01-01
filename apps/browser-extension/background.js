@@ -275,6 +275,7 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
 });
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg?.type === "island-media") return false;
   (async () => {
     if (msg?.type === "SIGN_IN") {
       const apiBaseUrl = (msg.apiBaseUrl || DEFAULT_API_BASE_URL).trim().replace(/\/+$/, "");
@@ -347,3 +348,5 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   });
   return true;
 });
+
+importScripts("island-worker.js");
