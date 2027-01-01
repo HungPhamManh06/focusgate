@@ -2,6 +2,7 @@
 import {alarmClient} from "@/lib/client/focus-chime";
 import {AiRobotAvatar} from "@/components/ui/ai-robot-avatar";
 
+import {useNextStop} from "@/components/shell/roadmap";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -71,6 +72,7 @@ export function SessionDebriefModal() {
   const toast = useToast();
   const [payload, setPayload] = useState<DebriefPayload | null>(null);
   const [relay, setRelay] = useState<FocusRelayState | null>(null);
+  const stop=useNextStop(relay?.currentTask?.id);
   const [relayLoading, setRelayLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [relayPending, startRelayTransition] = useTransition();
@@ -395,6 +397,12 @@ export function SessionDebriefModal() {
                 : "Tasks only complete when you mark them done. Progress and XP stay server-verified."}
             </p>
 
+            {relay && !relayLoading && stop?.task && stop.left>0 && stop.task!==nextRelayAction?.taskId && (
+              <button type="button" disabled={relayPending} className="mt-3 flex w-full items-center gap-2 rounded-xl bg-accent-soft p-3 text-left text-sm font-semibold text-accent"
+                onClick={()=>startRelayTask(stop.task!,Math.min(25,stop.left))}>
+                <ArrowRight className="size-4 shrink-0"/> Roadmap · {stop.title} · {Math.min(25,stop.left)} min
+              </button>
+            )}
             {relayLoading ? (
               <p
                 role="status"

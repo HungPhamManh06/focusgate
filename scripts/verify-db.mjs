@@ -84,6 +84,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000056_grant_web_table_privileges.sql",
   "supabase/migrations/20260101000057_task_priority.sql",
   "supabase/migrations/20260101000058_focus_alarms.sql",
+  "supabase/migrations/20260101000059_roadmap.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -5399,6 +5400,17 @@ check("alarm: completion capped and coins granted", saved.completion.activeSecon
   saved.completion.creditedMinutes === 35 && saved.coinsEarned === 70, JSON.stringify(saved));
 const retry = await alarm(timer,"new","third-tab",35);
 check("alarm: first decision wins, no second award", retry.choice === "break" && !retry.coinsEarned && !retry.nextSessionId);
+// Save directly after the first alarm, even if the tab was waiting for sync.
+const breakTimer = await startTimer("alarm-break-25", "pomodoro_25_5");
+await expireTimer(breakTimer, 1625);
+await alarm(breakTimer, "silence");
+const directBreak = await alarm(breakTimer, "break");
+const repeatedBreak = await alarm(breakTimer, "break");
+check("alarm: save and rest credits 25 minutes once after delayed sync",
+  directBreak.phase === "ended" && directBreak.choice === "break" &&
+  directBreak.completion.creditedMinutes === 25 && directBreak.coinsEarned === 50 &&
+  repeatedBreak.decidedAt === directBreak.decidedAt && !repeatedBreak.coinsEarned,
+  JSON.stringify(directBreak));
 const nextTimer = await startTimer("alarm-timer-02");
 await expireTimer(nextTimer,1860);
 await alarm(nextTimer,"silence");

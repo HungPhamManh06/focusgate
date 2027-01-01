@@ -7,7 +7,7 @@ import styles from "./alarm-panel.module.css";
 export type Choice = "break" | "extend" | "new";
 export function AlarmPanel({
   vi,
-  title,
+  title,nextTitle,
   minutes,
   quiet,
   onSilence,
@@ -17,7 +17,7 @@ export function AlarmPanel({
   blocked = false,
 }: {
   vi: boolean;
-  title: string;
+  title: string;nextTitle?:string;
   minutes: number;
   quiet: boolean;
   onSilence: () => void;
@@ -90,6 +90,7 @@ export function AlarmPanel({
           : t("Hết giờ tập trung!", "Focus time is up!")}
       </h2>
       <p className={styles.task}>{title}</p>
+      {quiet && nextTitle && <p className={styles.task}>{t("Tiếp theo trên Roadmap","Next on Roadmap")} · {nextTitle}</p>}
       {!quiet ? (
         <>
           <button className={styles.primary} onClick={onSilence}>

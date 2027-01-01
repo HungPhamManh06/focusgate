@@ -1,5 +1,6 @@
 "use client";
 
+import {useNextStop} from "./roadmap";
 import { useEffect, useState } from "react";
 import { ChevronDown, Pause, Play, X } from "lucide-react";
 import { GateBotBreak } from "@/components/domain/gatebot-break";
@@ -11,6 +12,7 @@ export function GateBotRest({ owner, vi }: { owner: string; vi: boolean }) {
   const [expanded, expand] = useState(true);
   const state = useRest();
   const session = useFocusSessionSnapshot();
+  const next=useNextStop();
   const start = state?.rest.startedAt;
   const running = !!state?.left && state.rest.pausedMs === null;
   useEffect(() => mountRest(owner), [owner]);
@@ -57,6 +59,7 @@ export function GateBotRest({ owner, vi }: { owner: string; vi: boolean }) {
         }}>{t("Chọn việc tiếp theo", "Choose next task")}</button>}
         <button type="button" className="grid size-11 place-items-center" title={end} aria-label={end} onClick={clearRest}><X/></button>
       </div>
+      {next&&!session&&<a className="block truncate rounded-xl bg-accent-soft p-3 text-sm font-semibold text-accent" href={"/focus?taskId="+next.task+(next.left?"&minutes="+Math.min(600,next.left):"")} onClick={()=>{if(!left)clearRest()}}>{t("Tiếp theo","Next")} · {next.title} ↗</a>}
       <GateBotBreak key={rest.startedAt} left={left} vi={vi} />
     </section>
   );

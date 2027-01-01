@@ -1,3 +1,5 @@
+import {readRoadmap} from "@/lib/actions/roadmap"
+import {RoadmapProvider} from "@/components/shell/roadmap"
 import { IslandContext } from "@/components/shell/island-context";
 import { getTaskPriority } from "@/lib/data/task-priority";
 import { RewardIsland } from "@/components/shell/reward-island";
@@ -39,7 +41,7 @@ import { TopProgressBar } from "@/components/shell/top-progress-bar";
 export const dynamic = "force-dynamic";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const [workspaceResult, walletSummaryResult, authUser, v2Settings, todayPlan, rankIdentity, pin] =
+  const [workspaceResult, walletSummaryResult, authUser, v2Settings, todayPlan, rankIdentity, pin, roadmap] =
     await Promise.all([
     getWorkspace()
       .then((data) => ({ ok: true as const, data }))
@@ -59,6 +61,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       getTodayPlan().catch(() => null),
       getRankEquippedIdentity().catch(() => null),
       getTaskPriority().catch(() => null),
+      readRoadmap().catch(() => null),
     ]);
 
   const openTasks = (todayPlan?.tasks ?? [])
@@ -109,6 +112,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <LanguageProvider language={language}>
       <ToastProvider>
       <RoomMusicProvider>
+      <RoadmapProvider initial={roadmap} plan={(todayPlan?.tasks??[]).map(({taskId,focusDone,requiredFocusMinutes,completedAt})=>({taskId,focusDone,requiredFocusMinutes,completedAt}))} key={workspace.profile.id} owner={workspace.profile.id} zone={workspace.profile.timezone}>
       <WorkspaceBackground key={workspace.profile.id} owner={workspace.profile.id} vi={isVi}>
       <AmbientVisualShell gateUnlocked={gateUnlocked} />
       <a
@@ -193,6 +197,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </div>
       </div>
       </WorkspaceBackground>
+      </RoadmapProvider>
       </RoomMusicProvider>
       </ToastProvider>
     </LanguageProvider>

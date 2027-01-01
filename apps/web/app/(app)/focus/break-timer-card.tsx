@@ -33,12 +33,12 @@ export function BreakTimerCard() {
   return (
     <div>
       <Card className="mt-4 border-success/25 bg-gradient-to-r from-success-soft/45 via-surface to-surface">
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-[14px] text-success">
-            <Coffee className="size-4" />
+            <Coffee className="size-4 shrink-0" />
             {isVi
-              ? "Đồng hồ Nghỉ giải lao (Pomodoro Break)"
-              : "Pomodoro Break Timer"}
+              ? "Nghỉ giải lao"
+              : "Break timer"}
           </CardTitle>
           <div className="flex items-center gap-1">
             {[5, 10, 15].map((m) => (
@@ -46,7 +46,7 @@ export function BreakTimerCard() {
                 key={m}
                 type="button"
                 onClick={() => choose(m)}
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                className={`rounded-full border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                   durationSec === m * 60
                     ? "border-success bg-success text-white"
                     : "border-line bg-surface text-muted hover:text-ink"
@@ -62,7 +62,7 @@ export function BreakTimerCard() {
             <button
               type="button"
               onClick={openRest}
-              className="min-h-11 rounded-full bg-accent-soft px-3 text-accent"
+              className="min-h-11 rounded-full bg-accent-soft px-3 text-sm font-medium text-accent"
             >
               {state.left
                 ? isVi
@@ -85,7 +85,7 @@ export function BreakTimerCard() {
               </p>
             )}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center justify-between gap-1 [&_svg]:shrink-0 [&>*]:whitespace-nowrap [&>*]:px-2 [&>*]:gap-1 [&>*]:min-h-10 [&>*]:leading-none">
             <Button
               type="button"
               variant="outline"
@@ -125,7 +125,7 @@ export function BreakTimerCard() {
               className={buttonVariants({ variant: "subtle", size: "sm" })}
             >
               <Sparkles className="size-3.5" />
-              {isVi ? "Trạm xả hơi" : "Chill Lounge"}
+              {isVi ? "Xả hơi" : "Chill Lounge"}
             </Link>
           </div>
         </CardContent>

@@ -14,6 +14,8 @@ import {
 } from "@/lib/client/focus-session-sync";
 import { suggest, minutesLeft, type Suggestion } from "@/lib/domain/island";
 import { completePlanTaskAction } from "@/lib/actions/planner";
+import {useRoadmap} from "./roadmap";
+import {completeTaskAction} from "@/lib/actions/tasks";
 import { canPrompt } from "@/lib/actions/island";
 
 const Context = createContext<{
@@ -42,7 +44,18 @@ export function IslandContext({
   const [last, setLast] = useState<string | null>(null);
   const [due, setDue] = useState("");
   const [revision, bump] = useState(0);
-  const candidate = suggest(tasks, pin, last);
+  const roadmap = useRoadmap();
+  const scheduled = roadmap?.board.items.filter(i => i.task && i.date === roadmap.today) ?? [];
+  function lookup(id:string | null):Suggestion | undefined {
+    const planned = tasks.find(t=>t.taskId===id);
+    if(planned) return planned;
+    const t=roadmap?.tasks.find(t=>t.id===id && (t.status==="todo"||t.status==="in_progress"));
+    return t && {...t,taskId:t.id,focusDone:0};
+  }
+  const recent=tasks.find(t=>t.taskId===last && !minutesLeft(t));
+  const candidate = recent ?? lookup(pin) ??
+    scheduled.filter(i=>i.slot===roadmap?.slot).map(i=>lookup(i.task!)).find(Boolean) ??
+    suggest(tasks.filter(t=>!scheduled.some(i=>i.task===t.taskId)),null);
   useEffect(() => {
     if (previous.current && session === null) {
       setLast(previous.current.taskId ?? null);
@@ -170,7 +183,7 @@ export function NextTask({ vi, masked }: { vi: boolean; masked: boolean }) {
   async function confirm(id: string) {
     setBusy(true);
     try {
-      const res = await completePlanTaskAction(id);
+      const res = task?.taskId === id ? await completeTaskAction(id, vi ? "vi" : "en") : await completePlanTaskAction(id);
       if (res.error) setError(res.error);
       else {
         broadcastFocusGateSync();

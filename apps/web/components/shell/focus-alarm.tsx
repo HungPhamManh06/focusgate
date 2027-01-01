@@ -13,6 +13,7 @@ import {
   useFocusSessionSnapshot,
 } from "@/lib/client/focus-session-sync";
 import { deadline, nextCheck } from "@/lib/domain/focus-deadline";
+import { useNextStop } from "./roadmap";
 import { useToast } from "@/components/ui/toast";
 
 type Report = {
@@ -33,6 +34,7 @@ type Controls = {
 };
 export function FocusAlarm({ vi }: { vi: boolean }) {
   const session = useFocusSessionSnapshot();
+  const next=useNextStop(session?.taskId);
   const router = useRouter();
   const toast = useToast();
   const notify = useRef(toast);
@@ -178,6 +180,7 @@ export function FocusAlarm({ vi }: { vi: boolean }) {
       if (dead || finished) return;
       clearTimeout(timer);
       const turn = ++token;
+      let status = 0;
       try {
         const response = await fetch(url, {
           method: "POST",
@@ -185,7 +188,8 @@ export function FocusAlarm({ vi }: { vi: boolean }) {
           body: body(action, minutes),
           signal: AbortSignal.timeout(6500),
         });
-        if (!response.ok) throw Error(String(response.status));
+        status = response.status;
+        if (!response.ok) throw Error(String(status));
         const r: Report = await response.json();
         if (dead || turn !== token) return;
         warn("");
@@ -260,12 +264,29 @@ export function FocusAlarm({ vi }: { vi: boolean }) {
             block(!playing);
           }
         }
+        if (status === 503 || status === 401 || status === 403) {
+          warn(
+            status === 503
+              ? vi
+                ? "Máy chủ chưa có chức năng lưu phiên từ chuông báo. Cần cập nhật dữ liệu 0058 rồi thử lại."
+                : "Alarm saving requires database update 0058. Retry after the update."
+              : vi
+                ? "Không có quyền lưu phiên. Kiểm tra tài khoản và đăng nhập lại."
+                : "Check your account and sign in again.",
+          );
+          return;
+        }
         warn(
-          vi
-            ? "Chưa đồng bộ được. Kiểm tra kết nối rồi thử lại."
-            : "Sync unavailable. Check your connection and retry.",
+          status >= 400
+            ? vi
+              ? "Máy chủ chưa xác nhận lưu phiên. Vui lòng thử lại."
+              : "The server has not confirmed the save. Please retry."
+            : vi
+              ? "Chưa đồng bộ được. Kiểm tra kết nối rồi thử lại."
+              : "Sync unavailable. Check your connection and retry.",
         );
-        schedule(6000);
+        // Do not clear a failed save by silently retrying only the mute command.
+        if (!quiet) schedule(6000);
       }
     }
     async function choose(action: Choice, minutes?: number) {
@@ -330,6 +351,7 @@ export function FocusAlarm({ vi }: { vi: boolean }) {
   if (!session || !phase) return null;
   return (
     <AlarmPanel
+      nextTitle={next ? next.title + (next.left ? " · " + next.left + (vi ? " phút" : " min") : "") : undefined}
       key={id + ":" + target}
       vi={vi}
       title={session.taskTitle || (vi ? "Tập trung tự do" : "Free focus")}

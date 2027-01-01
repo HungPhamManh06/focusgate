@@ -1,0 +1,445 @@
+"use client";
+import { useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
+import { useEffect, useState, type DragEvent } from "react";
+import {
+  Sun,
+  Moon,
+  Flag,
+  Medal,
+  History,
+  Check,
+  Target,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Play,
+  Pause,
+} from "lucide-react";
+import { journey, skyAt, nextStop } from "@/lib/domain/roadmap";
+import type { useRoadmap } from "@/components/shell/roadmap";
+import { AiRobotAvatar } from "@/components/ui/ai-robot-avatar";
+import s from "./journey.module.css";
+
+type State = NonNullable<ReturnType<typeof useRoadmap>>;
+type Route = ReturnType<typeof journey>;
+export function Timing({
+  stage,
+  vi = true,
+}: {
+  stage: Route["stages"][number];
+  vi?: boolean;
+}) {
+  if (!stage.entries.length) return null;
+  return (
+    <div className={s.timing} data-over={!!stage.over}>
+      {stage.earned
+        ? vi
+          ? "✓ Hoàn thành chặng"
+          : "✓ Stage complete"
+        : !stage.load
+          ? vi
+            ? "Chờ xác nhận"
+            : "Awaiting confirmation"
+          : !stage.capacity
+            ? vi
+              ? "Đã hết buổi · còn " + stage.load + " phút"
+              : "Period ended · " + stage.load + " min left"
+            : stage.over
+              ? vi
+                ? "Vượt " + stage.over + " phút · còn " + stage.load + " phút"
+                : "Over by " + stage.over + " min · " + stage.load + " min left"
+              : (vi ? "Còn " : "") +
+                stage.load +
+                (vi ? " phút · dự kiến xong " : " min · ETA ") +
+                stage.finish}
+    </div>
+  );
+}
+export function Journey({
+  route,
+  state,
+  date,
+  compact = false,
+  vi = true,
+  active,
+  view = -1,
+  chooseSlot,
+  jump,
+  dragOver,
+  drop,
+  hover,
+}: {
+  route: Route;
+  state: State;
+  date: string;
+  compact?: boolean;
+  vi?: boolean;
+  active?: string | null;
+  view?: number;
+  chooseSlot?: (slot: number) => void;
+  jump?: (id: string, slot: number) => void;
+  dragOver?: (slot: number) => void;
+  drop?: (event: DragEvent, slot: number, before?: string) => void;
+  hover?: number;
+}) {
+  const { board, minute, today, slot, zone, busy, save } = state;
+  const t = (a: string, b: string) => (vi ? a : b);
+  const { rows, stages, goal, ratio } = route;
+  const sky = skyAt(minute),
+    live = date === today;
+  const session = useFocusSessionSnapshot();
+  const current = live ? (active ?? session?.taskId) : null;
+  const next = nextStop(route, live ? slot : 0, current);
+  const currentRow = rows.find((i) => i.task === current && !i.done);
+  const marker = currentRow ?? next;
+  const [replay, show] = useState(-1),
+    [playing, play] = useState(false);
+  const badges = [
+    t("Bình minh", "Sunrise"),
+    t("Nắng vàng", "Sunbeam"),
+    t("Trăng sao", "Starlight"),
+  ];
+  const earned = stages.filter((i) => i.earned).length;
+  const [spark, toggle] = useState(false);
+  const [selecting, select] = useState(false);
+  useEffect(() => {
+    if (!playing) return;
+    if (replay >= rows.length - 1) {
+      play(false);
+      return;
+    }
+    const id = setTimeout(() => show((i) => i + 1), 2400);
+    return () => clearTimeout(id);
+  }, [replay, playing, rows.length]);
+  const frame = rows[replay];
+  const names = vi
+    ? ["Sáng", "Chiều", "Tối"]
+    : ["Morning", "Afternoon", "Evening"];
+  const complete = ratio === 1;
+  const clock = live ? sky.label : date;
+  const Orb = sky.daylight ? Sun : Moon;
+  const bounds = [
+    0,
+    ...[board.noon, board.evening].map(
+      (v) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3)),
+    ),
+    1440,
+  ];
+  const point = live
+    ? (slot + (minute - bounds[slot]!) / (bounds[slot + 1]! - bounds[slot]!)) /
+      3
+    : 0;
+  const sequence = [...rows].sort(
+    (a, b) =>
+      Number(b.done) - Number(a.done) ||
+      (a.completedAt ?? "").localeCompare(b.completedAt ?? ""),
+  );
+  const entry = sequence[replay];
+  const positions = new Map(rows.map((r, index) => [r.id, index]));
+  return (
+    <div className={s.journey} data-compact={compact}>
+      <div className={s.info}>
+        <div className={s.head}>
+          <button
+            disabled={!rows.length || busy}
+            onClick={() => select(!selecting)}
+            aria-expanded={selecting}
+          >
+            <Target size={17} />
+            <span>
+              {goal
+                ? (goal.done ? "✓ " : "") + goal.title
+                : rows.length
+                  ? t("Chọn đích đến", "Choose a goal")
+                  : t("Xếp việc để chọn đích", "Schedule a task first")}
+            </span>
+          </button>
+          <button
+            disabled={!rows.length}
+            onClick={() => {
+              show(frame ? -1 : 0);
+              play(!frame);
+            }}
+          >
+            <History size={16} />
+            {t("Xem lại", "Replay")}
+          </button>
+        </div>
+        {selecting && (
+          <select
+            autoFocus
+            aria-label={t("Mục tiêu trong ngày", "Daily goal")}
+            disabled={busy}
+            value={goal?.task ?? ""}
+            onChange={async (e) => {
+              const goals = { ...board.goals };
+              if (e.target.value) goals[date] = e.target.value;
+              else delete goals[date];
+              if (await save({ ...board, goals })) select(false);
+            }}
+          >
+            <option value="">{t("Không đặt mục tiêu", "Clear goal")}</option>
+            {rows.map((r) => (
+              <option key={r.id} value={r.task}>
+                {r.title}
+              </option>
+            ))}
+          </select>
+        )}
+        <div className={s.meta}>
+          <div>
+            {next ? (
+              <>
+                {t("Tiếp theo", "Next")} · <strong>{next.title}</strong>
+              </>
+            ) : complete ? (
+              t("Đã về đích!", "All done!")
+            ) : (
+              t("Sẵn sàng lên đường", "Ready to go")
+            )}
+          </div>
+          <div className={s.medals}>
+            {stages.map((stage, i) => (
+              <span
+                key={i}
+                data-earned={stage.earned}
+                title={badges[i]}
+                aria-label={badges[i] + (stage.earned ? " ✓" : "")}
+              >
+                <Medal size={16} />
+                {!compact && badges[i]}
+              </span>
+            ))}
+            {earned > 0 && (
+              <button
+                aria-pressed={spark}
+                title={t("Phần thưởng · Bầu trời sao", "Reward · Starry sky")}
+                onClick={() => toggle(!spark)}
+              >
+                ✦ {spark ? t("Tắt sao", "Hide") : t("Bật sao", "Stars")}
+              </button>
+            )}
+          </div>
+        </div>
+        {entry && (
+          <div className={s.replay}>
+            <div>
+              {replay + 1}/{rows.length} · {names[entry.slot]} ·{" "}
+              {entry.done ? (
+                <>
+                  <Check size={14} />
+                  {entry.completedAt
+                    ? new Date(entry.completedAt).toLocaleTimeString("en-GB", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        timeZone: zone,
+                      })
+                    : t("Đã xong", "Done")}
+                </>
+              ) : (
+                t("Còn lại", "Pending")
+              )}
+              <br />
+              <strong>{entry.title}</strong>
+            </div>
+            <button
+              aria-label={t("Trước", "Back")}
+              disabled={!replay}
+              onClick={() => {
+                play(false);
+                show(replay - 1);
+              }}
+            >
+              <ChevronLeft />
+            </button>
+            <button
+              aria-label={t("Phát hoặc dừng", "Play or pause")}
+              onClick={() => {
+                if (replay === rows.length - 1) show(0);
+                play(!playing);
+              }}
+            >
+              {playing ? <Pause /> : <Play />}
+            </button>
+            <button
+              aria-label={t("Sau", "Forward")}
+              disabled={replay === rows.length - 1}
+              onClick={() => {
+                play(false);
+                show(replay + 1);
+              }}
+            >
+              <ChevronRight />
+            </button>
+            <button
+              aria-label={t("Đóng xem lại", "Close replay")}
+              onClick={() => {
+                play(false);
+                show(-1);
+              }}
+            >
+              <X />
+            </button>
+          </div>
+        )}
+      </div>
+      <div
+        role="navigation"
+        className={s.map}
+        aria-label={t("Lộ trình trong ngày", "Day route")}
+        data-spark={earned > 0 && spark}
+      >
+        {live && (
+          <div className={s.sunline} title={zone}>
+            <time
+              className={s.orb}
+              data-day={sky.daylight}
+              style={{
+                left: point * 100 + "%",
+                top: 36 - 104 * point * (1 - point),
+              }}
+            >
+              <Orb size={22} fill="currentColor" />
+              {clock}
+            </time>
+          </div>
+        )}
+        <div className={s.legs}>
+          {stages.map((stage, j) => {
+            const here = live && slot === j;
+            const heading = (
+              <>
+                {names[j]}{" "}
+                <b>
+                  {stage.entries.filter((r) => r.done).length}/
+                  {stage.entries.length}
+                </b>
+              </>
+            );
+            return (
+              <div
+                key={j}
+                className={s.leg}
+                data-here={here}
+                data-over={hover === j}
+                onDragOver={(e) => {
+                  if (dragOver) {
+                    e.preventDefault();
+                    dragOver(j);
+                  }
+                }}
+                onDrop={(e) => drop?.(e, j)}
+              >
+                {chooseSlot ? (
+                  <button
+                    className={s.period}
+                    aria-label={names[j]}
+                    aria-current={here ? "step" : undefined}
+                    aria-pressed={view === j}
+                    onClick={() => chooseSlot(j)}
+                  >
+                    {heading}
+                  </button>
+                ) : (
+                  <div className={s.period}>{heading}</div>
+                )}
+                <div className={s.nodes}>
+                  {!compact && stage.entries.length === 0 && (
+                    <div className={s.empty}>
+                      {t("Chưa xếp việc", "No tasks")}
+                    </div>
+                  )}
+                  {stage.entries.map((row, k) => {
+                    const index = positions.get(row.id)!;
+                    const focus = currentRow?.id === row.id;
+                    const label = row.done
+                      ? t("Đã xong", "Done")
+                      : focus
+                        ? session?.status === "paused"
+                          ? t("Tạm dừng", "Paused")
+                          : t("Đang tập trung", "In focus")
+                        : row.left === 0
+                          ? t("Chờ xác nhận", "Confirm")
+                          : date < today || (live && j < slot)
+                            ? t("Còn dở", "Unfinished")
+                            : row.id === next?.id
+                              ? t("Tiếp theo", "Next")
+                              : t("Chưa làm", "Pending");
+                    return (
+                      <button
+                        key={row.id}
+                        className={s.node}
+                        data-side={
+                          compact ? (index % 2 ? "right" : "left") : undefined
+                        }
+                        data-done={row.done}
+                        data-marker={row.id === marker?.id}
+                        data-replay={row.id === entry?.id}
+                        onClick={() => jump?.(row.id, j)}
+                        title={row.title + " · " + label}
+                        onDrop={(e) => drop?.(e, j, row.id)}
+                      >
+                        {compact && (
+                          <svg
+                            className={s.segment}
+                            viewBox="0 0 100 100"
+                            preserveAspectRatio="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M0 0 L100 100"
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          </svg>
+                        )}
+                        <span className={s.pin}>
+                          {row.done ? (
+                            <Check />
+                          ) : goal?.id === row.id ? (
+                            <Flag />
+                          ) : compact ? (
+                            index + 1
+                          ) : (
+                            k + 1
+                          )}
+                          {row.id === marker?.id && (
+                            <span className={s.bot}>
+                              <AiRobotAvatar size={40} mood="focus" />
+                            </span>
+                          )}
+                        </span>
+                        {compact && <span className={s.part}>{names[j]}</span>}
+                        <strong>{row.title}</strong>
+                        <span className={s.status}>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+          {compact && !rows.length && (
+            <div className={s.blank}>{t("Chưa xếp việc", "No tasks")}</div>
+          )}
+          {(!compact || !!rows.length) && (
+            <div
+              className={s.finish}
+              data-side={rows.length % 2 ? "right" : "left"}
+              title={t("Đích đến", "Finish")}
+            >
+              <Flag size={18} fill={complete ? "currentColor" : "none"} />
+              {!marker && (
+                <span className={s.bot}>
+                  <AiRobotAvatar
+                    size={40}
+                    mood={complete ? "success" : "idle"}
+                  />
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -9,6 +9,7 @@ import { useLocale } from "@/components/i18n/language-provider";
 const PAGE_TITLES: Record<string, { en: string; vi: string }> = {
   "/": { en: "Dashboard", vi: "Tổng quan" },
   "/tasks": { en: "Tasks", vi: "Nhiệm vụ" },
+  "/roadmap": { en: "Roadmap", vi: "Roadmap" },
   "/planner": { en: "Today's Plan", vi: "Kế hoạch hôm nay" },
   "/focus": { en: "Focus Studio", vi: "Phòng Tập trung" },
   "/wallet": { en: "Reward Wallet", vi: "Ví thưởng" },

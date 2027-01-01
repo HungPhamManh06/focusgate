@@ -5,6 +5,7 @@ import {
   Flame,
   LayoutDashboard,
   ListTodo,
+  Route,
   Timer,
   Trophy,
   Wallet,
@@ -36,6 +37,7 @@ export const navGroupsMeta: ReadonlyArray<{ id: NavGroupId; label: string; label
 export const navItems: NavItem[] = [
   { href: "/", label: "Dashboard", labelVi: "Tổng quan", shortLabel: "Today", shortLabelVi: "Hôm nay", icon: LayoutDashboard, exact: true, group: "workspace", mobilePrimary: true },
   { href: "/tasks", label: "Tasks", labelVi: "Nhiệm vụ", shortLabel: "Tasks", shortLabelVi: "Việc", icon: ListTodo, group: "workspace", mobilePrimary: true },
+  { href: "/roadmap", label: "Roadmap", labelVi: "Roadmap", shortLabel: "Roadmap", shortLabelVi: "Roadmap", icon: Route, group: "workspace" },
   { href: "/planner", label: "Planner", labelVi: "Kế hoạch", shortLabel: "Plan", shortLabelVi: "Kế hoạch", icon: CalendarClock, group: "workspace", mobilePrimary: true },
   { href: "/focus", label: "Focus", labelVi: "Tập trung", shortLabel: "Focus", shortLabelVi: "Tập trung", icon: Timer, group: "workspace", mobilePrimary: true },
   { href: "/wallet", label: "Wallet", labelVi: "Ví thưởng", shortLabel: "Wallet", shortLabelVi: "Ví", icon: Wallet, group: "rewards" },
@@ -49,7 +51,7 @@ export const navItems: NavItem[] = [
 export const mobilePrimaryNavItems = ["/", "/tasks", "/focus", "/planner"].flatMap((href) =>
   navItems.filter((item) => item.href === href),
 );
-export const mobileSecondaryNavItems = navItems.filter((item) => !item.mobilePrimary);
+export const mobileSecondaryNavItems = navItems.filter((item) => !item.mobilePrimary && item.href !== "/roadmap");
 
 export function itemsInNavGroup(group: NavGroupId): NavItem[] {
   return navItems.filter((item) => item.group === group);

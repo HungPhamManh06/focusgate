@@ -7,7 +7,10 @@ import { Challenge, defaults, Settings, useStudioAlarm } from "./studio-controls
 import { LanguageProvider } from "@/components/i18n/language-provider";
 import { localDateKeyInTimezone } from "@/lib/domain/focus-tracking";
 import { Appearance, Checklist, MusicLinks, useSaved } from "./studio-tools";
-import { Monitor, Flame, Maximize, ListChecks, Music2, Palette, PictureInPicture2, Settings2, Square, X, Trophy } from "lucide-react";
+import { MiniRoadmap } from "./studio-roadmap-mini";
+import { StudioRoadmap } from "./studio-roadmap";
+import { useRoadmap } from "@/components/shell/roadmap";
+import { Route, Monitor, Flame, Maximize, ListChecks, Music2, Palette, PictureInPicture2, Settings2, Square, X, Trophy } from "lucide-react";
 import { studioAccent, publishStudioAccent } from "@/lib/client/studio-accent";
 import { formatClock } from "@/lib/data/format";
 import { useStudioMedia } from "./studio-media";
@@ -23,6 +26,7 @@ type Props = {
   timezone?:string;
   owner?:string;
   sessionId?:string;
+  taskId?:string|null;
   completedSeconds?:number;
   setMinutes?:(n:number)=>void;
   previewBreak?:number;
@@ -44,6 +48,8 @@ type Props = {
 
 export function Studio(p: Props) {
   useStudioForeground(p.active);
+  const roadmap = useRoadmap();
+  const [roadSelection,selectRoad]=useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState("");
   const [vi,setVi]=useSaved("vi",p.vi);
@@ -79,7 +85,7 @@ export function Studio(p: Props) {
   const [rest, setRest] = useState<{index:number; end:number; seconds:number; frozen?:number} | null>(null);
   const [now, setNow] = useState(Date.now);
   const [waiting, setWaiting] = useState(false);
-  const t = (vi:string, en:string) => vi ? vi : en;
+  const t = (vietnamese:string, english:string) => vi ? vietnamese : english;
   const modes = [t("Tập trung","Focus"), t("Nghỉ ngắn","Short break"), t("Nghỉ dài","Long break")];
   const mode = rest?.index ?? 0;
   const left = rest ? rest.frozen ?? Math.max(0, Math.ceil((rest.end-now)/1000)) : 0;
@@ -217,7 +223,7 @@ export function Studio(p: Props) {
       {challenge && <Challenge vi={vi} day={new Date().toLocaleDateString(vi?"vi-VN":"en-US",{weekday:"long",timeZone:timezone})}
         goal={goal} seconds={today} accept={minutes=>saveGoal({day,minutes})} close={()=>showChallenge(false)}/>}
       {effect!=="off" && <div className={styles.snow} data-effect={effect} aria-hidden="true">{Array.from({length:74},(_,i)=><i key={i} style={{left:(i*73.73%100)+"%",animationDelay:-i*2.37+"s",animationDuration:(effect==="rain"?.7+i%6/10:effect==="stars"?2+i%5:12+i%16)+"s",top:effect==="stars"?(i*41.51%100)+"%":0,width:effect==="bubbles"?8+i%23:effect==="rain"?1:1+i%5}}/>)}</div>}
-      {hint && !notify && panel!==beauty && panel!==settings && <div className={styles.hint}>
+      {hint && !notify && panel!==beauty && panel!==settings && panel!=="Roadmap" && <div className={styles.hint}>
         <Monitor/><div><strong>{notifications}</strong><p>{t("Nhận thông báo khi hết giờ tập trung hoặc giờ nghỉ, kể cả khi bạn chuyển thẻ.","Get an alert when focus or break ends in another tab.")}</p>
         <button onClick={()=>setPanel(settings)}>{t("Mở cài đặt","Open settings")}</button></div>
         <button aria-label={t("Đóng","Close")} onClick={()=>dismiss(false)}><X size={16}/></button>
@@ -228,11 +234,12 @@ export function Studio(p: Props) {
       <aside className={styles.glass}>
         <button aria-label={t("Thử thách","Challenge")} title={t("Thử thách","Challenge")} onClick={()=>showChallenge(true)}>{won?"🏅":<Trophy/>}</button>
         <button aria-label={t("Mục tiêu hôm nay","Daily goal")} onClick={()=>togglePanel(stats)}><Flame color="#ffc363"/><small>{completed}</small></button>
+        {roadmap && <button title="Roadmap" aria-label="Roadmap" aria-pressed={panel==="Roadmap"} onClick={()=>{selectRoad("");togglePanel("Roadmap")}}><Route/></button>}
         <button aria-label={beauty} title={beauty} aria-pressed={panel===beauty} onClick={()=>togglePanel(beauty)}><Palette/></button>
         <button aria-label={settings} title={settings} onClick={()=>togglePanel(settings)}><Settings2/></button>
         <button aria-label={t("Toàn màn hình","Fullscreen")} onClick={()=>void (document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.())?.catch(()=>{})}><Maximize/></button>
       </aside>
-      <section data-coaching={showCoach}>
+      <section data-road={!!roadmap} data-coaching={showCoach}>
         <nav>{modes.map((label,i)=><button disabled={disabled} key={i} aria-pressed={i===mode} onClick={()=>void select(i)}>{label}{i===0 && <small>{completed}</small>}</button>)}</nav>
         <div className={styles.dial} data-paused={rest ? rest.frozen !== undefined : p.paused && !p.initial} data-digits={digits}>
           <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -249,6 +256,9 @@ export function Studio(p: Props) {
           seconds===0 && p.target ? t("Đã đạt mục tiêu","Target reached") :
           studioQuote(p.sessionId ?? "", p.elapsed, vi, p.intention)}</p>}
       </section>
+      {p.active && roadmap && <MiniRoadmap state={roadmap} vi={vi} taskId={p.taskId}
+        hidden={!!panel||challenge} running={!p.initial&&!rest&&!p.paused&&seconds>0}
+        open={(id)=>{selectRoad(id);setPanel("Roadmap")}}/>}
       <footer className={styles.glass}>
         <button aria-label={audio} onClick={()=>togglePanel(audio)}><Music2/><span>{audio}</span></button>
         <button disabled={disabled} aria-label={t("Kết thúc phiên","Finish session")} onClick={()=>{sound.stop();if(rest){advance();return;}p.finish()}}><Square size={16} fill="currentColor"/></button>
@@ -258,7 +268,8 @@ export function Studio(p: Props) {
       </footer>
     </>}
     <div data-side={dataSide} className={p.active ? styles.panel : undefined} hidden={p.active && !panel}>
-      {p.active && <header><strong>{panel}</strong><button aria-label={t("Đóng","Close")} onClick={()=>setPanel("")}><X/></button></header>}
+      {p.active && <header><strong>{panel}</strong><button key={panel} autoFocus={panel==="Roadmap"} aria-label={t("Đóng","Close")} onClick={()=>setPanel("")}><X/></button></header>}
+      {p.active && panel==="Roadmap" && roadmap && <StudioRoadmap initial={roadSelection} vi={vi} taskId={p.taskId} state={roadmap}/>}
       {p.active && panel===beauty && <Appearance vi={vi} custom={custom}/>}
       <div hidden={p.active && panel!==audio}>
         {p.active && <h4>{t("Kênh","Channels")}</h4>}

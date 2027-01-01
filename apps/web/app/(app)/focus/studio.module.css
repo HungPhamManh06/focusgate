@@ -197,3 +197,26 @@
   .stage > section[data-coaching=true] .dial{width:22dvh;min-width:112px}
   .stage > section[data-coaching=true]{padding-block:4px}
 }
+
+.journey form,.journey h4,.journey section>div>div{display:flex;align-items:center;gap:8px}
+.journey form{margin:16px 0}
+.journey input:not([type=checkbox]){min-width:0;flex:1;padding:10px;background:#ffffff15;border-radius:12px;color:white}
+.journey button{padding:8px 10px;border-radius:12px;background:#ffffff16;cursor:pointer}
+.journey button:disabled{opacity:.5}
+.journey section{border-left:2px dashed #ffffff40;padding:0 0 12px 16px;margin-left:8px}
+.journey section[aria-current]{border-color:var(--studio)}
+.panel .journey h4{color:color-mix(in srgb,var(--studio) 55%,white);margin:0 0 8px}
+.journey section>div{background:#ffffff0d;border-radius:12px;padding:9px 12px;margin:5px 0;overflow-wrap:anywhere}
+.journey section>div>div>span{flex:1;display:flex;align-items:center;gap:6px}.journey section>div>div>span svg{flex:none}
+.panel .journey label{padding:6px 0 0 10px;color:#ffffffce}
+.journey input[type=checkbox]{accent-color:var(--studio)}
+
+.stage>section[data-road=true]{min-height:calc(100dvh - 274px);gap:2dvh;padding-block:6px}
+.stage>section[data-road=true] .dial{max-width:max(145px,calc(100dvh - 415px));min-width:120px}
+@media(max-width:720px){
+.stage>section[data-road=true]{min-height:calc(100dvh - 325px);gap:1.5dvh}
+.stage>section[data-road=true] .dial{max-width:max(135px,calc(100dvh - 465px))}
+}
+.journey select{color:white;border-radius:12px;background:#302641;padding:8px;min-width:0}
+.journey h3{font-size:17px;margin:12px 0;overflow-wrap:anywhere}
+.journey section>button{display:flex;align-items:center;gap:6px}

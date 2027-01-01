@@ -175,6 +175,7 @@ test("Scenario A — Existing 0005 upgrade: supersedes 0006, applies 0007+0008, 
       "20260101000056_grant_web_table_privileges.sql",
       "20260101000057_task_priority.sql",
       "20260101000058_focus_alarms.sql",
+      "20260101000059_roadmap.sql",
   ]);
   assert.deepEqual(res.recovered, []);
 
@@ -339,6 +340,7 @@ test("Scenario B — Real existing 0006 upgrade: preserves 0006 marker as '1', r
       "20260101000056_grant_web_table_privileges.sql",
       "20260101000057_task_priority.sql",
       "20260101000058_focus_alarms.sql",
+      "20260101000059_roadmap.sql",
   ]);
 
   const marker0006 = await db.query<{ value: string }>(
@@ -465,6 +467,7 @@ test("Scenario C — Interrupted 0005 upgrade: recovers 0006 as 'superseded_by_0
       "20260101000056_grant_web_table_privileges.sql",
       "20260101000057_task_priority.sql",
       "20260101000058_focus_alarms.sql",
+      "20260101000059_roadmap.sql",
   ]);
 
   const marker0006 = await db.query<{ value: string }>(
@@ -587,6 +590,7 @@ test("Scenario D — Failure before 0007 completes: keeps pending_supersede, nev
       "20260101000056_grant_web_table_privileges.sql",
       "20260101000057_task_priority.sql",
       "20260101000058_focus_alarms.sql",
+      "20260101000059_roadmap.sql",
     ]);
   } finally {
     await rm(tmpDir, { recursive: true, force: true });
@@ -674,6 +678,7 @@ test("Scenario E — Existing 0007 database & Fresh 0001..0008: applies 0008 onl
       "20260101000056_grant_web_table_privileges.sql",
       "20260101000057_task_priority.sql",
       "20260101000058_focus_alarms.sql",
+      "20260101000059_roadmap.sql",
   ]);
   assert.deepEqual(res0007.superseded, []);
 
@@ -685,7 +690,7 @@ test("Scenario E — Existing 0007 database & Fresh 0001..0008: applies 0008 onl
   // 2. Fresh installation of every migration
   const dbFresh = await createBootstrappedDb();
   const freshFirst = await applyLocalMigrations(dbFresh, MIGRATIONS_DIR);
-  assert.equal(freshFirst.applied.length, 58);
+  assert.equal(freshFirst.applied.length, 59);
   assert.deepEqual(freshFirst.superseded, []);
 
   const freshSecond = await applyLocalMigrations(dbFresh, MIGRATIONS_DIR);
@@ -736,4 +741,29 @@ test("task pins are private, versioned and cleared on closing or deleting a task
   } finally {
     await db.close();
   }
+});
+
+test("Roadmap isolates owners and atomically promotes a draft only once", async () => {
+  const db = await createBootstrappedDb();
+  try {
+    await applyLocalMigrations(db, MIGRATIONS_DIR);
+    const other = crypto.randomUUID(), task = crypto.randomUUID();
+    await db.query("insert into auth.users(id,email) values ($1,'one@local.test'),($2,'two@local.test')", [SEED_USER, other]);
+    await db.exec("set role authenticated");
+    const signIn = (user: string) => db.query("select set_config('request.jwt.claim.sub', $1, false)", [user]);
+    const row = {task,date:"2027-01-01",slot:0};
+    const save = async (v:number,items:unknown[],id:string|null=null) =>
+      (await db.query<{v:number}>("select public.save_roadmap($1,$2::jsonb,$3,'Study') v",[v,JSON.stringify({items}),id])).rows[0]!.v;
+    await signIn(SEED_USER);
+    assert.equal(await save(0,[row],task),1);
+    assert.equal(await save(0,[row],task),-1);
+    await assert.rejects(save(1,[row,row]),/duplicate task/);
+    assert.equal(await save(1,[{...row,slot:1}]),2);
+    await signIn(other);
+    assert.equal((await db.query("select * from public.roadmaps")).rows.length,0);
+    await assert.rejects(save(0,[row]),/invalid task/);
+    await signIn(SEED_USER);
+    assert.equal(await save(2,[]),3);
+    assert.equal((await db.query("select id from public.tasks where id=$1",[task])).rows.length,1);
+  } finally {await db.close()}
 });
