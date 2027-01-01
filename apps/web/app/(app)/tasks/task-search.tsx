@@ -89,7 +89,7 @@ export function TaskSearch({ initialQuery }: { initialQuery?: string }) {
         }}
         placeholder={isVi ? "Tìm nhiệm vụ…" : "Search tasks…"}
         aria-label={isVi ? "Tìm nhiệm vụ" : "Search tasks"}
-        className="h-9 w-full pl-8 pr-8 text-[12px] sm:w-[210px]"
+        className="h-12 w-full pl-10 pr-10 text-[16px] sm:h-9 sm:w-[210px] sm:pl-8 sm:pr-8 sm:text-[12px]"
       />
       {query ? (
         <button
@@ -100,9 +100,9 @@ export function TaskSearch({ initialQuery }: { initialQuery?: string }) {
             inputRef.current?.focus();
           }}
           aria-label="Clear search"
-          className="absolute right-2 top-1/2 flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink"
+          className="absolute right-1.5 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted transition-colors hover:bg-surface-2 hover:text-ink sm:right-2 sm:size-5"
         >
-          <X className="size-3" />
+          <X className="size-4 sm:size-3" />
         </button>
       ) : (
         <kbd

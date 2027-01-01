@@ -294,7 +294,7 @@ export function TaskRow({
   return (
       <div
         className={cn(
-          "fg-task group relative flex items-start gap-3 px-3 py-3 transition-colors sm:px-5",
+          "fg-task group relative flex items-start gap-3 px-3 py-4 transition-colors sm:px-5 sm:py-3",
           kindAccentBorder,
           justCompleted && "fg-task-settle",
         )}
@@ -347,7 +347,7 @@ export function TaskRow({
         aria-label={isVi ? `${completed ? "Mở lại" : "Hoàn thành"} ${task.title}` : completed ? `Reopen ${task.title}` : `Complete ${task.title}`}
         aria-pressed={completed}
         className={cn(
-          "relative mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border transition-all duration-200 after:absolute after:-inset-2.5 after:content-[''] active:scale-90",
+          "relative mt-1 flex size-8 shrink-0 items-center justify-center rounded-full border transition-all duration-200 after:absolute after:-inset-2 active:scale-90 sm:mt-0.5 sm:size-6 sm:after:-inset-2.5",
           completed
             ? "scale-105 border-success bg-success text-white shadow-[0_0_12px_-3px_var(--success)]"
             : "border-line bg-surface hover:scale-105 hover:border-accent hover:text-accent disabled:cursor-not-allowed disabled:opacity-45",
@@ -393,7 +393,7 @@ export function TaskRow({
                 }}
                 title={isVi ? "Bấm để xem chi tiết · Nháy đúp để đổi tên nhanh" : "Click to inspect · Double-click to rename"}
                 className={cn(
-                  "min-w-0 text-left text-base [overflow-wrap:anywhere] font-medium leading-snug transition-colors hover:text-accent",
+                  "min-w-0 text-left text-[16px] [overflow-wrap:anywhere] font-semibold leading-snug transition-colors hover:text-accent sm:text-base",
                   completed && "fg-task-strike text-muted",
                 )}
               >
@@ -419,10 +419,10 @@ export function TaskRow({
           </div>
 
           {task.description ? (
-            <p className="mt-1 line-clamp-1 text-[12.5px] leading-relaxed text-muted">{task.description}</p>
+            <p className="mt-1 line-clamp-2 text-[14px] leading-relaxed text-muted sm:line-clamp-1 sm:text-[12.5px]">{task.description}</p>
           ) : null}
 
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted">
+          <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[14px] text-muted sm:mt-1.5 sm:gap-x-2 sm:gap-y-1 sm:text-[13px]">
             <span>{getCategoryLabel(task.category, locale)}</span>
             {planTask && effectiveRequiredFocus > 0 ? (
               <>
@@ -455,12 +455,12 @@ export function TaskRow({
             ) : null}
           </div>
         </div>
-        <div className="flex flex-wrap items-start gap-2 lg:max-w-xs lg:justify-end">
+        <div className="flex flex-wrap items-center gap-2.5 pt-1 lg:max-w-xs lg:justify-end sm:pt-0">
           {!completed && (
             <Link
               href={`/focus?taskId=${task.id}`}
               aria-label={isVi ? `Tập trung vào ${task.title}` : `Focus on ${task.title}`}
-              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-accent-soft px-3 text-sm font-semibold text-accent hover:bg-accent hover:text-accent-ink"
+              className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-accent-soft px-4 text-[15px] font-semibold text-accent hover:bg-accent hover:text-accent-ink sm:min-h-11 sm:px-3 sm:text-sm"
             >
               <Play className="size-4 shrink-0 fill-current" aria-hidden />
               {isVi ? "Tập trung" : "Focus"}
@@ -470,7 +470,7 @@ export function TaskRow({
           <details className="min-w-0 open:w-full">
             <summary
               aria-label={isVi ? `Thêm thao tác cho ${task.title}` : `More actions for ${task.title}`}
-              className="fg-more flex size-11 cursor-pointer list-none items-center justify-center rounded-xl border border-line hover:bg-surface-2"
+              className="fg-more flex size-12 cursor-pointer list-none items-center justify-center rounded-xl border border-line hover:bg-surface-2 sm:size-11"
             >
               <MoreHorizontal className="size-5" aria-hidden />
             </summary>

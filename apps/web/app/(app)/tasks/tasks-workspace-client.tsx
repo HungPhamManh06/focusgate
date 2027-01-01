@@ -296,13 +296,13 @@ export function TasksWorkspaceClient({
         </div>
       ) : null}
 
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-full border border-line bg-surface p-0.5 text-[11.5px]">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex max-w-full flex-wrap rounded-2xl border border-line bg-surface p-1 text-[14px] sm:rounded-full sm:text-[11.5px]">
           <button
             type="button"
             onClick={() => setLayout("list")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors",
+            "inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2.5 font-medium transition-colors sm:min-h-0 sm:rounded-full sm:py-1",
               layout === "list" ? "bg-ink text-canvas" : "text-muted hover:text-ink",
             )}
           >
@@ -313,7 +313,7 @@ export function TasksWorkspaceClient({
             type="button"
             onClick={() => setLayout("board")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors",
+            "inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2.5 font-medium transition-colors sm:min-h-0 sm:rounded-full sm:py-1",
               layout === "board" ? "bg-ink text-canvas" : "text-muted hover:text-ink",
             )}
           >
@@ -324,7 +324,7 @@ export function TasksWorkspaceClient({
             type="button"
             onClick={() => setLayout("matrix")}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full px-3 py-1 font-medium transition-colors",
+            "inline-flex min-h-11 items-center gap-1.5 rounded-xl px-3 py-2.5 font-medium transition-colors sm:min-h-0 sm:rounded-full sm:py-1",
               layout === "matrix" ? "bg-ink text-canvas" : "text-muted hover:text-ink",
             )}
           >
@@ -336,7 +336,7 @@ export function TasksWorkspaceClient({
           type="button"
           onClick={() => setShowExtras((v) => !v)}
           className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors",
+            "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-medium transition-colors sm:min-h-0 sm:px-3 sm:py-1 sm:text-[11.5px]",
             showExtras || activeExtraFilterCount > 0
               ? "border-accent/40 bg-accent-soft text-accent"
               : "border-line bg-surface text-ink-soft hover:border-accent/30 hover:text-ink",
@@ -362,7 +362,7 @@ export function TasksWorkspaceClient({
             onChange={(e) =>
               setSortBy(e.target.value as "default" | "priority" | "shortest" | "due")
             }
-            className="h-8 rounded-full border border-line bg-surface px-3 text-[11.5px] font-medium text-ink-soft focus:border-accent focus:outline-none"
+            className="h-11 rounded-full border border-line bg-surface px-4 text-[14px] font-medium text-ink-soft focus:border-accent focus:outline-none sm:h-8 sm:px-3 sm:text-[11.5px]"
           >
             <option value="default">{isVi ? "Sắp xếp: Mặc định" : "Sort: Default"}</option>
             <option value="priority">{isVi ? "Ưu tiên cao nhất" : "Highest priority"}</option>
@@ -375,7 +375,7 @@ export function TasksWorkspaceClient({
               type="button"
               onClick={() => setHideCompleted((v) => !v)}
               className={cn(
-                "rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors",
+              "min-h-11 rounded-full border px-4 py-2 text-[13px] font-medium transition-colors sm:min-h-0 sm:px-3 sm:py-1 sm:text-[11.5px]",
                 hideCompleted
                   ? "border-accent bg-accent-soft text-accent"
                   : "border-line bg-surface text-muted hover:text-ink",
@@ -398,7 +398,7 @@ export function TasksWorkspaceClient({
               else setSelectMode(true);
             }}
             className={cn(
-              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11.5px] font-medium transition-colors",
+              "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 py-2 text-[13px] font-medium transition-colors sm:min-h-0 sm:px-3 sm:py-1 sm:text-[11.5px]",
               selectMode
                 ? "border-accent bg-accent-soft text-accent"
                 : "border-line bg-surface text-muted hover:text-ink",
@@ -638,7 +638,7 @@ export function TasksWorkspaceClient({
                               moveTaskBefore(task.id,id,e.clientY>box.top+box.height/2);
                             }
                           }}
-                          className="flex w-8 shrink-0 touch-none cursor-grab items-center justify-center text-muted hover:text-ink"
+                className="flex w-10 shrink-0 touch-none cursor-grab items-center justify-center text-muted hover:text-ink sm:w-8"
                         >
                           <GripVertical className="size-4" />
                         </button>
