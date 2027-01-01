@@ -316,6 +316,27 @@ class MotivationStationEngineTest {
         assertEquals("https://focusgate.app/", MotivationStationEngine.playerReferer(MotivationProvider.YOUTUBE))
     }
 
+    @Test
+    fun searchMatchesVietnameseAndRespectsBothFilters() {
+        val pinned = card("a").copy(title = "Động lực", tags = listOf("Buổi sáng"), pinned = true)
+        val other = card("b").copy(note = "Đọc sách")
+        val cards = listOf(pinned, other)
+        assertEquals(listOf(pinned), MotivationStationEngine.filterCards(cards, null, false, "DONG LUC"))
+        assertEquals(listOf(pinned), MotivationStationEngine.filterCards(cards, MotivationKind.VIDEO, true, "#buoi sang"))
+        assertEquals(listOf(other), MotivationStationEngine.filterCards(cards, null, false, "doc sach"))
+        assertTrue(MotivationStationEngine.filterCards(cards, null, true, "sach").isEmpty())
+        assertTrue(MotivationStationEngine.filterCards(cards, MotivationKind.IMAGE, true, "").isEmpty())
+    }
+
+    @Test
+    fun randomDrawAvoidsImmediateRepeatWhenPossible() {
+        val a = card("a")
+        val b = card("b")
+        assertEquals(b, MotivationStationEngine.drawCard(listOf(a, b), "a"))
+        assertEquals(a, MotivationStationEngine.drawCard(listOf(a), "a"))
+        assertNull(MotivationStationEngine.drawCard(emptyList(), null))
+    }
+
     private fun card(
         id: String,
         provider: MotivationProvider = MotivationProvider.YOUTUBE,

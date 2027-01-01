@@ -56,6 +56,7 @@ enum class HubDestination {
     ROOM_3D,
     CHILL,
     SOUNDSCAPE,
+    MOTIVATION,
     MOOD_RECOVERY,
     AI_ASSISTANT,
     DISCOVER_REPLAY,
@@ -184,6 +185,14 @@ fun FloatingExploreHubSheetContent(
                         subtitleVi = "Mưa rơi, ồn nâu",
                     ),
                     HubFeatureItem(
+                        destination = HubDestination.MOTIVATION,
+                        icon = "⚡",
+                        titleEn = "Motivation station",
+                        titleVi = "Trạm động lực",
+                        subtitleEn = "Videos, images & reminders",
+                        subtitleVi = "Video, ảnh và lời nhắc",
+                    ),
+                    HubFeatureItem(
                         destination = HubDestination.MOOD_RECOVERY,
                         icon = "🔥",
                         titleEn = "Evening Clutch",
@@ -278,6 +287,7 @@ fun FloatingExploreHubSheetContent(
     }
 
     val spotlightCards = listOf(
+        Triple(HubDestination.MOTIVATION, "⚡", tr("Motivation", "Trạm động lực")) to Color(0xFFF97316),
         Triple(HubDestination.ROOM_3D, "🏠", tr("3D Room", "Phòng 3D")) to Color(0xFF10B981),
         Triple(HubDestination.LUCKY_DICE, "🎲", tr("Lucky Dice", "Tài Xỉu ×2")) to Color(0xFFF59E0B),
         Triple(HubDestination.MOOD_RECOVERY, "🔥", tr("Mood Reset", "Hồi Mood")) to Color(0xFFEC4899),

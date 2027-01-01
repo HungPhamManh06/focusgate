@@ -56,6 +56,7 @@ import kotlinx.coroutines.withContext
 fun MotivationStationSheetContent(
     isVi: Boolean,
     onDismiss: () -> Unit,
+    onWebLibrary: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -70,7 +71,10 @@ fun MotivationStationSheetContent(
     var note by remember { mutableStateOf("") }
     var tagsInput by remember { mutableStateOf("") }
     var pinned by remember { mutableStateOf(false) }
-    var drawn by remember { mutableStateOf<MotivationCard?>(null) }
+    var query by remember { mutableStateOf("") }
+    var pinnedOnly by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var drawnId by remember { mutableStateOf<String?>(null) }
     var playerCard by remember { mutableStateOf<MotivationCard?>(null) }
     var playerTarget by remember { mutableStateOf<String?>(null) }
 
@@ -92,14 +96,13 @@ fun MotivationStationSheetContent(
         nudge = withContext(Dispatchers.IO) { MotivationStationClient.fetchNudge(context) }
     }
 
-    LaunchedEffect(retry, filter) {
-        val selected = filter
+    LaunchedEffect(retry) {
         loading = true
         message = null
         snapshot = null
-        drawn = null
+        drawnId = null
         val next = withContext(Dispatchers.IO) {
-            MotivationStationClient.fetchStation(context, kind = selected)
+            MotivationStationClient.fetchStation(context)
         }
         applySnapshot(next)
         loading = false
@@ -199,6 +202,10 @@ fun MotivationStationSheetContent(
                 note = ""
                 tagsInput = ""
                 pinned = false
+                adding = false
+                query = ""
+                filter = null
+                pinnedOnly = false
                 message = if (isVi) "Đã lưu thẻ — mở lại bất cứ lúc nào." else "Card saved — come back to it anytime."
             } else {
                 message = offlineMessage()
@@ -227,7 +234,10 @@ fun MotivationStationSheetContent(
     }
 
     val current = snapshot
-    val cards = current?.cards.orEmpty().filter { filter == null || it.kind == filter }
+    val cards = remember(current, filter, pinnedOnly, query) {
+        MotivationStationEngine.filterCards(current?.cards.orEmpty(), filter, pinnedOnly, query)
+    }
+    val drawn = cards.firstOrNull { it.id == drawnId }
     val parsedPreview = remember(link) {
         if (link.isBlank()) null else MotivationStationEngine.parseLink(link)
     }
@@ -235,8 +245,8 @@ fun MotivationStationSheetContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
             .imePadding()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -255,6 +265,16 @@ fun MotivationStationSheetContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 lineHeight = 14.sp,
             )
+        }
+
+        if (onWebLibrary != null) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = onWebLibrary,
+                enabled = busyKey == null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (isVi) "Mở thư viện web để tải ảnh" else "Open web library to upload photos")
+            }
         }
 
         // Card of the day + nudge switch
@@ -325,12 +345,25 @@ fun MotivationStationSheetContent(
             )
         }
 
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it.take(100) },
+            label = { Text(if (isVi) "Tìm tiêu đề, ghi chú, #thẻ" else "Search titles, notes, #tags") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
         // Filters
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             FilterChip(
                 label = if (isVi) "Tất cả" else "All",
-                selected = filter == null,
-                onClick = { filter = null },
+                selected = filter == null && !pinnedOnly,
+                onClick = { filter = null; pinnedOnly = false; query = "" },
+            )
+            FilterChip(
+                label = if (isVi) "Đã ghim" else "Pinned",
+                selected = pinnedOnly,
+                onClick = { pinnedOnly = !pinnedOnly },
             )
             MotivationKind.entries.forEach { kind ->
                 FilterChip(
@@ -341,49 +374,26 @@ fun MotivationStationSheetContent(
             }
         }
 
-        // 🎲 Draw a card
-        Row(
+        Button(
+            onClick = { drawnId = MotivationStationEngine.drawCard(cards, drawnId)?.id },
+            enabled = cards.isNotEmpty() && busyKey == null,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Button(
-                onClick = {
-                    val picked = if (cards.isEmpty()) {
-                        null
-                    } else {
-                        MotivationStationEngine.pickCardOfDay(
-                            cards = cards,
-                            dayKey = MotivationStationEngine.dayKey(System.currentTimeMillis()),
-                        )
-                    }
-                    drawn = picked
-                    if (picked == null) {
-                        message = if (isVi) "Chưa có thẻ nào để bốc — dán một link trước nhé."
-                        else "No cards to draw yet — paste a link first."
-                    } else {
-                        message = null
-                    }
-                },
-                shape = RoundedCornerShape(10.dp),
-                enabled = !loading && busyKey == null,
+            Text(if (isVi) "Lấy động lực ngẫu nhiên (${cards.size})" else "Draw a card (${cards.size})")
+        }
+        drawn?.let { card ->
+            Surface(
+                onClick = { openCard(card) },
+                enabled = busyKey == null && (card.url != null || card.storagePath != null),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(text = if (isVi) "🎲 Liều động lực" else "🎲 Draw a card", style = MaterialTheme.typography.labelLarge)
-            }
-            drawn?.let { card ->
                 Text(
-                    text = "${card.provider.emoji} ${card.title}",
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
+                    text = (if (isVi) "Mở · " else "Open · ") + card.title,
+                    modifier = Modifier.padding(16.dp),
+                    fontWeight = FontWeight.SemiBold,
                 )
-                Button(
-                    onClick = { openCard(card) },
-                    shape = RoundedCornerShape(10.dp),
-                    enabled = card.url != null || card.storagePath != null,
-                ) {
-                    Text(text = if (isVi) "Mở" else "Open", style = MaterialTheme.typography.labelLarge)
-                }
             }
         }
 
@@ -414,67 +424,79 @@ fun MotivationStationSheetContent(
             )
         }
 
-        // Add form
-        OutlinedTextField(
-            value = link,
-            onValueChange = { link = it.take(MotivationStationEngine.URL_MAX) },
-            label = { Text(if (isVi) "Dán link video hoặc ảnh" else "Paste a video or image link") },
-            placeholder = { Text("https://youtube.com/watch?v=…") },
-            singleLine = true,
+        androidx.compose.material3.OutlinedButton(
+            onClick = { adding = !adding },
             modifier = Modifier.fillMaxWidth(),
-        )
-        parsedPreview?.let { preview ->
-            Text(
-                text = preview.link?.let { parsed ->
-                    "${MotivationStationEngine.providerLabel(parsed.provider, isVi)} · " +
-                        "${MotivationStationEngine.kindLabel(parsed.kind, isVi)}" +
-                        (parsed.videoId?.let { id -> " · $id" } ?: "")
-                } ?: MotivationStationEngine.errorMessage(preview.error ?: "invalid_url", isVi),
-                style = MaterialTheme.typography.labelSmall,
-                color = if (preview.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                lineHeight = 14.sp,
-            )
-        }
-        OutlinedTextField(
-            value = title,
-            onValueChange = { title = it.take(MotivationStationEngine.TITLE_MAX) },
-            label = { Text(if (isVi) "Tiêu đề (bỏ trống để tự đặt)" else "Title (blank to auto-name)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = note,
-            onValueChange = { note = it.take(MotivationStationEngine.NOTE_MAX) },
-            label = { Text(if (isVi) "Vì sao nó quan trọng?" else "Why does it matter?") },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        OutlinedTextField(
-            value = tagsInput,
-            onValueChange = { tagsInput = it.take(120) },
-            label = { Text(if (isVi) "Tag (cách nhau bằng dấu phẩy)" else "Tags (comma separated)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = if (isVi) "Ghim lên đầu" else "Pin to top", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-            Switch(checked = pinned, onCheckedChange = { pinned = it })
-            Button(
-                onClick = { save() },
-                shape = RoundedCornerShape(10.dp),
-                enabled = !loading && busyKey == null && link.isNotBlank(),
-            ) {
+            Text(if (adding) {
+                if (isVi) "Thu gọn" else "Collapse"
+            } else {
+                if (isVi) "+ Thêm video hoặc ảnh" else "+ Add a video or image"
+            })
+        }
+        if (adding) {
+            // Add form
+            OutlinedTextField(
+                value = link,
+                onValueChange = { link = it.take(MotivationStationEngine.URL_MAX) },
+                label = { Text(if (isVi) "Dán link video hoặc ảnh" else "Paste a video or image link") },
+                placeholder = { Text("https://youtube.com/watch?v=…") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            parsedPreview?.let { preview ->
                 Text(
-                    text = if (busyKey == "save") {
-                        if (isVi) "Đang lưu…" else "Saving…"
-                    } else {
-                        if (isVi) "Lưu thẻ" else "Save card"
-                    },
-                    style = MaterialTheme.typography.labelLarge,
+                    text = preview.link?.let { parsed ->
+                        "${MotivationStationEngine.providerLabel(parsed.provider, isVi)} · " +
+                            "${MotivationStationEngine.kindLabel(parsed.kind, isVi)}" +
+                            (parsed.videoId?.let { id -> " · $id" } ?: "")
+                    } ?: MotivationStationEngine.errorMessage(preview.error ?: "invalid_url", isVi),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (preview.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                    lineHeight = 14.sp,
                 )
+            }
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(MotivationStationEngine.TITLE_MAX) },
+                label = { Text(if (isVi) "Tiêu đề (bỏ trống để tự đặt)" else "Title (blank to auto-name)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it.take(MotivationStationEngine.NOTE_MAX) },
+                label = { Text(if (isVi) "Vì sao nó quan trọng?" else "Why does it matter?") },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = tagsInput,
+                onValueChange = { tagsInput = it.take(120) },
+                label = { Text(if (isVi) "Tag (cách nhau bằng dấu phẩy)" else "Tags (comma separated)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = if (isVi) "Ghim lên đầu" else "Pin to top", style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                Switch(checked = pinned, onCheckedChange = { pinned = it })
+                Button(
+                    onClick = { save() },
+                    shape = RoundedCornerShape(10.dp),
+                    enabled = !loading && busyKey == null && link.isNotBlank(),
+                ) {
+                    Text(
+                        text = if (busyKey == "save") {
+                            if (isVi) "Đang lưu…" else "Saving…"
+                        } else {
+                            if (isVi) "Lưu thẻ" else "Save card"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
         }
 

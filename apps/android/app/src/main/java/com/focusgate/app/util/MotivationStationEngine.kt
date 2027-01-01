@@ -87,6 +87,28 @@ data class MotivationLinkResult(
 }
 
 object MotivationStationEngine {
+    private val marks = Regex("\\p{M}+")
+    private fun searchKey(value: String) =
+        java.text.Normalizer.normalize(value.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(marks, "").replace('đ', 'd')
+
+    fun filterCards(
+        cards: List<MotivationCard>,
+        kind: MotivationKind?,
+        pinnedOnly: Boolean,
+        query: String,
+    ): List<MotivationCard> {
+        val key = searchKey(query.trim().removePrefix("#"))
+        return cards.filter { card ->
+            (kind == null || card.kind == kind) && (!pinnedOnly || card.pinned) &&
+                (key.isBlank() || key in searchKey(card.title) || key in searchKey(card.note.orEmpty()) ||
+                    card.tags.any { key in searchKey(it) })
+        }
+    }
+
+    fun drawCard(cards: List<MotivationCard>, previousId: String?): MotivationCard? =
+        cards.filterNot { it.id == previousId }.randomOrNull() ?: cards.firstOrNull()
+
     const val TITLE_MAX = 120
     const val NOTE_MAX = 500
     const val URL_MAX = 2048

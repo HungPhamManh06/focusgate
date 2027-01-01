@@ -1191,6 +1191,7 @@ fun HomeScreen(
                         HubDestination.LUCKY_DICE -> showLuckyDiceSheet = true
                         HubDestination.CHILL -> showChillSheet = true
                         HubDestination.SOUNDSCAPE -> showSoundscapeSheet = true
+                        HubDestination.MOTIVATION -> showMotivationSheet = true
                         HubDestination.MOOD_RECOVERY -> showMoodRecoverySheet = true
                         HubDestination.AI_ASSISTANT -> showAiSheet = true
                         HubDestination.SCRATCHPAD -> showScratchpadSheet = true
@@ -1562,15 +1563,34 @@ fun HomeScreen(
         }
     }
 
+    // Android tools are temporary. Never restore an old native-mode preference on launch.
+    var nativePanel by remember(dashboardLaunch) {
+        mutableStateOf(openAddTaskOnLaunch || startQuickFocusOnLaunch ||
+            openScratchpadOnLaunch || openDiscoverOnLaunch != null)
+    }
+    LaunchedEffect(startQuickFocusOnLaunch, openDiscoverOnLaunch, openScratchpadOnLaunch, openAddTaskOnLaunch) {
+        if (startQuickFocusOnLaunch || openDiscoverOnLaunch != null || openScratchpadOnLaunch || openAddTaskOnLaunch) nativePanel = true
+    }
+    fun switchDashboard(mobile: Boolean) {
+        nativePanel = !mobile
+        activeHubRoute = null
+        bottomTab = HomeBottomTab.TODAY
+    }
+    var lastDashboardUrl by remember { mutableStateOf<String?>(null) }
+
     if (showMotivationSheet) {
         ModalBottomSheet(
             onDismissRequest = { showMotivationSheet = false },
-            containerColor = Color(0xFF0C0705),
-            contentColor = Color(0xFFF3E1BD),
-            dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFFB68947)) },
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             MotivationStationSheetContent(
                 isVi = isVi,
+                onWebLibrary = {
+                    showMotivationSheet = false
+                    // Only the mobile dashboard has the trusted Android media picker.
+                    lastDashboardUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/') + "/motivation"
+                    switchDashboard(true)
+                },
                 onDismiss = { showMotivationSheet = false },
             )
         }
@@ -2963,24 +2983,10 @@ fun HomeScreen(
     val compactNav = LocalConfiguration.current.screenWidthDp < 440 || LocalDensity.current.fontScale > 1.1f
     val iconOnlyNav = LocalDensity.current.fontScale > 1.25f || LocalConfiguration.current.screenWidthDp < 340
     // Keep policy, alarm and plan observers mounted in either presentation.
-    // Android tools are temporary. Never restore an old native-mode preference on launch.
-    var nativePanel by remember(dashboardLaunch) {
-        mutableStateOf(openAddTaskOnLaunch || startQuickFocusOnLaunch ||
-            openScratchpadOnLaunch || openDiscoverOnLaunch != null)
-    }
-    LaunchedEffect(startQuickFocusOnLaunch, openDiscoverOnLaunch, openScratchpadOnLaunch, openAddTaskOnLaunch) {
-        if (startQuickFocusOnLaunch || openDiscoverOnLaunch != null || openScratchpadOnLaunch || openAddTaskOnLaunch) nativePanel = true
-    }
-    fun switchDashboard(mobile: Boolean) {
-        nativePanel = !mobile
-        activeHubRoute = null
-        bottomTab = HomeBottomTab.TODAY
-    }
     BackHandler(enabled = nativePanel && activeHubRoute == null && !showExploreHubSheet) {
         nativePanel = false
         bottomTab = HomeBottomTab.TODAY
     }
-    var lastDashboardUrl by remember { mutableStateOf<String?>(null) }
     if (!nativePanel) {
         MobileDashboard(
             initialUrl = lastDashboardUrl,
