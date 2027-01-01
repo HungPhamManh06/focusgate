@@ -81,6 +81,8 @@
 .confirm {position:absolute;inset:0;background:#201933f5;flex-wrap:wrap;font-size:13px}
 .confirm span {width:100%;text-align:center}
 .confirm button:last-child {color:#ffb4ba}
+.gallery .period input[type=number] {width:100%;min-width:0;min-height:44px;border-radius:12px;background:#ffffff12;padding:6px 12px;font-size:16px;color:white;border:1px solid #ffffff30}
+.gallery .period input:invalid {border-color:#ff9f99}
 .gallery .period {display:grid;grid-template-columns:1fr 1.25fr;align-items:center;gap:6px;padding:4px 0;font-size:13px}
 .gallery button:focus-visible {outline-offset:-3px}
 @container(max-width:285px){.gallery .tiles {grid-template-columns:1fr}.tabs button{font-size:12px}}

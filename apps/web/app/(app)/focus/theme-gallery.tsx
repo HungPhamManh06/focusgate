@@ -79,10 +79,22 @@ export function ThemeGallery({vi,library}:{vi:boolean;library:ReturnType<typeof 
     <h4>{t("Tự động đổi nền","Rotation")}</h4>
     <select aria-label={t("Tự động đổi nền","Rotation")} value={lib.mode} disabled={disabled}
       onChange={e=>library.mode(e.target.value as Library["mode"])}>
-      <option value="manual">{t("Giữ nền đã chọn","Keep selected background")}</option>
+      <option value="manual">{t("Tắt · Giữ nền đã chọn","Off · Keep selected background")}</option>
+      <option value="interval">{t("Đổi sau mỗi khoảng thời gian","Rotate every few minutes")}</option>
       <option value="random">{t("Ngẫu nhiên mỗi phiên","Shuffle each session")}</option>
       <option value="schedule">{t("Theo buổi trong ngày","Time of day")}</option>
     </select>
+    {lib.mode==="interval" && <>
+      <label className={s.period}>
+        {t("Đổi sau (phút)","Every (minutes)")}
+        <input type="number" inputMode="numeric" min={1} max={1440} step={1} required
+          disabled={disabled} defaultValue={library.minutes}
+          onChange={e=>{if(e.currentTarget.validity.valid) library.setMinutes(e.currentTarget.valueAsNumber)}}
+          onBlur={e=>{if(!e.currentTarget.validity.valid) e.currentTarget.value=String(library.minutes)}}/>
+      </label>
+      <small>{t("Từ 1 đến 1.440 phút. Lần lượt dùng nền yêu thích nếu có ít nhất 2, sau đó ưu tiên bộ Của tôi nếu có từ 2 nền, còn lại dùng toàn bộ thư viện.",
+        "1–1,440 minutes. Cycles through favorites if you have at least two, otherwise your uploads if you have two or more, or the full library.")}</small>
+    </>}
     {lib.mode==="random" && <small>{t("Ưu tiên nền yêu thích, bỏ qua nền đang dùng.","Prefers favorites and skips the current theme.")}</small>}
     {lib.mode==="schedule" && <>
       <small>{t("Theo giờ trên thiết bị","Device time")}</small>

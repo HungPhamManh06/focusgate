@@ -1,12 +1,31 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { initialLibrary,periodAt,rotate,selectTheme,removeTheme,userTheme } from "../app/(app)/focus/studio-library.ts";
+import { initialLibrary,periodAt,rotate,selectTheme,removeTheme,userTheme,nextBackground,rotationMinutes } from "../app/(app)/focus/studio-library.ts";
 
 const look={digits:false,effect:"snow",accent:"auto"};
 const base=initialLibrary("pastel",look);
 const clip=userTheme("clip",new File(["test"],"a.mp4",{type:"video/mp4"}),"poster",
   {digits:true,effect:"rain",accent:"#123456"});
 const gallery={...base,themes:[...base.themes,clip]};
+
+test("minute rotation cycles uploaded backgrounds, prioritizes a favorite set and stops in manual mode",()=>{
+  const second={...clip,id:"second"};
+  const lib={...gallery,mode:"interval" as const,selected:"clip",themes:[...gallery.themes,second]};
+  const next=nextBackground(lib);
+  assert.equal(next.selected,"second");
+  assert.equal(nextBackground(next).selected,"clip");
+  const favorites={...lib,themes:lib.themes.map(t=>({...t,favorite:["clip","forest"].includes(t.id)}))};
+  assert.equal(nextBackground(favorites).selected,"forest");
+  const stopped={...next,mode:"manual" as const};
+  assert.equal(nextBackground(stopped),stopped);
+  assert.notEqual(nextBackground(removeTheme(lib,"second")).selected,"clip");
+});
+
+test("old libraries default to five minutes and only whole minutes are accepted",()=>{
+  assert.equal(rotationMinutes(base.intervalMinutes),5);
+  for(const n of [0,-2,1.5,1441]) assert.equal(rotationMinutes(n),5);
+  for(const n of [1,12,1440]) assert.equal(rotationMinutes(n),n);
+});
 
 test("theme selection restores independent settings and marks last use",()=>{
   const a=selectTheme(gallery,"clip");

@@ -1,4 +1,5 @@
 import {useEffect, useRef, useState} from "react";
+import {nextBackground,rotationMinutes} from "./studio-library";
 import {initialLibrary,periodAt,readFile,removeTheme,rotate,selectTheme,updateLibrary,userTheme,type Library,type Look,type Theme} from "./studio-library";
 
 export const mediaTypes = "image/jpeg,image/png,image/webp,image/gif,image/avif,video/mp4,video/webm,video/quicktime";
@@ -140,6 +141,16 @@ export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:st
       void change(l=>rotate(l,session,slot.period,slot.stamp));
   },[active,ready,busy,session,slot,lib.mode,lib.lastSession,lib.lastPeriod]);
 
+  const minutes=rotationMinutes(lib.intervalMinutes);
+  useEffect(()=>{
+    if(!active || !ready || busy || peek || lib.mode!=="interval") return;
+    const timer=window.setInterval(()=>{
+      void change(l=>l.selected===lib.selected && rotationMinutes(l.intervalMinutes)===minutes
+        ? nextBackground(l) : l);
+    },minutes*60000);
+    return ()=>window.clearInterval(timer);
+  },[active,ready,busy,peek,owner,lib.mode,lib.selected,minutes]);
+
   async function upload(files:File[]) {
     if(!files.length || busy || !ready)return;
     const epoch=generation.current;
@@ -166,12 +177,14 @@ export function useStudioMedia(owner:string,active:boolean,vi:boolean,session:st
     void change(l=>({...l,themes:l.themes.map(t=>t.id===current.id?{...t,...patch}:t)}));
   }
   function mode(value:Library["mode"]) {
+    setPeek("");
     void change(l=>rotate({...l,mode:value,lastPeriod:undefined,lastSession:session},session,slot.period,slot.stamp));
   }
   function schedule(period:typeof slot.period,id:string) {
     void change(l=>rotate({...l,schedule:{...l.schedule,[period]:id},lastPeriod:undefined},session,slot.period,slot.stamp));
   }
   return {lib,current,shown,url,busy,ready,error:errors[failure],upload,style,mode,schedule,peek,setPeek,
+    minutes, setMinutes:(value:number)=>void change(l=>({...l,intervalMinutes:rotationMinutes(value)})),
     choose:(id:string)=>{setPeek("");void change(l=>selectTheme(l,id))},
     favorite:(id:string)=>void change(l=>({...l,themes:l.themes.map(t=>t.id===id?{...t,favorite:!t.favorite}:t)})),
     remove:(id:string)=>{setPeek("");void change(l=>removeTheme(l,id),[],id)}

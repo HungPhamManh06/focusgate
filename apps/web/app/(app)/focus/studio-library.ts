@@ -7,7 +7,8 @@ export type Period = "morning" | "afternoon" | "evening";
 export type Library = {
   themes:Theme[];
   selected:string;
-  mode:"manual" | "random" | "schedule";
+  mode:"manual" | "random" | "schedule" | "interval";
+  intervalMinutes?:number;
   schedule:Record<Period,string>;
   lastPeriod?:string;
   lastSession?:string;
@@ -39,6 +40,21 @@ export function removeTheme(lib:Library,id:string):Library {
 
 export function periodAt(hour:number):Period {
   return hour>=6 && hour<12 ? "morning" : hour>=12 && hour<18 ? "afternoon" : "evening";
+}
+
+export function rotationMinutes(value?:number) {
+  return value && Number.isInteger(value) && value>=1 && value<=1440 ? value : 5;
+}
+
+export function nextBackground(lib:Library):Library {
+  if(lib.mode!=="interval") return lib;
+  // Cycle in library order, independent of the gallery's recent-use sorting.
+  const favorites=lib.themes.filter(t=>t.favorite);
+  const uploads=lib.themes.filter(t=>t.size);
+  const pool=favorites.length>=2 ? favorites : uploads.length>=2 ? uploads : lib.themes;
+  const index=pool.findIndex(t=>t.id===lib.selected);
+  const next=pool[(index+1)%pool.length];
+  return next && next.id!==lib.selected ? selectTheme(lib,next.id) : lib;
 }
 
 export function randomTheme(lib:Library):Library {

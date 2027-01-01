@@ -10,6 +10,7 @@ import { studioAccent, publishStudioAccent } from "@/lib/client/studio-accent";
 import { formatClock } from "@/lib/data/format";
 import { useStudioMedia } from "./studio-media";
 import { StudioLandscape } from "./studio-landscape";
+import { studioQuote } from "./studio-quotes";
 import styles from "./studio.module.css";
 
 type Props = {
@@ -265,7 +266,7 @@ export function Studio(p: Props) {
           rest ? t("Thả lỏng vai và nhìn ra xa","Relax your shoulders and look away") :
           seconds===0 && nextRound && !p.paused && !disabled ? t("Phiên vẫn đang chạy · Nhấn Tạm dừng để thử lại","Still running · Press Pause to retry") :
           seconds===0 && p.target ? t("Đã đạt mục tiêu","Target reached") :
-          p.intention || t("Đừng nhìn đồng hồ; hãy làm như nó. Cứ tiếp tục đi","Keep moving, one small step at a time.")}</p>
+          studioQuote(p.sessionId ?? "", p.elapsed, vi, p.intention)}</p>
       </section>
       <footer className={styles.glass}>
         <button aria-label={audio} onClick={()=>togglePanel(audio)}><Music2/><span>{audio}</span></button>
