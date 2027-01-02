@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun BlockOverlayContent(
     appLabel: String,
@@ -75,7 +76,6 @@ fun BlockOverlayContent(
     strictFrictionMode: Boolean = false,
     isBedtimeMode: Boolean = false,
     isIntentGateMode: Boolean = false,
-    themePreset: String = "auto",
     onGrantIntentMinutes: ((Int) -> Unit)? = null,
 ) {
     val showBedtimeTaskReminder =
@@ -145,52 +145,21 @@ fun BlockOverlayContent(
         }
     }
 
-    val overlayBg = when (themePreset) {
-        "espresso" -> listOf(Color(0xFF09140C), Color(0xFF060A07), Color(0xFF040705))
-        "obsidian" -> listOf(Color(0xFF000000), Color(0xFF050508), Color(0xFF000000))
-        "matcha" -> listOf(Color(0xFF14241B), Color(0xFF0E1913), Color(0xFF08100B))
-        "nordic" -> listOf(Color(0xFF0E1A30), Color(0xFF0A1222), Color(0xFF060B15))
-        "wellness" -> listOf(Color(0xFF164296), Color(0xFF103378), Color(0xFF0A2254))
-        "velvet" -> listOf(Color(0xFF121436), Color(0xFF0B0C24), Color(0xFF060714))
-        "smarthome" -> listOf(Color(0x66040507), Color(0x4D080A0E), Color(0x7A040507))
-        else -> listOf(Color(0xFF1B0E11), Color(0xFF100A0B), Color(0xFF090607))
-    }
-    val overlayAccent = when (themePreset) {
-        "espresso" -> Color(0xFF86EFAC)
-        "obsidian" -> Color(0xFFF43F5E)
-        "matcha" -> Color(0xFF74C69D)
-        "nordic" -> Color(0xFF60A5FA)
-        "wellness" -> Color(0xFFFACC15)
-        "velvet" -> Color(0xFF7B7CFF)
-        "smarthome" -> Color(0xFF2DD4BF)
-        else -> Color(0xFFF87171)
-    }
-    val overlayOnAccent = when (themePreset) {
-        "espresso" -> Color(0xFF062011)
-        "matcha" -> Color(0xFF092215)
-        "nordic" -> Color(0xFF081529)
-        "wellness" -> Color(0xFF1C1402)
-        "smarthome" -> Color(0xFF04231E)
-        else -> Color.White
-    }
+    // Both the service overlay and the fallback activity must fully obscure the blocked app.
+    val compact = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f ||
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+    val colors = MaterialTheme.colorScheme
+    val overlayAccent = colors.primary
+    val overlayOnAccent = colors.onPrimary
+    val overlayBg = listOf(colors.background.copy(alpha = 1f), colors.surfaceContainerLow.copy(alpha = 1f))
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (themePreset == "smarthome") {
-            VisionParticleBackdrop(modifier = Modifier.fillMaxSize())
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(colors = overlayBg),
-                ),
-        ) {
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colors = overlayBg))) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 28.dp, vertical = 36.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (compact) 16.dp else 28.dp, vertical = if (compact) 16.dp else 36.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.Start,
         ) {
@@ -223,20 +192,20 @@ fun BlockOverlayContent(
                     }
                     Column {
                         Text(
-                            text = "GATEBOT · FOCUSGATE",
+                            text = if (compact) "GateBot" else "GATEBOT · FOCUSGATE",
                             color = overlayAccent,
                             fontSize = 12.sp,
                             letterSpacing = 1.5.sp,
                             fontWeight = FontWeight.Bold,
                         )
-                        Text(
+                        if (!compact) Text(
                             text = if (isVi) "Hít thở chậm 4 giây, quay lại làm nốt nhé…" else "Take a 4-second breath, let's finish strong…",
-                            color = Color(0xFFB4A3A6),
+                            color = colors.onSurfaceVariant,
                             fontSize = 12.sp,
                         )
                     }
                 }
-                MiniStoneArchwayEmblem(
+                if (!compact) MiniStoneArchwayEmblem(
                     accentColor = overlayAccent,
                     breathScale = breathScale,
                     modifier = Modifier.size(width = 56.dp, height = 58.dp),
@@ -245,9 +214,8 @@ fun BlockOverlayContent(
 
             Text(
                 text = if (isVi) "Cổng tập trung đang khóa." else "Focus gate is locked.",
-                color = Color(0xFFFAF7F5),
-                fontSize = 32.sp,
-                lineHeight = 38.sp,
+                color = colors.onSurface,
+                style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 20.dp, bottom = 12.dp),
             )
@@ -258,19 +226,19 @@ fun BlockOverlayContent(
                 } else {
                     "“$appLabel” is paused while you finish today's Must-do commitments."
                 },
-                color = Color(0xFFD9CBCD),
+                color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Start,
             )
 
             if (showBedtimeTaskReminder) {
                 Surface(
-                    color = Color(0xFF211D13),
+                    color = colors.surfaceContainerHigh,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 14.dp)
-                        .border(1.dp, Color(0xFFFDE68A).copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                        .border(1.dp, colors.primary.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -282,7 +250,7 @@ fun BlockOverlayContent(
                             } else {
                                 "🌙 $pendingMustDoCount Must-do task${if (pendingMustDoCount == 1) "" else "s"} remain today"
                             },
-                            color = Color(0xFFFDE68A),
+                            color = colors.primary,
                             fontWeight = FontWeight.SemiBold,
                             style = MaterialTheme.typography.titleSmall,
                         )
@@ -292,7 +260,7 @@ fun BlockOverlayContent(
                             } else {
                                 "Return to FocusGate to continue, or take a 10-minute break. Restrictions resume automatically when the break ends."
                             },
-                            color = Color(0xFFD9D0BC),
+                            color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Button(
@@ -337,7 +305,7 @@ fun BlockOverlayContent(
                         )
                         Text(
                             text = topPriorityTask,
-                            color = Color(0xFFFAF7F5),
+                            color = colors.onSurface,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 3.dp),
@@ -352,13 +320,13 @@ fun BlockOverlayContent(
                         .fillMaxWidth()
                         .padding(top = 16.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF1F1416))
-                        .border(1.dp, Color(0xFF3A2326), RoundedCornerShape(14.dp))
+                        .background(colors.surfaceContainerHigh)
+                        .border(1.dp, colors.outline, RoundedCornerShape(14.dp))
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
                     Text(
                         text = planSummary,
-                        color = Color(0xFFFAF7F5),
+                        color = colors.onSurface,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                     )
@@ -381,6 +349,126 @@ fun BlockOverlayContent(
                 )
             }
 
+            TextButton(onClick = onBackHome, modifier = Modifier.fillMaxWidth()) {
+                Text(if (isVi) "Về màn hình chính" else "Back to home")
+            }
+            if (confirmEmergency && allowEmergency) {
+                Surface(
+                    color = colors.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp),
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        if (isBedtimeMode) {
+                            Text(
+                                text = if (isVi) "🌙 Đang trong Giờ Ngủ (Bedtime Gate)" else "🌙 Bedtime Gate Active",
+                                color = colors.primary,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(bottom = 6.dp),
+                            )
+                        }
+                        Text(
+                            text = if (isVi) "Dùng quyền khẩn cấp 10 phút?" else "Use 10-minute emergency access?",
+                            color = colors.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = if (strictFrictionMode) {
+                                if (isVi) {
+                                    "Chế độ Nghiêm khắc: chờ hết 30 giây VÀ gõ chính xác câu \"$requiredPledge\" để xác nhận."
+                                } else {
+                                    "Strict Friction Mode: wait 30s AND type \"$requiredPledge\" to unlock."
+                                }
+                            } else if (isVi) {
+                                "Chỉ dùng khi thật sự khẩn cấp (tối đa 1 lần/ngày). Chờ hết 30 giây để xác nhận."
+                            } else {
+                                "Use only for urgent access (max 1/day). Wait 30 seconds to confirm."
+                            },
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                        if (strictFrictionMode) {
+                            OutlinedTextField(
+                                value = typedPledge,
+                                onValueChange = { typedPledge = it },
+                                singleLine = true,
+                                placeholder = {
+                                    Text(requiredPledge, color = colors.onSurfaceVariant)
+                                },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = colors.onSurface,
+                                    unfocusedTextColor = colors.onSurface,
+                                    focusedBorderColor = colors.error,
+                                    unfocusedBorderColor = colors.outline,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 10.dp),
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            horizontalAlignment = Alignment.End,
+                        ) {
+                            TextButton(onClick = {
+                                confirmEmergency = false
+                                typedPledge = ""
+                            }) {
+                                Text(if (isVi) "Hủy" else "Cancel", color = colors.onSurfaceVariant)
+                            }
+                            Button(
+                                onClick = {
+                                    confirmEmergency = false
+                                    typedPledge = ""
+                                    onEmergency()
+                                },
+                                enabled = countdownSeconds == 0 && pledgeMatched,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colors.error,
+                                    contentColor = colors.onError,
+                                ),
+                            ) {
+                                Text(
+                                    if (countdownSeconds > 0) {
+                                        if (isVi) "Chờ ${countdownSeconds}s" else "Wait ${countdownSeconds}s"
+                                    } else {
+                                        if (isVi) "Xác nhận mở 10p" else "Allow 10m"
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (!allowEmergency) {
+                Text(
+                    text = if (isVi) {
+                        "Chế độ nghiêm ngặt đang bật (không thể mở khẩn cấp hôm nay)."
+                    } else {
+                        "Strict mode active (emergency access unavailable today)."
+                    },
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            } else if (!showBedtimeTaskReminder) {
+                TextButton(
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        confirmEmergency = true
+                    },
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    Text(
+                        text = if (isVi) "Truy cập khẩn cấp (10 phút)" else "Emergency access (10 min)",
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+
             if (onQuickFocus15 != null) {
                 OutlinedButton(
                     onClick = onQuickFocus15,
@@ -396,8 +484,7 @@ fun BlockOverlayContent(
                 }
             }
 
-            // FocusGate 10.0: Impulse Trigger Quick-Chips
-            Row(
+            androidx.compose.foundation.layout.FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 12.dp),
@@ -420,11 +507,11 @@ fun BlockOverlayContent(
                         },
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
-                            .background(if (picked) overlayAccent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.06f)),
+                            .background(if (picked) overlayAccent.copy(alpha = 0.28f) else colors.onSurface.copy(alpha = 0.06f)),
                     ) {
                         Text(
                             text = if (picked) "✓ $label" else label,
-                            color = if (picked) Color.White else Color(0xFFD9CBCD),
+                            color = if (picked) colors.onSurface else colors.onSurfaceVariant,
                             fontSize = 11.sp,
                         )
                     }
@@ -454,7 +541,7 @@ fun BlockOverlayContent(
                     } else {
                         if (isVi) "🌬️ Thở dài 2-1-6 (30s) cắt cơn lướt mạng" else "🌬️ 30s Physiological Sigh (Break Impulse)"
                     },
-                    color = if (breathPauseActive || breathCompleted) overlayAccent else Color(0xFFFAF7F5),
+                    color = if (breathPauseActive || breathCompleted) overlayAccent else colors.onSurface,
                     fontWeight = if (breathPauseActive || breathCompleted) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
@@ -466,13 +553,13 @@ fun BlockOverlayContent(
                         .padding(top = 6.dp)
                         .clip(RoundedCornerShape(999.dp)),
                     color = overlayAccent,
-                    trackColor = Color.White.copy(alpha = 0.12f),
+                    trackColor = colors.onSurface.copy(alpha = 0.12f),
                 )
             }
 
             // v92.0 Block-to-Loot Boss Counter-Attack Banner + 5s Mindful Intent Gate
             Surface(
-                color = Color.White.copy(alpha = 0.06f),
+                color = colors.onSurface.copy(alpha = 0.06f),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -491,7 +578,7 @@ fun BlockOverlayContent(
                     ) {
                         Text(
                             text = "${rpgSnap.bossSpec.emoji} $bossName",
-                            color = Color(0xFFFAF7F5),
+                            color = colors.onSurface,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp,
                         )
@@ -510,8 +597,8 @@ fun BlockOverlayContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(999.dp)),
-                        color = Color(0xFFF43F5E),
-                        trackColor = Color.White.copy(alpha = 0.14f),
+                        color = colors.error,
+                        trackColor = colors.onSurface.copy(alpha = 0.14f),
                     )
                     Button(
                         onClick = {
@@ -546,7 +633,7 @@ fun BlockOverlayContent(
                                 if (isVi) "Bạn thực sự cần dùng $appLabel trong bao lâu?"
                                 else "How many minutes do you intentionally need $appLabel?"
                             },
-                            color = Color(0xFFD9CBCD),
+                            color = colors.onSurfaceVariant,
                             fontSize = 11.5.sp,
                         )
                         Row(
@@ -564,7 +651,7 @@ fun BlockOverlayContent(
                                 ) {
                                     Text(
                                         text = if (isVi) "${mins}p" else "${mins}m",
-                                        color = if (intentSecondsLeft == 0) Color(0xFFFAF7F5) else Color(0xFF7A686B),
+                                        color = if (intentSecondsLeft == 0) colors.onSurface else colors.onSurfaceVariant,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }
@@ -574,125 +661,6 @@ fun BlockOverlayContent(
                 }
             }
 
-            if (confirmEmergency) {
-                Surface(
-                    color = Color(0xFF211618),
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 14.dp),
-                ) {
-                    Column(Modifier.padding(16.dp)) {
-                        if (isBedtimeMode) {
-                            Text(
-                                text = if (isVi) "🌙 Đang trong Giờ Ngủ (Bedtime Gate)" else "🌙 Bedtime Gate Active",
-                                color = Color(0xFFFDE68A),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(bottom = 6.dp),
-                            )
-                        }
-                        Text(
-                            text = if (isVi) "Dùng quyền khẩn cấp 10 phút?" else "Use 10-minute emergency access?",
-                            color = Color(0xFFFAF7F5),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            text = if (strictFrictionMode) {
-                                if (isVi) {
-                                    "Chế độ Nghiêm khắc: chờ hết 30 giây VÀ gõ chính xác câu \"$requiredPledge\" để xác nhận."
-                                } else {
-                                    "Strict Friction Mode: wait 30s AND type \"$requiredPledge\" to unlock."
-                                }
-                            } else if (isVi) {
-                                "Chỉ dùng khi thật sự khẩn cấp (tối đa 1 lần/ngày). Chờ hết 30 giây để xác nhận."
-                            } else {
-                                "Use only for urgent access (max 1/day). Wait 30 seconds to confirm."
-                            },
-                            color = Color(0xFFB4A3A6),
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                        if (strictFrictionMode) {
-                            OutlinedTextField(
-                                value = typedPledge,
-                                onValueChange = { typedPledge = it },
-                                singleLine = true,
-                                placeholder = {
-                                    Text(requiredPledge, color = Color(0xFF7A686B))
-                                },
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = Color(0xFFFAF7F5),
-                                    unfocusedTextColor = Color(0xFFFAF7F5),
-                                    focusedBorderColor = Color(0xFFF87171),
-                                    unfocusedBorderColor = Color(0xFF4A3438),
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 10.dp),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 10.dp),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(onClick = {
-                                confirmEmergency = false
-                                typedPledge = ""
-                            }) {
-                                Text(if (isVi) "Hủy" else "Cancel", color = Color(0xFFD9CBCD))
-                            }
-                            Button(
-                                onClick = {
-                                    confirmEmergency = false
-                                    typedPledge = ""
-                                    onEmergency()
-                                },
-                                enabled = countdownSeconds == 0 && pledgeMatched,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFFF87171),
-                                    contentColor = Color(0xFF120C0D),
-                                ),
-                            ) {
-                                Text(
-                                    if (countdownSeconds > 0) {
-                                        if (isVi) "Chờ ${countdownSeconds}s" else "Wait ${countdownSeconds}s"
-                                    } else {
-                                        if (isVi) "Xác nhận mở 10p" else "Allow 10m"
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            } else if (!allowEmergency) {
-                Text(
-                    text = if (isVi) {
-                        "Chế độ nghiêm ngặt đang bật (không thể mở khẩn cấp hôm nay)."
-                    } else {
-                        "Strict mode active (emergency access unavailable today)."
-                    },
-                    color = Color(0xFF8C7C7F),
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-            } else if (!showBedtimeTaskReminder) {
-                TextButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        confirmEmergency = true
-                    },
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
-                    Text(
-                        text = if (isVi) "Truy cập khẩn cấp (10 phút)" else "Emergency access (10 min)",
-                        color = Color(0xFF9E8D90),
-                    )
-                }
-            }
-        }
         }
     }
 }

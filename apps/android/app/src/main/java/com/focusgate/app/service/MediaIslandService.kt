@@ -135,10 +135,14 @@ class MediaIslandService : NotificationListenerService() {
             orientation=LinearLayout.VERTICAL
             gravity=Gravity.CENTER
             setPadding(dp(14),dp(10),dp(14),dp(10))
-            background=GradientDrawable().apply { setColor(0xF50F1014.toInt());cornerRadius=dp(24).toFloat();setStroke(1,0x44FFFFFF) }
+            background=GradientDrawable().apply { setColor(0xF50F1014.toInt());cornerRadius=dp(24).toFloat();setStroke(dp(1),0x44FFFFFF) }
         }
-        title=label()
-        timer=label().apply { setTextColor(0xFF99F2CE.toInt()) }
+        view.minimumHeight = dp(48)
+        title=label().apply {
+            maxLines = 2
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        timer=label().apply { setTextColor(0xFFE4E4ED.toInt()) }
         controls=LinearLayout(this).apply { visibility=android.view.View.GONE }
         fun button(text:String,action:()->Unit) {
             controls.addView(label().apply { this.text=text; contentDescription=when(text){"⏮"->"Previous";"▶Ⅱ"->"Play or pause";"⏭"->"Next";"◉"->"Privacy";else->"Close"}; setOnClickListener { runCatching { action() }; refresh() } },dp(48),dp(48))

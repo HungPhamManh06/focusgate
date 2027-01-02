@@ -57,7 +57,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
@@ -247,34 +246,34 @@ fun HomeScreen(
     var savedExempt by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingBlocked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingExempt by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var search by remember { mutableStateOf("") }
+    var search by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var tab by remember { mutableStateOf(AppTab.RESTRICT) }
     var appCategory by remember { mutableStateOf("all") }
     var showSanctuaryFullscreen by remember { mutableStateOf(false) }
     var showTopMenu by remember { mutableStateOf(false) }
-    var showQuickStatsSheet by remember { mutableStateOf(false) }
-    var showSoundscapeSheet by remember { mutableStateOf(false) }
-    var showScratchpadSheet by remember { mutableStateOf(openScratchpadOnLaunch) }
+    var showQuickStatsSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showSoundscapeSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showScratchpadSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(openScratchpadOnLaunch) }
     LaunchedEffect(openScratchpadOnLaunch) {
         if (openScratchpadOnLaunch) {
             showScratchpadSheet = true
         }
     }
-    var showChillSheet by remember { mutableStateOf(false) }
-    var showMoodRecoverySheet by remember { mutableStateOf(false) }
-    var showLuckyDiceSheet by remember { mutableStateOf(false) }
-    var showRewardShopSheet by remember { mutableStateOf(false) }
-    var showMotivationSheet by remember { mutableStateOf(false) }
+    var showChillSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showMoodRecoverySheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showLuckyDiceSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showRewardShopSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showMotivationSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var coinsRefreshTick by remember { mutableIntStateOf(0) }
     var showThemePickerSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-    var showLockScreenThemeSheet by remember { mutableStateOf(false) }
-    var showExploreHubSheet by remember { mutableStateOf(false) }
+    var showLockScreenThemeSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var showExploreHubSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showQuickOrbMenu by remember { mutableStateOf(false) }
-    var activeHubRoute by remember(dashboardLaunch) { mutableStateOf<HubDestination?>(null) }
+    var activeHubRoute by androidx.compose.runtime.saveable.rememberSaveable(dashboardLaunch) { mutableStateOf<HubDestination?>(null) }
     var focusPreselectedTaskId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val hubNavigator = rememberAppNavigator(AppRoute.TODAY)
     val hubHost = remember { FgHostState() }
-    var showAiSheet by remember { mutableStateOf(false) }
+    var showAiSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var aiSheetAutoVoice by remember { mutableStateOf(false) }
     var gateBotCheerText by remember { mutableStateOf<String?>(null) }
     var aiOrbOffsetX by remember { mutableFloatStateOf(0f) }
@@ -928,7 +927,7 @@ fun HomeScreen(
     }
 
     if (showAddTaskDialog) {
-        ModalBottomSheet(
+        UtilitySheet(
             onDismissRequest = { if (!addTaskBusy) showAddTaskDialog = false },
         ) {
             Column(
@@ -1175,13 +1174,14 @@ fun HomeScreen(
 
     if (showExploreHubSheet) {
         val hubSheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        UtilitySheet(
             sheetState = hubSheetState,
             onDismissRequest = { showExploreHubSheet = false },
         ) {
             val baseUrl = AgentPreferences.DEFAULT_API_BASE_URL.trimEnd('/')
             FloatingExploreHubSheetContent(
                 isVi = isVi,
+                onDismiss = { showExploreHubSheet = false },
                 coinBalance = AgentPreferences.getSanctuaryCoins(context),
                 rankTier = rankState.snapshot?.tier?.tier,
                 rankXp = rankState.snapshot?.seasonXp,
@@ -1238,7 +1238,7 @@ fun HomeScreen(
     }
 
     if (showQuickOrbMenu) {
-        ModalBottomSheet(onDismissRequest = { showQuickOrbMenu = false }) {
+        UtilitySheet(onDismissRequest = { showQuickOrbMenu = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1351,7 +1351,7 @@ fun HomeScreen(
     }
 
     if (showThemePickerSheet) {
-        ModalBottomSheet(onDismissRequest = { showThemePickerSheet = false }) {
+        UtilitySheet(onDismissRequest = { showThemePickerSheet = false }) {
             ThemePickerSheetContent(
                 currentPreset = themePreset,
                 isVi = isVi,
@@ -1387,7 +1387,7 @@ fun HomeScreen(
                 isVi = isVi,
             )
         }
-        ModalBottomSheet(onDismissRequest = { showLockScreenThemeSheet = false }) {
+        UtilitySheet(onDismissRequest = { showLockScreenThemeSheet = false }) {
             LockScreenThemeSheetContent(
                 dashboardData = dashboardData,
                 isVi = isVi,
@@ -1449,7 +1449,7 @@ fun HomeScreen(
                 }
             planTasks + openTasks
         }
-        ModalBottomSheet(onDismissRequest = { showMoodRecoverySheet = false }) {
+        UtilitySheet(onDismissRequest = { showMoodRecoverySheet = false }) {
             MoodRecoverySheetContent(
                 isVi = isVi,
                 tasks = recoveryTasks,
@@ -1512,7 +1512,7 @@ fun HomeScreen(
     }
 
     if (showChillSheet) {
-        ModalBottomSheet(onDismissRequest = { showChillSheet = false }) {
+        UtilitySheet(onDismissRequest = { showChillSheet = false }) {
             ChillLoungeSheetContent(
                 isVi = isVi,
                 onDismiss = { showChillSheet = false },
@@ -1523,7 +1523,7 @@ fun HomeScreen(
     if (showLuckyDiceSheet) {
         // Always fully expanded: never settle on a half-height detent between rounds.
         val luckySheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
+        androidx.compose.material3.ModalBottomSheet(
             sheetState = luckySheetState,
             onDismissRequest = {
                 showLuckyDiceSheet = false
@@ -1545,14 +1545,11 @@ fun HomeScreen(
     }
 
     if (showRewardShopSheet) {
-        ModalBottomSheet(
+        UtilitySheet(
             onDismissRequest = {
                 showRewardShopSheet = false
                 coinsRefreshTick += 1
             },
-            containerColor = Color(0xFF0C0705),
-            contentColor = Color(0xFFF3E1BD),
-            dragHandle = { BottomSheetDefaults.DragHandle(color = Color(0xFFB68947)) },
         ) {
             RewardShopSheetContent(
                 isVi = isVi,
@@ -1575,7 +1572,7 @@ fun HomeScreen(
     }
 
     if (showMotivationSheet) {
-        ModalBottomSheet(
+        UtilitySheet(
             onDismissRequest = { showMotivationSheet = false },
             sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
@@ -1593,7 +1590,7 @@ fun HomeScreen(
     }
 
     if (showScratchpadSheet) {
-        ModalBottomSheet(onDismissRequest = { showScratchpadSheet = false }) {
+        UtilitySheet(onDismissRequest = { showScratchpadSheet = false }) {
             ScratchpadSheetContent(
                 initialText = AgentPreferences.getQuickScratchpad(context),
                 isVi = isVi,
@@ -1609,7 +1606,7 @@ fun HomeScreen(
     }
 
     if (showSoundscapeSheet) {
-        ModalBottomSheet(onDismissRequest = { showSoundscapeSheet = false }) {
+        UtilitySheet(onDismissRequest = { showSoundscapeSheet = false }) {
             SoundscapeMixerSheetContent(
                 isPlaying = soundscapePlaying,
                 activeMode = activeSoundMode,
@@ -1636,7 +1633,7 @@ fun HomeScreen(
     }
 
     if (showAiSheet) {
-        ModalBottomSheet(onDismissRequest = {
+        UtilitySheet(onDismissRequest = {
             showAiSheet = false
             aiSheetAutoVoice = false
         }) {
@@ -1657,7 +1654,7 @@ fun HomeScreen(
         val planTasksList = planSnapshot?.plan?.tasks.orEmpty().filterNot { it.cancelled }
         val doneCount = planTasksList.count { it.status == "completed" }
         val totalCount = planTasksList.size
-        ModalBottomSheet(onDismissRequest = { showQuickStatsSheet = false }) {
+        UtilitySheet(onDismissRequest = { showQuickStatsSheet = false }) {
             QuickStatsSheetContent(
                 completedToday = doneCount,
                 totalToday = totalCount,
@@ -1867,7 +1864,7 @@ fun HomeScreen(
         }, finish = ::completeTaskFromPhone, ai = { showAiSheet = true })
 
     if (signedInEmail != null && showDailyTools) {
-        ModalBottomSheet(onDismissRequest = { showDailyTools = false }) {
+        UtilitySheet(onDismissRequest = { showDailyTools = false }) {
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                 item {
                     val mustDoDone = today.completed.count { it.kind == "must_do" }
@@ -3554,142 +3551,121 @@ fun HomeScreen(
                 item {
                     var updateProgressPct by remember { mutableIntStateOf(0) }
                     var updateProgressText by remember { mutableStateOf<String?>(null) }
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        tr(
-                                            "Update available: ${update.versionName}",
-                                            "Có bản cập nhật mới: ${update.versionName}",
-                                        ),
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        updateProgressText ?: tr(
-                                            "Tap to download & install directly (no uninstall needed).",
-                                            "Chạm để tải & cài đè trực tiếp (không cần gỡ app cũ).",
-                                        ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                Spacer(Modifier.width(8.dp))
-                                Button(
-                                    enabled = !updatingApp,
-                                    onClick = {
-                                        updatingApp = true
-                                        updateProgressPct = 0
-                                        updateProgressText = null
+                    MissionCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                            Text(
+                                tr(
+                                    "Update available: ${update.versionName}",
+                                    "Có bản cập nhật mới: ${update.versionName}",
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                updateProgressText ?: tr(
+                                    "Download the update for Android.",
+                                    "Tải bản cập nhật dành cho Android.",
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        Button(
+                            enabled = !updatingApp,
+                            onClick = {
+                                updatingApp = true
+                                updateProgressPct = 0
+                                updateProgressText = null
+                                scope.launch {
+                                    val res = AppUpdater.downloadAndInstall(context, update) { pct, dlMb, totMb, speed ->
                                         scope.launch {
-                                            val res = AppUpdater.downloadAndInstall(context, update) { pct, dlMb, totMb, speed ->
-                                                scope.launch {
-                                                    updateProgressPct = pct
-                                                    updateProgressText = if (totMb > 0f) {
-                                                        "%.1f / %.1f MB · %.1f MB/s (%d%%)".format(dlMb, totMb, speed, pct)
-                                                    } else {
-                                                        "%.1f MB · %.1f MB/s".format(dlMb, speed)
-                                                    }
-                                                }
-                                            }
-                                            updatingApp = false
-                                            res.onFailure {
-                                                updateProgressText = null
-                                                banner = tr(
-                                                    "Update download failed: ${it.message}",
-                                                    "Tải cập nhật thất bại: ${it.message}",
-                                                )
+                                            updateProgressPct = pct
+                                            updateProgressText = if (totMb > 0f) {
+                                                "%.1f / %.1f MB · %.1f MB/s (%d%%)".format(dlMb, totMb, speed, pct)
+                                            } else {
+                                                "%.1f MB · %.1f MB/s".format(dlMb, speed)
                                             }
                                         }
-                                    },
-                                ) {
-                                    Text(
-                                        if (updatingApp) {
-                                            if (updateProgressPct > 0) "${updateProgressPct}%" else tr("Downloading...", "Đang tải...")
-                                        } else {
-                                            tr("Update", "Cập nhật")
-                                        },
-                                    )
+                                    }
+                                    updatingApp = false
+                                    res.onFailure {
+                                        updateProgressText = null
+                                        banner = tr(
+                                            "Update download failed: ${it.message}",
+                                            "Tải cập nhật thất bại: ${it.message}",
+                                        )
+                                    }
                                 }
-                            }
-                            if (updatingApp && updateProgressPct > 0) {
-                                Spacer(Modifier.height(8.dp))
-                                LinearProgressIndicator(
-                                    progress = { updateProgressPct / 100f },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(5.dp)
-                                        .clip(RoundedCornerShape(999.dp)),
-                                )
-                            }
+                            },
+                        ) {
+                            Text(
+                                if (updatingApp) {
+                                    if (updateProgressPct > 0) "${updateProgressPct}%" else tr("Downloading...", "Đang tải...")
+                                } else {
+                                    tr("Update", "Cập nhật")
+                                },
+                            )
+                        }
+                        if (updatingApp && updateProgressPct > 0) {
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { updateProgressPct / 100f },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(5.dp)
+                                    .clip(RoundedCornerShape(999.dp)),
+                            )
                         }
                     }
                 }
             }
             if (signedInEmail == null) {
                 item {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
-                    ) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(tr("FocusGate Web Sync", "Đồng bộ Web FocusGate"), fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.height(4.dp))
+                    MissionCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        Text(tr("FocusGate Web Sync", "Đồng bộ Web FocusGate"), style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            tr(
+                                "Sign in with your FocusGate web account to sync today's planned tasks and unlock apps when all tasks are done.",
+                                "Đăng nhập tài khoản web FocusGate để đồng bộ kế hoạch hôm nay và mở khóa ứng dụng khi xong hết việc.",
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = emailInput,
+                            onValueChange = { emailInput = it },
+                            label = { Text("Email") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = passwordInput,
+                            onValueChange = { passwordInput = it },
+                            label = { Text(tr("Password", "Mật khẩu")) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (syncError != null) {
                             Text(
-                                tr(
-                                    "Sign in with your FocusGate web account to sync today's planned tasks and unlock apps when all tasks are done.",
-                                    "Đăng nhập tài khoản web FocusGate để đồng bộ kế hoạch hôm nay và mở khóa ứng dụng khi xong hết việc.",
-                                ),
+                                syncError!!,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(top = 6.dp),
                             )
-                            Spacer(Modifier.height(10.dp))
-                            OutlinedTextField(
-                                value = emailInput,
-                                onValueChange = { emailInput = it },
-                                label = { Text("Email") },
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth(),
+                        }
+                        Button(
+                            onClick = ::signInToWeb,
+                            enabled = !planSyncBusy,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                if (planSyncBusy) {
+                                    tr("Signing in...", "Đang đăng nhập...")
+                                } else {
+                                    tr("Sign in & Sync", "Đăng nhập & Đồng bộ")
+                                },
                             )
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedTextField(
-                                value = passwordInput,
-                                onValueChange = { passwordInput = it },
-                                label = { Text(tr("Password", "Mật khẩu")) },
-                                singleLine = true,
-                                visualTransformation = PasswordVisualTransformation(),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            if (syncError != null) {
-                                Text(
-                                    syncError!!,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(top = 6.dp),
-                                )
-                            }
-                            Button(
-                                onClick = ::signInToWeb,
-                                enabled = !planSyncBusy,
-                                modifier = Modifier.padding(top = 10.dp),
-                            ) {
-                                Text(
-                                    if (planSyncBusy) {
-                                        tr("Signing in...", "Đang đăng nhập...")
-                                    } else {
-                                        tr("Sign in & Sync", "Đăng nhập & Đồng bộ")
-                                    },
-                                )
-                            }
                         }
                     }
                 }
@@ -3747,13 +3723,149 @@ fun HomeScreen(
             } // end HomeBottomTab.PLAN
 
             if (activeTab == HomeBottomTab.GUARD) {
-            if (!monitorEnabled) {
-                item {
-                    GuardOffStateCard(
-                        isVi = isVi,
-                        pendingCount = planSnapshot?.plan?.tasks?.count { it.kind == "must_do" && it.status != "completed" && !it.cancelled } ?: 0,
-                        onRearm = { setMonitoring(true) },
+            item("guard-overview") {
+                MissionCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    GuardHeading(
+                        isVi = isVi, level = protection.level,
+                        serviceMissing = !managedActive && monitorEnabled && !serviceRunning,
+                        onBreak = !monitorEnabled && AgentPreferences.getGuardLastDisableReason(context) == "bounded_break",
+                        emergency = emergencyActive, unsaved = hasUnsavedChanges,
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr("Monitoring", "Giám sát"))
+                            Text(
+                                when {
+                                    managedActive -> tr("Managed by Device Owner policy", "Quản lý bởi Device Owner")
+                                    serviceRunning -> tr("Foreground service running", "Dịch vụ nền đang chạy")
+                                    monitorEnabled -> tr("Enabled, service not running", "Đã bật, dịch vụ chưa chạy")
+                                    else -> tr("Off", "Tắt")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            modifier = Modifier.semantics { contentDescription = tr("Monitoring", "Giám sát") },
+                            checked = monitorEnabled,
+                            onCheckedChange = { checked ->
+                                if (checked) setMonitoring(true) else requestDisableMonitoring()
+                            },
+                            enabled = !isOperationInProgress,
+                        )
+                    }
+                    if (!managedActive && monitorEnabled && !serviceRunning) {
+                        Button(onClick = { setMonitoring(true) }, enabled = !isOperationInProgress) {
+                            Text(tr("Restart", "Khởi động lại"))
+                        }
+                    }
+                    if (hasUnsavedChanges) {
+                        OutlinedButton(onClick = ::savePolicy, enabled = !isOperationInProgress) {
+                            Text(tr("Save policy", "Lưu quy tắc"))
+                        }
+                    }
+                    val statusHints = buildList {
+                        if (savedEffectiveBlocked.isEmpty()) add(tr("No restricted apps", "Chưa chọn ứng dụng cần khóa"))
+                        if (managedDeviceOwnerLost) add(tr("Device Owner access lost", "Đã mất quyền quản lý thiết bị"))
+                        if (!managedActive && serviceRunning && !monitorPolicySynced) {
+                            add(tr("Applying saved rules…", "Đang áp dụng quy tắc đã lưu…"))
+                        }
+                        if (emergencyActive) add(formatRemaining(emergencyRemaining))
+                    }
+                    if (statusHints.isNotEmpty()) {
+                        Text(
+                            statusHints.joinToString(" • "),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                    if (protection.level == ProtectionLevel.DEGRADED &&
+                        (protection.managedMissingCount > 0 ||
+                            protection.managedExtraSuspendedCount > 0 ||
+                            protection.managedUnknownCount > 0)
+                    ) {
+                        Text(
+                            listOf(
+                                tr("Not suspended", "Chưa chặn") + " · " + protection.managedMissingCount,
+                                tr("Extra suspended", "Chặn ngoài quy tắc") + " · " + protection.managedExtraSuspendedCount,
+                                tr("Unverified", "Chưa xác minh") + " · " + protection.managedUnknownCount,
+                            ).joinToString("\n"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.padding(top = 4.dp),
+                        )
+                        if (deviceOwner) {
+                            OutlinedButton(
+                                onClick = {
+                                    if (protection.needsManagedRestore) {
+                                        clearManagedSuspensions()
+                                    } else {
+                                        applyManagedPolicy()
+                                    }
+                                },
+                                enabled = !isOperationInProgress,
+                                modifier = Modifier.padding(top = 8.dp),
+                            ) {
+                                Text(
+                                    when {
+                                        isOperationInProgress -> tr("Working…", "Đang xử lý…")
+                                        protection.needsManagedRestore -> tr("Restore suspended apps", "Khôi phục ứng dụng")
+                                        else -> tr("Re-apply policy", "Áp dụng lại quy tắc")
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        if (managedActive) {
+                            tr("Mode: Managed Device (Device Owner policy)", "Chế độ: Thiết bị được quản lý (Device Owner)")
+                        } else {
+                            tr("Mode: Personal Strict Mode", "Chế độ: Nghiêm ngặt Cá nhân")
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+            }
+            item("guard-permissions") {
+                MissionCard(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                    Text(tr("Permissions", "Quyền truy cập"), style = MaterialTheme.typography.titleMedium)
+                    if (!managedActive) {
+                        StatusRow(
+                            title = tr("Usage Access", "Quyền truy cập sử dụng"),
+                            granted = usageGranted,
+                            grantedLabel = tr("Granted", "Đã cấp"),
+                            notGrantedLabel = tr("Not granted", "Chưa cấp"),
+                            actionLabel = if (usageGranted) tr("Settings", "Cài đặt") else tr("Grant", "Cấp quyền"),
+                            onAction = { PermissionChecks.openUsageAccessSettings(context) },
+                        )
+                        StatusRow(
+                            title = tr("Display over other apps", "Hiển thị trên ứng dụng khác"),
+                            granted = overlayGranted,
+                            grantedLabel = tr("Granted", "Đã cấp"),
+                            notGrantedLabel = tr("Not granted", "Chưa cấp"),
+                            actionLabel = if (overlayGranted) tr("Settings", "Cài đặt") else tr("Grant", "Cấp quyền"),
+                            onAction = { PermissionChecks.openOverlaySettings(context) },
+                        )
+                    }
+                    StatusRow(
+                        title = tr("Notifications", "Thông báo"),
+                        granted = notificationsGranted,
+                        grantedLabel = tr("Granted", "Đã cấp"),
+                        notGrantedLabel = tr("Not granted", "Chưa cấp"),
+                        actionLabel = tr("Settings", "Cài đặt"),
+                        onAction = { PermissionChecks.openAppNotificationSettings(context) },
+                    )
+                    TextButton(onClick = onOpenSetup) {
+                        Text(tr("Review setup", "Kiểm tra thiết lập"))
+                    }
                 }
             }
             item {
@@ -3818,82 +3930,6 @@ fun HomeScreen(
                     isVi = isVi,
                     refreshKey = lastSyncedAtMs,
                 )
-            }
-            item {
-                // FocusGate 37.0: Guard Shield Status Hero Card
-                val gateOpenNow = planSnapshot?.plan?.status == "completed" ||
-                    (planSnapshot?.plan?.tasks?.filter { it.kind == "must_do" && !it.cancelled }?.let { m ->
-                        m.isNotEmpty() && m.all { it.status == "completed" }
-                    } == true)
-                val shieldAccent = if (gateOpenNow) Color(0xFF10B981) else MaterialTheme.colorScheme.primary
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    border = BorderStroke(1.dp, shieldAccent.copy(alpha = 0.35f)),
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (gateOpenNow) {
-                                        tr("🔓 Gate Open · Free Leisure", "🔓 Cổng đang mở · Tự do giải trí")
-                                    } else {
-                                        tr("🛡️ Shield Active (${pendingBlocked.size} apps)", "🛡️ Khiên đang bật (${pendingBlocked.size} app)")
-                                    },
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = shieldAccent,
-                                )
-                                Text(
-                                    text = if (gateOpenNow) {
-                                        tr("Today's commitment is complete. Enjoy your earned time.", "Bạn đã hoàn thành cam kết hôm nay. Hãy tận hưởng thời gian thưởng.")
-                                    } else {
-                                        tr("Distracting apps stay paused until today's Must-dos finish.", "Các ứng dụng gây xao nhãng đang tạm khóa đến khi xong việc Bắt buộc.")
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(top = 2.dp),
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val usageOk = PermissionChecks.hasUsageAccess(context)
-                            val overlayOk = PermissionChecks.hasOverlayAccess(context)
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = (if (usageOk) Color(0xFF10B981) else Color(0xFFEF4444)).copy(alpha = 0.14f),
-                            ) {
-                                Text(
-                                    text = if (usageOk) tr("✓ Usage Access", "✓ Quyền sử dụng") else tr("✕ Usage Access", "✕ Thiếu Quyền SD"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (usageOk) Color(0xFF10B981) else Color(0xFFEF4444),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                )
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = (if (overlayOk) Color(0xFF10B981) else Color(0xFFEF4444)).copy(alpha = 0.14f),
-                            ) {
-                                Text(
-                                    text = if (overlayOk) tr("✓ Overlay", "✓ Hiển thị trên app") else tr("✕ Overlay", "✕ Thiếu Overlay"),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (overlayOk) Color(0xFF10B981) else Color(0xFFEF4444),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                }
             }
             item {
                 Row(
@@ -4253,171 +4289,6 @@ fun HomeScreen(
                         .padding(horizontal = 16.dp, vertical = 6.dp),
                 ) {
                     Column(Modifier.padding(16.dp)) {
-                        Text(tr("Protection status", "Trạng thái bảo vệ"), fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            when (protection.level) {
-                                ProtectionLevel.PROTECTED -> tr("Protected", "Đang bảo vệ")
-                                ProtectionLevel.DEGRADED -> tr("Degraded", "Chưa đầy đủ")
-                                ProtectionLevel.OFF -> tr("Off", "Đang tắt")
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = when (protection.level) {
-                                ProtectionLevel.PROTECTED -> MaterialTheme.colorScheme.primary
-                                ProtectionLevel.DEGRADED -> MaterialTheme.colorScheme.tertiary
-                                ProtectionLevel.OFF -> MaterialTheme.colorScheme.error
-                            },
-                        )
-                        Text(
-                            when (protection.level) {
-                                ProtectionLevel.PROTECTED ->
-                                    tr("Policy verified and fully applied.", "Chính sách đã được xác minh và áp dụng.")
-                                ProtectionLevel.DEGRADED ->
-                                    tr(
-                                        "Action needed: protection is incomplete or has unverified apps.",
-                                        "Cần kiểm tra: bảo vệ chưa hoàn tất hoặc có ứng dụng chưa xác minh.",
-                                    )
-                                ProtectionLevel.OFF ->
-                                    tr(
-                                        "No active policy and no apps suspended by FocusGate.",
-                                        "Chưa có chính sách hoạt động và chưa có ứng dụng nào bị tạm dừng.",
-                                    )
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                        if (protection.issues.isNotEmpty()) {
-                            Text(
-                                protection.issues.joinToString(" • "),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
-                        if (protection.level == ProtectionLevel.DEGRADED &&
-                            (protection.managedMissingCount > 0 ||
-                                protection.managedExtraSuspendedCount > 0 ||
-                                protection.managedUnknownCount > 0)
-                        ) {
-                            Text(
-                                "Not suspended: ${protection.managedMissingCount} • " +
-                                    "Extra suspended: ${protection.managedExtraSuspendedCount} • " +
-                                    "Unverified: ${protection.managedUnknownCount}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                            if (deviceOwner) {
-                                OutlinedButton(
-                                    onClick = {
-                                        if (protection.needsManagedRestore) {
-                                            clearManagedSuspensions()
-                                        } else {
-                                            applyManagedPolicy()
-                                        }
-                                    },
-                                    enabled = !isOperationInProgress,
-                                    modifier = Modifier.padding(top = 8.dp),
-                                ) {
-                                    Text(
-                                        when {
-                                            isOperationInProgress -> "Working..."
-                                            protection.needsManagedRestore -> "Restore suspended apps"
-                                            else -> "Re-apply policy"
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        if (protection.hasUnsavedChanges) {
-                            Text(
-                                "Unsaved changes — active protection still uses the last saved policy.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.padding(top = 4.dp),
-                            )
-                        }
-                        Text(
-                            if (managedActive) {
-                                tr("Mode: Managed Device (Device Owner policy)", "Chế độ: Thiết bị được quản lý (Device Owner)")
-                            } else {
-                                tr("Mode: Personal Strict Mode", "Chế độ: Nghiêm ngặt Cá nhân")
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-
-                        Spacer(Modifier.height(10.dp))
-                        if (!managedActive) {
-                            StatusRow(
-                                title = tr("Usage Access", "Quyền truy cập sử dụng"),
-                                granted = usageGranted,
-                                grantedLabel = tr("Granted", "Đã cấp"),
-                                notGrantedLabel = tr("Not granted", "Chưa cấp"),
-                                actionLabel = if (usageGranted) tr("Settings", "Cài đặt") else tr("Grant", "Cấp quyền"),
-                                onAction = { PermissionChecks.openUsageAccessSettings(context) },
-                            )
-                            StatusRow(
-                                title = tr("Display over other apps", "Hiển thị trên ứng dụng khác"),
-                                granted = overlayGranted,
-                                grantedLabel = tr("Granted", "Đã cấp"),
-                                notGrantedLabel = tr("Not granted", "Chưa cấp"),
-                                actionLabel = if (overlayGranted) tr("Settings", "Cài đặt") else tr("Grant", "Cấp quyền"),
-                                onAction = { PermissionChecks.openOverlaySettings(context) },
-                            )
-                        }
-                        StatusRow(
-                            title = tr("Notifications", "Thông báo"),
-                            granted = notificationsGranted,
-                            grantedLabel = tr("Granted", "Đã cấp"),
-                            notGrantedLabel = tr("Not granted", "Chưa cấp"),
-                            actionLabel = tr("Settings", "Cài đặt"),
-                            onAction = { PermissionChecks.openAppNotificationSettings(context) },
-                        )
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(tr("Monitoring", "Giám sát"))
-                                Text(
-                                    when {
-                                        managedActive -> tr("Managed by Device Owner policy", "Quản lý bởi Device Owner")
-                                        serviceRunning -> tr("Foreground service running", "Dịch vụ nền đang chạy")
-                                        monitorEnabled -> tr("Enabled, service not running", "Đã bật, dịch vụ chưa chạy")
-                                        else -> tr("Off", "Tắt")
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            if (!managedActive && monitorEnabled && !serviceRunning) {
-                                TextButton(onClick = { setMonitoring(true) }) {
-                                    Text(tr("Restart", "Khởi động lại"))
-                                }
-                            }
-                            Switch(
-                                checked = monitorEnabled,
-                                onCheckedChange = { checked ->
-                                    if (checked) setMonitoring(true) else requestDisableMonitoring()
-                                },
-                                enabled = !isOperationInProgress,
-                            )
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        PermissionHealthCard(
-                            usageGranted = usageGranted,
-                            overlayGranted = overlayGranted,
-                            notificationsGranted = notificationsGranted,
-                            isVi = isVi,
-                            onOpenSetup = onOpenSetup,
-                        )
-                        Spacer(Modifier.height(10.dp))
                         val emergencyAvailable = AgentPreferences.canUseEmergencyToday(context)
                         Card(modifier = Modifier.fillMaxWidth()) {
                             Row(

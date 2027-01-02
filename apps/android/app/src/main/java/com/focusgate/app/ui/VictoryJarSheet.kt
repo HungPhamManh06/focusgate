@@ -44,7 +44,7 @@ fun VictoryJarSheetContent(isVi: Boolean) {
     var notes by remember { mutableStateOf<List<VictoryNote>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var newBody by remember { mutableStateOf("") }
+    var newBody by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var drawn by remember { mutableStateOf<VictoryNote?>(null) }
     var feedback by remember { mutableStateOf<String?>(null) }
 
@@ -212,6 +212,7 @@ fun VictoryJarSheetContent(isVi: Boolean) {
         Spacer(Modifier.height(12.dp))
         val list = notes
         when {
+            error != null && list.isNullOrEmpty() -> Unit
             list == null -> SheetHint(if (isVi) "Đang tải…" else "Loading…")
             list.isEmpty() -> SheetHint(if (isVi) "Hũ đang trống." else "The jar is empty.")
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

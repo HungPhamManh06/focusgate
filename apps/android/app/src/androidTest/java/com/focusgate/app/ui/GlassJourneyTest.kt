@@ -1,6 +1,5 @@
 package com.focusgate.app.ui
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
@@ -32,20 +31,6 @@ class GlassJourneyTest {
     @get:Rule val compose = createComposeRule()
     private val inst = InstrumentationRegistry.getInstrumentation()
     private val context = inst.targetContext
-    private val capture = InstrumentationRegistry.getArguments().getString("glassCapture")
-
-    private fun shot(name: String) {
-        if (capture !in listOf("light", "dark")) return
-        compose.waitForIdle()
-        Thread.sleep(if (name == "today") 4500 else 1800)
-        val bitmap = inst.uiAutomation.takeScreenshot()
-        context.cacheDir.resolve("$name-$capture.png").outputStream().use {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
-        }
-        bitmap.recycle()
-        Thread.sleep(650)
-    }
-
     @Test fun navigateToTaskAndShowSessionChoices() {
         val tasks = listOf(
             RemotePlanTask("p1", "listen", "Luyện nghe IELTS", "must_do", "pending", 45, 20),
@@ -62,7 +47,7 @@ class GlassJourneyTest {
         val tab = mutableStateOf(HomeBottomTab.TODAY)
         val alarm = mutableStateOf<AlarmUi?>(null)
         var selection: Pair<String, Int?>? = null
-        val preview = capture != null && context.packageName == "com.focusgate.app.preview"
+        val preview = InstrumentationRegistry.getArguments().getString("glassCapture") != null && context.packageName == "com.focusgate.app.preview"
         assumeTrue(!AgentPreferences.isActiveFocusRunning(context) &&
             AgentPreferences.getActiveFocusSessionId(context) == null &&
             AgentPreferences.getAccessToken(context) == null)
@@ -127,15 +112,15 @@ class GlassJourneyTest {
             }
             compose.onNodeWithText("Tập trung 25 phút").assertIsDisplayed()
             compose.onNodeWithText("Đổi thời lượng").assertIsDisplayed()
-            shot("today")
+            compose.captureGlass("today")
             compose.onNode(hasText("Việc") or hasContentDescription("Việc")).performClick()
             compose.onNodeWithText("Nhiệm vụ").assertIsDisplayed()
-            shot("tasks")
+            compose.captureGlass("tasks")
             compose.onNodeWithContentDescription("Tập trung · Luyện nghe IELTS").performScrollTo().performClick()
             compose.runOnIdle { assertEquals("listen" to 25, selection) }
             compose.onAllNodesWithText("Luyện nghe IELTS").onFirst().assertIsDisplayed()
             if (preview) compose.mainClock.advanceTimeBy(2000L)
-            shot("focus")
+            compose.captureGlass("focus")
             if (preview) {
                 // Fast forward only the review package's local clock. Exercise the actual alarm and silence action.
                 val end = System.currentTimeMillis()
@@ -143,7 +128,7 @@ class GlassJourneyTest {
                 AgentPreferences.setActiveFocusEndsAt(context, end)
                 check(FocusAlarm.checkDue(context))
                 compose.waitUntil(5000) { compose.onAllNodesWithText("Tắt chuông").fetchSemanticsNodes().isNotEmpty() }
-                shot("alarm")
+                compose.captureGlass("alarm")
                 compose.onNodeWithText("Tắt chuông").performClick()
                 compose.onNodeWithText("Nghỉ 5 phút").assertIsDisplayed()
                 check(!FocusAlarm.state.value.playing)
@@ -156,7 +141,7 @@ class GlassJourneyTest {
             }
             compose.onNodeWithText("+10").assertIsDisplayed()
             compose.onNodeWithText("Phiên mới").assertExists()
-            shot("gatebot")
+            compose.captureGlass("gatebot")
         } finally {
             if (preview && selection != null) {
                 FocusAlarm.clearSession(context)

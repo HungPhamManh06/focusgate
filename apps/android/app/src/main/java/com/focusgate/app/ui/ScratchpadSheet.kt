@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,7 +54,7 @@ fun ScratchpadSheetContent(
 ) {
     val haptic = LocalHapticFeedback.current
     val clipboard = LocalClipboardManager.current
-    var draft by remember(initialText) { mutableStateOf(initialText) }
+    var draft by rememberSaveable(initialText) { mutableStateOf(initialText) }
     var copied by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
     val nonEmptyLines = draft.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()

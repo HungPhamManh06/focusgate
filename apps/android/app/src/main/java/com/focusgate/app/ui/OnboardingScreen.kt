@@ -29,15 +29,13 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -122,131 +120,85 @@ fun OnboardingScreen(onFinished: () -> Unit) {
     val scroll = rememberScrollState()
     LaunchedEffect(step) { scroll.scrollTo(0) }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(
-                            tr("FocusGate setup", "Thiết lập FocusGate"),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            stepCounterText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Column(
+        Modifier.fillMaxSize().pearlBackdrop().safeDrawingPadding()
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().glassControl(MaterialTheme.shapes.large)
+                .padding(start = 18.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("FocusGate setup", "Thiết lập FocusGate"),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(stepCounterText, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(
+                onClick = {
+                    val newLanguage = if (language == "vi") "en" else "vi"
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    AgentPreferences.setLanguage(context, newLanguage)
+                    language = newLanguage
+                },
+                modifier = Modifier
+                    .widthIn(min = 48.dp)
+                    .heightIn(min = 48.dp)
+                    .semantics {
+                        contentDescription = tr(
+                            "Switch language to Vietnamese",
+                            "Chuyển sang tiếng Anh",
                         )
                     }
-                },
-                actions = {
-                    TextButton(
-                        onClick = {
-                            val newLanguage = if (language == "vi") "en" else "vi"
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            AgentPreferences.setLanguage(context, newLanguage)
-                            language = newLanguage
-                        },
-                        modifier = Modifier
-                            .widthIn(min = 48.dp)
-                            .heightIn(min = 48.dp)
-                            .semantics {
-                                contentDescription = tr(
-                                    "Switch language to Vietnamese",
-                                    "Chuyển sang tiếng Anh",
-                                )
-                            }
-                            .testTag("language_toggle"),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                    ) {
-                        Text(
-                            text = if (language == "vi") "EN" else "VI",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                },
-            )
-        },
-    ) { padding ->
+                    .testTag("language_toggle"),
+                contentPadding = PaddingValues(horizontal = 12.dp),
+            ) {
+                Text(
+                    text = if (language == "vi") "EN" else "VI",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 22.dp)
-                .verticalScroll(scroll),
+            Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Spacer(Modifier.height(4.dp))
-            // FocusGate 25.0: Interactive GateBot companion + pill step indicator
+            val botMood = when (step) {
+                0 -> RobotMood.IDLE
+                1 -> RobotMood.THINKING
+                2 -> RobotMood.LISTENING
+                else -> RobotMood.SUCCESS
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val botMood = when (step) {
-                    0 -> RobotMood.IDLE
-                    1 -> RobotMood.THINKING
-                    2 -> RobotMood.LISTENING
-                    else -> RobotMood.SUCCESS
-                }
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    AiRobotAvatar(
-                        size = 44.dp,
-                        mood = botMood,
-                        modifier = Modifier.clearAndSetSemantics { },
-                    )
-                    Text(
-                        text = when (step) {
-                            0 -> tr("GateBot · Welcome", "GateBot · Chào mừng")
-                            1 -> tr("GateBot · Usage Access", "GateBot · Quyền sử dụng")
-                            2 -> tr("GateBot · Gate Overlay", "GateBot · Lớp phủ cổng")
-                            else -> tr("GateBot · Ready to Protect", "GateBot · Sẵn sàng bảo vệ")
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Row(
-                    modifier = Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = tr("Onboarding progress", "Tiến độ thiết lập")
-                        stateDescription = stepCounterText
+                AiRobotAvatar(
+                    size = 44.dp,
+                    mood = botMood,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+                Text(
+                    text = when (step) {
+                        0 -> tr("GateBot · Welcome", "GateBot · Chào mừng")
+                        1 -> tr("GateBot · Usage Access", "GateBot · Quyền sử dụng")
+                        2 -> tr("GateBot · Gate Overlay", "GateBot · Lớp phủ cổng")
+                        else -> tr("GateBot · Ready to Protect", "GateBot · Sẵn sàng bảo vệ")
                     },
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    for (i in 0 until STEP_COUNT) {
-                        val active = i == step
-                        val done = i < step
-                        val pillWidth by animateDpAsState(
-                            targetValue = if (active) 22.dp else 8.dp,
-                            animationSpec = tween(durationMillis = 260),
-                            label = "onboarding_step_pill_$i",
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(6.dp)
-                                .width(pillWidth)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(
-                                    when {
-                                        active -> MaterialTheme.colorScheme.primary
-                                        done -> MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                        else -> MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                ),
-                        )
-                    }
-                }
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
-            // Decorative duplicate of the pill indicator: hidden from accessibility services.
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clearAndSetSemantics { },
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {
+                    contentDescription = tr("Onboarding progress", "Tiến độ thiết lập")
+                    stateDescription = stepCounterText
+                },
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (i in 0 until STEP_COUNT) {
@@ -285,46 +237,41 @@ fun OnboardingScreen(onFinished: () -> Unit) {
             }
 
             Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (step > 0) {
-                    OutlinedButton(onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        step -= 1
-                    }) { Text(tr("Back", "Quay lại")) }
-                }
-                Spacer(Modifier.weight(1f))
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 when (step) {
-                    0 -> Button(
+                    0 -> Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             step = 1
                         },
                         enabled = privacyConsent,
                     ) { Text(tr("Get started", "Bắt đầu")) }
-                    1 -> Button(
+                    1 -> Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             step = 2
                         },
                         enabled = usageGranted,
                     ) { Text(tr("Continue", "Tiếp tục")) }
-                    2 -> Button(
+                    2 -> Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             step = 3
                         },
                         enabled = overlayGranted,
                     ) { Text(tr("Continue", "Tiếp tục")) }
-                    else -> Button(onClick = {
+                    else -> Button(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp), onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onFinished()
                     }) { Text(tr("Finish setup", "Hoàn tất thiết lập")) }
                 }
+                if (step > 0) {
+                    OutlinedButton(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        step -= 1
+                    }) { Text(tr("Back", "Quay lại")) }
+                }
             }
-
             Text(
                 tr(
                     "FocusGate is a friction layer, not an uninstall-proof lock. Android lets " +
@@ -366,11 +313,8 @@ private fun IntroStep(
         ),
         style = MaterialTheme.typography.bodyMedium,
     )
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    MissionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 if (BuildConfig.MANAGED_MODE) localized(isVi, "Managed edition", "Phiên bản quản lý")
                 else localized(isVi, "Personal edition", "Phiên bản cá nhân"),
@@ -387,8 +331,8 @@ private fun IntroStep(
             )
         }
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    MissionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 localized(isVi, "What Android will ask for", "Những gì Android sẽ yêu cầu"),
                 fontWeight = FontWeight.SemiBold,
@@ -423,8 +367,8 @@ private fun IntroStep(
             )
         }
     }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    MissionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 localized(isVi, "Privacy and consent", "Quyền riêng tư và đồng ý"),
                 fontWeight = FontWeight.SemiBold,
@@ -622,8 +566,8 @@ private fun PermissionCard(
     actionLabel: String,
     onAction: () -> Unit,
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    MissionCard {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold)
             Text(
                 text = if (granted) {

@@ -3,6 +3,7 @@ package com.focusgate.app.ui.v2.design
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -132,11 +134,11 @@ fun FgSectionHeader(
 fun FgCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     contentPadding: Dp = FgSpace.lg,
     content: @Composable () -> Unit,
 ) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = MaterialTheme.shapes.large
     val base = modifier
         .fillMaxWidth()
         .clip(shape)
@@ -145,7 +147,7 @@ fun FgCard(
         modifier = base,
         shape = shape,
         color = containerColor,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(.10f)),
         tonalElevation = 0.dp,
     ) {
         Column(
@@ -173,9 +175,9 @@ fun FgHeroCard(
     val scheme = MaterialTheme.colorScheme
     val brush = Brush.linearGradient(
         listOf(
-            scheme.primaryContainer.copy(alpha = 0.92f),
+            scheme.surfaceContainerHigh.copy(alpha = .98f),
             scheme.surface.copy(alpha = 0.96f),
-            scheme.secondaryContainer.copy(alpha = 0.55f),
+            scheme.surfaceContainerLow.copy(alpha = .96f),
         ),
     )
     val base = modifier
@@ -186,7 +188,8 @@ fun FgHeroCard(
         modifier = base,
         shape = shape,
         color = Color.Transparent,
-        border = BorderStroke(1.dp, scheme.primary.copy(alpha = 0.22f)),
+        contentColor = scheme.onSurface,
+        border = BorderStroke(1.dp, scheme.onSurface.copy(alpha = .12f)),
         tonalElevation = 0.dp,
     ) {
         Column(
@@ -212,7 +215,7 @@ fun FgPrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled && !busy,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
     ) {
@@ -224,7 +227,7 @@ fun FgPrimaryButton(
             )
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, fontWeight = FontWeight.SemiBold, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -238,11 +241,11 @@ fun FgSecondaryButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(48.dp),
+        modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(16.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
-        Text(text, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 
@@ -298,7 +301,8 @@ fun FgSegmentedTabs(
                 Surface(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
-                        .clickable(role = Role.Tab) { onSelect(id) },
+                        .heightIn(min = 48.dp)
+                        .selectable(selected = selected, role = Role.Tab) { onSelect(id) },
                     shape = RoundedCornerShape(12.dp),
                     color = if (selected) scheme.surface else Color.Transparent,
                 ) {
@@ -329,13 +333,11 @@ fun FgStat(
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = accent,
-            maxLines = 1,
         )
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
         )
     }
 }
@@ -497,7 +499,7 @@ fun FgDisclosure(
     Column(modifier = Modifier.fillMaxWidth()) {
         TextButton(
             onClick = { expanded = !expanded },
-            modifier = Modifier.fillMaxWidth().height(48.dp).semantics {
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
                 stateDescription = if (expanded) {
                     if (isVi) "Đã mở rộng" else "Expanded"
                 } else {

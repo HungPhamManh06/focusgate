@@ -34,6 +34,7 @@ class LockActivity : ComponentActivity() {
         setContent {
             val preset = AgentPreferences.getAppThemePreset(this)
             FocusGateTheme(preset = preset) {
+                SystemBarsAppearance()
                 BlockOverlayContent(
                     appLabel = appLabel,
                     allowEmergency = AgentPreferences.canUseEmergencyToday(this),
@@ -61,7 +62,6 @@ class LockActivity : ComponentActivity() {
                         .map { it.trim().removePrefix("•").removePrefix("☐").trim() }
                         .firstOrNull { it.isNotBlank() && !it.startsWith("✓") }
                         .orEmpty(),
-                    themePreset = preset,
                 )
             }
         }

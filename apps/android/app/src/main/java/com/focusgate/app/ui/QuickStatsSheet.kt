@@ -37,7 +37,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -59,7 +58,7 @@ fun QuickStatsSheetContent(
     isVi: Boolean,
 ) {
     val haptic = LocalHapticFeedback.current
-    var reflectionDraft by remember(initialReflection) { mutableStateOf(initialReflection) }
+    var reflectionDraft by androidx.compose.runtime.saveable.rememberSaveable(initialReflection) { mutableStateOf(initialReflection) }
     var reflectionSaved by remember { mutableStateOf(false) }
 
     LaunchedEffect(reflectionSaved) {
@@ -98,26 +97,28 @@ fun QuickStatsSheetContent(
         Spacer(Modifier.height(14.dp))
 
         val dayRate = if (totalToday > 0) (completedToday * 100) / totalToday else null
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        val stats = listOf(
+            (if (isVi) "Hoàn thành" else "Completed") to "$completedToday/$totalToday",
+            (if (isVi) "Lần chặn" else "Gate blocks") to blockedCount.toString(),
+            (if (isVi) "Tỷ lệ ngày" else "Day rate") to (dayRate?.let { "$it%" } ?: "—"),
+        )
+        if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f ||
+            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
         ) {
-            StatPillBox(
-                label = if (isVi) "Hoàn thành" else "Completed",
-                value = "$completedToday/$totalToday",
-                modifier = Modifier.weight(1f),
-            )
-            StatPillBox(
-                label = if (isVi) "Lần Cổng chặn" else "Gate Blocks",
-                value = blockedCount.toString(),
-                modifier = Modifier.weight(1f),
-            )
-            StatPillBox(
-                label = if (isVi) "Tỷ lệ ngày" else "Day Rate",
-                value = if (dayRate != null) "$dayRate%" else "—",
-                accentColor = if (dayRate != null && dayRate >= 80) Color(0xFF10B981) else primaryColor,
-                modifier = Modifier.weight(1f),
-            )
+            MissionCard {
+                stats.forEach { (label, value) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(value, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                stats.forEach { (label, value) ->
+                    StatPillBox(label, value, Modifier.weight(1f))
+                }
+            }
         }
 
         val dayFraction = if (totalToday > 0) (completedToday.toFloat() / totalToday.toFloat()).coerceIn(0f, 1f) else 0f
@@ -139,7 +140,7 @@ fun QuickStatsSheetContent(
                     .fillMaxWidth(animatedDayProgress.coerceAtLeast(if (completedToday > 0) 0.04f else 0f))
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (dayFraction >= 1f) Color(0xFF10B981) else primaryColor),
+                    .background(primaryColor),
             )
         }
 
@@ -158,7 +159,7 @@ fun QuickStatsSheetContent(
                     .fillMaxWidth()
                     .padding(bottom = 18.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .background(MaterialTheme.colorScheme.surface)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Text(
@@ -188,7 +189,7 @@ fun QuickStatsSheetContent(
                         .fillMaxWidth()
                         .padding(bottom = 14.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                        .background(MaterialTheme.colorScheme.surface)
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     Text(
@@ -266,16 +267,14 @@ private fun StatPillBox(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    accentColor: Color? = null,
 ) {
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(
             width = 0.75.dp,
-            color = accentColor?.copy(alpha = 0.30f)
-                ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.22f),
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = .1f),
         ),
     ) {
         Column(
@@ -291,7 +290,7 @@ private fun StatPillBox(
                 text = value,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = accentColor ?: MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }

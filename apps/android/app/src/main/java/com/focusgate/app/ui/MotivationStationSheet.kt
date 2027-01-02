@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,15 +66,15 @@ fun MotivationStationSheetContent(
     var loading by remember { mutableStateOf(true) }
     var busyKey by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    var filter by remember { mutableStateOf<MotivationKind?>(null) }
-    var link by remember { mutableStateOf("") }
-    var title by remember { mutableStateOf("") }
-    var note by remember { mutableStateOf("") }
-    var tagsInput by remember { mutableStateOf("") }
-    var pinned by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var pinnedOnly by remember { mutableStateOf(false) }
-    var adding by remember { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf<MotivationKind?>(null) }
+    var link by rememberSaveable { mutableStateOf("") }
+    var title by rememberSaveable { mutableStateOf("") }
+    var note by rememberSaveable { mutableStateOf("") }
+    var tagsInput by rememberSaveable { mutableStateOf("") }
+    var pinned by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var pinnedOnly by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf(false) }
     var drawnId by remember { mutableStateOf<String?>(null) }
     var playerCard by remember { mutableStateOf<MotivationCard?>(null) }
     var playerTarget by remember { mutableStateOf<String?>(null) }

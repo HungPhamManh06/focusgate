@@ -43,6 +43,35 @@ Device Owner loss recovery, reboot restore, Device Owner suspension, serialized
 policy transitions, and managed reboot restore. Physical-device testing
 (Redmi Note 13 / Android 15) has **not** been executed yet.
 
+### Review the native glass screens
+
+From `apps/android`, build Personal with a separate package for UI review.
+
+```bash
+./gradlew -PglassPreview=true :app:assemblePersonalDebug :app:assemblePersonalDebugAndroidTest
+adb install -r app/build/outputs/apk/personal/debug/app-personal-debug.apk
+adb install -r -t app/build/outputs/apk/androidTest/personal/debug/app-personal-debug-androidTest.apk
+```
+
+The preview uses `com.focusgate.app.preview` and its own local data. Build without
+`-PglassPreview=true` to restore the normal output at the same path. Keep a copy
+of the preview APK before switching builds. The in-app production updater is
+disabled for the preview.
+
+Run the following on a disposable emulator. The connected test task removes
+its test installation. The overlay check runs when the preview has the
+display-over-other-apps permission. The optional live player test requires
+`tiktokId` and `tiktokAuthor` instrumentation arguments.
+
+```bash
+./gradlew -PglassPreview=true :app:connectedPersonalDebugAndroidTest
+```
+
+Use `-e glassCapture light` or `-e glassCapture dark` with `adb shell am instrument -w`
+for `DashboardLaunchTest`, `BlockingSurfacesTest`, `GlassSurfacesTest` and
+`GlassJourneyTest`. Set system night mode separately. Screenshots are stored
+in the target app's private cache. Use an emulator with synthetic data.
+
 ## Personal Strict Mode
 
 1. Onboarding explains local usage monitoring and collects explicit consent.

@@ -18,6 +18,7 @@ class MotivationHubTest {
             }
         }
         compose.onAllNodesWithText("Trạm động lực").onFirst().assertIsDisplayed().performClick()
+        compose.onNodeWithText("Tìm tính năng").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("tram dong luc")
         compose.onNodeWithText("Trạm động lực").performScrollTo().performClick()
         compose.runOnIdle {

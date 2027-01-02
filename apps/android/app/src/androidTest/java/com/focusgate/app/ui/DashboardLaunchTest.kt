@@ -29,9 +29,12 @@ class DashboardLaunchTest {
                 tab("Tasks", "Việc").performClick().assertIsSelected()
                 tab("Focus", "Tập trung").performClick().assertIsSelected()
                 tab("Guard", "Bảo vệ").performClick().assertIsSelected()
+                compose.captureGlass("guard")
                 tab("More", "Thêm").performClick()
                 val search = if (vi) "Tìm tính năng" else "Search features"
                 compose.onNodeWithText(search).assertIsDisplayed()
+                compose.onNodeWithContentDescription(if (vi) "Đóng bảng Thêm" else "Close menu").assertIsDisplayed()
+                compose.captureGlass("more")
                 instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 compose.waitUntil(5000) { compose.onAllNodesWithText(search).fetchSemanticsNodes().isEmpty() }
                 tab("Guard", "Bảo vệ").assertIsSelected()

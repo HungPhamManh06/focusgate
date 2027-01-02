@@ -1,6 +1,7 @@
 package com.focusgate.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,11 +22,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,7 @@ import java.util.UUID
  * it in full. The server owns the balance; the sheet only mirrors it and pushes
  * the new number into the local wallet so the room badge stays in sync.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun RewardShopSheetContent(
     isVi: Boolean,
@@ -63,8 +65,8 @@ fun RewardShopSheetContent(
     var busyKey by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var flash by remember { mutableStateOf<Int?>(null) }
-    var newTitle by remember { mutableStateOf("") }
-    var newPrice by remember { mutableStateOf("5000") }
+    var newTitle by rememberSaveable { mutableStateOf("") }
+    var newPrice by rememberSaveable { mutableStateOf("5000") }
 
     fun applySnapshot(next: RewardShopSnapshot?) {
         if (next == null) {
@@ -80,13 +82,20 @@ fun RewardShopSheetContent(
         onCoinsChanged(next.balance)
     }
 
-    LaunchedEffect(Unit) {
+    var retry by remember { mutableStateOf(0) }
+    LaunchedEffect(retry) {
+        loading = true
+        message = null
         val loaded = withContext(Dispatchers.IO) { RewardShopClient.fetchShop(context) }
         applySnapshot(loaded)
         loading = false
     }
 
-    fun run(block: suspend () -> RewardShopSnapshot?, flashAmount: Int? = null) {
+    fun run(
+        block: suspend () -> RewardShopSnapshot?,
+        flashAmount: Int? = null,
+        onSuccess: () -> Unit = {},
+    ) {
         if (busyKey != null) return
         busyKey = "busy"
         scope.launch {
@@ -96,6 +105,7 @@ fun RewardShopSheetContent(
             if (next != null) {
                 applySnapshot(next)
                 flash = flashAmount ?: flash
+                onSuccess()
             } else {
                 message = RewardShopClient.lastSyncError?.let { if (isVi) "Lỗi: $it" else "Error: $it" }
                     ?: (if (isVi) "Không thực hiện được." else "That did not work.")
@@ -135,8 +145,10 @@ fun RewardShopSheetContent(
             text = { Text(item.title + " · " + if (isVi) "$cost xu" else "$cost coins") },
             confirmButton = {
                 Button(enabled = busyKey == null, onClick = {
-                    pending = null
-                    redeem(item)
+                    if (pending?.id == item.id && busyKey == null) {
+                        pending = null
+                        redeem(item)
+                    }
                 }) { Text(if (isVi) "Xác nhận" else "Confirm") }
             },
             dismissButton = {
@@ -158,11 +170,7 @@ fun RewardShopSheetContent(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        MissionCard {
             Column {
                 Text(
                     text = if (isVi) "🛍️ Đổi xu lấy món ngoài đời" else "🛍️ Real-life rewards",
@@ -183,15 +191,15 @@ fun RewardShopSheetContent(
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFFDE68A),
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 flash?.let { amount ->
                     Text(
                         text = if (amount > 0) "+${RewardShopEngine.formatCoins(amount)}" else "−${RewardShopEngine.formatCoins(-amount)}",
                         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Black,
-                        color = if (amount > 0) Color(0xFF34D399) else Color(0xFFFB7185),
+                        color = if (amount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                     )
                 }
             }
@@ -207,7 +215,7 @@ fun RewardShopSheetContent(
 
         message?.let { text ->
             Surface(
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -219,29 +227,29 @@ fun RewardShopSheetContent(
             }
         }
 
-        // Exchange rate
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text(
-                text = if (isVi) "Tỷ lệ:" else "Rate:",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        if (shop == null) {
+            if (!loading) {
+                Button(onClick = { retry++ }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (isVi) "Thử lại" else "Try again")
+                }
+            }
+            return@Column
+        }
+
+        Text(if (isVi) "Tỷ lệ quy đổi" else "Exchange rate", style = MaterialTheme.typography.titleSmall)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(1, 2, 5).forEach { option ->
-                val selected = (shop?.coinsPerVnd ?: 1) == option
+                val selected = shop.coinsPerVnd == option
                 Button(
                     onClick = {
                         run(block = { RewardShopClient.setRatio(context, option) })
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    enabled = busyKey == null && shop != null,
+                    shape = MaterialTheme.shapes.large,
+                    enabled = busyKey == null,
                 ) {
                     Text(
-                        text = "1 xu = ${option}đ",
-                        fontSize = 11.sp,
+                        text = (if (selected) "✓ " else "") + (if (isVi) "1 xu" else "1 coin") + " = $option ₫",
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = if (selected) FontWeight.Black else FontWeight.Normal,
                     )
                 }
@@ -249,7 +257,7 @@ fun RewardShopSheetContent(
         }
 
         // Catalog
-        val items = shop?.items.orEmpty()
+        val items = shop.items
         if (items.isEmpty() && !loading) {
             Text(
                 text = if (isVi) "Chưa có món nào — thêm bên dưới (gợi ý: 🍿 snack 5.000đ)."
@@ -261,21 +269,16 @@ fun RewardShopSheetContent(
         items.forEach { item ->
             val affordability = RewardShopEngine.affordability(balance, item.coins)
             Surface(
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column {
                         Text(
                             text = "${item.emoji} ${item.title}",
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
                         )
                         Text(
                             text = "${RewardShopEngine.formatVnd(item.priceVnd)} · ${RewardShopEngine.formatCoins(item.coins)} xu",
@@ -291,25 +294,25 @@ fun RewardShopSheetContent(
                                 "${RewardShopEngine.formatCoins(affordability.shortfall)} short (≈ ${RewardShopEngine.formatCoins(RewardShopEngine.focusMinutesFor(affordability.shortfall))} focus min)"
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (affordability.affordable) Color(0xFF34D399) else Color(0xFFFBBF24),
+                            color = if (affordability.affordable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { pending = item },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.large,
                             enabled = affordability.affordable && busyKey == null,
                         ) {
-                            Text(text = if (isVi) "Đổi" else "Redeem", fontSize = 11.sp)
+                            Text(text = if (isVi) "Đổi" else "Redeem", style = MaterialTheme.typography.labelLarge)
                         }
                         Button(
                             onClick = {
                                 run(block = { RewardShopClient.archiveItem(context, item.id) })
                             },
-                            shape = RoundedCornerShape(10.dp),
+                            shape = MaterialTheme.shapes.large,
                             enabled = busyKey == null,
                         ) {
-                            Text(text = if (isVi) "Ẩn" else "Hide", fontSize = 11.sp)
+                            Text(text = if (isVi) "Ẩn" else "Hide", style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }
@@ -343,27 +346,27 @@ fun RewardShopSheetContent(
                         message = if (isVi) "Tên 1–80 ký tự, giá 1–20.000.000đ." else "Name 1–80 chars, price 1–20,000,000₫."
                         return@Button
                     }
+                    val submitted = newTitle
                     run(block = {
                         RewardShopClient.upsertItem(
                             context = context,
                             id = null,
-                            title = newTitle.trim(),
+                            title = submitted.trim(),
                             emoji = "🎁",
                             category = "other",
                             priceVnd = price,
                         )
-                    })
-                    newTitle = ""
+                    }, onSuccess = { if (newTitle == submitted) newTitle = "" })
                 },
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.large,
                 enabled = busyKey == null,
             ) {
-                Text(text = if (isVi) "Thêm món" else "Add item", fontSize = 11.sp)
+                Text(text = if (isVi) "Thêm món" else "Add item", style = MaterialTheme.typography.labelLarge)
             }
         }
 
         // Open receipts
-        val openClaims: List<RewardClaim> = shop?.openClaims.orEmpty()
+        val openClaims: List<RewardClaim> = shop.openClaims
         if (openClaims.isNotEmpty()) {
             Text(
                 text = if (isVi) "Phiếu chờ mua (${openClaims.size})" else "To buy (${openClaims.size})",
@@ -372,36 +375,31 @@ fun RewardShopSheetContent(
             )
             openClaims.forEach { claim ->
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.tertiaryContainer,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column {
                             Text(
                                 text = "${claim.emoji} ${claim.title}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
                             )
                             Text(
                                 text = "${RewardShopEngine.formatVnd(claim.priceVnd)} · −${RewardShopEngine.formatCoins(claim.coinsCharged)} 🪙",
                                 style = MaterialTheme.typography.labelSmall,
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = {
                                     run(block = { RewardShopClient.markBought(context, claim.id) })
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = MaterialTheme.shapes.large,
                                 enabled = busyKey == null && RewardShopEngine.canMarkBought(claim.status),
                             ) {
-                                Text(text = if (isVi) "Đã mua" else "Bought", fontSize = 11.sp)
+                                Text(text = if (isVi) "Đã mua" else "Bought", style = MaterialTheme.typography.labelLarge)
                             }
                             Button(
                                 onClick = {
@@ -416,10 +414,10 @@ fun RewardShopSheetContent(
                                         flashAmount = claim.coinsCharged,
                                     )
                                 },
-                                shape = RoundedCornerShape(10.dp),
+                                shape = MaterialTheme.shapes.large,
                                 enabled = busyKey == null && RewardShopEngine.canCancel(claim.status),
                             ) {
-                                Text(text = if (isVi) "Huỷ & hoàn xu" else "Cancel & refund", fontSize = 11.sp)
+                                Text(text = if (isVi) "Huỷ & hoàn xu" else "Cancel & refund", style = MaterialTheme.typography.labelLarge)
                             }
                         }
                     }
@@ -428,7 +426,7 @@ fun RewardShopSheetContent(
         }
 
         // History + stats
-        shop?.let { current ->
+        shop.let { current ->
             Text(
                 text = if (isVi) {
                     "Tháng này đã đổi ${RewardShopEngine.formatCoins(current.coinsThisMonth)} xu · đã mua ${current.boughtCount} món · huỷ ${current.cancelledCount}"
@@ -453,7 +451,7 @@ fun RewardShopSheetContent(
         Spacer(Modifier.height(4.dp))
         Button(
             onClick = onDismiss,
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text(text = if (isVi) "Đóng" else "Close", fontWeight = FontWeight.SemiBold)

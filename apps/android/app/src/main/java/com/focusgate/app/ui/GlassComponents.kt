@@ -138,3 +138,24 @@ internal fun ProtectionPill(level: ProtectionLevel, vi: Boolean, onClick: () -> 
         }
     }
 }
+
+/** Keep text legible over busy screens and custom wallpapers. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun UtilitySheet(
+    onDismissRequest: () -> Unit,
+    sheetState: SheetState = rememberModalBottomSheetState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = sheetState,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        containerColor = colors.surfaceContainerLow.copy(alpha = 1f),
+        contentColor = colors.onSurface,
+        tonalElevation = 0.dp,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = colors.onSurfaceVariant.copy(.55f)) },
+        content = content,
+    )
+}

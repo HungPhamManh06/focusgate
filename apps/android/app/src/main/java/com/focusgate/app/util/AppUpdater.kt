@@ -32,6 +32,8 @@ object AppUpdater {
     }
 
     suspend fun checkForUpdate(): AppUpdateInfo? = withContext(Dispatchers.IO) {
+        // The side-by-side review package cannot be updated with a production APK.
+        if (BuildConfig.APPLICATION_ID.endsWith(".preview")) return@withContext null
         val conn = (URL(RELEASES_LIST_URL).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 8_000

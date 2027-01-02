@@ -63,23 +63,27 @@ internal class FocusClockOverlay(private val context: Context) {
     fun show(): Boolean {
         if (!Settings.canDrawOverlays(context)) return false
         hide()
+        val metrics = context.resources.displayMetrics
+        fun dp(value: Int) = (metrics.density * value).toInt()
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val isVietnamese = context.resources.configuration.locales[0]?.language == "vi"
+        val isVietnamese = AgentPreferences.getLanguage(context) == "vi"
         val label = TextView(context).apply {
             text = if (isVietnamese) "PHÒNG TẬP TRUNG" else "FOCUS STUDIO"
-            textSize = 10f
-            setTextColor(0xFFB9F7EB.toInt())
+            textSize = 12f
+            setTextColor(0xFFDFDFE7.toInt())
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         val close = TextView(context).apply {
             text = "×"
             textSize = 22f
             setTextColor(0xFFE2E8F0.toInt())
-            setPadding(12, 0, 0, 4)
-            contentDescription = "Hide floating focus clock"
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            minWidth = dp(48)
+            contentDescription = if (isVietnamese) "Ẩn đồng hồ nổi" else "Hide floating focus clock"
             setOnClickListener { hide() }
         }
         val timer = TextView(context).apply {
@@ -94,18 +98,19 @@ internal class FocusClockOverlay(private val context: Context) {
             textSize = 12f
             setTextColor(0xFFE2E8F0.toInt())
             maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 12, 18, 12)
+            setPadding(dp(14), 0, dp(10), dp(12))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xF222292E.toInt(), 0xF2132524.toInt()),
+                intArrayOf(0xF535353B.toInt(), 0xF515151A.toInt()),
             ).apply {
-                cornerRadius = 28f
-                setStroke(1, 0x665DE1CF)
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0x44FFFFFF)
             }
-            elevation = 12f
+            elevation = dp(6).toFloat()
             addView(header)
             addView(timer)
             addView(task)
@@ -113,12 +118,12 @@ internal class FocusClockOverlay(private val context: Context) {
         header.addView(label)
         header.addView(close)
         val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            minOf(dp(208), metrics.widthPixels - dp(24)),
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or Gravity.END; x = 20; y = 180 }
+        ).apply { gravity = Gravity.TOP or Gravity.END; x = dp(10); y = dp(72) }
         var downX = 0f
         var downY = 0f
         var startX = 0

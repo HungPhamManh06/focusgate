@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,10 +44,10 @@ fun TimeCapsulesSheetContent(isVi: Boolean) {
     var capsules by remember { mutableStateOf<List<TimeCapsuleInfo>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var letterBody by remember { mutableStateOf("") }
-    var kind by remember { mutableStateOf("date") }
-    var datePreset by remember { mutableStateOf(30) }
-    var focusPreset by remember { mutableStateOf(120) }
+    var letterBody by rememberSaveable { mutableStateOf("") }
+    var kind by rememberSaveable { mutableStateOf("date") }
+    var datePreset by rememberSaveable { mutableStateOf(30) }
+    var focusPreset by rememberSaveable { mutableStateOf(120) }
     var openedBodies by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var feedback by remember { mutableStateOf<String?>(null) }
 
@@ -226,6 +227,7 @@ fun TimeCapsulesSheetContent(isVi: Boolean) {
         Spacer(Modifier.height(14.dp))
         val list = capsules
         when {
+            error != null && list.isNullOrEmpty() -> Unit
             list == null -> SheetHint(if (isVi) "Đang tải…" else "Loading…")
             list.isEmpty() -> SheetHint(if (isVi) "Chưa có lá thư nào." else "No letters yet.")
             else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -65,7 +65,6 @@ class BlockOverlayController(private val context: Context) {
                         strictFrictionMode = AgentPreferences.isStrictFrictionMode(context),
                         isBedtimeMode = AgentPreferences.isCurrentlyBedtime(context),
                         isIntentGateMode = isIntentGateMode,
-                        themePreset = preset,
                         onBackHome = onBackHome,
                         onOpenFocusGate = onOpenFocusGate,
                         onEmergency = {
