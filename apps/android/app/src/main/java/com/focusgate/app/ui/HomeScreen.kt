@@ -271,6 +271,7 @@ fun HomeScreen(
     var showExploreHubSheet by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var showQuickOrbMenu by remember { mutableStateOf(false) }
     var activeHubRoute by androidx.compose.runtime.saveable.rememberSaveable(dashboardLaunch) { mutableStateOf<HubDestination?>(null) }
+    var focusTool by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<HubDestination?>(null) }
     var focusPreselectedTaskId by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val hubNavigator = rememberAppNavigator(AppRoute.TODAY)
     val hubHost = remember { FgHostState() }
@@ -446,6 +447,52 @@ fun HomeScreen(
                 if (fromPullToRefresh) userPullRefreshing = false
                 if (!silent && !fromPullToRefresh) planSyncBusy = false
             }
+        }
+    }
+
+    var showLeisure by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    var passError by remember { mutableStateOf(false) }
+    var passBusy by remember { mutableStateOf(false) }
+
+    fun leisureRequest(minutes: Int?) {
+        if (planSyncBusy || passBusy) return
+        passBusy = true
+        passError = false
+        planSyncBusy = true
+        scope.launch {
+            try {
+                if (minutes == null) {
+                    val snap = withContext(Dispatchers.IO) { PlanSyncManager.syncNow(context, requirePolicy = true) }
+                    planSnapshot = snap
+                    planUnlocked = snap.unlocked
+                    earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
+                } else {
+                    val pass = withContext(Dispatchers.IO) { PlanSyncManager.activateEarnedPass(context, minutes) }
+                    earnedMinutesBalance = pass.remaining
+                    planUnlocked = AgentPreferences.isPlanUnlocked(context)
+                    showLeisure = false
+                    android.widget.Toast.makeText(context,
+                        tr("Unlocked until ", "Đã mở khóa đến ") + passEndLabel(pass.expiresAt),
+                        android.widget.Toast.LENGTH_LONG).show()
+                    FocusGateWidgetProvider.updateAll(context)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                passError = true
+            } finally {
+                passBusy = false
+                planSyncBusy = false
+            }
+        }
+    }
+
+    if (showLeisure && signedInEmail != null) {
+        LaunchedEffect(signedInEmail) { leisureRequest(null) }
+        UtilitySheet(onDismissRequest = { if (!passBusy) showLeisure = false },
+            sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            LeisurePicker(isVi, earnedMinutesBalance, planSyncBusy || passBusy, passError,
+                refresh = { leisureRequest(null) }, onSpend = { leisureRequest(it) })
         }
     }
 
@@ -626,6 +673,8 @@ fun HomeScreen(
         var wasEmergency = EmergencyAccess.remainingMillis(context) > 0L
         var wasFocusRunning = AgentPreferences.isActiveFocusRunning(context)
         while (true) {
+            planUnlocked = AgentPreferences.isPlanUnlocked(context)
+            earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
             val nextRemaining = EmergencyAccess.remainingMillis(context)
             emergencyRemaining = nextRemaining
             guardOverviewSummary = AgentPreferences.getGuardOverviewSummary(context)
@@ -1189,6 +1238,11 @@ fun HomeScreen(
                         HubDestination.CHILL -> showChillSheet = true
                         HubDestination.SOUNDSCAPE -> showSoundscapeSheet = true
                         HubDestination.MOTIVATION -> showMotivationSheet = true
+                        HubDestination.STUDIO, HubDestination.ROADMAP -> {
+                            activeHubRoute = null
+                            bottomTab = HomeBottomTab.FOCUS
+                            focusTool = dest
+                        }
                         HubDestination.MOOD_RECOVERY -> showMoodRecoverySheet = true
                         HubDestination.AI_ASSISTANT -> showAiSheet = true
                         HubDestination.SCRATCHPAD -> showScratchpadSheet = true
@@ -2445,36 +2499,8 @@ fun HomeScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         color = Color(0xFF047857),
                                     )
-                                    if (earnedMinutesBalance >= 10) {
-                                        Button(
-                                            enabled = !planSyncBusy,
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                            onClick = {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                planSyncBusy = true
-                                                scope.launch {
-                                                    try {
-                                                        val snap = withContext(Dispatchers.IO) {
-                                                            PlanSyncManager.activateUnlockPassAndSync(context, 10)
-                                                        }
-                                                        planSnapshot = snap
-                                                        planUnlocked = snap.unlocked
-                                                        earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
-                                                    } catch (t: Throwable) {
-                                                        syncError = t.message ?: tr("Unlock pass failed", "Kích hoạt thẻ thất bại")
-                                                    } finally {
-                                                        planSyncBusy = false
-                                                    }
-                                                }
-                                            },
-                                        ) {
-                                            Text(
-                                                tr("Use 10m", "Dùng 10p"),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                            )
-                                        }
+                                    Button(onClick = { showLeisure = true }, enabled = !planSyncBusy) {
+                                        Text(tr("Use time", "Dùng phút"))
                                     }
                                 }
                             }
@@ -3285,7 +3311,9 @@ fun HomeScreen(
                                 },
                             )
                             HubDestination.RANK -> RankScreen(nav = hubNavigator, isVi = isVi)
-                            HubDestination.WALLET -> WalletScreen(nav = hubNavigator, isVi = isVi)
+                            HubDestination.WALLET -> WalletScreen(nav = hubNavigator, isVi = isVi,
+                                passBalance = earnedMinutesBalance,
+                                onSpendTime = if (signedInEmail != null) ({ showLeisure = true }) else null)
                             HubDestination.STATISTICS -> StatisticsScreen(nav = hubNavigator, isVi = isVi)
                             HubDestination.DEVICES -> DevicesScreen(nav = hubNavigator, isVi = isVi)
                             HubDestination.DISCOVER_REPLAY -> DiscoverReplayScreen(nav = hubNavigator, isVi = isVi)
@@ -3326,6 +3354,8 @@ fun HomeScreen(
                         plannedTasks = today.focusChoices,
                         onGateBot = { showGateBot = true },
                         initialTaskId = focusPreselectedTaskId,
+                        requestedTool = focusTool,
+                        onToolOpened = { focusTool = null },
                         soundscapePlaying = soundscapePlaying,
                         onOpenSanctuary = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -3833,6 +3863,14 @@ fun HomeScreen(
                     isVi = isVi,
                     summary = guardOverviewSummary,
                 )
+            }
+            if (signedInEmail != null) {
+                item {
+                    OutlinedButton(onClick = { showLeisure = true },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).heightIn(min = 48.dp)) {
+                        Text(tr("Leisure time · ${earnedMinutesBalance}m", "Thời gian giải trí · ${earnedMinutesBalance}p"))
+                    }
+                }
             }
             item {
                 GuardBudgetCard(
@@ -4380,27 +4418,10 @@ fun HomeScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 OutlinedButton(
-                                    enabled = !planSyncBusy && earnedMinutesBalance >= 10,
-                                    onClick = {
-                                        planSyncBusy = true
-                                        syncError = null
-                                        scope.launch {
-                                            try {
-                                                val snap = withContext(Dispatchers.IO) {
-                                                    PlanSyncManager.activateUnlockPassAndSync(context, 10)
-                                                }
-                                                planSnapshot = snap
-                                                planUnlocked = snap.unlocked
-                                                earnedMinutesBalance = AgentPreferences.getEarnedMinutesBalance(context)
-                                            } catch (t: Throwable) {
-                                                syncError = t.message ?: tr("Unlock pass failed", "Kích hoạt thẻ thất bại")
-                                            } finally {
-                                                planSyncBusy = false
-                                            }
-                                        }
-                                    },
+                                    enabled = !planSyncBusy,
+                                    onClick = { showLeisure = true },
                                 ) {
-                                    Text(tr("Use 10m Pass", "Dùng thẻ 10p"))
+                                    Text(tr("Use time", "Dùng phút"))
                                 }
                             }
                         }

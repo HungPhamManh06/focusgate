@@ -87,6 +87,7 @@ object AgentPreferences {
         val normalized = userId?.trim()?.takeIf { it.isNotEmpty() }
         if (previous != null && normalized != null && previous != normalized) {
             FocusAlarm.signOut(context)
+            clearEarnedTime(context)
             clearRankPreferences(context)
         }
         val editor = prefs(context).edit()
@@ -115,6 +116,7 @@ object AgentPreferences {
         val previousUserId = getUserId(context)
         val normalizedUserId = userId?.trim()?.takeIf { it.isNotEmpty() }
         if (previousUserId != null && normalizedUserId != null && previousUserId != normalizedUserId) {
+            clearEarnedTime(context)
             clearRankPreferences(context)
         }
         val editor = prefs(context).edit()
@@ -139,6 +141,8 @@ object AgentPreferences {
             .putBoolean(KEY_PLAN_UNLOCKED, false)
             .remove(KEY_LAST_SYNC_AT)
             .remove(KEY_PLAN_SUMMARY_TEXT)
+            .remove("earned_pass_until")
+            .remove(KEY_EARNED_MINUTES)
             .remove("widget_tasks_preview")
             .remove("widget_date")
             .remove("widget_done")
@@ -168,8 +172,18 @@ object AgentPreferences {
             .apply()
     }
 
+    private fun clearEarnedTime(context: Context) {
+        prefs(context).edit().remove("earned_pass_until").remove(KEY_EARNED_MINUTES).remove(KEY_PLAN_UNLOCKED).apply()
+    }
+
+    fun earnedPassUntil(context: Context) = prefs(context).getLong("earned_pass_until", 0L)
+
+    fun setEarnedPassUntil(context: Context, until: Long) {
+        prefs(context).edit().putLong("earned_pass_until", until).apply()
+    }
+
     fun isPlanUnlocked(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_PLAN_UNLOCKED, false)
+        prefs(context).getBoolean(KEY_PLAN_UNLOCKED, false) || earnedPassUntil(context) > System.currentTimeMillis()
 
     fun setPlanUnlocked(context: Context, unlocked: Boolean) {
         prefs(context).edit().putBoolean(KEY_PLAN_UNLOCKED, unlocked).apply()

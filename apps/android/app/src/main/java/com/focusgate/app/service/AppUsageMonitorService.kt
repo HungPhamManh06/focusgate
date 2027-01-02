@@ -701,7 +701,8 @@ class AppUsageMonitorService : Service() {
 
         val bedtimeNow = AgentPreferences.isCurrentlyBedtime(this)
         var budgetExhaustedNow = com.focusgate.app.util.EntertainmentBudgetTracker.isExhaustedToday(this)
-        val wasUnlockedByPlan = AgentPreferences.isPlanUnlocked(this) &&
+        val usingPass = AgentPreferences.earnedPassUntil(this) > now
+        val wasUnlockedByPlan = !usingPass && AgentPreferences.isPlanUnlocked(this) &&
             !bedtimeNow &&
             !budgetExhaustedNow
         if (wasUnlockedByPlan &&
@@ -727,9 +728,8 @@ class AppUsageMonitorService : Service() {
         } else {
             lastBudgetTickAtMs = 0L
         }
-        val unlockedByPlan = AgentPreferences.isPlanUnlocked(this) &&
-            !bedtimeNow &&
-            !budgetExhaustedNow
+        val unlockedByPlan = !bedtimeNow && (usingPass ||
+            (AgentPreferences.isPlanUnlocked(this) && !budgetExhaustedNow))
         val settingsGuardHit = !unlockedByPlan &&
             AgentPreferences.isSettingsGuardEnabled(this) &&
             current in SETTINGS_GUARD_PACKAGES

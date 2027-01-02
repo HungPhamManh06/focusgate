@@ -20,6 +20,7 @@ data class RemotePolicySnapshot(
     val bedtimeStart: String? = null,
     val bedtimeEnd: String? = null,
     val language: String = "en",
+    val passUntil: Long? = null,
 )
 
 data class RemoteDeviceRegistration(
@@ -148,6 +149,9 @@ object RemotePolicySync {
             bedtimeStart = bedtimeStart,
             bedtimeEnd = bedtimeEnd,
             language = language,
+            passUntil = (obj["unlockPassUntil"] as? String)?.let {
+                runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull()
+            },
         )
     }
 
@@ -640,8 +644,9 @@ class RemoteAgentSyncClient(
     fun activateUnlockPass(
         apiBaseUrl: String,
         accessToken: String,
-        minutes: Int = 10,
-    ): Int {
+        minutes: Int,
+    ): EarnedPass {
+        require(minutes in 5..60)
         val conn = (URL("${apiBaseUrl.trimEnd('/')}/api/agent/unlock-pass").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 10_000
@@ -661,7 +666,7 @@ class RemoteAgentSyncClient(
                 throw IOException(parseErrorMessage(body, "Unlock pass failed ($code)"))
             }
             val obj = RemotePolicySync.parseJsonObject(body)
-            return (obj["earnedMinutesBalance"] as? Number)?.toInt() ?: 0
+            return EarnedPass.parse(obj, minutes)
         } finally {
             conn.disconnect()
         }
@@ -711,7 +716,7 @@ class RemoteAgentSyncClient(
                 requiredFocusMinutes = (t["requiredFocusMinutes"] as? Number)?.toInt() ?: 0,
                 focusDone = (t["focusDone"] as? Number)?.toInt() ?: 0,
                 focusConfirmed = (t["focusDone"] as? Number)?.toDouble()?.let { it.isFinite() && it >= 0 } == true,
-                minValidMinutes = ((planObj["minValidMinutes"] as? Number)?.toInt() ?: 5).coerceAtLeast(5),
+                minValidMinutes = ((planObj["minValidMinutes"] as? Number)?.toInt() ?: 5).coerceAtLeast(1),
             )
         }.orEmpty()
 

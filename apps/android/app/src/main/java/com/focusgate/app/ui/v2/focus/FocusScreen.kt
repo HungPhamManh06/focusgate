@@ -53,6 +53,9 @@ import com.focusgate.app.policy.RemotePlanTask
 import com.focusgate.app.policy.RemotePlanSnapshot
 import com.focusgate.app.util.focusRelayMinutes
 import com.focusgate.app.util.focusDisplaySeconds
+import com.focusgate.app.ui.HubDestination
+import com.focusgate.app.ui.StudioDialog
+import com.focusgate.app.ui.RoadmapScreen
 import com.focusgate.app.ui.MissionCard
 import com.focusgate.app.ui.SessionButton
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -110,6 +113,8 @@ fun FocusScreen(
     modifier: Modifier = Modifier,
     plannedTasks: List<RemotePlanTask> = emptyList(),
     initialTaskId: String? = null,
+    requestedTool: HubDestination? = null,
+    onToolOpened: () -> Unit = {},
     soundscapePlaying: Boolean = false,
     onOpenSanctuary: (() -> Unit)? = null,
     onOpenSoundscape: (() -> Unit)? = null,
@@ -178,7 +183,20 @@ fun FocusScreen(
         }
     }
 
-    val openTasks = remember(plannedTasks) { plannedTasks.filter { it.status != "completed" && it.status != "cancelled" } }
+    var studio by rememberSaveable { mutableStateOf(false) }
+    var roadmap by rememberSaveable { mutableStateOf(false) }
+    var roadmapChoice by remember { mutableStateOf<RemotePlanTask?>(null) }
+    LaunchedEffect(requestedTool) {
+        if (requestedTool != null) {
+            studio = requestedTool == HubDestination.STUDIO
+            roadmap = requestedTool == HubDestination.ROADMAP
+            onToolOpened()
+        }
+    }
+    val openTasks = remember(plannedTasks, roadmapChoice) {
+        (plannedTasks + listOfNotNull(roadmapChoice)).distinctBy { it.taskId }
+            .filter { it.status != "completed" && it.status != "cancelled" }
+    }
     val selectedTask = openTasks.firstOrNull { it.taskId == selectedTaskId || it.planTaskId == selectedTaskId }
     val suggested = selectedTask?.takeUnless { needsSync }?.let(::focusRelayMinutes)
     LaunchedEffect(selectedTask, suggested) {
@@ -187,13 +205,12 @@ fun FocusScreen(
         } ?: 25
     }
 
-    fun submit(action: String) {
+    fun submit(action: String, minutes: Int = selectedMinutes, stopwatch: Boolean = false) {
         if (busy) return
         busy = true
         feedback = null
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         val task = selectedTask
-        val minutes = selectedMinutes
         val id = sessionId
         if (action == "complete") savedTaskId = PlanSyncManager.activeTaskId(context)
         if (action == "start") {
@@ -208,19 +225,22 @@ fun FocusScreen(
                     val title = task?.title ?: tr("Free focus", "Tập trung tự do")
                     AgentPreferences.setActiveFocusRunning(context, start)
                     AgentPreferences.setActiveFocusStartedAt(context, if (start) now else 0L)
-                    AgentPreferences.setActiveFocusEndsAt(context, if (start) now + minutes * 60_000L else 0L)
+                    AgentPreferences.setActiveFocusEndsAt(context, if (start && !stopwatch) now + minutes * 60_000L else 0L)
                     if (start) {
-                        AgentPreferences.setActiveFocusMode(context, "custom")
+                        AgentPreferences.setActiveFocusMode(context, if (stopwatch) "open_ended" else "custom")
                         AgentPreferences.setActiveFocusPlannedMinutes(context, minutes)
                         AgentPreferences.setActiveFocusTitle(context, title)
-                        Notifications.showLiveFocusNotification(context, title, now + minutes * 60_000L, false)
-                    } else Notifications.cancelLiveFocusNotification(context)
+                        Notifications.showLiveFocusNotification(context, title, AgentPreferences.getActiveFocusEndsAt(context), false)
+                    } else {
+                        Notifications.cancelLiveFocusNotification(context)
+                        studio = false
+                    }
                     feedback = tr("Local timer only. Progress is not synced.", "Đồng hồ trên máy. Tiến độ chưa đồng bộ.")
                     return@launch
                 }
                 withContext(Dispatchers.IO) {
                     when (action) {
-                        "start" -> PlanSyncManager.startRemoteFocusSession(context, minutes, taskId = task?.taskId)
+                        "start" -> PlanSyncManager.startRemoteFocusSession(context, minutes, taskId = task?.taskId, stopwatch = stopwatch)
                         "sync" -> PlanSyncManager.reconcileFocusSession(context)
                         else -> if (id != null) PlanSyncManager.updateRemoteFocusSession(context, action, id)
                             else PlanSyncManager.updateActiveRemoteFocusSession(context, action)
@@ -228,7 +248,10 @@ fun FocusScreen(
                 }
                 needsSync = false
                 if (action == "complete" || action == "sync") {
-                    if (action == "complete") showRecap = true
+                    if (action == "complete") {
+                        showRecap = true
+                        studio = false
+                    }
                     val plan = try {
                         withContext(Dispatchers.IO) { PlanSyncManager.fetchFocusProgress(context) }
                     } catch (error: kotlinx.coroutines.CancellationException) {
@@ -283,6 +306,33 @@ fun FocusScreen(
     val timeText = "%02d:%02d".format(Locale.US, seconds / 60, seconds % 60)
     val minimum = selectedTask?.minValidMinutes ?: 1
     val tooShort = selectedTask != null && selectedMinutes < minimum
+    val ready = alarm.target == null && breakUntil == 0L
+    LaunchedEffect(ready) {
+        if (!ready) {
+            studio = false
+            roadmap = false
+        }
+    }
+    if (studio && ready) StudioDialog(
+        vi = isVi, tasks = openTasks, selected = selectedTask, suggested = suggested,
+        active = inSession, paused = paused, canPause = signedIn && sessionId != null,
+        title = activeTitle, clock = timeText, progress = progress, busy = busy, needsSync = needsSync,
+        message = feedback, onTask = { selectedTaskId = it?.taskId },
+        onStart = { minutes, stopwatch -> submit("start", minutes, stopwatch) },
+        onAction = { submit(it) }, onRoadmap = { roadmap = true },
+        onSound = onOpenSoundscape, onMood = onOpenMoodRestart?.let { open -> { studio = false; open() } },
+        close = { studio = false },
+    )
+    if (roadmap) RoadmapScreen(
+        vi = isVi, planned = plannedTasks, canStart = ready && !inSession && !busy && !needsSync,
+        onFocus = {
+            roadmapChoice = it
+            selectedTaskId = it.taskId
+            roadmap = false
+            studio = true
+        },
+        close = { roadmap = false },
+    )
 
     Column(
         modifier = modifier
@@ -295,6 +345,10 @@ fun FocusScreen(
             Text(tr("Focus", "Tập trung"), Modifier.weight(1f),
                 style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             TextButton(onClick = onGateBot) { Text("GateBot") }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(enabled = ready, onClick = { studio = true }, modifier = Modifier.weight(1f)) { Text("Studio") }
+            OutlinedButton(onClick = { roadmap = true }, modifier = Modifier.weight(1f)) { Text("Roadmap") }
         }
         MissionCard {
             Column(

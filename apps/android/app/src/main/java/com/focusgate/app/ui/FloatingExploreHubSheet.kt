@@ -57,6 +57,8 @@ import com.focusgate.app.ui.rank.RankCrest
 import com.focusgate.app.ui.rank.RankLabels
 
 enum class HubDestination {
+    STUDIO,
+    ROADMAP,
     RANK,
     WALLET,
     STATISTICS,
@@ -169,6 +171,8 @@ fun FloatingExploreHubSheetContent(
                 titleVi = "Không gian & Xả hơi",
                 accent = Color(0xFF10B981),
                 items = listOf(
+                    HubFeatureItem(HubDestination.STUDIO, "◉", "Focus Studio", "Buồng lái Studio", "Timer & sound", "Đồng hồ và âm thanh"),
+                    HubFeatureItem(HubDestination.ROADMAP, "⚑", "Roadmap", "Roadmap", "Plan your day", "Lộ trình trong ngày"),
                     HubFeatureItem(
                         destination = HubDestination.ROOM_3D,
                         icon = "🏠",

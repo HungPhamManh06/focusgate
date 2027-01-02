@@ -44,23 +44,29 @@ object PlanSyncManager {
             client.setTaskPriority(AgentPreferences.DEFAULT_API_BASE_URL, token, taskId, expectedVersion)
         }
 
-    fun syncNow(context: Context): RemotePlanSnapshot {
+    fun syncNow(context: Context, requirePolicy: Boolean = false): RemotePlanSnapshot {
         return withValidToken(context) { token ->
             val deviceId = ensureRegisteredDevice(context, token)
             val planSnapshot = client.fetchTodayPlan(AgentPreferences.DEFAULT_API_BASE_URL, token)
             val remotePolicy = runCatching {
                 client.pullPolicy(AgentPreferences.DEFAULT_API_BASE_URL, token, deviceId)
-            }.getOrNull()
-            val policyUnlocked = remotePolicy?.lockActive == false
+            }.getOrElse { if (requirePolicy) throw it else null }
+            val until = remotePolicy?.passUntil ?: 0L
+            // A pass that expired in transit must not become a permanent plan unlock.
+            val sampledAt = remotePolicy?.let { runCatching { java.time.Instant.parse(it.pulledAtUtc).toEpochMilli() }.getOrNull() }
+            val timedPass = until > (sampledAt ?: System.currentTimeMillis())
+            val policyUnlocked = remotePolicy?.lockActive == false && !timedPass
             if (remotePolicy != null) {
+                AgentPreferences.setEarnedPassUntil(context, if (remotePolicy.lockActive) 0L else until)
                 AgentPreferences.setEarnedMinutesBalance(context, remotePolicy.earnedMinutesBalance)
                 AgentPreferences.setWhitelistFocusMode(context, remotePolicy.whitelistFocusMode)
                 // Session GET owns the clock. A policy response may predate pause or silence.
                 AgentPreferences.setBedtimeWindow(context, remotePolicy.bedtimeStart, remotePolicy.bedtimeEnd)
                 AgentPreferences.setLanguage(context, remotePolicy.language)
             }
-            val unlocked = planSnapshot.unlocked || policyUnlocked
-            AgentPreferences.setPlanUnlocked(context, unlocked)
+            // Keep a timed entitlement separate so the guard can re-lock even when offline.
+            AgentPreferences.setPlanUnlocked(context, planSnapshot.unlocked || policyUnlocked)
+            val unlocked = AgentPreferences.isPlanUnlocked(context)
             AgentPreferences.setLastSyncAt(context, System.currentTimeMillis())
             AgentPreferences.setEntertainmentBudgetMinutes(context, planSnapshot.activeGrantMinutes)
             updateWidgetState(context, planSnapshot, unlocked)
@@ -73,12 +79,17 @@ object PlanSyncManager {
         }
     }
 
-    fun activateUnlockPassAndSync(context: Context, minutes: Int = 10): RemotePlanSnapshot {
-        return withValidToken(context) { token ->
-            val remaining = client.activateUnlockPass(AgentPreferences.DEFAULT_API_BASE_URL, token, minutes)
-            AgentPreferences.setEarnedMinutesBalance(context, remaining)
-            syncNow(context)
+    fun activateEarnedPass(context: Context, minutes: Int): com.focusgate.app.policy.EarnedPass {
+        require(com.focusgate.app.policy.EarnedPass.allowed(minutes, AgentPreferences.getEarnedMinutesBalance(context)))
+        val owner = checkNotNull(AgentPreferences.getUserId(context))
+        val pass = withValidToken(context) { token ->
+            check(owner == AgentPreferences.getUserId(context))
+            client.activateUnlockPass(AgentPreferences.DEFAULT_API_BASE_URL, token, minutes)
         }
+        check(owner == AgentPreferences.getUserId(context))
+        AgentPreferences.setEarnedMinutesBalance(context, pass.remaining)
+        AgentPreferences.setEarnedPassUntil(context, pass.expiresAt)
+        return pass
     }
 
     private fun updateWidgetState(
@@ -547,13 +558,19 @@ object PlanSyncManager {
         plannedMinutes: Int = 25,
         sessionType: String? = null,
         taskId: String? = null,
+        stopwatch: Boolean = false,
     ) {
         val resolvedType = sessionType ?: if (plannedMinutes == 2 && taskId.isNullOrBlank()) "quick_focus_2m" else "standard_focus"
         submitFocus(context, JSONObject()
             .put("action", "start")
             .put("clientId", FocusAlarm.clientId(context))
             .put("plannedMinutes", plannedMinutes)
-            .put("mode", if (plannedMinutes == 25) "pomodoro_25_5" else "custom")
+            .put("mode", when {
+                stopwatch -> "open_ended"
+                plannedMinutes == 25 -> "pomodoro_25_5"
+                plannedMinutes == 50 -> "pomodoro_50_10"
+                else -> "custom"
+            })
             .put("sessionType", resolvedType)
             .apply { if (!taskId.isNullOrBlank()) put("taskId", taskId) })
     }

@@ -49,6 +49,8 @@ fun WalletScreen(
     nav: AppNavigator,
     isVi: Boolean,
     modifier: Modifier = Modifier,
+    passBalance: Int? = null,
+    onSpendTime: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val host = LocalFgHost.current
@@ -89,11 +91,16 @@ fun WalletScreen(
                         modifier = Modifier.weight(1f),
                     )
                     FgStat(
-                        value = "${earnedMinutes}m",
+                        value = "${passBalance ?: earnedMinutes}" + if (isVi) "p" else "m",
                         label = if (isVi) "Phút mở khóa" else "Unlock minutes",
                         accent = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f),
                     )
+                }
+                if (onSpendTime != null) {
+                    androidx.compose.material3.Button(onClick = onSpendTime, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (isVi) "Chọn thời gian giải trí" else "Choose leisure time")
+                    }
                 }
                 if (syncing) {
                     FgLoading(label = if (isVi) "Đang đồng bộ ví..." else "Syncing wallet...")
