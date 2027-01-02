@@ -55,7 +55,7 @@ import { FocusAsideTabs } from "./focus-aside-tabs";
 import { FocusChimePicker } from "./focus-chime-picker";
 import { FocusIntentionCard } from "./focus-intention-card";
 import { FocusQueueCard } from "./focus-queue-card";
-import { FocusStarter } from "./focus-starter";
+import { FocusReadyStudio } from "./focus-ready-studio";
 import { FocusTimer } from "./focus-timer";
 import { SessionHistoryTimeline } from "./session-history-timeline";
 import { SessionNotesCard } from "./session-notes-card";
@@ -447,7 +447,7 @@ export default async function FocusPage({
                 </MobileDisclosure>
               </div>
               <div className="order-1 lg:order-none">
-              <FocusStarter
+              <FocusReadyStudio
                 candidates={candidates}
                 minValidMinutes={workspace.settings.minValidFocusMinutes}
                 initialTaskId={initialTaskId}

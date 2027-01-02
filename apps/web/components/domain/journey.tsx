@@ -16,6 +16,7 @@ import {
   Pause,
 } from "lucide-react";
 import { journey, skyAt, nextStop } from "@/lib/domain/roadmap";
+import { routeCurve } from "@/lib/domain/route-curve";
 import type { useRoadmap } from "@/components/shell/roadmap";
 import { AiRobotAvatar } from "@/components/ui/ai-robot-avatar";
 import s from "./journey.module.css";
@@ -46,7 +47,7 @@ function useRouteLines(compact: boolean, rows: Route["rows"]) {
         const edge = from.x <= box.width / 2 ? 6 : box.width - 6;
         const path = Math.abs(from.y - p.y) < 2
           ? `M ${from.x} ${from.y} L ${p.x} ${p.y}`
-          : `M ${from.x} ${from.y} H ${edge} V ${p.y} H ${p.x}`;
+          : routeCurve([from, { x: edge, y: from.y }, { x: edge, y: p.y }, p]);
         return { path, done: from.done };
       });
       setLines((old) => JSON.stringify(old) === JSON.stringify(next) ? old : next);

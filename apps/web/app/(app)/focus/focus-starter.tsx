@@ -2,7 +2,7 @@
 import {alarmClient} from "@/lib/client/focus-chime";
 
 import { AlertTriangle, Loader2, Play } from "lucide-react";
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { getActiveFocusSessionStatusAction, startFocusAction, startShortFocusAction } from "@/lib/actions/focus";
 import { getTodayEnergyAction } from "@/lib/actions/energy";
 import type { FocusCandidate } from "@/lib/data/focus";
@@ -26,6 +26,13 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { clearStudioLaunch, requestStudioLaunch } from "./studio-launch";
+
+function DurationOptions({studio,title,children}:{studio:boolean; title:string; children:ReactNode}) {
+  return studio
+    ? <div className="col-span-2 lg:contents">{children}</div>
+    : <MobileDisclosure title={title} className="col-span-2 lg:contents lg:[&>div]:contents">{children}</MobileDisclosure>;
+}
 
 export function FocusStarter({
   candidates,
@@ -37,6 +44,7 @@ export function FocusStarter({
   adaptiveHistory = [],
   timezone = "UTC",
   userId = null,
+  studio = false,
 }: {
   candidates: FocusCandidate[];
   minValidMinutes: number;
@@ -47,6 +55,7 @@ export function FocusStarter({
   adaptiveHistory?: FocusHistorySession[];
   timezone?: string;
   userId?: string | null;
+  studio?: boolean;
 }) {
   const isVi = useLocale() === "vi";
   const starterConfig = useMemo(
@@ -299,12 +308,21 @@ export function FocusStarter({
     setValidationError(null);
 
     startTransition(async () => {
-      const result = await startFocusAction({ clientId: alarmClient(),
-        taskId: taskId || null,
-        mode,
-        minutes: selectedPlannedMinutes,
-      });
+      if (studio) requestStudioLaunch();
+      let result;
+      try {
+        result = await startFocusAction({ clientId: alarmClient(),
+          taskId: taskId || null,
+          mode,
+          minutes: selectedPlannedMinutes,
+        });
+      } catch {
+        if (studio) clearStudioLaunch();
+        toast.push("error", isVi ? "Không thể bắt đầu phiên. Vui lòng thử lại." : "Could not start the session. Please try again.");
+        return;
+      }
       if (result.error) {
+        if (studio) clearStudioLaunch();
         setValidationError(result.error);
         toast.push("error", result.error);
       } else if (result.success) {
@@ -326,7 +344,7 @@ export function FocusStarter({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="order-2 space-y-3 lg:order-none">
+      {!studio && <div className="order-2 space-y-3 lg:order-none">
       {(!recoveryDismissed && recovery.mechanism !== "none") || (!dismissed && recommendation.durationMinutes > 0) ? (
         <MobileDisclosure title={isVi ? "Gợi ý phiên tập trung" : "Focus suggestions"}>
       {!recoveryDismissed && recovery.mechanism !== "none" ? (
@@ -427,7 +445,7 @@ export function FocusStarter({
       ) : null}
         </MobileDisclosure>
       ) : null}
-      </div>
+      </div>}
       <div className="surface-card order-1 lg:order-none">
       <div className="border-b border-line px-5 py-5 sm:px-7">
         <p className="label-xs text-muted">{isVi ? "Phiên mới" : "New session"}</p>
@@ -570,7 +588,7 @@ export function FocusStarter({
               </button>
             ))}
 
-            <MobileDisclosure title={isVi ? "Thời lượng khác" : "Other durations"} className="col-span-2 lg:contents lg:[&>div]:contents">
+            <DurationOptions studio={studio} title={isVi ? "Thời lượng khác" : "Other durations"}>
             <div className="grid grid-cols-2 gap-2 lg:contents">
             <button
               type="button"
@@ -624,7 +642,7 @@ export function FocusStarter({
               </span>
             </button>
             </div>
-            </MobileDisclosure>
+            </DurationOptions>
           </div>
 
           {mode === "custom" ? (

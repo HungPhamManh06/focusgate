@@ -56,6 +56,7 @@ import {
   type FocusSubmissionState,
 } from "@/lib/domain/focus-timer-state";
 import { useLocale } from "@/components/i18n/language-provider";
+import { consumeStudioLaunch } from "./studio-launch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { MobileDisclosure } from "@/components/ui/mobile-disclosure";
@@ -172,6 +173,9 @@ export function FocusTimer({
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [zenMode, setZenMode] = useState(false);
+  useEffect(() => {
+    if (consumeStudioLaunch()) setZenMode(true);
+  }, []);
   const [breatheMode, setBreatheMode] = useState(false);
   const [nudgeVisible, setNudgeVisible] = useState(false);
   const [splitView, setSplitView] = useState(false);
