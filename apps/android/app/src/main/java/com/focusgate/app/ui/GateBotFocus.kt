@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.focusgate.app.util.*
 import kotlinx.coroutines.delay
@@ -92,31 +93,45 @@ internal fun GateBotPanel(
         else -> Mood.READY
     }
     var greeting by remember(mood) { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = dismiss) {
+    ModalBottomSheet(
+        onDismissRequest = dismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+        containerColor = MaterialTheme.colorScheme.surface.copy(alpha = .985f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+    ) {
         Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
             .padding(start = 22.dp, end = 22.dp, bottom = 22.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Planet(mood) { greeting = !greeting }
             if (greeting) Text(t("I'm with you! 💙", "Mình ở đây cùng bạn! 💙"))
             if (target != null) {
-                Text(AgentPreferences.getActiveFocusTitle(context).orEmpty(), style = MaterialTheme.typography.titleLarge)
-                Text(t("Goal reached · ", "Đã đạt mục tiêu · ") + target.minutes + t(" min", " phút"))
+                Text("GateBot · " + target.minutes + t(" min", " phút"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                Text(if (alarm.muted) t("What's next?", "Bạn muốn làm gì tiếp?")
+                    else t("Session complete", "Đã hoàn thành phiên"),
+                    style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+                AgentPreferences.getActiveFocusTitle(context)?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+                }
                 if (alarm.pending) Text(t("Waiting for sync. Retry when connected.", "Đang chờ đồng bộ. Thử lại khi có mạng."))
                 if (!alarm.muted) {
                     if (!alarm.playing) Text(t("Checking playback across devices", "Đang kiểm tra thiết bị phát chuông"))
-                    Button({ FocusAlarm.silence(context, target.key) }, Modifier.fillMaxWidth()) {
-                        Text(t("Silence", "Tắt chuông"))
-                    }
+                    SessionButton(t("Silence", "Tắt chuông"), enabled = true,
+                        onClick = { FocusAlarm.silence(context, target.key) }, play = false)
                 } else {
-                    Button({ FocusAlarm.choose(context, target, "break") }, Modifier.fillMaxWidth(), enabled = !alarm.busy) {
-                        Text(t("Take a 5 minute break", "Nghỉ 5 phút"))
-                    }
+                    SessionButton(
+                        if (target.id == null) t("Take a 5 minute break", "Nghỉ 5 phút")
+                        else t("Save and take a 5 minute break", "Lưu phiên và nghỉ 5 phút"),
+                        enabled = !alarm.busy, onClick = { FocusAlarm.choose(context, target, "break") },
+                        play = false
+                    )
                     if (target.minutes < 600) {
                         Text(t("Extend this session", "Gia hạn phiên này"))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             for (n in listOf(5, 10, 15)) OutlinedButton(
                                 { FocusAlarm.choose(context, target, "extend", n) },
-                                Modifier.weight(1f), enabled = !alarm.busy && target.canExtend(n),
+                                Modifier.weight(1f).heightIn(min = 48.dp), enabled = !alarm.busy && target.canExtend(n),
                                 contentPadding = PaddingValues(4.dp)
                             ) { Text("+$n") }
                         }
@@ -141,7 +156,7 @@ internal fun GateBotPanel(
                 }
                 if (alarm.breakEnd > 0) BreakCoach(alarm.breakEnd, vi)
                 else {
-                    val task = today.priority
+                    val task = today.priority?.takeUnless { it.taskId == alarm.completedTask && it.canFinish }
                     Text(when {
                         running -> t("One step at a time.", "Cứ làm từng bước nhé.")
                         alarm.rested -> t("Break over. What's next?", "Hết giờ nghỉ. Mình làm gì tiếp?")
@@ -152,12 +167,23 @@ internal fun GateBotPanel(
                     } else Button({ focus(task?.taskId); dismiss() }) {
                         Text(if (running) t("Back to focus", "Quay lại đồng hồ") else task?.let {
                             val minutes = focusRelayMinutes(it)
-                            it.title + if (minutes == null) "" else " · $minutes min"
+                            it.title + if (minutes == null) "" else t(" · $minutes min", " · $minutes phút")
                         } ?: t("Free focus", "Tập trung tự do"))
                     }
-                    if (!running) today.remaining.filter { it != task }.forEach { item ->
-                        val left = (item.requiredFocusMinutes - item.focusDone).coerceAtLeast(0)
-                        TextButton({ focus(item.taskId); dismiss() }) { Text(item.title + " · $left min") }
+                    if (!running) today.remaining.filter { it != task && it.taskId != alarm.completedTask }.forEach { item ->
+                        val length = focusRelayMinutes(item)
+                        val ready = item.canFinish && item.requiredFocusMinutes > 0
+                        TextButton({
+                            if (ready) finish(item.planTaskId) else focus(item.taskId)
+                            dismiss()
+                        }) {
+                            val hint = when {
+                                ready -> t(" · Mark done", " · Xác nhận hoàn thành")
+                                length != null -> t(" · $length min", " · $length phút")
+                                else -> t(" · Choose duration", " · Chọn thời lượng")
+                            }
+                            Text(item.title + hint)
+                        }
                     }
                     TextButton({ dismiss(); ai() }) { Text(t("Chat with AI", "Trò chuyện với AI")) }
                 }

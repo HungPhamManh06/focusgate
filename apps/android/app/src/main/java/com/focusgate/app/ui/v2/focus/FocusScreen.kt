@@ -1,7 +1,6 @@
 package com.focusgate.app.ui.v2.focus
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,9 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -47,7 +44,6 @@ import android.content.Intent
 import com.focusgate.app.service.AppUsageMonitorService
 import com.focusgate.app.util.PermissionChecks
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
@@ -56,13 +52,20 @@ import androidx.compose.ui.unit.sp
 import com.focusgate.app.policy.RemotePlanTask
 import com.focusgate.app.policy.RemotePlanSnapshot
 import com.focusgate.app.util.focusRelayMinutes
-import com.focusgate.app.util.focusElapsedMs
+import com.focusgate.app.util.focusDisplaySeconds
+import com.focusgate.app.ui.MissionCard
+import com.focusgate.app.ui.SessionButton
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.material3.CircularProgressIndicator
 import com.focusgate.app.util.FocusUnconfirmedException
 import com.focusgate.app.ui.FocusGateWidgetProvider
 import com.focusgate.app.ui.v2.LocalFgHost
 import com.focusgate.app.ui.v2.data.AgentRepository
 import com.focusgate.app.ui.v2.design.FgCard
-import com.focusgate.app.ui.v2.design.FgHeroCard
 import com.focusgate.app.ui.v2.design.FgNotice
 import com.focusgate.app.ui.v2.design.FgNoticeTone
 import com.focusgate.app.ui.v2.design.FgPill
@@ -114,6 +117,7 @@ fun FocusScreen(
     onOpenMoodRestart: (() -> Unit)? = null,
     onPlanRefresh: (RemotePlanSnapshot) -> Unit = {},
     onSessionChanged: () -> Unit = {},
+    scrollState: androidx.compose.foundation.ScrollState = rememberScrollState(),
 ) {
     val context = LocalContext.current
     val host = LocalFgHost.current
@@ -262,101 +266,63 @@ fun FocusScreen(
     LaunchedEffect(alarm.breakEnd) { breakUntil = alarm.breakEnd }
     val paused = !activeRunning && (sessionId != null || alarm.target != null)
     val inSession = activeRunning || paused
-    val totalDurationMs = (if (inSession) plannedMin else selectedMinutes).coerceAtLeast(1) * 60_000L
-    val displayMs = when {
+    val duration = (if (inSession) plannedMin else selectedMinutes).coerceAtLeast(1) * 60_000L
+    val openEnded = inSession && AgentPreferences.getActiveFocusMode(context) == "open_ended"
+    val seconds = when {
         alarm.target != null -> 0L
-        inSession -> focusElapsedMs(nowMs, startedAtMs, endsAtMs, totalDurationMs,
-            if (paused) PlanSyncManager.pausedElapsedMs(context) else null)
-        breakUntil > 0L -> (breakUntil - nowMs).coerceAtLeast(0L)
-        else -> totalDurationMs
+        inSession -> focusDisplaySeconds(nowMs, startedAtMs, endsAtMs, duration,
+            if (paused) PlanSyncManager.pausedElapsedMs(context) else null, openEnded)
+        breakUntil > 0L -> ((breakUntil - nowMs).coerceAtLeast(0L) + 999L) / 1000L
+        else -> duration / 1000L
     }
-    val progress = (displayMs.toFloat() / totalDurationMs).coerceIn(0f, 1f)
-    val timeText = "%02d:%02d".format(Locale.US, displayMs / 60_000L, displayMs / 1000L % 60L)
-
-    val primaryColor = if (paused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+    val progress = when {
+        openEnded -> (seconds % 60L) / 60f
+        breakUntil > 0L -> seconds / 300f
+        else -> seconds * 1000f / duration
+    }.coerceIn(0f, 1f)
+    val timeText = "%02d:%02d".format(Locale.US, seconds / 60, seconds % 60)
+    val minimum = selectedTask?.minValidMinutes ?: 1
+    val tooShort = selectedTask != null && selectedMinutes < minimum
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = FgSpace.screenH, vertical = FgSpace.sm),
         verticalArrangement = Arrangement.spacedBy(FgSpace.md),
     ) {
-        OutlinedButton(onClick = { com.focusgate.app.service.MediaIslandService.configure(context,isVi) }) {
-            Text(tr("Dynamic Island · Music & focus", "Dynamic Island · Nhạc và tập trung"))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(tr("Focus", "Tập trung"), Modifier.weight(1f),
+                style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            TextButton(onClick = onGateBot) { Text("GateBot") }
         }
-        // Hero Timer Studio Card
-        FgHeroCard(contentPadding = 16.dp) {
+        MissionCard {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                ) {
-                    Text(
-                        text = if (breakUntil > 0L) {
-                            tr("BREAK", "ĐANG NGHỈ")
-                        } else if (paused) {
-                            tr("PAUSED", "ĐÃ TẠM DỪNG")
-                        } else if (activeRunning) {
-                            tr("TIME FOCUSED", "ĐÃ TẬP TRUNG")
-                        } else {
-                            tr("FOCUS STUDIO", "PHÒNG TẬP TRUNG")
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = primaryColor,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    )
+                val phase = when {
+                    alarm.target != null -> tr("Goal reached", "Đã đạt mục tiêu")
+                    breakUntil > 0L -> tr("Break", "Đang nghỉ")
+                    paused -> tr("Paused", "Tạm dừng")
+                    openEnded -> tr("Time focused", "Đã tập trung")
+                    activeRunning -> tr("Remaining", "Còn lại")
+                    else -> tr("Ready", "Sẵn sàng")
                 }
-
-                Box(
-                    modifier = Modifier.size(198.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokePx = 8.dp.toPx()
-                        val arcSize = Size(size.width - strokePx, size.height - strokePx)
-                        val topLeft = Offset(strokePx / 2f, strokePx / 2f)
-                        drawArc(
-                            color = trackColor,
-                            startAngle = -90f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                        )
-                        val sweep = if (inSession) progress * 360f else 360f
-                        drawArc(
-                            color = if (inSession) primaryColor else primaryColor.copy(alpha = 0.28f),
-                            startAngle = -90f,
-                            sweepAngle = sweep,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = strokePx, cap = StrokeCap.Round),
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = timeText,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = if (timeText.length > 5) 30.sp else 38.sp,
-                            maxLines = 1,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (inSession && AgentPreferences.getActiveFocusMode(context) != "open_ended") Text(
-                            text = tr("Goal · $plannedMin min", "Mục tiêu · $plannedMin phút"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                Text(phase.uppercase(), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelMedium, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+                BoxWithConstraints(Modifier.widthIn(max = 220.dp).fillMaxWidth().aspectRatio(1f),
+                    contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxSize(),
+                        color = if (paused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondary,
+                        strokeWidth = 6.dp, trackColor = MaterialTheme.colorScheme.secondary.copy(.13f))
+                    val density = LocalDensity.current
+                    val digits = with(density) { (maxWidth * (if (timeText.length > 5) .20f else .24f)).toSp() }
+                    Text(timeText, style = MaterialTheme.typography.displayLarge.copy(
+                        fontFeatureSettings = "tnum", fontSize = digits, lineHeight = digits * 1.15f,
+                        letterSpacing = (-1).sp, fontWeight = FontWeight.SemiBold
+                    ), maxLines = 1, softWrap = false)
                 }
                 if (breakUntil == 0L) Text(
                     text = (if (inSession) activeTitle else selectedTask?.title)
@@ -367,7 +333,6 @@ fun FocusScreen(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                TextButton(onClick = onGateBot) { Text("🪐 GateBot") }
                 if (!FocusAlarm.audioAvailable(context) && alarm.target == null)
                     Text(tr("Alarm sound off. Check the alarm volume and alert mode.", "Chuông đang tắt. Kiểm tra âm lượng báo thức và chế độ báo."))
                 if (alarm.target != null) {
@@ -385,26 +350,25 @@ fun FocusScreen(
                         val done = selectedTask.focusDone
                         val goal = selectedTask.requiredFocusMinutes
                         Text(tr("$done/$goal min credited", "Đã ghi nhận $done/$goal phút"))
-                        if (suggested != null && goal - done < suggested) {
+                        if (suggested != null && (goal - done < suggested || suggested > 25) && !tooShort) {
                             Text(tr("Minimum session: $suggested min", "Phiên hợp lệ cần ít nhất $suggested phút"))
                         }
                     }
                     val reached = selectedTask != null && selectedTask.focusConfirmed &&
                         selectedTask.requiredFocusMinutes > 0 && selectedTask.focusDone >= selectedTask.requiredFocusMinutes
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !busy,
-                        shape = RoundedCornerShape(16.dp),
-                        onClick = { if (reached) nav.selectTab(AppTab.PLAN) else submit("start") },
-                    ) {
-                        Text(when {
+                    if (tooShort && !reached) Text(
+                        tr("Minimum session: $minimum min", "Phiên tối thiểu $minimum phút"),
+                        color = MaterialTheme.colorScheme.error)
+                    SessionButton(
+                        label = when {
                             reached -> tr("Review task", "Xem lại việc")
                             busy -> tr("Starting…", "Đang bắt đầu…")
-                            suggested == selectedMinutes && (selectedTask?.focusDone ?: 0) > 0 ->
-                                tr("Focus another ${selectedMinutes}m", "Tập trung thêm $selectedMinutes phút")
-                            else -> tr("Focus for ${selectedMinutes}m", "Tập trung $selectedMinutes phút")
-                        }, fontWeight = FontWeight.Bold)
-                    }
+                            else -> tr("Focus $selectedMinutes min", "Tập trung $selectedMinutes phút")
+                        },
+                        enabled = !busy && (reached || !tooShort),
+                        onClick = { if (reached) nav.selectTab(AppTab.PLAN) else submit("start") },
+                        play = !reached
+                    )
                     if (showRecap) {
                         OutlinedButton(onClick = { FocusAlarm.startBreak(context, System.currentTimeMillis() + 300_000L, savedTaskId) }) {
                             Text(tr("Take a 5 min break", "Nghỉ 5 phút"))
@@ -431,13 +395,8 @@ fun FocusScreen(
                     }
                 } else {
                     if (signedIn && sessionId != null) {
-                        Button(
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = !busy,
-                            onClick = { submit(if (paused) "resume" else "pause") },
-                        ) {
-                            Text(if (paused) tr("Resume", "Tiếp tục phiên") else tr("Pause", "Tạm dừng"))
-                        }
+                        SessionButton(if (paused) tr("Resume", "Tiếp tục phiên") else tr("Pause", "Tạm dừng"),
+                            enabled = !busy, onClick = { submit(if (paused) "resume" else "pause") }, play = paused)
                         if (PermissionChecks.hasOverlayAccess(context)) {
                             OutlinedButton(
                                 modifier = Modifier.fillMaxWidth(),
@@ -502,7 +461,8 @@ fun FocusScreen(
                 title = tr("Session Mode", "Chế độ tập trung"),
                 subtitle = tr("Pick a rhythm before starting", "Chọn nhịp độ phù hợp lúc này"),
             )
-            FOCUS_PRESETS.chunked(2).forEach { row ->
+            val compact = LocalDensity.current.fontScale > 1.25f
+            FOCUS_PRESETS.chunked(if (compact) 1 else 2).forEach { row ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -535,17 +495,14 @@ fun FocusScreen(
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
-                                    text = "${preset.icon} ${tr(preset.titleEn, preset.titleVi)}",
+                                    text = tr(preset.titleEn, preset.titleVi),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = tr(preset.subEn, preset.subVi),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
                                 )
                             }
                         }
@@ -574,6 +531,7 @@ fun FocusScreen(
                             label = {
                                 Text(
                                     text = task.title,
+                                    modifier = Modifier.widthIn(max = 220.dp),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -582,6 +540,11 @@ fun FocusScreen(
                     }
                 }
             }
+        }
+
+        OutlinedButton(onClick = { com.focusgate.app.service.MediaIslandService.configure(context, isVi) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(tr("Dynamic Island · Music & focus", "Dynamic Island · Nhạc và tập trung"))
         }
 
         // Atmosphere, Mood Restart & Energy Card

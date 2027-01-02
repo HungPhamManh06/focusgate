@@ -1,6 +1,9 @@
 package com.focusgate.app.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,85 +30,96 @@ internal fun TodayMission(
     val tasks = today.planned
     val next = today.priority
     val pinned = next != null && next.taskId == today.pinnedId
-    val suggested = next?.let { focusRelayMinutes(it) }
+    val suggested = next?.let(::focusRelayMinutes)
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(tr("Today", "Hôm nay"), style = type.titleLarge, color = colors.onBackground)
-        if (tasks.isNotEmpty()) PlanProgress(today, isVi)
-        Surface(shape = RoundedCornerShape(22.dp), color = colors.primaryContainer,
-            contentColor = colors.onPrimaryContainer) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DayHeading(tr("Today", "Hôm nay"), today, isVi)
+        MissionCard {
+            val inSession = running || paused
+            val review = next != null && next.canFinish && next.requiredFocusMinutes > 0
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).background(colors.secondary, CircleShape))
+                Spacer(Modifier.width(7.dp))
                 Text(when {
-                    needsReconcile -> tr("Check session status", "Cần kiểm tra lại phiên")
+                    needsReconcile -> tr("Check session", "Kiểm tra phiên")
                     paused -> tr("Paused", "Đã tạm dừng")
                     running -> tr("In progress", "Đang tập trung")
                     failed -> tr("Sync needed", "Cần đồng bộ lại")
-                    pinned -> tr("Pinned priority", "Ưu tiên · Đã ghim")
-                    next?.kind == "must_do" -> tr("Suggested · Must-do", "Đề xuất · Bắt buộc")
-                    next != null -> tr("Suggested", "Đề xuất cho bạn")
+                    review -> tr("Goal reached", "Đã đủ thời gian")
+                    next != null -> tr("Next task", "Việc tiếp theo")
                     else -> tr("Today’s plan", "Kế hoạch hôm nay")
-                }, style = type.labelLarge)
-                Text(when {
-                    running || paused -> activeTitle?.takeIf { it.isNotBlank() } ?: next?.title ?: tr("Focus", "Tập trung")
-                    next != null -> next.title
-                    loading -> tr("Loading…", "Đang tải…")
-                    failed -> tr("Plan unavailable", "Chưa tải được kế hoạch")
-                    tasks.isEmpty() -> tr("Choose your first task", "Chọn việc đầu tiên")
-                    today.closed && today.completed.size < tasks.size -> tr("Plan skipped", "Đã bỏ qua kế hoạch")
-                    else -> tr("All done today!", "Đã xong việc hôm nay!")
-                }, style = type.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                if (running || paused) DockTime(version)
-                else if (!paused && next != null && next.requiredFocusMinutes > 0 && next.focusConfirmed && !failed) {
-                    val goal = next.requiredFocusMinutes
-                    val done = next.focusDone
-                    val left = (goal - done).coerceAtLeast(0)
-                    LinearProgressIndicator(progress = { (done.toFloat() / goal).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(), trackColor = colors.onPrimaryContainer.copy(alpha = .14f))
-                    Text(tr("$done/$goal min credited · $left left", "Đã ghi nhận $done/$goal phút · Còn $left phút"),
-                        style = type.bodyMedium)
-                    if (left in 1 until next.minValidMinutes) Text(
-                        tr("Minimum session: ${next.minValidMinutes} min", "Phiên tối thiểu ${next.minValidMinutes} phút"),
-                        style = type.bodySmall)
-                }
-                val review = next != null && next.canFinish && next.requiredFocusMinutes > 0
-                if (next != null && !running && !paused) {
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(enabled = pinEnabled, onClick = { onPin(if (pinned) null else next.taskId) }) {
-                            Text(if (pinned) tr("Unpin", "Bỏ ghim") else tr("Pin task", "Ghim việc"))
-                        }
-                        if (next.canFinish && !review) {
-                            TextButton(enabled = !busy && !loading && !failed, onClick = { onFinish(next.planTaskId) }) {
-                                Text(tr("Mark done", "Hoàn thành"))
-                            }
-                        }
+                }.uppercase(), modifier = Modifier.weight(1f), style = type.labelMedium,
+                    fontWeight = FontWeight.Bold, color = colors.onSurfaceVariant, letterSpacing = .8.sp)
+                if (next != null && !inSession) {
+                    TextButton(enabled = pinEnabled && !busy, onClick = { onPin(if (pinned) null else next.taskId) },
+                        contentPadding = PaddingValues(horizontal = 6.dp)) {
+                        Text(if (pinned) tr("Unpin", "Bỏ ghim") else tr("Pin task", "Ghim việc"), color = colors.secondary)
                     }
                 }
-                Button(modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    enabled = !busy && (!loading || running || paused),
-                    onClick = {
-                        when {
-                            running || paused -> onOpen()
-                            failed -> onRetry()
-                            review -> onFinish(next.planTaskId)
-                            next == null && today.focusChoices.isNotEmpty() -> onTasks()
-                            next != null -> onFocus(next, suggested)
-                            else -> onAdd()
-                        }
-                    }) {
-                    Text(when {
-                        busy -> tr("Syncing…", "Đang đồng bộ…")
-                        needsReconcile -> tr("Check session", "Kiểm tra lại phiên")
-                        running || paused -> tr("Open session", "Mở phiên tập trung")
-                        failed -> tr("Retry", "Thử lại")
-                        review -> tr("Mark done", "Đánh dấu hoàn thành")
-                        next == null && today.focusChoices.isNotEmpty() -> tr("Plan today", "Lập kế hoạch")
-                        next == null -> tr("Add task", "Thêm việc")
-                        suggested != null && next.focusDone > 0 -> tr("Focus · $suggested min", "Tập trung thêm $suggested phút")
-                        suggested != null -> tr("Focus · $suggested min", "Tập trung $suggested phút")
-                        else -> tr("Start focus", "Bắt đầu tập trung")
-                    })
+            }
+            Text(when {
+                inSession -> activeTitle?.takeIf { it.isNotBlank() } ?: next?.title ?: tr("Focus", "Tập trung")
+                next != null -> next.title
+                loading -> tr("Loading…", "Đang tải…")
+                failed -> tr("Plan unavailable", "Chưa tải được kế hoạch")
+                tasks.isEmpty() -> tr("Choose your first task", "Chọn việc đầu tiên")
+                today.closed && today.completed.size < tasks.size -> tr("Plan skipped", "Đã bỏ qua kế hoạch")
+                else -> tr("All done today!", "Đã xong việc hôm nay!")
+            }, style = type.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 3,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            if (inSession) DockTime(version)
+            else if (next != null && !failed) {
+                val left = (next.requiredFocusMinutes - next.focusDone).coerceAtLeast(0)
+                val detail = buildList {
+                    add(next.kindLabel(isVi))
+                    if (next.focusConfirmed && next.requiredFocusMinutes > 0) {
+                        add(tr("$left min left", "Còn $left phút"))
+                    }
+                    if (suggested != null && (suggested > 25 || (next.requiredFocusMinutes > 0 && suggested > left))) {
+                        add(tr("Minimum $suggested min", "Phiên tối thiểu $suggested phút"))
+                    }
+                }
+                Text(detail.joinToString(" · "), style = type.bodyMedium, color = colors.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp))
+            }
+            Spacer(Modifier.height(16.dp))
+            val start = !inSession && !failed && !review && next != null
+            SessionButton(
+                label = when {
+                    busy -> tr("Please wait…", "Đang xử lý…")
+                    needsReconcile -> tr("Check session", "Kiểm tra lại phiên")
+                    inSession -> tr("Open session", "Mở phiên tập trung")
+                    failed -> tr("Retry", "Thử lại")
+                    review -> tr("Mark done", "Đánh dấu hoàn thành")
+                    next == null && today.focusChoices.isNotEmpty() -> tr("Plan today", "Lập kế hoạch")
+                    next == null -> tr("Add task", "Thêm việc")
+                    suggested != null -> tr("Focus $suggested min", "Tập trung $suggested phút")
+                    else -> tr("Choose duration", "Chọn thời lượng")
+                },
+                enabled = !busy && (!loading || inSession),
+                onClick = {
+                    when {
+                        needsReconcile -> onRetry()
+                        inSession -> onOpen()
+                        failed -> onRetry()
+                        review -> next?.let { onFinish(it.planTaskId) }
+                        next == null && today.focusChoices.isNotEmpty() -> onTasks()
+                        next != null -> onFocus(next, suggested)
+                        else -> onAdd()
+                    }
+                },
+                play = inSession || (start && suggested != null),
+            )
+            if (start) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    if (suggested != null) TextButton(onClick = { onFocus(next, null) }, enabled = !loading && !busy) {
+                        Text(tr("Change duration", "Đổi thời lượng"))
+                    }
+                    if (next.canFinish) TextButton(onClick = { onFinish(next.planTaskId) }, enabled = !loading && !busy) {
+                        Text(tr("Mark done", "Hoàn thành"))
+                    }
                 }
             }
         }
@@ -123,6 +137,7 @@ internal fun LazyListScope.todayList(
     pinEnabled: Boolean, onPin: (String?) -> Unit, busy: Boolean, session: Boolean,
     expanded: Boolean, onToggle: () -> Unit,
     onFocus: (String) -> Unit, onFinish: (String) -> Unit, onTasks: () -> Unit,
+    onDuration: (String) -> Unit = onFocus,
 ) {
     fun tr(en: String, vi: String) = if (isVi) vi else en
     val rows = today.rows(filter)
@@ -143,7 +158,7 @@ internal fun LazyListScope.todayList(
     }
     items(rows, key = { "pending-${it.taskId}" }) { task ->
         PlanTaskRow(task, isVi, task.taskId == today.pinnedId, pinEnabled, onPin,
-            busy || today.closed, session, onFocus, onFinish, Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            busy || today.closed, session, onFocus, onFinish, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), onDuration)
     }
     if (showDone && today.completed.isNotEmpty()) {
         item("today-done") {

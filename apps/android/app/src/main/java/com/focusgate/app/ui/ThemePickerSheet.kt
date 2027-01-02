@@ -20,6 +20,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.focusgate.app.ui.theme.FocusGateTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +47,7 @@ private data class ThemeOption(
 )
 
 private val THEME_OPTIONS = listOf(
+    ThemeOption("auto", "Monochrome Glass · System", "Monochrome Glass · Tự động", Color(0xFFF4F4F7), Color.White, Color(0xFF19191B)),
     ThemeOption("crimson", "Crimson Editorial", "Giấy Ấm & Đỏ Thẫm", Color(0xFFF7F3F3), Color(0xFFFFFFFF), Color(0xFFB91C1C)),
     ThemeOption("espresso", "Soft Moss Night", "Xanh Lá Nhạt Đêm", Color(0xFF060A07), Color(0xFF132017), Color(0xFF86EFAC)),
     ThemeOption("obsidian", "Obsidian OLED", "Đen Thuần OLED", Color(0xFF000000), Color(0xFF111116), Color(0xFFF43F5E)),
@@ -52,9 +58,6 @@ private val THEME_OPTIONS = listOf(
     ThemeOption("smarthome", "Smart Home VisionOS", "Kính Khói VisionOS", Color(0xFF1F1D1B), Color(0xFF35312D), Color(0xFF2DD4BF)),
 )
 
-/**
- * FocusGate v47.0: Visual 8-Theme Picker BottomSheet for Android.
- */
 @Composable
 fun ThemePickerSheetContent(
     currentPreset: String,
@@ -63,38 +66,49 @@ fun ThemePickerSheetContent(
     onOpenLockScreenThemes: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
+    val preview = rememberSaveable(currentPreset) { mutableStateOf<String?>(null) }
+    THEME_OPTIONS.find { it.id == preview.value }?.let { choice ->
+        FocusGateTheme(preset = choice.id) {
+            AlertDialog(
+                onDismissRequest = { preview.value = null },
+                title = { Text(if (isVi) choice.titleVi else choice.titleEn) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(if (isVi) "Xem trước" else "Preview", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.secondary)
+                        MissionCard {
+                            Text(if (isVi) "Tập trung" else "Focus", style = MaterialTheme.typography.titleMedium)
+                            Text("25:00", style = MaterialTheme.typography.headlineLarge)
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = { preview.value = null; onSelect(choice.id) }) {
+                        Text(if (isVi) "Áp dụng" else "Apply")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { preview.value = null }) { Text(if (isVi) "Hủy" else "Cancel") }
+                }
+            )
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 14.dp),
     ) {
-        val activeOpt = THEME_OPTIONS.firstOrNull { it.id == currentPreset }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (isVi) "Chọn Bảng màu FocusGate" else "Choose FocusGate Theme",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.semantics { heading() },
-            )
-            if (activeOpt != null) {
-                Text(
-                    text = "● ${if (isVi) activeOpt.titleVi else activeOpt.titleEn}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
+        Text(
+            text = if (isVi) "Bảng màu FocusGate" else "FocusGate themes",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.semantics { heading() },
+        )
         Text(
             text = if (isVi) {
-                "Đồng bộ giao diện toàn bộ ứng dụng, thẻ nhiệm vụ và màn hình khóa."
+                "Monochrome Glass tự chuyển sáng và tối theo điện thoại."
             } else {
-                "Applies across Home, tasks, Sanctuary, and lock overlays."
+                "Monochrome Glass follows your phone’s light and dark modes."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -118,13 +132,14 @@ fun ThemePickerSheetContent(
                         )
                         .clickable(role = Role.Button) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelect(opt.id)
+                            preview.value = opt.id
                         }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {

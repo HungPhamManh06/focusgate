@@ -19,7 +19,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.focusgate.app.util.AgentPreferences
 import com.focusgate.app.util.PlanSyncManager
-import com.focusgate.app.util.focusElapsedMs
+import com.focusgate.app.util.focusDisplaySeconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -128,12 +128,13 @@ internal fun SessionQuickControl(isVi: Boolean, paused: Boolean, version: Int, o
 @Composable
 internal fun DockTime(version: Int) {
     val context = LocalContext.current
-    fun seconds(): Long = focusElapsedMs(
+    fun seconds(): Long = focusDisplaySeconds(
         System.currentTimeMillis(), AgentPreferences.getActiveFocusStartedAt(context),
         AgentPreferences.getActiveFocusEndsAt(context),
         AgentPreferences.getActiveFocusPlannedMinutes(context) * 60_000L,
         if (AgentPreferences.isActiveFocusRunning(context)) null else PlanSyncManager.pausedElapsedMs(context),
-    ) / 1000L
+        AgentPreferences.getActiveFocusMode(context) == "open_ended",
+    )
     val elapsed by produceState(seconds(), version) {
         do {
             value = seconds()

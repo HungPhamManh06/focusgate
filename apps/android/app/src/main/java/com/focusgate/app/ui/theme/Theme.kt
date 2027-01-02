@@ -22,46 +22,44 @@ val FocusGateEmeraldLight = Color(0xFF34D399)
 val FocusGateGold = Color(0xFFD97706)
 val FocusGateEspresso = Color(0xFF181113)
 
-/**
- * FocusGate editorial type scale: serif display/headline echoes the web
- * Newsreader voice while body/label stay sans-serif for dense UI. Generous
- * line heights keep Vietnamese diacritics from clipping.
- */
+// Keep generous line heights for Vietnamese diacritics.
 val FocusGateTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 48.sp,
         lineHeight = 58.sp,
         letterSpacing = (-0.5).sp,
     ),
     displayMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 40.sp,
         lineHeight = 50.sp,
         letterSpacing = (-0.25).sp,
     ),
     displaySmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 34.sp,
         lineHeight = 44.sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 30.sp,
+        fontSize = 32.sp,
         lineHeight = 40.sp,
+        letterSpacing = (-0.9).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 26.sp,
+        fontSize = 28.sp,
         lineHeight = 36.sp,
+        letterSpacing = (-0.6).sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = FontFamily.Serif,
+        fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
         fontSize = 22.sp,
         lineHeight = 32.sp,
@@ -126,8 +124,40 @@ val FocusGateShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp),
+)
+
+private val Pearl = lightColorScheme(
+    primary = Color(0xFF19191B), onPrimary = Color.White,
+    primaryContainer = Color(0xFFE6E6ED), onPrimaryContainer = Color(0xFF18181B),
+    secondary = Color(0xFF1257B7), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFDFECFF), onSecondaryContainer = Color(0xFF133F79),
+    tertiary = Color(0xFF066553), onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFD6F5EB), onTertiaryContainer = Color(0xFF005345),
+    background = Color(0xFFF4F4F7), onBackground = Color(0xFF17171A),
+    surface = Color(0xFFFAFAFC), onSurface = Color(0xFF17171A),
+    surfaceVariant = Color(0xFFE8E8ED), onSurfaceVariant = Color(0xFF53535B),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color(0xFFF7F7FA), surfaceContainerHigh = Color(0xFFF0F0F5),
+    surfaceContainerHighest = Color(0xFFE7E7ED), surfaceTint = Color(0xFF676774),
+    outline = Color(0xFF787880), outlineVariant = Color(0xFFD6D6DD),
+)
+
+private val Graphite = darkColorScheme(
+    primary = Color(0xFFF7F7F9), onPrimary = Color(0xFF121215),
+    primaryContainer = Color(0xFF34343B), onPrimaryContainer = Color(0xFFF8F8FA),
+    secondary = Color(0xFF94C6FF), onSecondary = Color(0xFF09254C),
+    secondaryContainer = Color(0xFF1C3653), onSecondaryContainer = Color(0xFFD1E7FF),
+    tertiary = Color(0xFF94F2D8), onTertiary = Color(0xFF00382D),
+    tertiaryContainer = Color(0xFF103C35), onTertiaryContainer = Color(0xFFBCFBE8),
+    background = Color(0xFF101013), onBackground = Color(0xFFF9F9FC),
+    surface = Color(0xFF1B1B1F), onSurface = Color(0xFFF9F9FC),
+    surfaceVariant = Color(0xFF35353C), onSurfaceVariant = Color(0xFFC3C3CD),
+    surfaceContainerLowest = Color(0xFF111114), surfaceContainerLow = Color(0xFF1D1D21),
+    surfaceContainer = Color(0xFF232327), surfaceContainerHigh = Color(0xFF2B2B31),
+    surfaceContainerHighest = Color(0xFF36363E), surfaceTint = Color(0xFFB6B6BF),
+    outline = Color(0xFF90909B), outlineVariant = Color(0xFF43434C),
 )
 
 private val CrimsonLightColors = lightColorScheme(
@@ -341,7 +371,7 @@ fun FocusGateTheme(
         "wellness" -> WellnessGlassColors
         "velvet" -> VelvetShieldColors
         "smarthome" -> SmartHomeVisionColors
-        else -> if (isSystemInDarkTheme()) EspressoDarkColors else CrimsonLightColors
+        else -> if (isSystemInDarkTheme()) Graphite else Pearl
     }
     MaterialTheme(
         colorScheme = scheme,

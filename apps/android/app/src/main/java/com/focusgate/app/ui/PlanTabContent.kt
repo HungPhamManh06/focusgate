@@ -17,7 +17,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,8 +34,7 @@ import com.focusgate.app.policy.RemotePlanSnapshot
 
 internal enum class PlanFilter { ALL, OPEN, MUST_DO, SHOULD_DO, BONUS, DONE }
 
-@Composable
-internal fun PlanWorkspaceContent(
+internal fun LazyListScope.planWorkspaceContent(
     filter: PlanFilter,
     onFilter: (PlanFilter) -> Unit,
     onPin: (String?) -> Unit,
@@ -49,16 +50,16 @@ internal fun PlanWorkspaceContent(
     onBuildTodayPlan: () -> Unit,
     onCompleteTask: (String) -> Unit,
     onStartFocusForTask: (String) -> Unit,
+    onDuration: (String) -> Unit,
     onOpenMoodRestart: () -> Unit = {},
     onOpenWebTasks: () -> Unit,
     onOpenWebPlanner: () -> Unit,
 ) {
     fun tr(en: String, vi: String): String = if (isVi) vi else en
 
-    val today = remember(planSnapshot) { todayTasks(planSnapshot, session = false, activeId = null) }
+    val today = todayTasks(planSnapshot, session = false, activeId = null)
     val allTasks = today.planned
     val openBacklog = today.backlog.sortedByDescending { it.taskId == today.pinnedId }
-    var showAllWaiting by remember { mutableStateOf(false) }
 
     @Composable
     fun PinAction(taskId: String) {
@@ -81,99 +82,28 @@ internal fun PlanWorkspaceContent(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        // Gate & Plan Progress Hero Card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(
-                1.dp,
-                if (planUnlocked) Color(0xFF10B981).copy(alpha = 0.45f)
-                else MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
-            ),
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (planUnlocked) {
-                                Color(0xFF10B981).copy(alpha = 0.16f)
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                            },
-                        ) {
-                            Text(
-                                text = if (planUnlocked) {
-                                    tr("🔓 GATE UNLOCKED", "🔓 CỔNG ĐÃ MỞ")
-                                } else {
-                                    tr("🛡️ $mustDoDone/$mustDoTotal MUST-DO", "🛡️ $mustDoDone/$mustDoTotal BẮT BUỘC")
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = if (planUnlocked) Color(0xFF10B981) else MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            )
-                        }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = tr("Today's Workspace", "Kế hoạch hôm nay"),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                    Button(
-                        onClick = onAddTask,
-                        shape = RoundedCornerShape(14.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    ) {
-                        Text(tr("+ Add", "+ Thêm"), fontWeight = FontWeight.Bold)
-                    }
+    item("task-header") {
+      Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DayHeading(tr("Tasks", "Nhiệm vụ"), today, isVi)
+        MissionCard {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(tr("Today’s plan", "Kế hoạch hôm nay"), style = MaterialTheme.typography.titleMedium)
+                    Text(if (planUnlocked) tr("Gate unlocked", "Cổng đã mở")
+                        else tr("$mustDoDone/$mustDoTotal must-do", "$mustDoDone/$mustDoTotal bắt buộc"),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-
-                PlanProgress(today, isVi)
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    OutlinedButton(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        onClick = onOpenWebTasks,
-                    ) {
-                        Text(
-                            text = tr("Web Tasks", "Mở Web Tasks"),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    OutlinedButton(
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        onClick = onOpenWebPlanner,
-                    ) {
-                        Text(
-                            text = tr("Web Planner", "Mở Web Planner"),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                Button(onClick = onAddTask, contentPadding = PaddingValues(horizontal = 16.dp)) {
+                    Text(tr("+ Add", "+ Thêm"))
+                }
+            }
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(onClick = onOpenWebTasks, modifier = Modifier.weight(1f)) {
+                    Text(tr("Web tasks ↗", "Việc trên web ↗"))
+                }
+                TextButton(onClick = onOpenWebPlanner, modifier = Modifier.weight(1f)) {
+                    Text(tr("Web planner ↗", "Lịch trên web ↗"))
                 }
             }
         }
@@ -264,22 +194,23 @@ internal fun PlanWorkspaceContent(
                     modifier = Modifier.padding(16.dp),
                 )
             }
-        } else {
-            filteredTasks.forEach { task ->
-                key(task.taskId) {
-                    PlanTaskRow(
-                        task, isVi, task.taskId == today.pinnedId, pinEnabled, onPin,
-                        busy = planSyncBusy || completingTaskId != null || today.closed || !signedIn,
-                        session = session, onFocus = onStartFocusForTask, onFinish = onCompleteTask,
-                    )
-                }
-            }
         }
+      }
+    }
+    items(filteredTasks, key = { "task-" + it.taskId }) { task ->
+        PlanTaskRow(
+            task, isVi, task.taskId == today.pinnedId, pinEnabled, onPin,
+            busy = planSyncBusy || completingTaskId != null || today.closed || !signedIn,
+            session = session, onFocus = onStartFocusForTask, onFinish = onCompleteTask,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp), onDuration = onDuration,
+        )
+    }
 
-        // Backlog Section
-        if (openBacklog.isNotEmpty()) {
+    if (openBacklog.isNotEmpty()) {
+        item("waiting") {
+            var showAllWaiting by rememberSaveable { mutableStateOf(false) }
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
@@ -317,6 +248,9 @@ internal fun PlanWorkspaceContent(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            TextButton(onClick = { onDuration(task.taskId) }, enabled = !session && !planSyncBusy) {
+                                Text(tr("Focus", "Tập trung"))
+                            }
                             PinAction(task.taskId)
                             if (task.requiredFocusMinutes > 0) {
                                 Text(

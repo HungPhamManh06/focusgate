@@ -17,6 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,9 +68,14 @@ class MainActivity : ComponentActivity() {
             var autoNightEnabled by remember {
                 mutableStateOf(AgentPreferences.isAutoNightOledEnabled(context))
             }
-            val effectivePreset = remember(themePreset, autoNightEnabled) {
-                val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                if (autoNightEnabled && (hour >= 22 || hour < 6)) "obsidian" else themePreset
+            val effectivePreset by produceState(themePreset, themePreset, autoNightEnabled) {
+                while (true) {
+                    val now = java.util.Calendar.getInstance()
+                    val hour = now.get(java.util.Calendar.HOUR_OF_DAY)
+                    value = effectiveTheme(themePreset, autoNightEnabled, hour)
+                    if (!autoNightEnabled) break
+                    delay(60_000L - now.timeInMillis % 60_000L)
+                }
             }
             FocusGateTheme(preset = effectivePreset) {
                 SystemBarsAppearance()
@@ -90,7 +97,12 @@ class MainActivity : ComponentActivity() {
                             startQuickFocusOnLaunch = startQuickFocusState.value,
                             openScratchpadOnLaunch = openScratchpadState.value,
                             openDiscoverOnLaunch = openDiscoverState.value,
-                            themePreset = effectivePreset,
+                            themePreset = themePreset,
+                            autoNightOled = autoNightEnabled,
+                            onNightChange = {
+                                AgentPreferences.setAutoNightOledEnabled(context, it)
+                                autoNightEnabled = it
+                            },
                             onThemePresetChange = { next ->
                                 // Explicit user theme pick overrides AutoNightOled immediately
                                 if (autoNightEnabled) {
@@ -166,7 +178,7 @@ class MainActivity : ComponentActivity() {
  * wellness, velvet, smarthome) switch to light icons instead of dark-on-dark.
  */
 @Composable
-private fun SystemBarsAppearance() {
+internal fun SystemBarsAppearance() {
     val view = LocalView.current
     if (view.isInEditMode) return
     val background = MaterialTheme.colorScheme.background
@@ -202,6 +214,8 @@ private fun FocusGateRoot(
     openScratchpadOnLaunch: Boolean = false,
     openDiscoverOnLaunch: String? = null,
     themePreset: String = "auto",
+    autoNightOled: Boolean,
+    onNightChange: (Boolean) -> Unit,
     onThemePresetChange: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -221,6 +235,8 @@ private fun FocusGateRoot(
             openScratchpadOnLaunch = openScratchpadOnLaunch,
             openDiscoverOnLaunch = openDiscoverOnLaunch,
             themePreset = themePreset,
+            autoNightOled = autoNightOled,
+            onNightChange = onNightChange,
             onThemePresetChange = onThemePresetChange,
         )
     } else {
@@ -232,3 +248,6 @@ private fun FocusGateRoot(
         )
     }
 }
+
+internal fun effectiveTheme(preset: String, oled: Boolean, hour: Int): String =
+    if (oled && (hour >= 22 || hour < 6)) "obsidian" else preset

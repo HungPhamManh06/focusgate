@@ -84,4 +84,22 @@ class TodayTasksTest {
         assertFalse(optional.copy(planTaskId = "").canFinish)
         assertFalse(optional.copy(status = "canceled").canFinish)
     }
+
+    @Test fun emptyAndHundredTaskDaysHaveStableProgress() {
+        val empty = todayTasks(null, false, null)
+        assertTrue(empty.planned.isEmpty())
+        assertEquals(0f, empty.progress, 0f)
+        val rows = List(100) { index ->
+            RemotePlanTask("row$index", "id$index", "Task $index", "must_do",
+                if (index < 40) "completed" else "pending", 45, 20)
+        }
+        val snapshot = RemotePlanSnapshot(
+            plan = RemoteDailyPlan("p", "2027-01-02", "active", 100, 40, false, rows),
+            activeGrantMinutes = 0, unlocked = false
+        )
+        val day = todayTasks(snapshot, false, null)
+        assertEquals(0.4f, day.progress, 0f)
+        assertEquals(59, day.rows(PlanFilter.ALL).size)
+        assertEquals("id40", day.priority?.taskId)
+    }
 }
