@@ -6,10 +6,14 @@ class FocusUnconfirmedException(cause: Throwable? = null) :
     IllegalStateException("Focus session not confirmed", cause)
 
 fun focusRelayMinutes(task: RemotePlanTask): Int? {
-    if (!task.focusConfirmed || task.status == "completed" || task.status == "cancelled" || task.taskId.isBlank()) return null
+    if (task.status in listOf("completed", "cancelled", "canceled") || task.taskId.isBlank() ||
+        task.planTaskId.isBlank() || task.minValidMinutes !in 1..180 || task.requiredFocusMinutes < 0
+    ) return null
+    if (task.requiredFocusMinutes == 0) return maxOf(25, task.minValidMinutes)
+    if (!task.focusConfirmed || task.focusDone < 0) return null
     val remaining = task.requiredFocusMinutes - task.focusDone
-    if (remaining <= 0 || task.focusDone < 0 || task.minValidMinutes > 180) return null
-    return maxOf(1, (task.minValidMinutes + 1) / 2, remaining).coerceAtMost(180)
+    if (remaining <= 0) return null
+    return minOf(25, remaining).coerceAtLeast(task.minValidMinutes)
 }
 
 internal fun focusActionConfirmed(action: String, requestedId: String?, activeId: String?, status: String?): Boolean =

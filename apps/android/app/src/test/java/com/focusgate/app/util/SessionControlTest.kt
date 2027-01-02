@@ -68,4 +68,14 @@ class SessionControlTest {
         assertEquals(60_000L, focusElapsedMs(500_000L, 20_000L, 80_000L, 60_000L, 80_000L))
         assertEquals(30_000L, focusElapsedMs(50_000L, 0L, 80_000L, 60_000L, null))
     }
+
+    @Test fun timedSessionUsesDeadlineAndHonorsPause() {
+        fun display(now: Long, frozen: Long? = null, open: Boolean = false) =
+            focusDisplaySeconds(now, 1000L, if (open) 0L else 61000L, 60000L, frozen, open)
+        assertEquals(60L, display(1001L))
+        assertEquals(1L, display(60999L))
+        assertEquals(0L, display(99000L))
+        assertEquals(45L, display(99000L, 15000L))
+        assertEquals(98L, display(99000L, open = true))
+    }
 }

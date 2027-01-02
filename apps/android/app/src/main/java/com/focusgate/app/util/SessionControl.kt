@@ -42,3 +42,16 @@ internal fun focusElapsedMs(now: Long, started: Long, end: Long, duration: Long,
     val elapsed = (frozen ?: if (origin > 0L) now - origin else 0L).coerceAtLeast(0L)
     return if (end > 0L && duration > 0L) elapsed.coerceAtMost(duration) else elapsed
 }
+
+/** Count down a timed session, but keep the stopwatch for open-ended focus. */
+internal fun focusDisplaySeconds(
+    now: Long, started: Long, end: Long, duration: Long, frozen: Long?, openEnded: Boolean,
+): Long {
+    if (openEnded) return focusElapsedMs(now, started, end, duration, frozen) / 1000L
+    val left = when {
+        frozen != null -> duration - frozen
+        end > 0 -> end - now
+        else -> duration - focusElapsedMs(now, started, end, duration, null)
+    }
+    return (left.coerceIn(0L, duration.coerceAtLeast(0L)) + 999L) / 1000L
+}

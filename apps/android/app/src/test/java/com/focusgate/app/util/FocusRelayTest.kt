@@ -9,12 +9,18 @@ class FocusRelayTest {
 
     @Test fun relayUsesOnlyConfirmedProgress() {
         assertEquals(15, focusRelayMinutes(task))
-        assertEquals(3, focusRelayMinutes(task.copy(focusDone = 42)))
-        assertEquals(5, focusRelayMinutes(task.copy(focusDone = 42, minValidMinutes = 10)))
-        assertEquals(180, focusRelayMinutes(task.copy(requiredFocusMinutes = 600)))
+        assertEquals(5, focusRelayMinutes(task.copy(focusDone = 42)))
+        assertEquals(10, focusRelayMinutes(task.copy(focusDone = 42, minValidMinutes = 10)))
+        assertEquals(25, focusRelayMinutes(task.copy(requiredFocusMinutes = 600)))
         assertNull(focusRelayMinutes(task.copy(focusDone = 45)))
         assertNull(focusRelayMinutes(task.copy(focusConfirmed = false)))
-        assertNull(focusRelayMinutes(task.copy(requiredFocusMinutes = 0)))
+        assertEquals(25, focusRelayMinutes(task.copy(requiredFocusMinutes = 0)))
+        assertEquals(25, focusRelayMinutes(task.copy(requiredFocusMinutes = 90)))
+        assertEquals(30, focusRelayMinutes(task.copy(minValidMinutes = 30)))
+        assertNull(focusRelayMinutes(task.copy(minValidMinutes = 181)))
+        assertNull(focusRelayMinutes(task.copy(planTaskId = "")))
+        assertNull(focusRelayMinutes(task.copy(status = "canceled")))
+        assertNull(focusRelayMinutes(task.copy(focusDone = -1)))
         assertNull(focusRelayMinutes(task.copy(status = "completed")))
     }
 
