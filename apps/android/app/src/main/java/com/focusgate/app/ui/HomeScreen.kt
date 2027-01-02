@@ -159,6 +159,8 @@ import com.focusgate.app.util.EmergencyAccess
 import com.focusgate.app.util.EntertainmentBudgetTracker
 import com.focusgate.app.util.FocusSoundscapePlayer
 import com.focusgate.app.util.FocusAlarm
+import com.focusgate.app.util.GateBot
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.collectAsState
 import com.focusgate.app.util.GuardEventReporter
 import com.focusgate.app.util.Notifications
@@ -1646,7 +1648,32 @@ fun HomeScreen(
         }
     }
 
+    var gatePrompt by remember(signedInEmail) { mutableStateOf("") }
+    var nudge by remember(signedInEmail) { mutableStateOf<com.focusgate.app.util.GateNudge?>(null) }
+    LaunchedEffect(signedInEmail, openDiscoverOnLaunch) {
+        val account = AgentPreferences.getUserId(context) ?: return@LaunchedEffect
+        GateBot.schedule(context)
+        if (openDiscoverOnLaunch == "gatebot") {
+            gatePrompt = GateBot.reminder?.prompt.orEmpty()
+            showAiSheet = true
+        } else if (openDiscoverOnLaunch == "studio") {
+            bottomTab = HomeBottomTab.FOCUS
+            focusTool = HubDestination.STUDIO
+        }
+        while (true) {
+            delay(6000)
+            if (GateBot.foreground && !showAiSheet && !showGateBot && GateBot.lastInteraction > System.currentTimeMillis()-120000) {
+                nudge = withContext(Dispatchers.IO) {
+                    runCatching { GateBot.pulse(context, account, false) }.getOrNull()
+                }
+                delay(110000)
+            }
+        }
+    }
     if (showAiSheet) {
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            onDispose { gatePrompt = "" }
+        }
         UtilitySheet(onDismissRequest = {
             showAiSheet = false
             aiSheetAutoVoice = false
@@ -1660,6 +1687,19 @@ fun HomeScreen(
                     showSanctuaryFullscreen = true
                 },
                 autoLaunchVoice = aiSheetAutoVoice,
+                initialText = gatePrompt,
+                tasks = planSnapshot?.plan?.tasks.orEmpty().filterNot { it.cancelled || it.status=="completed" },
+                onNavigate = { dest ->
+                    showAiSheet = false
+                    aiSheetAutoVoice = false
+                    activeHubRoute = null
+                    if (dest=="mood") showMoodRecoverySheet=true
+                    else {
+                        focusSyncVersion++
+                        bottomTab = HomeBottomTab.FOCUS
+                        focusTool = if (dest=="roadmap") HubDestination.ROADMAP else HubDestination.STUDIO
+                    }
+                },
             )
         }
     }
@@ -1866,6 +1906,28 @@ fun HomeScreen(
         }
     }
 
+    nudge?.takeIf { !session && !showGateBot && !showAiSheet && GateBot.eligible(context,false) }?.let { item ->
+        fun react(choice:String) {
+            nudge=null
+            if (choice=="open") { gatePrompt=item.prompt; showAiSheet=true }
+            val account=AgentPreferences.getUserId(context) ?: return
+            scope.launch(Dispatchers.IO) { runCatching { GateBot.feedback(context,account,item.id,choice) } }
+        }
+        androidx.compose.ui.window.Popup(alignment=androidx.compose.ui.Alignment.TopCenter,
+            onDismissRequest={ react("dismiss") }) {
+            Surface(Modifier.statusBarsPadding().padding(14.dp),shape=MaterialTheme.shapes.extraLarge,
+                tonalElevation=8.dp,shadowElevation=8.dp) {
+                Column(Modifier.padding(horizontal=18.dp,vertical=8.dp)) {
+                    Text("GateBot · "+item.text)
+                    Row {
+                        TextButton({react("open")}) { Text(tr("View","Xem")) }
+                        TextButton({react("later")}) { Text(tr("In 15 min","Sau 15 phút")) }
+                        TextButton({react("dismiss")}) { Text(tr("Dismiss","Bỏ qua")) }
+                    }
+                }
+            }
+        }
+    }
     if (showGateBot) GateBotPanel(isVi, alarm, today, session,
         dismiss = { showGateBot = false },
         focus = { id ->
@@ -3352,7 +3414,7 @@ fun HomeScreen(
                         isVi = isVi,
                         scrollState = focusScroll,
                         plannedTasks = today.focusChoices,
-                        onGateBot = { showGateBot = true },
+                        onGateBot = { if (FocusAlarm.waiting()) showGateBot = true else showAiSheet = true },
                         initialTaskId = focusPreselectedTaskId,
                         requestedTool = focusTool,
                         onToolOpened = { focusTool = null },

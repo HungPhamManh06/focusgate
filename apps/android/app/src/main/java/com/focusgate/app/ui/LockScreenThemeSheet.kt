@@ -103,7 +103,7 @@ fun LockScreenThemeSheetContent(
         value = withContext(Dispatchers.IO) {
             val photo = LockScreenWallpaperRenderer.loadBaseWallpaperBitmap(context)
             try {
-                LockScreenWallpaperRenderer.renderBitmap(dashboardData, selectedTheme, 540, (540 / aspect).toInt(), photo)
+                LockScreenWallpaperRenderer.renderBitmap(dashboardData.forDisplay(com.focusgate.app.util.GateBot.settings(context).revealTitle), selectedTheme, 540, (540 / aspect).toInt(), photo)
             } finally {
                 photo?.recycle()
             }

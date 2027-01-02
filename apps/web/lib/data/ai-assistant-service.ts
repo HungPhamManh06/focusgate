@@ -1,10 +1,14 @@
 import "server-only";
+import { createHash } from "node:crypto";
+import { getSupabaseContext, getSupabaseUserTimezone } from "@/lib/supabase/data-client";
+import { getWorkspace } from "./workspace";
+import { listTasks } from "./tasks";
+import { claimFocusCoinReward } from "./coin-wallet";
+import { getAiRoadmap, editedBoard, saveAiRoadmap, type RoadEdit } from "./ai-roadmap";
+import { allocateDay, preferredPeriod, rankTasks, matchTasks, isContextReference } from "../domain/ai-plan";
+import { clock, shift } from "../domain/roadmap";
 
-import {
-  completeAgentPlanTask,
-  getAgentTodayPlan,
-  type AgentPlanSnapshot,
-} from "@/lib/data/agent-plan";
+import { completeAgentPlanTask, getAgentTodayPlan, type AgentPlanSnapshot } from "@/lib/data/agent-plan";
 import { createAgentTask } from "@/lib/data/agent-tasks";
 import { enqueueDeviceCommand } from "@/lib/data/device-commands";
 import { recordAgentTrace } from "@/lib/data/logmoth-trace";
@@ -26,7 +30,14 @@ import {
 
 export interface RunFocusGateAiOptions {
   confirmUnlock?: boolean;
-  pendingCommand?: AiDeviceCommand | null;
+  clientId?: string;
+  locale?: "vi" | "en";
+  selectedTaskId?: string;
+  privateMode?: boolean;
+  cloud?: boolean;
+  confirmed?: string;
+  learning?: boolean;
+  memories?: string[];
   sourcePlatform?: "web" | "windows" | "android";
 }
 
@@ -38,54 +49,6 @@ function isEnglishPrompt(text: string): boolean {
   return /\b(add|create|start|focus|pause|resume|complete|finish|today|status|next|unlock|task|summary|help|what|how|open|launch|close|mute|volume|lock|dark|light)\b/i.test(
     text,
   );
-}
-
-function findMatchingPlanTask(snapshot: AgentPlanSnapshot, query: string) {
-  const tasks = snapshot.plan?.tasks ?? [];
-  const normQuery = normalizeVietnameseMatch(query);
-  if (!normQuery) return null;
-
-  const pending = tasks.filter((t) => t.status !== "completed");
-  const exact = pending.find((t) => normalizeVietnameseMatch(t.title) === normQuery);
-  if (exact) return exact;
-
-  const contains = pending.find(
-    (t) =>
-      normalizeVietnameseMatch(t.title).includes(normQuery) ||
-      normQuery.includes(normalizeVietnameseMatch(t.title)),
-  );
-  if (contains) return contains;
-
-  const words = normQuery.split(" ").filter((w) => w.length >= 2);
-  let best: { task: (typeof pending)[number]; score: number } | null = null;
-  for (const task of pending) {
-    const normTitle = normalizeVietnameseMatch(task.title);
-    const score = words.reduce((acc, word) => acc + (normTitle.includes(word) ? 1 : 0), 0);
-    if (score > 0 && (!best || score > best.score)) {
-      best = { task, score };
-    }
-  }
-  return best?.task ?? null;
-}
-
-function buildContextSummary(snapshot: AgentPlanSnapshot, activeSessionLabel: string | null): string {
-  const tasks = snapshot.plan?.tasks ?? [];
-  const mustRemaining = tasks.filter((t) => t.kind === "must_do" && t.status !== "completed");
-  const doneCount = tasks.filter((t) => t.status === "completed").length;
-  const pendingTitles = tasks
-    .filter((t) => t.status !== "completed")
-    .slice(0, 5)
-    .map((t) => `- [${t.kind}] ${t.title} (${t.focusDone}/${t.requiredFocusMinutes}m)`)
-    .join("\n");
-
-  return [
-    `Date: ${snapshot.plan?.planDate ?? "no plan yet"}`,
-    `Gate unlocked: ${snapshot.unlocked ? "yes" : "no"}`,
-    `Progress: ${doneCount}/${tasks.length} tasks done, ${mustRemaining.length} Must-do remaining`,
-    `Reward wallet: ${snapshot.activeGrantMinutes}m available`,
-    `Active focus session: ${activeSessionLabel ?? "none"}`,
-    pendingTitles ? `Pending tasks:\n${pendingTitles}` : "Pending tasks: none",
-  ].join("\n");
 }
 
 async function callOptionalLlm(
@@ -112,8 +75,8 @@ async function callOptionalLlm(
     }
   };
   const systemPrompt = en
-    ? `You are FocusGate AI — an omni-controller discipline assistant across Web, Windows PC, and Android. Answer concisely in 2-3 sentences based on live FocusGate state:\n${contextSummary}`
-    : `Bạn là FocusGate AI — trợ lý kỷ luật điều khiển toàn diện Web, Windows PC và Android. Trả lời bằng tiếng Việt trong 2-3 câu ngắn gọn dựa trên trạng thái hôm nay:\n${contextSummary}`;
+    ? `You are GateBot, a supportive focus companion. Suggest one achievable next step in 2-3 sentences. Never claim to have changed the user’s account or device. Today’s totals:\n${contextSummary}`
+    : `Bạn là GateBot, người bạn đồng hành giúp tập trung. Hãy lắng nghe và gợi ý một bước nhỏ khả thi trong 2-3 câu tiếng Việt. Không nói rằng bạn đã thay đổi tài khoản hoặc thiết bị. Tiến độ hôm nay:\n${contextSummary}`;
 
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   if (geminiKey) {
@@ -215,7 +178,7 @@ async function dispatchDeviceCommand(
   if (isDistraction) {
     const snapshot = await getAgentTodayPlan(request);
     if (!snapshot.unlocked) {
-      if (!options.confirmUnlock) {
+      if (options.confirmed !== "unlock-device") {
         const mustLeft = (snapshot.plan?.tasks ?? []).filter(
           (t) => t.kind === "must_do" && t.status !== "completed",
         ).length;
@@ -230,6 +193,7 @@ async function dispatchDeviceCommand(
           },
           clientCommands: [],
           deviceCommand: null,
+          confirmKey: "unlock-device",
           pendingConfirmation: {
             type: "unlock_and_run",
             minutes: 10,
@@ -244,6 +208,7 @@ async function dispatchDeviceCommand(
       // User confirmed! Spend 10m from reward wallet first.
       try {
         await activateUnlockPass(10, request);
+        options.confirmUnlock = true;
       } catch (err) {
         const msg = err instanceof Error ? err.message : "";
         return {
@@ -320,387 +285,463 @@ async function dispatchDeviceCommand(
   };
 }
 
+async function finish(id: string, request?: Request) {
+  const done = await completeFocusSession(id, request);
+  if (done.sessionType === "standard_focus" && done.isValid)
+    await claimFocusCoinReward(id, request).catch(() => null);
+  return done;
+}
+
 export async function runFocusGateAi(
   message: string,
   request?: Request,
   options: RunFocusGateAiOptions = {},
 ): Promise<AiChatResponse> {
-  const en = isEnglishPrompt(message);
-
-  // If user confirmed a pending Gate-Aware unlock command
-  if (options.confirmUnlock && options.pendingCommand) {
-    return dispatchDeviceCommand(options.pendingCommand, en, options, request);
-  }
-
+  const en = options.locale ? options.locale === "en" : isEnglishPrompt(message);
+  const t = (vi: string, english: string) => (en ? english : vi);
   const intent = parseAiIntent(message);
-
+  function answer(reply: string, executed?: string, path?: string): AiChatResponse {
+    return {
+      reply,
+      action: executed ? { type: executed, executed: true, label: t("Đã thực hiện", "Done") } : null,
+      clientCommands: path ? [{ type: "navigate", path, label: path }] : [],
+      shouldRefresh: !!executed,
+      provider: "focusgate-engine",
+    };
+  }
+  const review = (key: unknown, reply: string): AiChatResponse | null => {
+    const confirmKey = createHash("sha256")
+      .update(JSON.stringify([intent.type, key]))
+      .digest("hex");
+    return options.confirmed === confirmKey ? null : { ...answer(reply), confirmKey };
+  };
+  if (intent.type === "navigate") return answer(intent.label, undefined, intent.path);
+  if (intent.type === "set_theme") {
+    const label = t("Đổi giao diện", "Change theme");
+    const ask = options.privateMode && review(intent.mode, label + "?");
+    return ask || { ...answer(label), clientCommands: [{ type: "set_theme", mode: intent.mode, label }] };
+  }
   if (intent.type === "device_command") {
+    if (
+      (options.privateMode ||
+        intent.command.type === "close_app" ||
+        intent.command.type === "system_action") &&
+      options.confirmed !== "unlock-device"
+    ) {
+      const ask = review(intent.command, intent.command.label + "?");
+      if (ask) return ask;
+    }
     return dispatchDeviceCommand(intent.command, en, options, request);
   }
-
-  if (intent.type === "navigate") {
-    return {
-      reply: en ? `Opening ${intent.label}.` : `Đang chuyển sang ${intent.label}.`,
-      action: { type: "navigate", executed: true, label: intent.label },
-      clientCommands: [{ type: "navigate", path: intent.path, label: intent.label }],
-      shouldRefresh: false,
-      provider: "focusgate-engine",
-    };
+  if (intent.type === "coach")
+    return answer(
+      t(
+        "Mình ở đây. Thử hít thở chậm một phút rồi chọn một bước nhỏ nhé. Gõ “Mở Mood” để khởi động lại trong 1 hoặc 5 phút.",
+        "I'm here. Take a slow breath and pick one small step. Say “Open Mood” for a one or five minute restart.",
+      ),
+    );
+  if (intent.type === "rest" || intent.type === "unlock_pass") {
+    const minutes = intent.minutes;
+    const wallet = (await getAgentTodayPlan(request)).activeGrantMinutes;
+    if (minutes < 1 || minutes > wallet)
+      return answer(
+        t(
+          `Quỹ còn ${wallet} phút. Hãy chọn số phút trong quỹ.`,
+          `You have ${wallet} minutes. Pick a duration within your balance.`,
+        ),
+      );
+    const ask = review(
+      [minutes, wallet],
+      t(
+        `Dùng ${minutes} phút giải trí trong quỹ ${wallet} phút?`,
+        `Spend ${minutes} of your ${wallet} reward minutes?`,
+      ),
+    );
+    if (ask) return ask;
+    await activateUnlockPass(minutes, request);
+    return answer(t(`Đã mở khóa ${minutes} phút.`, `Unlocked for ${minutes} minutes.`), "unlock_pass");
   }
-
-  if (intent.type === "set_theme") {
-    const label =
-      intent.mode === "dark"
-        ? en
-          ? "Dark mode"
-          : "Chế độ tối"
-        : en
-          ? "Light mode"
-          : "Chế độ sáng";
-    return {
-      reply: en ? `Switched interface to ${label}.` : `Đã chuyển giao diện sang ${label}.`,
-      action: { type: "set_theme", executed: true, label },
-      clientCommands: [{ type: "set_theme", mode: intent.mode, label }],
-      shouldRefresh: false,
-      provider: "focusgate-engine",
-    };
-  }
-
-  if (intent.type === "create_task") {
-    const todayStr = new Date().toISOString().slice(0, 10);
+  const ctx = await getSupabaseContext(request);
+  const zone = ctx
+    ? await getSupabaseUserTimezone(ctx.supabase, ctx.userId)
+    : (await getWorkspace()).profile.timezone;
+  const { board, version } = await getAiRoadmap(request);
+  const { date, minute, slot } = clock(zone, board);
+  if (intent.type === "create_task" || intent.type === "create_habit") {
     const { parseNaturalDateFromTitle } = await import("@/lib/domain/upcoming-schedule");
-    const parsedSchedule = parseNaturalDateFromTitle(intent.title, todayStr);
-    const finalTitle = parsedSchedule.cleanTitle || intent.title;
-    const isFuture = Boolean(parsedSchedule.dueDate && parsedSchedule.dueDate > todayStr);
-
+    const parsed = parseNaturalDateFromTitle(intent.title, date);
+    const title = parsed.cleanTitle || intent.title;
+    const ask = review(
+      [date, title],
+      t(`Thêm “${title}” vào ${parsed.dueDate ?? date}?`, `Add “${title}” on ${parsed.dueDate ?? date}?`),
+    );
+    if (ask) return ask;
     await createAgentTask(
       {
-        title: finalTitle,
+        title,
         category: "other",
-        kind: intent.kind,
+        kind: intent.type === "create_task" ? intent.kind : "should_do",
         priority: "medium",
         estimatedMinutes: intent.estimatedMinutes,
         requiredFocusMinutes: 0,
-        isDailyHabit: false,
-        addToTodayPlan: !isFuture,
-        dueDate: parsedSchedule.dueDate,
+        isDailyHabit: intent.type === "create_habit",
+        addToTodayPlan: !parsed.dueDate || parsed.dueDate <= date,
+        dueDate: parsed.dueDate,
       },
       request,
     );
-    const kindLabel =
-      intent.kind === "must_do"
-        ? en
-          ? "Must-do"
-          : "Bắt buộc"
-        : intent.kind === "should_do"
-          ? en
-            ? "Should-do"
-            : "Nên làm"
-          : en
-            ? "Bonus"
-            : "Thưởng";
-    return {
-      reply: en
-        ? `Added "${intent.title}" (${kindLabel}, ~${intent.estimatedMinutes}m) to today's plan across Web, PC, and Android.`
-        : `Đã thêm nhiệm vụ "${intent.title}" (${kindLabel}, ước tính ${intent.estimatedMinutes}p) vào kế hoạch hôm nay và đồng bộ sang Web, PC & Android.`,
-      action: {
-        type: "create_task",
-        executed: true,
-        label: en ? `Added: ${intent.title}` : `Đã thêm: ${intent.title}`,
-      },
-      clientCommands: [],
-      shouldRefresh: true,
-      provider: "focusgate-engine",
-    };
+    return answer(t("Đã thêm ", "Added ") + title, intent.type);
   }
-
-  if (intent.type === "start_focus") {
-    const existing = await getActiveSession(request);
-    if (existing) {
-      return {
-        reply: en
-          ? `A focus session (${existing.taskTitle ?? `${existing.plannedMinutes}m`}) is already ${existing.status}. Opening the Focus page now.`
-          : `Bạn đang có phiên tập trung (${existing.taskTitle ?? `${existing.plannedMinutes}p`}) ở trạng thái ${existing.status === "paused" ? "tạm dừng" : "đang chạy"}. Tôi đang mở trang Tập trung cho bạn.`,
-        action: {
-          type: "start_focus",
-          executed: true,
-          label: en ? "Opened active focus" : "Mở phiên đang chạy",
-        },
-        clientCommands: [{ type: "navigate", path: "/focus", label: en ? "Open Focus" : "Mở Tập trung" }],
-        shouldRefresh: false,
-        provider: "focusgate-engine",
-      };
+  const active = await getActiveSession(request);
+  if (intent.type === "pause_focus" || intent.type === "resume_focus" || intent.type === "complete_focus") {
+    if (!active) return answer(t("Bạn chưa có phiên đang mở.", "No open session."));
+    const end = intent.type === "complete_focus";
+    const pause = intent.type === "pause_focus";
+    const label = end
+      ? t("Lưu và kết thúc", "Save and finish")
+      : pause
+        ? t("Tạm dừng", "Pause")
+        : t("Tiếp tục", "Resume");
+    const ask =
+      (end || options.privateMode) &&
+      review(
+        [active.id, active.status],
+        label + " · " + (active.taskTitle ?? active.plannedMinutes + "m") + "?",
+      );
+    if (ask) return ask;
+    if (end) {
+      const done = await finish(active.id, request);
+      return answer(
+        t(
+          `Đã lưu phiên, ghi nhận ${done.creditedMinutes} phút.`,
+          `Saved session, ${done.creditedMinutes} minutes credited.`,
+        ),
+        intent.type,
+      );
     }
-
-    const snapshot = await getAgentTodayPlan(request);
-    const matchedTask = intent.taskQuery
-      ? findMatchingPlanTask(snapshot, intent.taskQuery)
-      : snapshot.plan?.tasks.find((t) => t.kind === "must_do" && t.status !== "completed") ??
-        snapshot.plan?.tasks.find((t) => t.status !== "completed") ??
-        null;
-
-    const mode =
-      intent.plannedMinutes === 25
-        ? "pomodoro_25_5"
-        : intent.plannedMinutes === 50
-          ? "pomodoro_50_10"
-          : "custom";
-
-    await startFocusSession(
-      {
-        taskId: matchedTask?.taskId ?? null,
-        mode,
-        plannedMinutes: intent.plannedMinutes,
-      },
-      request,
-    );
-
-    const taskSuffix = matchedTask
-      ? en
-        ? ` for "${matchedTask.title}"`
-        : ` cho việc "${matchedTask.title}"`
-      : "";
-
-    return {
-      reply: en
-        ? `Opened Focus and started a ${intent.plannedMinutes}m session${taskSuffix}. Distraction gates are armed across Web, PC, and Android.`
-        : `Đã mở phần Tập trung và bắt đầu chạy ${intent.plannedMinutes} phút${taskSuffix}, đồng bộ khóa cổng trên Web, PC & Android.`,
-      action: {
-        type: "start_focus",
-        executed: true,
-        label: `Focus ${intent.plannedMinutes}p`,
-      },
-      clientCommands: intent.openFocusPage
-        ? [{ type: "navigate", path: "/focus", label: en ? "Open Focus" : "Mở Tập trung" }]
-        : [],
-      shouldRefresh: true,
-      provider: "focusgate-engine",
-    };
+    if (pause) await pauseFocusSession(active.id, request);
+    else await resumeFocusSession(active.id, request);
+    return answer(label, intent.type, pause ? undefined : "/focus?studio=1");
   }
-
-  if (intent.type === "pause_focus") {
-    const active = await getActiveSession(request);
-    if (!active || active.status !== "running") {
-      return {
-        reply: en
-          ? "There is no running focus session to pause right now."
-          : "Hiện không có phiên tập trung nào đang chạy để tạm dừng.",
-        action: { type: "pause_focus", executed: false, label: en ? "No active timer" : "Không có phiên chạy" },
-        clientCommands: [],
-        shouldRefresh: false,
-        provider: "focusgate-engine",
-      };
-    }
-    await pauseFocusSession(active.id, request);
-    return {
-      reply: en
-        ? "Focus session paused. Say \"resume focus\" whenever you are ready."
-        : "Đã tạm dừng phiên tập trung. Khi sẵn sàng, bạn chỉ cần nói \"tiếp tục phiên\".",
-      action: { type: "pause_focus", executed: true, label: en ? "Paused focus" : "Đã tạm dừng" },
-      clientCommands: [],
-      shouldRefresh: true,
-      provider: "focusgate-engine",
-    };
-  }
-
-  if (intent.type === "resume_focus") {
-    const active = await getActiveSession(request);
-    if (!active || active.status !== "paused") {
-      return {
-        reply: en
-          ? "There is no paused focus session to resume."
-          : "Hiện không có phiên tập trung nào đang tạm dừng.",
-        action: { type: "resume_focus", executed: false, label: en ? "Nothing paused" : "Không có phiên dừng" },
-        clientCommands: [],
-        shouldRefresh: false,
-        provider: "focusgate-engine",
-      };
-    }
-    await resumeFocusSession(active.id, request);
-    return {
-      reply: en
-        ? "Focus session resumed! Stay locked in."
-        : "Đã tiếp tục phiên tập trung. Giữ nhịp nhé!",
-      action: { type: "resume_focus", executed: true, label: en ? "Resumed focus" : "Đã tiếp tục" },
-      clientCommands: [],
-      shouldRefresh: true,
-      provider: "focusgate-engine",
-    };
-  }
-
-  if (intent.type === "complete_focus") {
-    const active = await getActiveSession(request);
-    if (!active) {
-      return {
-        reply: en
-          ? "No active focus session found to complete."
-          : "Hiện không có phiên tập trung nào đang mở để kết thúc.",
-        action: { type: "complete_focus", executed: false, label: en ? "No active session" : "Không có phiên" },
-        clientCommands: [],
-        shouldRefresh: false,
-        provider: "focusgate-engine",
-      };
-    }
-    await completeFocusSession(active.id, request);
-    return {
-      reply: en
-        ? "Focus session completed and logged! Great discipline."
-        : "Đã hoàn thành và ghi nhận phiên tập trung! Rất tốt.",
-      action: { type: "complete_focus", executed: true, label: en ? "Focus completed" : "Xong phiên Focus" },
-      clientCommands: [],
-      shouldRefresh: true,
-      provider: "focusgate-engine",
-    };
-  }
-
-  if (intent.type === "complete_task") {
-    const snapshot = await getAgentTodayPlan(request);
-    const target = findMatchingPlanTask(snapshot, intent.taskQuery);
-    if (!target) {
-      return {
-        reply: en
-          ? `I couldn't find an unfinished task matching "${intent.taskQuery}" in today's plan.`
-          : `Tôi chưa tìm thấy nhiệm vụ chưa xong nào khớp với "${intent.taskQuery}" trong kế hoạch hôm nay.`,
-        action: { type: "complete_task", executed: false, label: en ? "Task not found" : "Không tìm thấy việc" },
-        clientCommands: [],
-        shouldRefresh: false,
-        provider: "focusgate-engine",
-      };
-    }
-    await completeAgentPlanTask({ planTaskId: target.planTaskId }, request);
-    return {
-      reply: en
-        ? `Marked "${target.title}" as completed and synced across all devices.`
-        : `Đã đánh dấu hoàn thành "${target.title}" và đồng bộ trạng thái Cổng trên mọi thiết bị.`,
-      action: {
-        type: "complete_task",
-        executed: true,
-        label: en ? `Done: ${target.title}` : `Xong: ${target.title}`,
-      },
-      clientCommands: [],
-      shouldRefresh: true,
-      provider: "focusgate-engine",
-    };
-  }
-
-  if (intent.type === "unlock_pass") {
-    const result = await activateUnlockPass(intent.minutes, request);
-    const unlockedUntil = result.unlockPassUntil
-      ? new Date(result.unlockPassUntil).toLocaleTimeString(en ? "en-US" : "vi-VN", {
-          hour: "2-digit",
-          minute: "2-digit",
-        })
-      : "";
-    return {
-      reply: en
-        ? `Unlocked a ${intent.minutes}m reward pass${unlockedUntil ? ` until ${unlockedUntil}` : ""}. Enjoy mindfully!`
-        : `Đã mở khóa thẻ thưởng ${intent.minutes} phút${unlockedUntil ? ` đến ${unlockedUntil}` : ""}. Hãy tận hưởng có chủ đích nhé!`,
-      action: {
-        type: "unlock_pass",
-        executed: true,
-        label: en ? `Unlocked ${intent.minutes}m` : `Mở khóa ${intent.minutes}p`,
-      },
-      clientCommands: [],
-      shouldRefresh: true,
-      provider: "focusgate-engine",
-    };
-  }
-
-  // Read live state for status_summary, next_move, or general conversation
-  const [snapshot, activeSession] = await Promise.all([
-    getAgentTodayPlan(request),
-    intent.type === "next_move" ? Promise.resolve(null) : getActiveSession(request),
-  ]);
-
-  const tasks = snapshot.plan?.tasks ?? [];
-  const total = tasks.length;
-  const completed = tasks.filter((t) => t.status === "completed").length;
-  const mustRemaining = tasks.filter((t) => t.kind === "must_do" && t.status !== "completed");
-  const nextTask = mustRemaining[0] ?? tasks.find((t) => t.status !== "completed") ?? null;
-
-  const summaryCard = {
-    completed,
-    total,
-    mustRemaining: mustRemaining.length,
-    unlocked: snapshot.unlocked,
-    walletMinutes: snapshot.activeGrantMinutes,
-    nextTaskTitle: nextTask?.title ?? null,
-  };
-
-  if (intent.type === "next_move") {
-    if (!nextTask) {
-      return {
-        reply: en
-          ? `All ${total} tasks in today's plan are complete! You have ${snapshot.activeGrantMinutes}m in your reward wallet.`
-          : `Tuyệt vời! Bạn đã hoàn thành toàn bộ ${total} việc hôm nay và đang có ${snapshot.activeGrantMinutes} phút thưởng trong ví.`,
-        action: { type: "next_move", executed: true, label: en ? "All clear" : "Đã hoàn thành hết" },
-        clientCommands: [],
-        summaryCard,
-        shouldRefresh: false,
-        provider: "focusgate-engine",
-      };
-    }
-    return {
-      reply: en
-        ? `Best next move: "${nextTask.title}" (${nextTask.kind === "must_do" ? "Must-do" : "Task"}). Say "open focus and run 25m" to lock in right now.`
-        : `Việc ưu tiên số 1 lúc này là "${nextTask.title}" (${nextTask.kind === "must_do" ? "Bắt buộc" : "Kế hoạch"}). Bạn có thể nói "mở phần tập trung và chạy 25 phút" để vào việc ngay.`,
-      action: {
-        type: "next_move",
-        executed: true,
-        label: nextTask.title.slice(0, 32),
-      },
-      clientCommands: [],
-      summaryCard,
-      shouldRefresh: false,
-      provider: "focusgate-engine",
-    };
-  }
-
-  if (intent.type === "status_summary") {
-    const activeNote = activeSession
-      ? en
-        ? ` Active focus: ${activeSession.taskTitle ?? `${activeSession.plannedMinutes}m`} (${activeSession.status}).`
-        : ` Đang tập trung: ${activeSession.taskTitle ?? `${activeSession.plannedMinutes}p`}.`
-      : "";
-
-    return {
-      reply: en
-        ? `Today: ${completed}/${total} tasks done (${mustRemaining.length} Must-do left). Gate is ${snapshot.unlocked ? "unlocked" : "guarded"}. Wallet: ${snapshot.activeGrantMinutes}m.${activeNote}`
-        : `Hôm nay bạn đã xong ${completed}/${total} việc (còn ${mustRemaining.length} việc Bắt buộc). Cổng đang ${snapshot.unlocked ? "mở" : "bảo vệ"}, ví thưởng có ${snapshot.activeGrantMinutes} phút.${activeNote}`,
-      action: {
-        type: "status_summary",
-        executed: true,
-        label: `${completed}/${total} · ${snapshot.activeGrantMinutes}p`,
-      },
-      clientCommands: [],
-      summaryCard,
-      shouldRefresh: false,
-      provider: "focusgate-engine",
-    };
-  }
-
-  const contextSummary = buildContextSummary(
+  const snapshot = await getAgentTodayPlan(request);
+  const all = await listTasks({}, request);
+  const ranked = rankTasks(all, {
+    today: date,
+    slot,
+    board,
     snapshot,
-    activeSession ? `${activeSession.taskTitle ?? `${activeSession.plannedMinutes}m`} (${activeSession.status})` : null,
+    activeId: active?.taskId,
+    selectedId: options.selectedTaskId,
+  });
+  const planned = snapshot.plan?.tasks ?? [];
+  const todo = planned.filter((p) => p.status !== "completed");
+  const done = planned.length - todo.length;
+  const next = ranked[0];
+  const current = options.selectedTaskId ? ranked.find((task) => task.id === options.selectedTaskId) : next;
+  const query = ("taskQuery" in intent ? (intent.taskQuery ?? "") : "").replace(
+    /\s+(giúp tôi|giup toi|please)$/i,
+    "",
   );
-  const llm = await callOptionalLlm(intent.prompt, contextSummary, en, crypto.randomUUID());
-  if (llm) {
-    return {
-      reply: llm.reply,
-      action: null,
-      clientCommands: [],
-      shouldRefresh: false,
-      provider: llm.provider,
-    };
+  const matches = isContextReference(query) ? (current ? [current] : []) : matchTasks(ranked, query);
+  const task = matches.length === 1 ? matches[0] : undefined;
+  const clarify = () =>
+    answer(
+      matches.length > 1
+        ? t("Bạn muốn chọn việc nào? ", "Which task? ") +
+            matches
+              .slice(0, 5)
+              .map((m) => m.title)
+              .join(" · ")
+        : t(
+            "Mình chưa tìm thấy việc này. Hãy chọn nhiệm vụ hoặc nhập tên đầy đủ.",
+            "Please choose a task or enter its full name.",
+          ),
+    );
+  if (intent.type === "start_focus") {
+    if ((query || options.selectedTaskId) && !task) return clarify();
+    const plannedMinutes = intent.plannedMinutes;
+    const taskId = task?.id ?? null;
+    const minimum = Math.max(
+      taskId ? 1 : 5,
+      Math.ceil((snapshot.plan?.minValidMinutes ?? active?.minValidMinutes ?? 1) / 2),
+    );
+    if (!Number.isInteger(plannedMinutes) || plannedMinutes < minimum || plannedMinutes > 180)
+      return answer(
+        t(
+          `Chọn thời lượng từ ${minimum} đến 180 phút.`,
+          `Choose a duration between ${minimum} and 180 minutes.`,
+        ),
+      );
+    if (options.confirmed && !active && !options.privateMode)
+      return answer(
+        t(
+          "Phiên cũ đã kết thúc. Hãy yêu cầu bắt đầu lại.",
+          "That session has ended. Please request a new start.",
+        ),
+      );
+    const title = task?.title ?? t("Tự do", "Free focus");
+    if (active && active.taskId === taskId)
+      return answer(t("Phiên này đang mở.", "This session is already open."), undefined, "/focus?studio=1");
+    const warning = active
+      ? t(
+          `Lưu phiên “${active.taskTitle ?? "Tự do"}” (cần đủ ${active.minValidMinutes} phút để tính điểm) rồi `,
+          `Save “${active.taskTitle ?? "Free focus"}” (minimum ${active.minValidMinutes}m for credit) then `,
+        )
+      : "";
+    const ask =
+      (active || options.privateMode) &&
+      review(
+        [active?.id, active?.status, taskId, plannedMinutes],
+        warning +
+          t(
+            `bắt đầu “${title}” ${plannedMinutes} phút?`,
+            `start “${title}” for ${plannedMinutes} minutes?`,
+          ),
+      );
+    if (ask) return ask;
+    if (active) await finish(active.id, request);
+    try {
+      await startFocusSession(
+        {
+          clientId: options.clientId,
+          taskId,
+          plannedMinutes,
+          mode:
+            plannedMinutes === 25 ? "pomodoro_25_5" : plannedMinutes === 50 ? "pomodoro_50_10" : "custom",
+        },
+        request,
+      );
+    } catch (error) {
+      if (active)
+        return answer(
+          t(
+            "Đã lưu phiên trước. Chưa xác minh được phiên mới, hãy kiểm tra Studio.",
+            "Previous session saved. Check Studio for the new session.",
+          ),
+          "complete_focus",
+          "/focus",
+        );
+      throw error;
+    }
+    return answer(title + " · " + plannedMinutes + "m", "start_focus", "/focus?studio=1");
   }
-
-  return {
-    reply: en
-      ? `Try: "Open focus and run 25m", "Open Chrome and go to YouTube", "Open VS Code", "Dark mode", or "Today's status".`
-      : `Bạn có thể ra lệnh: "Mở phần tập trung và chạy 25m", "Mở Chrome và vào YouTube", "Mở VS Code", "Chế độ tối", "Tắt âm lượng", hoặc "Hôm nay còn gì?".`,
-    action: null,
-    clientCommands: [],
-    shouldRefresh: false,
-    provider: "focusgate-engine",
-  };
+  if (intent.type === "complete_task") {
+    if (!task) return clarify();
+    const item = todo.find((p) => p.taskId === task.id);
+    if (!item)
+      return answer(t("Việc này chưa thuộc kế hoạch hôm nay.", "This task is outside today's plan."));
+    if (item.focusDone < item.requiredFocusMinutes)
+      return answer(t("Còn thiếu ", "Still needs ") + (item.requiredFocusMinutes - item.focusDone) + "m");
+    const ask = review(
+      item.planTaskId,
+      t("Xác nhận hoàn thành ", "Confirm completion of ") + item.title + "?",
+    );
+    if (ask) return ask;
+    await completeAgentPlanTask({ planTaskId: item.planTaskId }, request);
+    return answer(t("Đã hoàn thành ", "Completed ") + item.title, intent.type);
+  }
+  const periods = en ? ["Morning", "Afternoon", "Evening"] : ["Sáng", "Chiều", "Tối"];
+  const edits: RoadEdit[] = [];
+  let overload = "";
+  if (intent.type === "plan_day") {
+    const scheduled = board.items.filter((i) => i.date === date);
+    const unscheduled = ranked.filter((task) => !scheduled.some((i) => i.task === task.id));
+    let preferred: number | null = null;
+    if (options.learning && !options.privateMode) {
+      const report = await (await import("./gatebot")).gatebotClient(request);
+      const { best } = await report<{ best: number | null }>({ op: "stats" });
+      preferred = preferredPeriod(options.memories ?? [], best);
+    }
+    const allocations = allocateDay(
+      unscheduled,
+      board,
+      minute,
+      intent.light,
+      scheduled.map((i) => ({
+        slot: i.slot,
+        minutes: ranked.find((r) => r.id === i.task)?.estimatedMinutes ?? 0,
+      })),
+      preferred,
+    );
+    if (!allocations.length)
+      return answer(t("Không còn việc phù hợp để xếp thêm hôm nay.", "No more tasks fit today."));
+    if (allocations.length < unscheduled.length)
+      overload = t(
+        "Một số việc chưa được xếp để tránh quá tải. ",
+        "Some tasks were left out to avoid overload. ",
+      );
+    if (allocations[0]?.slot === preferred)
+      overload += t(
+        "Mình xếp việc ưu tiên vào buổi " +
+          periods[preferred]?.toLowerCase() +
+          " theo thói quen của bạn.\n",
+        "Based on your preferences, I put your first priority in the " +
+          periods[preferred]?.toLowerCase() +
+          ".\n",
+      );
+    for (const a of allocations) edits.push({ date, slot: a.slot, title: a.task.title, task: a.task.id });
+  }
+  if (intent.type === "draft") {
+    if (intent.title.length > 160)
+      return answer(t("Nháp tối đa 160 ký tự.", "Limit drafts to 160 characters."));
+    edits.push({ date, slot, title: intent.title });
+  }
+  if (intent.type === "move" || intent.type === "carry" || intent.type === "steps") {
+    if (!task) return clarify();
+    const prev = board.items.find((i) => i.date === date && i.task === task.id);
+    const steps =
+      intent.type === "steps"
+        ? en
+          ? [
+              "Prepare the materials",
+              "Work on the first part for 5 minutes",
+              "Check the result and note what remains",
+            ]
+          : [
+              "Chuẩn bị tài liệu cần dùng",
+              "Làm phần đầu tiên trong 5 phút",
+              "Kiểm tra kết quả và ghi lại phần còn thiếu",
+            ]
+        : undefined;
+    const tomorrow = intent.type === "carry";
+    edits.push({
+      date: tomorrow ? shift(date, 1) : date,
+      copyFrom: tomorrow ? date : undefined,
+      slot: intent.type === "move" ? intent.slot : (prev?.slot ?? slot),
+      title: task.title,
+      task: task.id,
+      steps,
+    });
+  }
+  if (edits.length) {
+    const preview = edits
+      .map((i) => periods[i.slot] + " · " + i.title + (i.steps ? "\n" + i.steps.join("\n") : ""))
+      .join("\n");
+    const ask =
+      (options.privateMode || intent.type !== "draft") &&
+      review(
+        [version, edits],
+        overload +
+          preview +
+          "\n" +
+          (intent.type === "carry"
+            ? t(
+                "Xếp vào Roadmap ngày mai và giữ lịch sử hôm nay?",
+                "Schedule for tomorrow and keep today's history?",
+              )
+            : t("Lưu vào Roadmap?", "Save to Roadmap?")),
+      );
+    if (ask) return ask;
+    if (!(await saveAiRoadmap(editedBoard(board, edits), version, request)))
+      return answer(t("Lịch đã thay đổi, hãy xem lại.", "Schedule changed. Please review again."));
+    return answer(t("Đã lưu Roadmap", "Roadmap saved") + "\n" + preview, intent.type);
+  }
+  const titles = ranked
+    .slice(0, 3)
+    .map((task, i) => `${i + 1}. ${task.title} · ${task.estimatedMinutes}m`)
+    .join("\n");
+  const summary = t(
+    `Hôm nay hoàn thành ${done}/${planned.length} việc.`,
+    `Today · ${done}/${planned.length} done.`,
+  );
+  if (intent.type === "morning")
+    return answer(
+      t("Chào buổi sáng! ", "Good morning! ") +
+        summary +
+        "\n" +
+        titles +
+        t("\nGõ “Lập kế hoạch hôm nay” để xem lịch đề xuất.", "\nSay “Plan my day” to preview a schedule."),
+    );
+  if (intent.type === "weekly" || intent.type === "evening" || intent.type === "habits") {
+    const report = await (await import("./gatebot")).gatebotClient(request);
+    const stats = await report<{
+      minutes: number;
+      previous: number;
+      today: number;
+      sessions: number;
+      best: number | null;
+      tasks: number;
+      completed: number;
+      breakdown: number[];
+    }>({ op: "stats" });
+    if (intent.type === "evening")
+      return answer(
+        summary +
+          " · " +
+          stats.today +
+          "m\n" +
+          todo.map((i) => i.title).join("\n") +
+          (todo.length
+            ? t(
+                "\nGõ “Chuyển [tên việc] sang mai” để duyệt từng việc.",
+                "\nSay “Carry [task] tomorrow” to review each task.",
+              )
+            : ""),
+      );
+    const habits = all
+      .filter((a) => a.isDailyHabit)
+      .map((a) => a.title)
+      .slice(0, 10)
+      .join(" · ");
+    const insight = options.privateMode
+      ? t(
+          "Chế độ riêng tư không sử dụng thói quen đã học.",
+          "Private chat does not use learned preferences.",
+        )
+      : options.learning && stats.best !== null
+        ? t(
+            `Bạn tập trung nhiều nhất vào buổi ${periods[stats.best]?.toLowerCase()}. Hãy thử dành khung giờ này cho việc khó.`,
+            `Most focus time · ${periods[stats.best]}. Try scheduling a harder task then.`,
+          )
+        : t(
+            "Cần bật học thói quen và có ít nhất 5 phiên hợp lệ để gợi ý giờ học.",
+            "Enable learning and complete five valid sessions for timing suggestions.",
+          );
+    return answer(
+      (intent.type === "habits" ? habits + "\n" : "") +
+        t(
+          `7 ngày qua · ${stats.minutes} phút so với ${stats.previous} phút của 7 ngày trước. ${stats.completed}/${stats.tasks} việc đã xong.`,
+          `Last 7 days · ${stats.minutes}m vs ${stats.previous}m previously. ${stats.completed}/${stats.tasks} tasks done.`,
+        ) +
+        "\n" +
+        insight,
+    );
+  }
+  const nextText = next
+    ? t("Tiếp theo · ", "Next · ") + next.title
+    : t("Không còn việc đang mở.", "No open tasks.");
+  if (intent.type === "next_move" || intent.type === "status_summary")
+    return {
+      ...answer(
+        summary +
+          "\n" +
+          (active
+            ? t("Phiên đang mở · ", "Open session · ") + (active.taskTitle ?? active.plannedMinutes + "m")
+            : nextText),
+      ),
+      summaryCard: {
+        completed: done,
+        total: planned.length,
+        mustRemaining: todo.filter((i) => i.kind === "must_do").length,
+        unlocked: snapshot.unlocked,
+        walletMinutes: snapshot.activeGrantMinutes,
+        nextTaskTitle: next?.title,
+      },
+    };
+  if (/(ghi nho|nho gi|remember|memories)/.test(normalizeVietnameseMatch(message)))
+    return answer(
+      (options.learning && options.memories?.join("\n")) ||
+        t("Chưa có ghi nhớ. Mở Trí nhớ để thêm khi bạn muốn.", "No saved memories. Use Memory to add one."),
+    );
+  if (options.cloud) {
+    const llm = await callOptionalLlm(message, summary, en, crypto.randomUUID());
+    if (llm) return { ...answer(llm.reply), provider: llm.provider };
+  }
+  return answer(
+    nextText +
+      t(
+        "\nThử “Lập kế hoạch hôm nay”, “Tập trung 25 phút” hoặc “Tổng kết tuần”.",
+        "\nTry “Plan my day”, “Focus 25m” or “Weekly review”.",
+      ),
+  );
 }

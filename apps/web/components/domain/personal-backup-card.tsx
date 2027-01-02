@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 
-const BACKUP_PREFIXES = ["focusgate:", "focusgate-"];
+import { canBackupSetting } from "@/components/shell/companion-policy";
 
 export function PersonalBackupCard() {
   const isVi = useLocale() === "vi";
@@ -20,7 +20,7 @@ export function PersonalBackupCard() {
       for (let i = 0; i < window.localStorage.length; i += 1) {
         const key = window.localStorage.key(i);
         if (!key) continue;
-        if (BACKUP_PREFIXES.some((p) => key.startsWith(p))) {
+        if (canBackupSetting(key)) {
           const val = window.localStorage.getItem(key);
           if (val !== null) data[key] = val;
         }
@@ -69,7 +69,7 @@ export function PersonalBackupCard() {
       }
       let restored = 0;
       for (const [k, v] of Object.entries(parsed.localStorage)) {
-        if (BACKUP_PREFIXES.some((p) => k.startsWith(p)) && typeof v === "string") {
+        if (canBackupSetting(k) && typeof v === "string") {
           window.localStorage.setItem(k, v);
           restored += 1;
         }
@@ -99,8 +99,8 @@ export function PersonalBackupCard() {
         </CardTitle>
         <p className="mt-0.5 text-[12px] text-muted">
           {isVi
-            ? "Xuất toàn bộ châm ngôn, Cửa hàng Tự thưởng, nhật ký năng lượng, độ thân thiết GateBuddy và tùy chỉnh giao diện thành file JSON lưu riêng trên máy."
-            : "Export your personal motto, reward shop, energy logs, GateBuddy bond & UI preferences to a local JSON file."}
+            ? "Chỉ sao lưu tùy chỉnh giao diện và âm thanh. Lịch sử trò chuyện, trí nhớ GateBot, ghi chú và nhật ký được loại khỏi tệp JSON."
+            : "Back up display and sound settings only. Chats, GateBot memories, notes and journals stay out of the JSON file."}
         </p>
       </CardHeader>
       <CardContent className="flex flex-wrap items-center gap-2.5 pt-2">

@@ -1,4 +1,10 @@
 "use client";
+import { CompanionLibrary, type Panel } from "./companion-library";
+import { chatContext } from "./companion-policy";
+import { companionRequest, useCompanion } from "./use-companion";
+import type { CompanionMessage } from "@/lib/domain/companion";
+import { alarmClient } from "@/lib/client/focus-chime";
+import glass from "./companion.module.css";
 import { useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
 import { isDrag, placeBot } from "@/lib/domain/gatebot-position";
 import { GateBotPlan } from "./gatebot-plan";
@@ -31,10 +37,7 @@ import { useLocale } from "@/components/i18n/language-provider";
 import { useDialogA11y } from "@/components/ui/dialog-shell";
 import { executeWebAiCommands } from "@/lib/client/ai-web-executor";
 import {
-  isAffirmativeConfirmation,
   type AiChatResponse,
-  type AiDeviceCommand,
-  type AiPendingConfirmation,
   type AiSummaryCard,
 } from "@/lib/domain/ai-assistant";
 
@@ -45,7 +48,8 @@ interface ChatEntry {
   viaVoice?: boolean;
   actionLabel?: string | null;
   actionExecuted?: boolean;
-  pendingConfirmation?: AiPendingConfirmation | null;
+  confirm?: string;
+  at?: number;
   summaryCard?: AiSummaryCard | null;
 }
 
@@ -147,7 +151,18 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
   const [celebrating, setCelebrating] = useState(false);
   const [proactiveGreeting, setProactiveGreeting] = useState<string | null>(null);
   const [fabPetted, setFabPetted] = useState(false);
-  const [pendingConfirm, setPendingConfirm] = useState<AiPendingConfirmation | null>(null);
+  const [pendingConfirm, setPendingConfirm] = useState<{id:string; message:string;selected?:string}>();
+  const [privateMode, privacy] = useState(false);
+  const [selected, select] = useState("");
+  const [panel, navigate] = useState<Panel>("chat");
+  const [thread, setThread] = useState<string>();
+  const [older, hasOlder] = useState(false);
+  const companion = useCompanion(isVi,privateMode,!!session,open);
+  const epoch = companion.state?.epoch;
+  const generation = useRef(0);
+  const sending = useRef(false);
+  const hideBot = companion.prefs?.disabled.includes("mascot");
+  const t = (vi:string,en:string) => isVi?vi:en;
   const [messages, setMessages] = useState<ChatEntry[]>(() => [
     {
       id: "welcome",
@@ -158,6 +173,30 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
     },
   ]);
 
+  const clearChat = useCallback(() => {
+    generation.current++;
+    setMessages([]); setThread(undefined); setPendingConfirm(undefined); hasOlder(false);
+    setInput(""); select(""); window.speechSynthesis?.cancel();
+  },[]);
+  useEffect(()=>{
+    if (!open && privateMode) {clearChat(); privacy(false); navigate("chat");}
+  },[privateMode,open,clearChat]);
+  useEffect(()=>{
+    if(thread && companion.state && !companion.state.threads.some(row=>row.id===thread) && !busy) clearChat();
+  },[companion.state,thread,clearChat,busy]);
+  async function openChat(id?:string,before?:number) {
+    if(!id) { clearChat(); navigate("chat"); return; }
+    const ticket=++generation.current;
+    setBusy(true);
+    try {
+      const page=await companionRequest<{messages:CompanionMessage[]}>({op:"messages",id,epoch,before});
+      if(ticket!==generation.current) return;
+      setPendingConfirm(undefined); setThread(id);
+      setMessages(prev=>before?[...page.messages,...prev]:page.messages);
+      hasOlder(page.messages.length===50); navigate("chat");
+    } catch { void companion.reload(); setVoiceStatus(t("Không tải được hội thoại","Unable to load conversation")); }
+    finally {setBusy(false);}
+  }
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -168,7 +207,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
   const transcriptRef = useRef("");
   const silenceTimerRef = useRef<number | null>(null);
   const idleTimeoutRef = useRef<number | null>(null);
-  const restartCountRef = useRef(0);
+  const voiceGeneration = useRef(0);
 
   const fabRef = useRef<HTMLButtonElement | null>(null);
   const eyes = useBotGaze(fabRef);
@@ -297,16 +336,15 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
     async (
       rawText: string,
       viaVoice = false,
-      confirmOverride?: { confirmUnlock: boolean; pendingCommand: AiDeviceCommand },
+      confirmOverride = false,
+      cloudOnce = false,
     ) => {
       const text = rawText.trim();
-      if (!text || busy) return;
-
-      const isConfirming =
-        Boolean(confirmOverride) ||
-        (Boolean(pendingConfirm) && isAffirmativeConfirmation(text));
-      const cmdToConfirm = confirmOverride?.pendingCommand ?? (isConfirming ? pendingConfirm?.command : undefined);
-
+      if (!text || busy || sending.current) return;
+      const confirmation=confirmOverride?pendingConfirm:undefined;
+      if (confirmOverride && !confirmation) return;
+      const turn=generation.current;
+      sending.current=true;
       const userEntry: ChatEntry = {
         id: `u-${Date.now()}`,
         role: "user",
@@ -317,7 +355,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
       setInput("");
       setVoiceStatus(null);
       setVoiceIsError(false);
-      setPendingConfirm(null);
+      setPendingConfirm(undefined);
       setBusy(true);
 
       try {
@@ -325,13 +363,15 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            message: text,
-            confirmUnlock: isConfirming && Boolean(cmdToConfirm),
-            pendingCommand: cmdToConfirm ?? null,
+            message: confirmation?.message??text, requestId:crypto.randomUUID(),clientId:alarmClient(),
+            confirmationId:confirmation?.id,
+            ...chatContext(companion.prefs, privateMode, thread, confirmation?.selected ?? selected),
+            epoch,locale:isVi?"vi":"en",cloudOnce:privateMode && cloudOnce && !confirmation,
             sourcePlatform: getWebViewBridge() ? "windows" : "web",
           }),
         });
-        const data = (await response.json()) as AiChatResponse & { error?: string };
+        const data = (await response.json()) as AiChatResponse & {error?:string;confirmationId?:string;conversationId?:string;historySaved?:boolean};
+        if(turn!==generation.current) return;
 
         if (!response.ok) {
           throw new Error(data.error || "AI request failed");
@@ -343,7 +383,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
           text: data.reply,
           actionLabel: data.action?.label ?? null,
           actionExecuted: data.action?.executed ?? false,
-          pendingConfirmation: data.pendingConfirmation ?? null,
+          confirm:data.confirmationId,
           summaryCard: data.summaryCard ?? null,
         };
         setMessages((prev) => [...prev, aiEntry]);
@@ -351,9 +391,13 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
           setCelebrating(true);
           window.setTimeout(() => setCelebrating(false), 2800);
         }
-        if (data.pendingConfirmation) {
-          setPendingConfirm(data.pendingConfirmation);
-        }
+        if (data.confirmationId) setPendingConfirm({id:data.confirmationId,message:confirmation?.message??text,selected});
+        if(data.historySaved) {
+          await companion.reload();
+          if(turn!==generation.current) return;
+          setThread(data.conversationId);
+        } else if(!privateMode && companion.prefs?.sync) setVoiceStatus(isVi?"Chưa lưu lịch sử":"History not saved");
+        if(data.clientCommands?.some(c=>c.type==="navigate")) setOpen(false);
         speakReply(data.reply);
 
         executeWebAiCommands({
@@ -363,6 +407,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
           shouldRefresh: data.shouldRefresh,
         });
       } catch (err) {
+        if(turn!==generation.current) return;
         const errorText =
           err instanceof Error
             ? err.message
@@ -378,14 +423,28 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
           },
         ]);
       } finally {
+        sending.current=false;
         setBusy(false);
       }
     },
-    [busy, isVi, pendingConfirm, router, speakReply],
+    [busy,isVi,pendingConfirm,router,speakReply,selected,privateMode,epoch,thread,companion.reload,companion.prefs?.sync],
   );
 
   const stopListening = useCallback(
     (dispatchPending = false) => {
+      if (!dispatchPending) {
+        voiceGeneration.current++;
+        const recorder = mediaRecorderRef.current;
+        if (recorder) {
+          recorder.onstop = null;
+          recorder.ondataavailable = null;
+          if (recorder.state !== "inactive") recorder.stop();
+          mediaRecorderRef.current = null;
+        }
+        mediaStreamRef.current?.getTracks().forEach(track => track.stop());
+        mediaStreamRef.current = null;
+        audioChunksRef.current = [];
+      }
       wantListeningRef.current = false;
       voiceTypingModeRef.current = false;
       clearVoiceTimers();
@@ -403,6 +462,9 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
 
       if (recognitionRef.current) {
         try {
+          recognitionRef.current.onresult = null;
+          recognitionRef.current.onerror = null;
+          recognitionRef.current.onend = null;
           recognitionRef.current.stop();
         } catch {
           // Ignore stop errors
@@ -447,7 +509,12 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
     }
 
     try {
+      const generation = ++voiceGeneration.current;
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (generation !== voiceGeneration.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
       mediaStreamRef.current = stream;
       audioChunksRef.current = [];
       const recorder = new MediaRecorder(stream);
@@ -477,6 +544,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
 
         try {
           const form = new FormData();
+          form.append("cloudOnce","true");
           form.append("audio", blob, "voice.webm");
           form.append("lang", voiceLang);
           const res = await fetch("/api/agent/ai/transcribe", { method: "POST", body: form });
@@ -499,6 +567,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
             }
             return;
           }
+          if (generation !== voiceGeneration.current) return;
           const text = data.transcript?.trim() ?? "";
           if (text) {
             setVoiceStatus(null);
@@ -536,7 +605,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
       try {
         const recognition = new Ctor();
         recognition.lang = voiceLang;
-        recognition.continuous = true;
+        recognition.continuous = false;
         recognition.interimResults = true;
         recognition.maxAlternatives = 1;
 
@@ -561,7 +630,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
         };
 
         recognition.onresult = (event) => {
-          restartCountRef.current = 0;
+
           let fullTranscript = "";
           for (let i = 0; i < event.results.length; i += 1) {
             const item = event.results[i];
@@ -586,10 +655,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
 
         recognition.onerror = (event) => {
           const code = event.error ?? "unknown";
-          if (code === "no-speech") {
-            // Do not terminate on brief silence; onend will keep listening while wantListeningRef is true.
-            return;
-          }
+          if (code === "no-speech") return;
           if (code === "aborted" && !wantListeningRef.current) {
             return;
           }
@@ -633,27 +699,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
             setListening(false);
             return;
           }
-          // If the user already spoke and browser ended the session, send immediately.
-          if (transcriptRef.current.trim() && !wantListeningRef.current) {
-            const text = transcriptRef.current.trim();
-            transcriptRef.current = "";
-            setListening(false);
-            void sendMessage(text, true);
-            return;
-          }
-          // Keep listening seamlessly if the browser dropped after ~1s of silence before user finished!
-          if (wantListeningRef.current && restartCountRef.current < 6) {
-            restartCountRef.current += 1;
-            window.setTimeout(() => {
-              if (wantListeningRef.current && !fatalVoiceErrorRef.current) {
-                launchRecognitionSession(Ctor);
-              }
-            }, 180);
-            return;
-          }
-          wantListeningRef.current = false;
-          clearVoiceTimers();
-          setListening(false);
+          stopListening(true);
         };
 
         recognitionRef.current = recognition;
@@ -678,6 +724,8 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
       return;
     }
 
+    window.speechSynthesis?.cancel();
+    if(!window.confirm(isVi?"Cho phép dịch vụ nhận dạng giọng nói xử lý âm thanh lần này?":"Allow speech services to process audio this time?")) return;
     // Tier 1: Inside FocusGate Windows PC app (WebView2) -> trigger native Windows Voice Typing (Win+H)
     const webViewBridge = getWebViewBridge();
     if (webViewBridge) {
@@ -722,9 +770,10 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
 
     fatalVoiceErrorRef.current = false;
     transcriptRef.current = "";
-    restartCountRef.current = 0;
+
     setVoiceIsError(false);
 
+    const generation = ++voiceGeneration.current;
     // Warm up microphone permission via MediaDevices first so Chrome/Edge prompts cleanly instead of aborting in 1s.
     if (typeof navigator !== "undefined" && navigator.mediaDevices?.getUserMedia) {
       try {
@@ -742,6 +791,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
       }
     }
 
+    if (generation !== voiceGeneration.current) return;
     wantListeningRef.current = true;
     launchRecognitionSession(Ctor);
   }, [isVi, launchRecognitionSession, listening, startMediaRecorderFallback, stopListening]);
@@ -763,19 +813,11 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [startListening]);
 
+  const cancelVoice = useRef(stopListening);
+  cancelVoice.current = stopListening;
   useEffect(() => {
-    return () => {
-      wantListeningRef.current = false;
-      clearVoiceTimers();
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch {
-          // Ignore cleanup errors
-        }
-      }
-    };
-  }, [clearVoiceTimers]);
+    if (open) return () => cancelVoice.current(false);
+  }, [open]);
 
   const handleFabPointerDown = (event: React.PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0 && event.pointerType === "mouse") return;
@@ -960,6 +1002,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
     <>
       {/* Unified Draggable Anchor for GateBot + Proactive Greeting Bubble */}
       <div
+        hidden={hideBot}
         style={fabStyle}
         data-buddy-anchor={fabPos ? "custom" : "default"}
         className={`fixed z-40 max-lg:hidden ${fabPos ? "" : "bottom-[82px] right-3 lg:bottom-5 lg:right-[68px]"}`}
@@ -1065,6 +1108,16 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
         </div>
       </div>
 
+      {companion.reminder && !open && !hideBot && !session &&
+        <aside role="status" className={glass.nudge}>
+          <AiRobotAvatar size={38} mood="idle"/>
+          <div>{companion.reminder.text}
+          <div className="flex flex-wrap gap-3 font-semibold text-accent">
+            <button onClick={()=>{setOpen(true);navigate("chat");void sendMessage(companion.reminder!.prompt);companion.feedback("open");}}>{t("Xem","View")}</button>
+            <button onClick={()=>companion.feedback("later")}>{t("Sau 15 phút","In 15 min")}</button>
+            <button onClick={()=>companion.feedback("dismiss")}>{t("Bỏ qua","Dismiss")}</button>
+          </div></div>
+        </aside>}
       {planOpen && !open && (
         <section role="dialog" aria-label="GateBot" ref={planRef} tabIndex={-1}
           className="fixed bottom-24 right-4 z-50 max-h-[72dvh] w-[min(90vw,380px)] overflow-y-auto rounded-3xl border border-line bg-surface p-3 text-sm text-ink shadow-lift">
@@ -1102,7 +1155,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
           className={`outline-none ${
             spotlightMode
               ? "fixed left-1/2 top-1/2 z-50 flex h-[min(82vh,580px)] w-[min(92vw,520px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[24px] border border-line bg-surface/96 shadow-2xl backdrop-blur-xl"
-              : "fixed bottom-24 right-4 z-50 flex h-[min(78vh,530px)] w-[min(92vw,405px)] flex-col overflow-hidden rounded-[24px] border border-line bg-surface/96 shadow-2xl backdrop-blur-xl lg:bottom-20 lg:right-6"
+              : "fixed bottom-24 right-4 z-50 flex h-[min(78dvh,660px,calc(100dvh-7rem))] w-[min(92vw,430px)] flex-col overflow-hidden rounded-[24px] border border-line bg-surface/96 shadow-2xl backdrop-blur-xl lg:bottom-20 lg:right-6"
           }`}
         >
           {/* Friendly Robot Header */}
@@ -1205,9 +1258,21 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
             </div>
           </div>
 
+          <nav className={glass.tabs} aria-label="GateBot">
+            {(!privateMode ? (["chat","history","memory","settings"] as const) : (["chat"] as const)).map(k=>
+              <button key={k} disabled={busy||listening} aria-pressed={panel===k}
+                onClick={()=>navigate(k)}>{({chat:"Chat",history:t("Lịch sử","History"),memory:t("Trí nhớ","Memory"),settings:t("Cài đặt","Settings")})[k]}</button>)}
+            <button disabled={busy||listening} aria-pressed={privateMode}
+              onClick={()=>{clearChat();privacy(!privateMode);navigate("chat");}}>{privateMode?t("Thoát riêng tư","Exit private"):t("Riêng tư","Private")}</button>
+          </nav>
+          {companion.error&&<button role="alert" onClick={()=>void companion.reload()} className="p-2 text-xs text-danger">{t("Chưa đồng bộ · Thử lại","Not synced · Retry")}</button>}
+          {panel!=="chat" ? <CompanionLibrary vi={isVi} panel={panel} navigate={navigate} companion={companion}
+            thread={thread} onOpen={openChat} onClear={clearChat}/> : <>
           {/* Messages */}
-          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5 text-[12.5px]">
-            <GateBotPlan tasks={tasks} pin={pin} vi={isVi} close={()=>setOpen(false)}/>
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3.5 text-sm">
+            {privateMode?<p className="text-xs text-muted">{t("Xử lý nội bộ. Đóng để xóa tin tạm.","Internal by default. Close to clear messages.")}</p>:
+              !messages.length||messages[0]?.id?.startsWith("greet")?<GateBotPlan tasks={tasks} pin={pin} vi={isVi} close={()=>setOpen(false)}/>:null}
+            {older&&thread&&<button disabled={busy} className={glass.primary} onClick={()=>void openChat(thread,messages[0]?.at)}>{t("Tin cũ hơn","Older")}</button>}
             {messages.map((msg) => (
               <div
                 key={msg.id}
@@ -1226,7 +1291,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
                     />
                   )}
                   <div
-                    className={`rounded-2xl px-3.5 py-2.5 leading-relaxed ${
+                    className={`min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] rounded-2xl px-3.5 py-2.5 leading-relaxed ${
                       msg.role === "user"
                         ? "rounded-br-sm bg-accent text-accent-ink shadow-sm"
                         : "rounded-bl-sm border border-line bg-surface-2/90 text-ink"
@@ -1299,21 +1364,10 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
                     </div>
                   </div>
                 )}
-                {msg.pendingConfirmation && pendingConfirm?.command === msg.pendingConfirmation.command && (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() =>
-                      void sendMessage(msg.pendingConfirmation!.buttonLabel, false, {
-                        confirmUnlock: true,
-                        pendingCommand: msg.pendingConfirmation!.command,
-                      })
-                    }
-                    className="mt-1.5 ml-8 inline-flex items-center gap-1.5 rounded-full bg-accent px-3.5 py-1.5 text-[11.5px] font-semibold text-accent-ink shadow-sm transition hover:brightness-110 disabled:opacity-50"
-                  >
-                    <LockOpen className="size-3.5" aria-hidden="true" />
-                    {msg.pendingConfirmation.buttonLabel}
-                  </button>
+                {msg.confirm && pendingConfirm?.id===msg.confirm && (
+                  <div className="ml-8 mt-2 flex gap-3"><button className={glass.primary} disabled={busy}
+                    onClick={()=>void sendMessage(t("Xác nhận","Confirm"),false,true)}>{t("Xác nhận","Confirm")}</button>
+                  <button disabled={busy} onClick={()=>setPendingConfirm(undefined)}>{t("Hủy","Cancel")}</button></div>
                 )}
               </div>
             ))}
@@ -1328,9 +1382,21 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
             <div ref={listEndRef} />
           </div>
 
-          {/* Friendly Quick Action Chips */}
-          <div className="flex flex-wrap gap-1.5 border-t border-line/70 bg-surface-2/40 px-3.5 py-2">
-            {quickChips.map((chip) => (
+          <div className="mx-3 flex items-center gap-2">
+            <select aria-label={t("Nhiệm vụ","Task")} value={selected} disabled={busy||!!pendingConfirm} onChange={e=>select(e.target.value)}
+              className="min-w-0 flex-1 rounded-xl bg-surface-2 p-2 text-sm">
+              <option value="">{t("Tự chọn theo Roadmap","Auto · Roadmap")}</option>
+              {tasks.map(item=><option key={item.taskId} value={item.taskId}>{item.title}</option>)}
+            </select>
+            <button className="min-h-10 text-sm font-semibold text-accent" disabled={busy||listening} onClick={()=>openChat()}>+ {t("Mới","New")}</button>
+          </div>
+          <div className={glass.actions}>
+            {privateMode && <button type="button" disabled={busy || listening || !input.trim()}
+              onClick={() => {
+                if(window.confirm(t("Cho phép gửi tin này và tổng số việc tới nhà cung cấp AI nếu cần?", "Allow this message and task totals to go to an AI provider if needed?")))
+                  void sendMessage(input, false, false, true);
+              }}>{t("AI đám mây một lần","Cloud once")}</button>}
+            {[...(isVi?["Chào buổi sáng","Lập kế hoạch hôm nay","Tổng kết tối","Tổng kết tuần","Mở Mood","Chia nhỏ việc này"]:["Good morning","Plan my day","Evening review","Weekly review","Open Mood","Break this task down"]).map(prompt=>({prompt,label:prompt,Icon:Sparkles})),...quickChips].map((chip) => (
               <button
                 key={chip.label}
                 type="button"
@@ -1448,6 +1514,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
               {isVi ? "Gửi" : "Send"}
             </button>
           </form>
+          </>}
         </section>
       )}
     </>

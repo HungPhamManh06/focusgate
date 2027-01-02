@@ -20,6 +20,9 @@ export async function POST(request: Request) {
     );
   }
 
+  if (formData.get("cloudOnce") !== "true") {
+    return NextResponse.json({error:"Voice consent required"}, {status:403,headers:NO_STORE_HEADERS});
+  }
   const audio = formData.get("audio");
   const lang = String(formData.get("lang") || "vi-VN");
   const isoLang = lang.toLowerCase().startsWith("en") ? "en" : "vi";
@@ -86,7 +89,7 @@ export async function POST(request: Request) {
         );
       }
     } catch {
-      // Fall through
+      return NextResponse.json({error:"Transcription unavailable"},{status:503,headers:NO_STORE_HEADERS});
     }
   }
 
@@ -94,7 +97,7 @@ export async function POST(request: Request) {
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const openaiKey = process.env.OPENAI_API_KEY?.trim();
   const whisperKey = groqKey || openaiKey;
-  if (whisperKey) {
+  if (!geminiKey && whisperKey) {
     try {
       const endpoint = groqKey
         ? "https://api.groq.com/openai/v1/audio/transcriptions"

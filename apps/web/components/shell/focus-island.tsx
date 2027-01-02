@@ -1,4 +1,5 @@
 "use client";
+import { useCompanionSurface } from "./use-companion";
 import {
   useRest,
   openRest,
@@ -124,6 +125,7 @@ export function FocusIsland({
   const [interaction, touch] = useState(0);
   const host = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const islandBot = useCompanionSurface("island");
   const start = useRef(0);
   const tint = useTint(
     prefs.accent === "album" && !prefs.privacy ? song?.artwork || "" : "",
@@ -433,7 +435,7 @@ export function FocusIsland({
               >
                 <PenLine size={16} />
               </button>
-              {prefs.buddy && !preview && (
+              {islandBot && prefs.buddy && !preview && (
                 <button
                   aria-label="GateBot"
                   onClick={() => {

@@ -82,6 +82,7 @@ fun BlockOverlayContent(
         com.focusgate.app.policy.BedtimeTaskReminder.shouldShow(isBedtimeMode, pendingMustDoCount)
     val haptic = LocalHapticFeedback.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    val bot = com.focusgate.app.util.GateBot.settings(context)
     val rpgSnap = remember(context) { com.focusgate.app.util.MobileRpgEngine.loadSnapshot(context) }
     var intentSecondsLeft by remember(isIntentGateMode) { mutableIntStateOf(if (isIntentGateMode) 5 else 0) }
     var confirmEmergency by remember { mutableStateOf(false) }
@@ -185,7 +186,7 @@ fun BlockOverlayContent(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                GateBotEmblem(Modifier.size(38.dp))
+                if (bot.enabled("block") && bot.enabled("mascot")) GateBotEmblem(Modifier.size(38.dp))
                 Text("FocusGate", color = colors.onSurface, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
             Canvas(Modifier.padding(top = 16.dp).size(if (compact) 62.dp else 80.dp)) {
@@ -388,7 +389,8 @@ fun BlockOverlayContent(
                     } else if (breathCompleted) {
                         if (isVi) "✓ Đã cắt cơn bốc đồng · Quay lại làm việc nhé!" else "✓ Impulse calmed · Ready to refocus!"
                     } else {
-                        if (isVi) "Thở cùng GateBot · 30 giây" else "Breathe with GateBot · 30s"
+                        if (!bot.enabled("block")) (if (isVi) "Thở chậm · 30 giây" else "Breathe · 30s")
+                        else if (isVi) "Thở cùng GateBot · 30 giây" else "Breathe with GateBot · 30s"
                     },
                     color = if (breathPauseActive || breathCompleted) overlayAccent else colors.onSurface,
                     fontWeight = if (breathPauseActive || breathCompleted) FontWeight.SemiBold else FontWeight.Normal,

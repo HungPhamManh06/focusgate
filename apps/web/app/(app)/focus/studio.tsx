@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCompanionSurface } from "@/components/shell/use-companion";
 import { GateBotBreak } from "@/components/domain/gatebot-break";
 import { StudioRecovery } from "./studio-recovery";
 import { StudioGateBot } from "@/components/domain/studio-gatebot";
@@ -199,7 +200,7 @@ export function Studio(p: Props) {
   const beauty=t("Thẩm mỹ","Appearance");
   const notifications=t("Thông báo trên màn hình","Desktop notifications");
   const completed=p.completed??0;
-  const coach=options.coach!==false;
+  const coach=useCompanionSurface("studio") && options.coach!==false;
   const showCoach=coach&&!finished&&!!rest;
   function closePanel(){setPanel("");}
   const dataSide=panel===audio?"music":panel===tasks?"tasks":"left";

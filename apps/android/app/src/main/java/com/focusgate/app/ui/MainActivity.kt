@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.focusgate.app.ui.theme.FocusGateTheme
 import com.focusgate.app.util.AgentPreferences
+import com.focusgate.app.util.GateBot
 
 class MainActivity : ComponentActivity() {
 
@@ -40,6 +41,21 @@ class MainActivity : ComponentActivity() {
     private val startQuickFocusState = mutableStateOf(false)
     private val openScratchpadState = mutableStateOf(false)
     private val openDiscoverState = mutableStateOf<String?>(null)
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        GateBot.lastInteraction = System.currentTimeMillis()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        GateBot.foreground = true
+    }
+
+    override fun onPause() {
+        GateBot.foreground = false
+        super.onPause()
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

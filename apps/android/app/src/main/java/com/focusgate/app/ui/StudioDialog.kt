@@ -62,7 +62,7 @@ internal fun StudioDialog(
     active: Boolean, paused: Boolean, canPause: Boolean, title: String?, clock: String, progress: Float,
     busy: Boolean, needsSync: Boolean, message: String?,
     onTask: (RemotePlanTask?) -> Unit, onStart: (Int, Boolean) -> Unit, onAction: (String) -> Unit,
-    onRoadmap: () -> Unit, onSound: (() -> Unit)?, onMood: (() -> Unit)?, close: () -> Unit,
+    onGateBot: () -> Unit, onRoadmap: () -> Unit, onSound: (() -> Unit)?, onMood: (() -> Unit)?, close: () -> Unit,
 ) {
     fun t(en: String, vn: String) = if (vi) vn else en
     val context = LocalContext.current
@@ -153,6 +153,8 @@ internal fun StudioDialog(
                 }
                 if (message != null) Text(message, color = Color.White, textAlign = TextAlign.Center)
                 Spacer(Modifier.weight(1f))
+                if (com.focusgate.app.util.GateBot.settings(context).enabled("studio"))
+                    StudioButton("GateBot", enabled = !busy, onClick = onGateBot)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     StudioButton(t("Scene", "Đổi nền"), Modifier.weight(1f)) {
                         scene = (scene + 1) % scenes.size

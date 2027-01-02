@@ -103,9 +103,11 @@ function FocusLoadError({
 export default async function FocusPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ taskId?: string; from?: string; minutes?: string; studio?: string }>;
+  searchParams?: Promise<{ taskId?: string; from?: string; minutes?: string; studio?: string; mood?: string }>;
 }) {
   const params = searchParams ? await searchParams : {};
+  const recovery = params.studio === "mood" || params.mood === "1";
+  const launchStudio = params.studio === "1";
 
   let core: {
     workspace: Awaited<ReturnType<typeof getWorkspace>>;
@@ -429,7 +431,7 @@ export default async function FocusPage({
           </div>
           <div className="order-first min-w-0 space-y-4 lg:order-none">
           {active ? (
-            <FocusTimer openRecovery={params.studio === "mood"} completed={summary.validSessions} completedSeconds={summary.completedSeconds} timezone={timezone} owner={workspace.profile.id}
+            <FocusTimer openRecovery={recovery} openStudio={launchStudio} completed={summary.validSessions} completedSeconds={summary.completedSeconds} timezone={timezone} owner={workspace.profile.id}
               initialNow={Date.now()}
               session={active}
               minValidMinutes={workspace.settings.minValidFocusMinutes}
@@ -448,7 +450,9 @@ export default async function FocusPage({
               </div>
               <div className="order-1 lg:order-none">
               <FocusReadyStudio
-                openRecovery={params.studio === "mood"}
+                key={recovery ? "mood" : launchStudio ? "studio" : "ready"}
+                openRecovery={recovery}
+                openStudio={launchStudio}
                 candidates={candidates}
                 minValidMinutes={workspace.settings.minValidFocusMinutes}
                 initialTaskId={initialTaskId}

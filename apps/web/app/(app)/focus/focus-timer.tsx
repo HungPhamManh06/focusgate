@@ -151,6 +151,7 @@ function vietnameseTimer(state: ReturnType<typeof computeFocusTimerState>, stopw
 
 export function FocusTimer({
   openRecovery = false,
+  openStudio = false,
   initialNow,
   session,
   minValidMinutes,
@@ -158,6 +159,7 @@ export function FocusTimer({
   queueItems = [],
 }: {
   openRecovery?: boolean;
+  openStudio?: boolean;
   initialNow: number;
   session: FocusSession;
   minValidMinutes: number;
@@ -176,15 +178,16 @@ export function FocusTimer({
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [zenMode, setZenMode] = useState(false);
   const [moodAtEntry, setMoodAtEntry] = useState(false);
-  const launchChecked = useRef(false);
+  const launchChecked = useRef("");
   useEffect(() => {
-    if (launchChecked.current) return;
-    launchChecked.current = true;
+    const entry = [session.id, openRecovery, openStudio].join("/");
+    if (launchChecked.current === entry) return;
+    launchChecked.current = entry;
     // Starting a session from the Mood URL should take us straight to the timer.
     const started = consumeStudioLaunch();
-    if (started || openRecovery) setZenMode(true);
-    if (!started && openRecovery) setMoodAtEntry(true);
-  }, [openRecovery]);
+    if (started || openRecovery || openStudio) setZenMode(true);
+    setMoodAtEntry(!started && openRecovery);
+  }, [openRecovery, openStudio, session.id]);
   const [breatheMode, setBreatheMode] = useState(false);
   const [nudgeVisible, setNudgeVisible] = useState(false);
   const [splitView, setSplitView] = useState(false);

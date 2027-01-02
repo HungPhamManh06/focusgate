@@ -86,6 +86,7 @@ object AgentPreferences {
         val previous = getUserId(context)
         val normalized = userId?.trim()?.takeIf { it.isNotEmpty() }
         if (previous != null && normalized != null && previous != normalized) {
+            GateBot.clear(context)
             FocusAlarm.signOut(context)
             clearEarnedTime(context)
             clearRankPreferences(context)
@@ -116,6 +117,7 @@ object AgentPreferences {
         val previousUserId = getUserId(context)
         val normalizedUserId = userId?.trim()?.takeIf { it.isNotEmpty() }
         if (previousUserId != null && normalizedUserId != null && previousUserId != normalizedUserId) {
+            GateBot.clear(context)
             clearEarnedTime(context)
             clearRankPreferences(context)
         }
@@ -130,6 +132,7 @@ object AgentPreferences {
     }
 
     fun clearAuthSession(context: Context) {
+        GateBot.clear(context)
         FocusAlarm.signOut(context)
         prefs(context).edit()
             .remove(KEY_ACCESS_TOKEN)

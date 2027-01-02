@@ -165,7 +165,7 @@ fun FocusGateAppShell(
                 when (nav.current) {
                     AppRoute.TODAY -> TodayScreen(nav = nav, isVi = isVi)
                     AppRoute.PLAN -> PlanScreen(nav = nav, isVi = isVi)
-                    AppRoute.FOCUS -> FocusScreen(nav = nav, isVi = isVi)
+                    AppRoute.FOCUS -> FocusScreen(nav = nav, isVi = isVi, onGateBot = { host.sheet = FgSheet.AI })
                     AppRoute.EXPLORE -> ExploreHubScreen(nav = nav, isVi = isVi)
                     AppRoute.GUARD -> GuardScreen(nav = nav, isVi = isVi)
                     AppRoute.RANK -> RankScreen(nav = nav, isVi = isVi)
@@ -352,6 +352,10 @@ private fun GlobalSheetHost(
             FgSheet.AI -> AiAssistantSheetContent(
                 isVi = isVi,
                 onActionMutated = { host.bumpData() },
+                onNavigate = { destination ->
+                    host.sheet = if (destination=="mood") FgSheet.MOOD else null
+                    if (destination!="mood") nav.selectTab(AppTab.FOCUS)
+                },
                 onOpenSanctuary = {
                     host.sheet = null
                     nav.push(AppRoute.CHILL)

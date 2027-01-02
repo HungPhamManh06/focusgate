@@ -319,6 +319,7 @@ fun FocusScreen(
         title = activeTitle, clock = timeText, progress = progress, busy = busy, needsSync = needsSync,
         message = feedback, onTask = { selectedTaskId = it?.taskId },
         onStart = { minutes, stopwatch -> submit("start", minutes, stopwatch) },
+        onGateBot = { studio = false; onGateBot() },
         onAction = { submit(it) }, onRoadmap = { roadmap = true },
         onSound = onOpenSoundscape, onMood = onOpenMoodRestart?.let { open -> { studio = false; open() } },
         close = { studio = false },

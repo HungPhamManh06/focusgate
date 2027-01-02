@@ -9,6 +9,9 @@ data class LockScreenDashboardData(
     val completedToday: Int,
     val isVi: Boolean,
 ) {
+    fun forDisplay(reveal: Boolean): LockScreenDashboardData = if (reveal) this
+        else copy(pending = pending.indices.map { if (isVi) "Việc ${it + 1}" else "Task ${it + 1}" })
+
     val totalToday = completedToday + pending.size
     val monday = date.minusDays(date.dayOfWeek.value - 1L)
     val daysLeft = date.lengthOfYear() - date.dayOfYear

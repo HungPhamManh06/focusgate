@@ -1,6 +1,7 @@
 package com.focusgate.app.ui
 
 import android.app.WallpaperManager
+import com.focusgate.app.util.GateBot
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -341,13 +342,30 @@ object LockScreenWallpaperRenderer {
     private data class Applied(val data: LockScreenDashboardData, val theme: LockScreenTheme, val photoVersion: Long)
     private var lastApplied: Applied? = null
 
+    private fun managed(c: Context) = c.getSharedPreferences("managed_wallpaper", Context.MODE_PRIVATE)
+
+    private fun ownsLock(c: Context): Boolean = runCatching {
+        val id = managed(c).getInt("lockId", 0)
+        id > 0 && WallpaperManager.getInstance(c).getWallpaperId(WallpaperManager.FLAG_LOCK) == id
+    }.getOrDefault(false)
+
+    @Synchronized
+    fun redactManaged(context: Context) {
+        if (!ownsLock(context) || !managed(context).getBoolean("revealed", false)) return
+        val data = lastApplied?.data ?: LockScreenDashboardData.from(null, AgentPreferences.getLanguage(context) == "vi")
+        applyWallpaper(context, data.forDisplay(false), LockScreenTheme.fromId(AgentPreferences.getLockScreenTheme(context)),
+            automatic = true)
+    }
+
     @Synchronized
     fun refreshIfEnabled(context: Context, snapshot: RemotePlanSnapshot) {
-        if (!AgentPreferences.isAutoLockWallpaperEnabled(context)) return
-        val data = LockScreenDashboardData.from(snapshot, AgentPreferences.getLanguage(context) == "vi")
+        if (!AgentPreferences.isAutoLockWallpaperEnabled(context) || !ownsLock(context)) return
+        val settings = GateBot.settings(context)
+        if (!settings.enabled("lock")) return
+        val data = LockScreenDashboardData.from(snapshot, AgentPreferences.getLanguage(context) == "vi").forDisplay(settings.revealTitle)
         val theme = LockScreenTheme.fromId(AgentPreferences.getLockScreenTheme(context))
         if (Applied(data, theme, baseWallpaperFile(context).lastModified()) != lastApplied) {
-            applyWallpaper(context, data, theme)
+            applyWallpaper(context, data, theme, automatic = true)
         }
     }
 
@@ -357,14 +375,18 @@ object LockScreenWallpaperRenderer {
         data: LockScreenDashboardData,
         theme: LockScreenTheme,
         applyHomeToo: Boolean = false,
+        automatic: Boolean = false,
     ): Boolean {
         return runCatching {
             val dm = context.resources.displayMetrics
             val w = minOf(dm.widthPixels, dm.heightPixels)
             val h = maxOf(dm.widthPixels, dm.heightPixels)
             val basePhoto = loadBaseWallpaperBitmap(context)
+            // A shared home/lock wallpaper cannot be independently verified and redacted later.
+            val reveal = !applyHomeToo && GateBot.settings(context).revealTitle
+            val display = data.forDisplay(reveal)
             val bitmap = renderBitmap(
-                data = data,
+                data = display,
                 theme = theme,
                 width = w,
                 height = h,
@@ -375,9 +397,12 @@ object LockScreenWallpaperRenderer {
                 val wm = WallpaperManager.getInstance(context)
                 val flags = if (applyHomeToo) WallpaperManager.FLAG_LOCK or WallpaperManager.FLAG_SYSTEM
                     else WallpaperManager.FLAG_LOCK
-                if (wm.setBitmap(bitmap, null, true, flags) == 0) return false
+                if (automatic && !ownsLock(context)) return false
+                val id = wm.setBitmap(bitmap, null, false, flags)
+                if (id <= 0) return false
+                managed(context).edit().putInt("lockId", id).putBoolean("revealed", reveal).apply()
                 AgentPreferences.setLockScreenTheme(context, theme.id)
-                lastApplied = Applied(data, theme, baseWallpaperFile(context).lastModified())
+                lastApplied = Applied(display, theme, baseWallpaperFile(context).lastModified())
             } finally {
                 bitmap.recycle()
             }

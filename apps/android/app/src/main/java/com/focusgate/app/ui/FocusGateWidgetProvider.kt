@@ -59,8 +59,14 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, pendingIntent)
 
+            if (com.focusgate.app.util.GateBot.settings(context).enabled("widget")) {
+                views.setOnClickPendingIntent(R.id.widget_extra, PendingIntent.getActivity(context, 1012,
+                    Intent(launchIntent).putExtra(MainActivity.EXTRA_OPEN_DISCOVER, "gatebot"),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            }
             val focusIntent = Intent(context, MainActivity::class.java).apply {
                 putExtra(MainActivity.EXTRA_START_QUICK_FOCUS, !focusRunning)
+                if (focusRunning) putExtra(MainActivity.EXTRA_OPEN_DISCOVER, "studio")
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             }
             val focusPendingIntent = PendingIntent.getActivity(

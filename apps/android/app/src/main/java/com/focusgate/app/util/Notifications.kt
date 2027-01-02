@@ -28,6 +28,7 @@ object NotificationIds {
     const val GUARD_REMINDER = 1008
     const val BUDGET_ALERT = 1009
     const val VICTORY_NOTE_REMINDER = 1010
+    const val GATEBOT = 1011
 }
 
 object Notifications {
@@ -70,8 +71,8 @@ object Notifications {
         )
 
         val isVi = AgentPreferences.getLanguage(context) == "vi"
-        val planSummary = AgentPreferences.getPlanSummaryText(context)
-        val tasksPreview = AgentPreferences.getWidgetTasksPreview(context)
+        val planSummary = if (GateBot.settings(context).revealTitle) AgentPreferences.getPlanSummaryText(context) else ""
+        val tasksPreview = if (GateBot.settings(context).revealTitle) AgentPreferences.getWidgetTasksPreview(context) else ""
         val focusRunning = AgentPreferences.isActiveFocusRunning(context)
         val unlocked = AgentPreferences.isPlanUnlocked(context)
         val lastSync = AgentPreferences.getLastSyncAt(context)
@@ -116,7 +117,7 @@ object Notifications {
             .setContentTitle(liveTitle)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(contentIntent)
@@ -203,7 +204,7 @@ object Notifications {
             .setContentText(reason)
             .setStyle(NotificationCompat.BigTextStyle().bigText(reason))
             .setContentIntent(openIntent)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .build()
@@ -253,7 +254,7 @@ object Notifications {
                 if (isVi) "Bật lại giám sát" else "Turn protection back on",
                 guardRearmIntent(context),
             )
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
@@ -291,7 +292,7 @@ object Notifications {
                 if (isVi) "Bật lại giám sát" else "Turn protection back on",
                 guardRearmIntent(context, 10082),
             )
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
@@ -320,7 +321,7 @@ object Notifications {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openIntent)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
             .build()
@@ -349,7 +350,7 @@ object Notifications {
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openIntent)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
@@ -401,13 +402,30 @@ object Notifications {
         post(context, NotificationIds.BLOCK_FAILED_ALERT, notification)
     }
 
+    internal fun showGateBot(context: Context, nudge: GateNudge) {
+        val vi = AgentPreferences.getLanguage(context) == "vi"
+        val intent = Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra(MainActivity.EXTRA_OPEN_DISCOVER, "gatebot")
+        val open = PendingIntent.getActivity(context, NotificationIds.GATEBOT, intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val text = if (GateBot.settings(context).revealTitle) nudge.text
+            else if (vi) "Bạn muốn cùng mình xem lại kế hoạch?" else "Ready to check in?"
+        post(context, NotificationIds.GATEBOT, NotificationCompat.Builder(context, NotificationIds.CHANNEL_PROTECTION)
+            .setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("GateBot")
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentText(text).setSilent(true)
+            .setTimeoutAfter(60 * 60_000L).setContentIntent(open).setAutoCancel(true).build())
+    }
+
     internal fun showGoal(context: Context, target: AlarmTarget, muted: Boolean) {
         val vi = AgentPreferences.getLanguage(context) == "vi"
         val open = PendingIntent.getActivity(context, 20, Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(context, NotificationIds.CHANNEL_ALERTS)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("GateBot · " + target.minutes + " min · " + AgentPreferences.getActiveFocusTitle(context).orEmpty())
+            .setContentTitle("GateBot · " + target.minutes + " min" +
+                if (GateBot.settings(context).revealTitle) " · " + AgentPreferences.getActiveFocusTitle(context).orEmpty() else "")
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setContentText(if (muted) (if (vi) "Chọn nghỉ hoặc tập trung tiếp" else "Rest or keep focusing")
                 else if (vi) "Đã đạt mục tiêu" else "Goal reached")
             .setOngoing(true).setSilent(true).setOnlyAlertOnce(true)
@@ -432,7 +450,7 @@ object Notifications {
         val openIntent = PendingIntent.getActivity(
             context,
             20,
-            Intent(context, MainActivity::class.java),
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_DISCOVER, "studio"),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val completeIntent = PendingIntent.getBroadcast(
@@ -455,7 +473,8 @@ object Notifications {
         if (FocusAlarm.waiting()) return
         val builder = NotificationCompat.Builder(context, NotificationIds.CHANNEL_PROTECTION)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle(if (isVi) "Đang tập trung · $taskTitle" else "Focusing · $taskTitle")
+            .setContentTitle((if (isVi) "Đang tập trung" else "Focusing") +
+                if (GateBot.settings(context).revealTitle) " · $taskTitle" else "")
             .setContentText(
                 if (isPaused) {
                     if (isVi) "Đã tạm dừng — chạm để tiếp tục" else "Paused — tap to resume"
@@ -465,7 +484,7 @@ object Notifications {
             )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(openIntent)
@@ -516,12 +535,12 @@ object Notifications {
             )
             .setContentText(
                 if (isVi) {
-                    "Úp máy xuống trong 15s để giữ '$taskTitle', hoặc mở để chọn số phút tạm dừng — quá 15s phiên sẽ bị HUỶ!"
+                    "Úp máy xuống trong 15s để giữ phiên, hoặc mở để chọn số phút tạm dừng — quá 15s phiên sẽ bị HUỶ!"
                 } else {
-                    "Flip face-down within 15s to keep '$taskTitle', or pause — session cancels at 0s!"
+                    "Flip face-down within 15s to keep this session, or pause — session cancels at 0s!"
                 },
             )
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
@@ -556,7 +575,7 @@ object Notifications {
                     "Flip your phone FACE-UP now to begin your 5-minute break!"
                 },
             )
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openIntent)
@@ -586,7 +605,7 @@ object Notifications {
                     "Flip your phone FACE-DOWN on the desk to start your next 25m focus sprint!"
                 },
             )
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setContentIntent(openIntent)

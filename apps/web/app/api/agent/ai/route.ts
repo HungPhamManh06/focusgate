@@ -1,55 +1,90 @@
-import { NextResponse } from "next/server";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { runFocusGateAi } from "@/lib/data/ai-assistant-service";
-import { friendlyDbError } from "@/lib/data/errors";
-import type { AiDeviceCommand } from "@/lib/domain/ai-assistant";
-import { isAuthorizedApiRequest } from "@/lib/supabase/api-auth";
+import { gatebotClient, gatebotError, respond } from "@/lib/data/gatebot";
+import type { CompanionPrefs } from "@/lib/domain/companion";
 
-export const dynamic = "force-dynamic";
-
-const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
-
-const aiRequestSchema = z.object({
-  message: z.string().trim().min(1, "Message is required.").max(800),
-  confirmUnlock: z.boolean().optional(),
-  pendingCommand: z.record(z.string(), z.unknown()).nullable().optional(),
-  sourcePlatform: z.enum(["web", "windows", "android"]).optional(),
+const uuid = z.string().uuid();
+const schema = z.object({
+  message: z.string().trim().min(1).max(800),
+  sourcePlatform: z.enum(["web", "windows", "android"]).default("web"),
+  clientId: z.string().min(8).max(128).optional(),
+  requestId: uuid.optional(),
+  confirmationId: uuid.optional(),
+  conversationId: uuid.nullish(),
+  epoch: z.number().int().positive().optional(),
+  locale: z.enum(["vi", "en"]).optional(),
+  selectedTaskId: uuid.nullish(),
+  privateMode: z.boolean().default(false),
+  cloudOnce: z.boolean().default(false),
 });
-
 export async function POST(request: Request) {
-  if (!(await isAuthorizedApiRequest(request))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: NO_STORE_HEADERS });
-  }
-
-  let rawBody: unknown;
+  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return respond({ error: "Invalid GateBot request" }, 400);
+  const {
+    message,
+    sourcePlatform,
+    clientId,
+    requestId,
+    confirmationId,
+    conversationId,
+    epoch,
+    locale,
+    privateMode,
+    cloudOnce,
+    selectedTaskId,
+  } = parsed.data;
   try {
-    rawBody = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Invalid JSON body" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
-  }
-
-  const parsed = aiRequestSchema.safeParse(rawBody);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid message payload" },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
-  }
-
-  try {
-    const result = await runFocusGateAi(parsed.data.message, request, {
-      confirmUnlock: parsed.data.confirmUnlock,
-      pendingCommand: (parsed.data.pendingCommand ?? null) as AiDeviceCommand | null,
-      sourcePlatform: parsed.data.sourcePlatform ?? "web",
+    const rpc = await gatebotClient(request);
+    // Never persist private prompts in the action queue. Re-parse the original command on confirmation.
+    const binding = createHash("sha256")
+      .update(JSON.stringify([message, privateMode, epoch, selectedTaskId, sourcePlatform, clientId]))
+      .digest("hex");
+    const threadId = privateMode ? undefined : conversationId;
+    const begin = await rpc<{
+      prefs: CompanionPrefs;
+      epoch: number;
+      confirmed: string | null;
+      memories: string[];
+    }>({
+      op: "begin",
+      id: requestId ?? randomUUID(),
+      threadId,
+      privateMode,
+      binding,
+      confirmationId,
+      epoch,
     });
-    return NextResponse.json(result, { headers: NO_STORE_HEADERS });
+    const sync = !privateMode && begin.prefs.sync && epoch === begin.epoch;
+    const {
+      confirmKey,
+      pendingConfirmation: legacy,
+      ...result
+    } = await runFocusGateAi(message, request, {
+      sourcePlatform,
+      clientId,
+      locale,
+      selectedTaskId: selectedTaskId ?? undefined,
+      privateMode,
+      confirmed: begin.confirmed ?? undefined,
+      learning: !privateMode && begin.prefs.learning,
+      cloud: privateMode ? cloudOnce : begin.prefs.cloud && epoch === begin.epoch,
+      memories: begin.memories,
+    });
+    const ask = confirmKey ? await rpc<{ confirmationId: string }>({ op: "ask", binding, confirmKey }) : {};
+    let saved: { conversationId: string } | undefined;
+    if (sync) {
+      // Logging is secondary. A failed append must never cause an action to run twice.
+      saved = await rpc<{ conversationId: string }>({
+        op: "append",
+        threadId,
+        epoch,
+        message,
+        reply: result.reply,
+      }).catch(() => undefined);
+    }
+    return respond({ ...result, ...ask, ...saved, historySaved: Boolean(saved) });
   } catch (error) {
-    return NextResponse.json(
-      { error: friendlyDbError(error) },
-      { status: 400, headers: NO_STORE_HEADERS },
-    );
+    return gatebotError(error, locale === "en");
   }
 }

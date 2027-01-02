@@ -54,6 +54,13 @@ export interface AiPendingConfirmation {
 }
 
 export type AiIntent =
+  | { type: "morning" | "evening" | "weekly" | "coach" | "habits" }
+  | { type: "plan_day"; light: boolean }
+  | { type: "move"; taskQuery: string; slot: number }
+  | { type: "carry" | "steps"; taskQuery: string }
+  | { type: "draft"; title: string }
+  | { type: "create_habit"; title: string; estimatedMinutes: number }
+  | { type: "rest"; minutes: number }
   | { type: "create_task"; title: string; estimatedMinutes: number; kind: TaskKind }
   | { type: "start_focus"; plannedMinutes: number; taskQuery?: string; openFocusPage?: boolean }
   | { type: "pause_focus" }
@@ -84,6 +91,8 @@ export interface AiSummaryCard {
 }
 
 export interface AiChatResponse {
+  /** Internal only. The API exchanges this for a single-use confirmation. */
+  confirmKey?: string;
   reply: string;
   action: AiActionResult | null;
   clientCommands?: AiClientCommand[];
@@ -171,8 +180,8 @@ const DISTRACTION_APPS = new Set([
 ]);
 
 export function normalizeVoiceInput(raw: string): string {
-  let text = raw.trim().replace(/\s+/g, " ");
-  text = text.replace(/^(hey\s+)?(focus\s*gate|focusgate|trợ lý|ai)(\s+ơi)?[\s,.:;!-]*/i, "");
+  let text = raw.trim().replace(/[.!?。]+$/g, "").replace(/\s+/g, " ");
+  text = text.replace(/^(hey\s+)?(focus\s*gate|gate\s*bot|trợ lý|ai)(?=\s|[,.:;!-]|$)(\s+ơi)?[\s,.:;!-]*/i, "");
   text = text.replace(/^(hãy|giúp\s+(tôi|mình|anh|em)|làm\s+ơn|vui\s+lòng|please|can\s+you|could\s+you)\s+/i, "");
   text = text.replace(/(\s+(cho\s+(tôi|mình|anh|em)|giúp\s+(tôi|mình)|nhé|nha|đi|với|please))+$/i, "");
   text = text.replace(/[.!?。]+$/g, "").trim();
@@ -199,7 +208,7 @@ function extractDurationMinutes(text: string, fallback: number, min = 5, max = 1
 
 function stripDurationSuffix(text: string): string {
   return text
-    .replace(/\b\d{1,3}\s*(phút|phut|p|m|min|mins|minute|minutes|giờ|tiếng|h|hr|hours?)\b/gi, "")
+    .replace(/\b\d{1,3}\s*(phút|phut|p|m|min|mins|minute|minutes|giờ|gio|tiếng|tieng|h|hr|hours?)(?!\p{L})/giu, "")
     .replace(/\s+/g, " ")
     .replace(/[-–:,]+$/g, "")
     .trim();
@@ -240,19 +249,93 @@ export function isAffirmativeConfirmation(raw: string): boolean {
   return /^(co|dong y|ok|okay|oke|duoc|mo|mo di|mo ngay|dung 10p|yes|yeah|sure|go ahead|confirm)$/.test(norm);
 }
 
+/** Reject ambiguous or fractional durations instead of silently changing a wallet debit. */
+export function requestedMinutes(text: string, fallback: number): number {
+  const units = /(-?\d+(?:[.,]\d+)?)\s*(giờ|gio|tiếng|tieng|hours?|hrs?|h|phút|phut|p|minutes?|mins?|m)(?!\p{L})/giu;
+  const parts = [...text.matchAll(units)];
+  if (!parts.length) {
+    if (/(?:phut|minutes?|mins?|gio|hours?)\b/.test(normalizeVietnameseMatch(text))) return 0;
+    return fallback;
+  }
+  const isHour = (part: RegExpMatchArray) => /^(?:h|gi|ti)/i.test(part[2]!);
+  if (parts.length > 2 || (parts.length === 2 && (!isHour(parts[0]!) || isHour(parts[1]!)))) return 0;
+  if (parts.some((p) => !/^\d+$/.test(p[1]!))) return 0;
+  return parts.reduce((sum, p) => sum + Number(p[1]) * (isHour(p) ? 60 : 1), 0);
+}
+
+function parseCompanion(cleaned: string): AiIntent | null {
+  const norm = normalizeVietnameseMatch(cleaned);
+  if (/^(?:dung co|khong|dont|don t|do not|never|đừng)\b/.test(norm) || /^đừng\b/i.test(cleaned))
+    return { type: "general", prompt: cleaned };
+  if (/^(?:(?:mo|vao|open|go to) )?(?:focus )?studio$/.test(norm))
+    return { type: "navigate", path: "/focus?studio=1", label: "Focus Studio" };
+  if (/^(?:(?:mo|vao|open|go to) )?(?:mood|tam trang|mood check in)$/.test(norm))
+    return { type: "navigate", path: "/focus?mood=1", label: "Mood" };
+  if (/^(?:mo|open|go to) roadmap$/.test(norm))
+    return { type: "navigate", path: "/roadmap", label: "Roadmap" };
+  if (/^(?:chao buoi sang|buoi sang|bat dau ngay moi|morning|good morning|morning brief|top 3|start my day)\b/.test(norm))
+    return { type: "morning" };
+  if (/^(?:tong ket tuan|bao cao tuan|tuan nay|xem lai tuan|weekly|week in review|review (?:my |this )?week|this week)\b/.test(norm))
+    return { type: "weekly" };
+  if (/^(?:tong ket (?:buoi toi|toi|ngay|hom nay|cuoi ngay)|ket thuc ngay|cuoi ngay|evening|daily review|review (?:my day|today)|wrap up|end my day)\b/.test(norm))
+    return { type: "evening" };
+  if (/^(?:lap ke hoach|len ke hoach|sap xep (?:lich|cong viec|ngay)|chia lich|plan (?:my |a |the )?(?:day|today|lighter day)|daily plan|nhe hon|make it lighter|lighter plan)\b/.test(norm))
+    return { type: "plan_day", light: /\b(?:nhe|it viec|lighter|light)\b/.test(norm) };
+  const move = cleaned.match(/^(?:chuyển|chuyen|dời|doi|đưa|dua|move|carry|reschedule)\s+(.+?)\s+(?:sang |qua |vào |vao |to |until |for )?(?:buổi |buoi |the )?(mai|ngày mai|ngay mai|tomorrow|sáng|sang|morning|chiều|chieu|afternoon|tối|toi|evening)$/i);
+  if (move) {
+    const period = normalizeVietnameseMatch(move[2]!);
+    return /mai|tomorrow/.test(period)
+      ? { type: "carry", taskQuery: move[1]! }
+      : { type: "move", taskQuery: move[1]!, slot: /sang|morning/.test(period) ? 0 : /chieu|afternoon/.test(period) ? 1 : 2 };
+  }
+  const draft = cleaned.match(/^(?:(?:tạo|tao|thêm|them|create|add)\s+)?(?:bản |ban |a )?(?:nháp|nhap|draft)\s*[:\-]?\s+(.+)$/i);
+  if (draft) return { type: "draft", title: draft[1]!.trim() };
+  const steps = cleaned.match(/^(?:chia nhỏ|chia nho|tách nhỏ|tach nho|break down|split|break)(?:\s+(.+?))?(?:\s+down|\s+into steps)?$/i);
+  if (steps) return { type: "steps", taskQuery: steps[1] ?? "" };
+  const habit = cleaned.match(/^(?:tạo|tao|thêm|them|add|create)\s+(?:a |daily )?(?:thói quen|thoi quen|habit)\s+(.+)$/i);
+  if (habit) return { type: "create_habit", title: stripDurationSuffix(habit[1]!), estimatedMinutes: requestedMinutes(habit[1]!, 10) };
+  if (/^(?:xem |cac |my |show |show my |daily )?(?:thoi quen|habits?)\b/.test(norm))
+    return { type: "habits" };
+  if (/^(?:(?:toi|minh|em|i) (?:muon |can |want (?:to )?|need )?)?(?:nghi|take a break|a break|rest)\b/.test(norm))
+    return { type: "rest", minutes: requestedMinutes(cleaned, 5) };
+  if (/^(?:(?:toi|minh|em|i|i m) (?:dang |thay |am |feel )?)?(?:met|kiet suc|chan|mat dong luc|mat tap trung|khong co dong luc|tri hoan|bi ket|qua tai|tired|exhausted|unmotivated|stuck|distracted|overwhelmed|coach|motivate me)\b/.test(norm))
+    return { type: "coach" };
+  if (/^(?:ket thuc|hoan thanh|xong|dung|finish|end|stop|complete) (?:phien|buoi tap trung|focus|session|timer|this session|my session)\b/.test(norm))
+    return { type: "complete_focus" };
+  if (/^(?:mo khoa|unlock|spend|use reward|dung (?:vi|thuong)|(?:dung|xai|lay) .* (?:thuong|giai tri))\b/.test(norm)) {
+    const bare = norm.match(/^(?:mo khoa|unlock|spend) (\d+)$/);
+    return { type: "unlock_pass", minutes: bare ? Number(bare[1]) : requestedMinutes(cleaned, 10) };
+  }
+  // Resolve the whole named target before browser/app matching can consume it.
+  const timed = /(?:^|\s)\d+\s*(?:p|phut|m|min|mins|minutes?|h|hours?|gio|tieng)\b/.test(norm);
+  const explicitFocus = /^(?:(?:bat dau|bat|chay|vao|bam gio|start|begin|run) )?(?:phien )?(?:tap trung|focus|pomodoro|lam viec sau|deep work)\b/.test(norm);
+  const compound = /^(?:mo|vao|bat|open) (?:(?:phan|trang|muc|tab) )?(?:tap trung|focus|studio)\b/.test(norm);
+  const switching = /^(?:chuyen sang|doi sang|switch to|switch focus to) /.test(norm) && !/^(?:chuyen sang|doi sang) (?:trang|phan|muc|tab|tap trung|focus|nhiem vu|ke hoach)\b/.test(norm);
+  if (explicitFocus || switching || (compound && (timed || /\b(?:chay|run|start|bat dau)\b/.test(norm))) ||
+      (/^(?:bat dau|chay|start|begin|run)\b/.test(norm) && (timed || /\b(?:task|viec|nhiem vu|session|phien)\b/.test(norm)))) {
+    const plannedMinutes = requestedMinutes(cleaned, 25);
+    const query = stripDurationSuffix(cleaned)
+      .replace(/^(?:mở|mo|vào|vao|bật|bat|open)\s+(?:(?:phần|phan|trang|mục|muc|tab)\s+)?(?:tập trung|tap trung|focus|studio)(?:\s+studio)?(?:\s+(?:lên|len))?(?:\s+(?:và|va|and))?\s*/i, "")
+      .replace(/^(?:bắt đầu|bat dau|bật|bat|chạy|chay|vào|vao|bấm giờ|bam gio|start|begin|run|chuyển sang|chuyen sang|đổi sang|doi sang|switch focus to|switch to)(?:\s+|$)/i, "")
+      .replace(/^(?:phiên|phien|session)(?:\s+|$)/i, "")
+      .replace(/^(?:tập trung|tap trung|focus|pomodoro|làm việc sâu|lam viec sau|deep work)(?:\s+|$)/i, "")
+      .replace(/^(?:session|studio)(?:\s+|$)/i, "")
+      .replace(/(?:^|\s+)(?:trong|for|during|và mở studio|va mo studio|and open studio)$/i, "")
+      .replace(/^(?:cho|về|ve|on|for|với|voi)\s+/i, "")
+      .replace(/^(?:nhiệm vụ|nhiem vu|công việc|cong viec|việc|viec|task)\s+/i, "")
+      .trim();
+    return { type: "start_focus", plannedMinutes, ...(query ? { taskQuery: query } : {}), openFocusPage: true };
+  }
+  return null;
+}
+
 export function parseAiIntent(rawInput: string): AiIntent {
   const cleaned = normalizeVoiceInput(rawInput);
   const lower = cleaned.toLowerCase();
   const targetPlatform = detectTargetPlatform(lower);
 
-  // 1. Compound "Mở phần tập trung (lên) và chạy 25m" / "Open focus and run 25m"
-  if (
-    /(mở|mo|vào|vao|bật|bat|open)\s+(phần|phan|trang|mục|muc|tab)?\s*(tập trung|tap trung|focus)/i.test(lower) &&
-    /(chạy|chay|bắt đầu|bat dau|run|start|đếm|dem|\d+\s*(phút|phut|p|m|min))/i.test(lower)
-  ) {
-    const plannedMinutes = extractDurationMinutes(cleaned, 25, 5, 180);
-    return { type: "start_focus", plannedMinutes, openFocusPage: true };
-  }
+  const companion = parseCompanion(cleaned);
+  if (companion) return companion;
 
   // 2. Web search command ("tìm kiếm ... trên google", "search ... on google")
   const searchMatch = cleaned.match(
@@ -489,17 +572,6 @@ export function parseAiIntent(rawInput: string): AiIntent {
     return { type: "navigate", path: "/", label: "Về Tổng quan" };
   }
 
-  // 9. Unlock pass / spend reward minutes
-  if (
-    /(mở khóa|mo khoa|dùng|dung|xài|xai|lấy|lay|unlock|spend|use)\b.*\b(giải trí|giai tri|thưởng|thuong|ví|vi|pass|reward|phút|phut|p|min|m)\b/i.test(
-      lower,
-    ) &&
-    /(mở khóa|mo khoa|giải trí|giai tri|thưởng|thuong|unlock|pass|reward)/i.test(lower)
-  ) {
-    const minutes = extractDurationMinutes(cleaned, 10, 5, 60);
-    return { type: "unlock_pass", minutes };
-  }
-
   // 10. Create task
   const createMatch = cleaned.match(
     /^(?:thêm|them|tạo|tao|nhắc\s+(?:tôi|mình)\s+làm|nhac\s+(?:toi|minh)\s+lam|add|create|new)\s+(?:nhiệm vụ|nhiem vu|công việc|cong viec|việc|viec|task|todo)?\s*[:\-]?\s*(.+)$/i,
@@ -576,24 +648,6 @@ export function parseAiIntent(rawInput: string): AiIntent {
         },
       };
     }
-  }
-
-  // 14. Start focus session
-  if (
-    /^(?:bắt đầu|bat dau|bật|bat|chạy|chay|vào|vao|bấm giờ|bam gio|start|begin|run)?\s*(?:phiên|phien)?\s*(?:tập trung|tap trung|focus|pomodoro|làm việc sâu|deep work)\b/i.test(
-      lower,
-    ) ||
-    /\b(?:bắt đầu|bat dau|start)\s+(?:tập trung|tap trung|focus|pomodoro)\b/i.test(lower)
-  ) {
-    const plannedMinutes = extractDurationMinutes(cleaned, 25, 5, 180);
-    const taskPart = cleaned.match(/(?:cho việc|việc|task|về|for)\s+(.+)$/i)?.[1];
-    const taskQuery = taskPart ? stripDurationSuffix(taskPart) : undefined;
-    return {
-      type: "start_focus",
-      plannedMinutes,
-      taskQuery: taskQuery && taskQuery.length >= 2 ? taskQuery : undefined,
-      openFocusPage: true,
-    };
   }
 
   // 15. Next move / recommendation

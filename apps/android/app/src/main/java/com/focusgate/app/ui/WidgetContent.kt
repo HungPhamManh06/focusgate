@@ -16,7 +16,8 @@ import com.focusgate.app.util.MobileRpgEngine
 internal fun RemoteViews.bindDashboard(context: Context, options: Bundle, small: Boolean): Boolean {
     val vi = AgentPreferences.getLanguage(context) == "vi"
     fun tr(vn: String, en: String) = if (vi) vn else en
-    val focus = AgentPreferences.isActiveFocusRunning(context)
+    val gate = com.focusgate.app.util.GateBot.settings(context)
+    val focus = AgentPreferences.isActiveFocusRunning(context) || AgentPreferences.getActiveFocusSessionId(context) != null
     val current = AgentPreferences.hasTodayWidgetData(context)
     val done = if (current) AgentPreferences.widgetDone(context) else 0
     val total = if (current) AgentPreferences.widgetTotal(context) else 0
@@ -30,6 +31,7 @@ internal fun RemoteViews.bindDashboard(context: Context, options: Bundle, small:
         !current -> tr("Đồng bộ", "Sync plan")
         total == 0 -> tr("Chưa có việc", "No tasks")
         done == total -> tr("Đã xong", "All done")
+        !gate.revealTitle -> tr("Còn ${total - done} việc", "${total - done} tasks left")
         else -> AgentPreferences.getWidgetTasksPreview(context).substringBefore('\n').removePrefix("• ").trim()
     }
     val portrait = context.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
@@ -67,7 +69,8 @@ internal fun RemoteViews.bindDashboard(context: Context, options: Bundle, small:
             val rpg = MobileRpgEngine.loadSnapshot(context)
             val stats = tr("Mở máy", "Pickups") + " ${rpg.pickupsToday}/${rpg.pickupGoal} · " +
                 tr("Kháng", "Resist") + " ${rpg.resistStreakToday} · ${rpg.bossHp} HP"
-            setTextViewText(R.id.widget_extra, "$stats\n${AgentPreferences.getDiscoverSummaryText(context)}".trim())
+            setTextViewText(R.id.widget_extra, if (gate.enabled("widget")) "$stats\nGateBot · " +
+                tr("Xem gợi ý", "Check in") else stats)
         }
     }
     return focus

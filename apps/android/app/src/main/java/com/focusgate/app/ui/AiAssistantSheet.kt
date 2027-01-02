@@ -6,69 +6,39 @@ import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.focusgate.app.util.AndroidCommandExecutor
-import com.focusgate.app.util.PlanSyncManager
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.focusgate.app.policy.RemotePlanTask
+import com.focusgate.app.ui.v2.data.AgentMobileApi
+import com.focusgate.app.ui.v2.data.AgentApiException
+import com.focusgate.app.util.*
+import kotlinx.coroutines.*
+import org.json.JSONObject
 import java.util.Locale
+import java.util.UUID
 
-private data class AiUiMessage(
-    val id: Long,
-    val fromUser: Boolean,
-    val text: String,
-    val viaVoice: Boolean = false,
-    val actionLabel: String? = null,
-    val actionExecuted: Boolean = false,
-    val pendingConfirmCommandJson: String? = null,
-    val pendingConfirmLabel: String? = null,
-)
+private data class Turn(val user: Boolean, val text: String, val at: Long = System.currentTimeMillis())
+private enum class Section { CHAT, HISTORY, MEMORY, SETTINGS }
+private enum class Consent { SPEECH, CLOUD, READ }
+
+internal fun gateDestination(path: String?, action: String?, executed: Boolean): String? = when {
+    executed && action == "start_focus" -> "studio"
+    path == "/focus?studio=1" -> "studio"
+    path == "/focus?mood=1" -> "mood"
+    path == "/roadmap" || path == "/focus?roadmap=1" -> "roadmap"
+    else -> null
+}
 
 @Composable
 fun AiAssistantSheetContent(
@@ -76,426 +46,313 @@ fun AiAssistantSheetContent(
     onActionMutated: () -> Unit,
     onOpenSanctuary: () -> Unit = {},
     autoLaunchVoice: Boolean = false,
+    tasks: List<RemotePlanTask> = emptyList(),
+    selectedId: String? = null,
+    initialText: String = "",
+    onNavigate: (String) -> Unit = {},
 ) {
-    val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
-    var input by rememberSaveable { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var listeningVoice by remember { mutableStateOf(false) }
-    var celebrating by remember { mutableStateOf(false) }
-    var voiceLang by remember { mutableStateOf(if (isVi) "vi-VN" else "en-US") }
-    var ttsEnabled by remember { mutableStateOf(false) }
-    var voiceError by remember { mutableStateOf<String?>(null) }
-
-    val messages = remember {
-        mutableStateListOf(
-            AiUiMessage(
-                id = 1L,
-                fromUser = false,
-                text = if (isVi) {
-                    "Chào bạn! Mình là GateBot — trợ lý đồng hành FocusGate. Hãy nhắn hoặc chạm Nói 🎙️ để đồng bộ Web, PC & Android nhé!"
-                } else {
-                    "Hi! I'm GateBot — your FocusGate buddy. Type or tap Speak 🎙️ to run synced actions across Web, PC, and Android!"
-                },
-            ),
-        )
+    val c = LocalContext.current
+    val owner = AgentPreferences.getUserId(c)
+    fun t(en: String, vn: String) = if (isVi) vn else en
+    if (owner == null) {
+        Text(t("Sign in to chat with GateBot.", "Đăng nhập để trò chuyện cùng GateBot."), Modifier.padding(24.dp))
+        return
     }
+    key(owner) {
+        val scope = rememberCoroutineScope()
+        var state by remember { mutableStateOf<JSONObject?>(null) }
+        var busy by remember { mutableStateOf(false) }
+        var section by remember { mutableStateOf(Section.CHAT) }
+        var privateMode by remember { mutableStateOf(false) }
+        var taskId by remember { mutableStateOf(selectedId) }
+        var thread by remember { mutableStateOf<String?>(null) }
+        val turns = remember { mutableStateListOf<Turn>() }
+        val list = rememberLazyListState()
+        var input by remember { mutableStateOf(initialText) }
+        var consent by remember { mutableStateOf(if (autoLaunchVoice) Consent.SPEECH else null) }
+        var pending by remember { mutableStateOf<JSONObject?>(null) }
+        var retry by remember { mutableStateOf<JSONObject?>(null) }
+        var more by remember { mutableStateOf(false) }
+        var error by remember { mutableStateOf<String?>(null) }
+        var listening by remember { mutableStateOf(false) }
+        var read by remember { mutableStateOf(false) }
+        var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+        var voice by remember { mutableStateOf(if (isVi) "vi-VN" else "en-US") }
+        var happy by remember { mutableStateOf(false) }
+        val prefs = state?.optJSONObject("prefs")
+        val synced = prefs?.optBoolean("sync") == true && !privateMode
+        val locale = if (isVi) "vi" else "en"
+        val settings = GateBot.settings(c)
 
-    var ttsReady by remember { mutableStateOf(false) }
-    val tts: TextToSpeech? = remember {
-        runCatching {
-            TextToSpeech(context.applicationContext) { status ->
-                ttsReady = status == TextToSpeech.SUCCESS
-            }
-        }.getOrNull()
-    }
-    DisposableEffect(Unit) {
-        onDispose {
-            runCatching {
-                tts?.stop()
-                tts?.shutdown()
-            }
+        DisposableEffect(Unit) {
+            GateBot.chatting = true
+            onDispose { GateBot.chatting = false; tts?.stop(); tts?.shutdown() }
         }
-    }
-
-    fun speakIfEnabled(text: String) {
-        val engine = tts ?: return
-        if (!ttsEnabled || !ttsReady) return
-        runCatching {
-            val locale = if (voiceLang.startsWith("vi")) Locale("vi", "VN") else Locale.US
-            engine.language = locale
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "fg-ai-reply")
-        }
-    }
-
-    fun sendToAi(
-        rawText: String,
-        viaVoice: Boolean = false,
-        confirmUnlock: Boolean = false,
-        pendingCommandJson: String? = null,
-    ) {
-        val trimmed = rawText.trim()
-        if (trimmed.isEmpty() || busy) return
-        voiceError = null
-        messages.add(
-            AiUiMessage(
-                id = System.currentTimeMillis(),
-                fromUser = true,
-                text = trimmed,
-                viaVoice = viaVoice,
-            ),
-        )
-        input = ""
-        busy = true
-        scope.launch {
-            try {
-                val reply = withContext(Dispatchers.IO) {
-                    PlanSyncManager.askAiAssistant(
-                        context = context,
-                        message = trimmed,
-                        confirmUnlock = confirmUnlock,
-                        pendingCommandJson = pendingCommandJson,
-                    )
+        LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { tts?.stop() }
+        LaunchedEffect(happy) { if (happy) { delay(1800); happy = false } }
+        val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            listening = false
+            if (result.resultCode == Activity.RESULT_OK) {
+                result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let {
+                    input = it.take(800)
                 }
-                messages.add(
-                    AiUiMessage(
-                        id = System.currentTimeMillis() + 1L,
-                        fromUser = false,
-                        text = reply.reply,
-                        actionLabel = reply.actionLabel,
-                        actionExecuted = reply.actionExecuted,
-                        pendingConfirmCommandJson = reply.pendingConfirmCommandJson,
-                        pendingConfirmLabel = reply.pendingConfirmLabel,
-                    ),
-                )
-                speakIfEnabled(reply.reply)
-                if (reply.actionExecuted) {
-                    celebrating = true
-                    scope.launch {
-                        delay(2800L)
-                        celebrating = false
+            }
+        }
+        fun reset() {
+            turns.clear()
+            thread = null
+            pending = null
+            retry = null
+            more = false
+            input = ""
+            error = null
+            tts?.stop()
+        }
+        fun run(block: suspend () -> Unit) {
+            if (busy) return
+            busy = true
+            error = null
+            scope.launch {
+                try { block() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    if (e is AgentApiException && e.status == 409) {
+                        state = null
+                        reset()
                     }
-                }
-                if (!reply.deviceCommandJson.isNullOrBlank()) {
-                    AndroidCommandExecutor.execute(
-                        context = context,
-                        commandJson = reply.deviceCommandJson,
-                        onOpenSanctuary = onOpenSanctuary,
-                    )
-                }
-                if (reply.shouldRefresh) {
-                    onActionMutated()
-                }
-            } catch (e: Exception) {
-                messages.add(
-                    AiUiMessage(
-                        id = System.currentTimeMillis() + 2L,
-                        fromUser = false,
-                        text = e.message ?: if (isVi) "Không thể kết nối FocusGate AI." else "Could not reach FocusGate AI.",
-                    ),
-                )
-            } finally {
-                busy = false
+                    error = when {
+                        e is AgentApiException && e.status == 404 ->
+                            t("GateBot is not available on this server yet.", "Máy chủ chưa hỗ trợ phiên bản GateBot này.")
+                        e is AgentApiException -> e.message
+                        else -> t("Connection interrupted. Check before retrying.", "Mất kết nối. Kiểm tra trước khi thử lại.")
+                    }
+                } finally { busy = false }
             }
         }
-    }
+        fun update(body: JSONObject = JSONObject().put("op", "state")) = run {
+            if (body.getString("op") != "state") body.put("epoch", state!!.getLong("epoch"))
+            val data = withContext(Dispatchers.IO) { GateBot.call(c, body, owner) }
+            if (body.optBoolean("deleteHistory") || (body.optBoolean("remove") && body.optString("id") == thread) ||
+                (state != null && state?.getLong("epoch") != data.getLong("epoch"))) reset()
+            state = data
+        }
+        LaunchedEffect(Unit) { update() }
+        fun history(id: String, older: Boolean) = run {
+            val body = JSONObject().put("op", "messages").put("id", id).put("epoch", state!!.getLong("epoch"))
+            if (older) body.put("before", turns.first().at)
+            val rows = withContext(Dispatchers.IO) { GateBot.call(c, body, owner).getJSONArray("messages").objects() }
+            if (!older) reset()
+            turns.addAll(0, rows.map { Turn(it.getString("role") == "user", it.getString("text"), it.getLong("at")) })
+            more = rows.size == 50
+            section = Section.CHAT
+            thread = id
+            if (turns.isNotEmpty()) list.scrollToItem(if (older) rows.size else turns.lastIndex)
+        }
 
-    val speechLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        listeningVoice = false
-        if (result.resultCode == Activity.RESULT_OK) {
-            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val spoken = matches?.firstOrNull()?.trim().orEmpty()
-            if (spoken.isNotEmpty()) {
-                sendToAi(spoken, viaVoice = true)
+        fun submit(body: JSONObject, retried: Boolean = false) = run {
+            check(state != null && !FocusAlarm.waiting())
+            val confirming = body.has("confirmationId")
+            if (!confirming && !retried) turns.add(Turn(true, body.getString("message")))
+            pending = null
+            retry = body
+            input = ""
+            val data = withContext(Dispatchers.IO) {
+                check(owner == AgentPreferences.getUserId(c))
+                val result = AgentMobileApi.post(c, "/api/agent/ai", body)
+                check(owner == AgentPreferences.getUserId(c))
+                if (result.optBoolean("shouldRefresh") || result.optJSONObject("action")?.optBoolean("executed") == true)
+                    PlanSyncManager.syncRemoteFocusSession(c)
+                result
+            }
+            retry = null
+            val action = data.optJSONObject("action")
+            val done = action?.optBoolean("executed") == true
+            val type = action?.optString("type")
+            val saved = data.optBoolean("historySaved")
+            if (synced && saved && !data.isNull("conversationId")) thread = data.getString("conversationId")
+            val reply = data.getString("reply")
+            turns.add(Turn(false, buildString {
+                append(reply)
+                if (done) append("\n✓ ").append(action.optString("label"))
+                if (synced && !saved) append(t("\nHistory not saved.", "\nChưa lưu lịch sử."))
+            }))
+            if (!data.isNull("confirmationId")) {
+                pending = JSONObject(body.toString()).put("confirmationId", data.getString("confirmationId"))
+                    .put("conversationId", thread.takeIf { synced })
+                    .put("requestId", UUID.randomUUID().toString())
+            }
+            happy = done
+            if (read && GateBot.foreground) tts?.let {
+                if (it.setLanguage(Locale.forLanguageTag(voice)) >= 0)
+                    it.speak(reply.take(3500), TextToSpeech.QUEUE_FLUSH, null, "gatebot")
+                else error = t("Voice unavailable", "Không có giọng đọc phù hợp")
+            }
+            if (done || data.optBoolean("shouldRefresh")) onActionMutated()
+            if (pending == null) {
+                data.optJSONObject("deviceCommand")?.let {
+                    val result = AndroidCommandExecutor.execute(c, it.toString(), onOpenSanctuary)
+                    if (!result.ok) error = result.message
+                }
+                val path = data.optJSONArray("clientCommands")?.objects()?.firstOrNull {
+                    it.optString("type") == "navigate"
+                }?.optString("path")
+                gateDestination(path, type, done)?.let(onNavigate)
             }
         }
-    }
-
-    fun launchVoiceInput() {
-        voiceError = null
-        listeningVoice = true
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLang)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, voiceLang)
-            putExtra(
-                RecognizerIntent.EXTRA_PROMPT,
-                if (isVi) "Nói lệnh cho GateBot..." else "Speak a command for GateBot...",
-            )
+        fun send(text: String, cloud: Boolean = false) {
+            if (text.isBlank() || busy || state == null) return
+            submit(JSONObject().put("message", text.trim()).put("requestId", UUID.randomUUID().toString())
+                .put("sourcePlatform", "android").put("locale", locale).put("clientId", FocusAlarm.clientId(c))
+                .put("epoch", state!!.getLong("epoch")).put("privateMode", privateMode)
+                .put("cloudOnce", privateMode && cloud).put("selectedTaskId", taskId)
+                .put("conversationId", thread.takeIf { synced }))
         }
-        runCatching {
-            speechLauncher.launch(intent)
-        }.onFailure {
-            listeningVoice = false
-            voiceError = if (isVi) {
-                "Thiết bị chưa cài dịch vụ nhận diện giọng nói (Google Speech)."
-            } else {
-                "No system speech recognition service found on this device."
-            }
+        LaunchedEffect(turns.lastOrNull(), pending) {
+            if (turns.isNotEmpty()) list.scrollToItem(turns.size - 1 + (if (more) 1 else 0) + (if (pending != null) 1 else 0))
         }
-    }
-
-    LaunchedEffect(autoLaunchVoice) {
-        if (autoLaunchVoice) {
-            launchVoiceInput()
-        }
-    }
-
-    val quickPrompts = if (isVi) {
-        listOf(
-            "✨ Hôm nay còn gì?" to "Hôm nay còn gì?",
-            "⏱️ Tập trung 25p" to "Bắt đầu tập trung 25 phút",
-            "📅 Việc ngày mai" to "Thêm việc ngày mai: ",
-            "🧭 Việc tiếp theo" to "Làm gì tiếp theo?",
-            "🧘 Gợi ý xả hơi" to "Gợi ý mình cách xả hơi nhanh 3 phút khi đang căng thẳng",
-            "🔓 Mở khóa 10p" to "Mở khóa 10 phút giải trí",
-        )
-    } else {
-        listOf(
-            "✨ Today's status" to "Today's status",
-            "⏱️ Focus 25m" to "Start focus 25 minutes",
-            "📅 Plan tomorrow" to "Add task tomorrow: ",
-            "🧭 Next move" to "What's next?",
-            "🧘 Quick chill" to "Give me a quick 3-minute stress-relief reset",
-            "🔓 Unlock 10m" to "Unlock 10 minutes pass",
-        )
-    }
-
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) {
-            listState.animateScrollToItem(messages.lastIndex)
-        }
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
+        val canSend = !busy && state != null && !FocusAlarm.waiting()
+        Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).imePadding().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val robotMood = when {
-                    listeningVoice -> RobotMood.LISTENING
+                if (settings.enabled("mascot")) AiRobotAvatar(38.dp, mood = when {
+                    listening -> RobotMood.LISTENING
                     busy -> RobotMood.THINKING
-                    celebrating -> RobotMood.SUCCESS
+                    happy -> RobotMood.SUCCESS
                     else -> RobotMood.IDLE
+                })
+                Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    Text("GateBot", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(when {
+                        privateMode -> t("Private · no history or memory", "Riêng tư · không lưu chat hay trí nhớ")
+                        synced -> t("Synced history", "Đồng bộ hội thoại")
+                        else -> t("History off", "Không lưu hội thoại")
+                    }, style = MaterialTheme.typography.labelSmall)
                 }
-                AiRobotAvatar(
-                    size = 38.dp,
-                    mood = robotMood,
-                )
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = "GateBot AI",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Text(
-                        text = when {
-                            listeningVoice -> if (isVi) "Mình đang lắng nghe..." else "Listening closely..."
-                            busy -> if (isVi) "Để mình xử lý nhé..." else "Working on it..."
-                            celebrating -> if (isVi) "Xong rồi đó!" else "All done!"
-                            else -> if (isVi) "Sẵn sàng giúp bạn · Web · PC · Android" else "Ready to help · Web · PC · Android"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                TextButton(enabled = !busy, onClick = {
+                    reset()
+                    privateMode = !privateMode
+                    read = false
+                    section = Section.CHAT
+                    taskId = null
+                }) { Text(if (privateMode) t("Exit private", "Thoát riêng tư") else t("Private", "Riêng tư")) }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        voiceLang = if (voiceLang == "vi-VN") "en-US" else "vi-VN"
-                    },
-                ) {
-                    Text(if (voiceLang == "vi-VN") "VI" else "EN", style = MaterialTheme.typography.labelSmall)
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            if (state == null && !busy) Button({ update() }) { Text(t("Reconnect", "Kết nối lại")) }
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!privateMode) Section.entries.forEach { page ->
+                    FilterChip(selected = page == section, enabled = !busy && state != null, onClick = {
+                        section = page
+                        if (page != Section.CHAT) update()
+                    }, label = { Text(when (page) {
+                        Section.CHAT -> "Chat"
+                        Section.HISTORY -> t("History", "Lịch sử")
+                        Section.MEMORY -> t("Memory", "Trí nhớ")
+                        Section.SETTINGS -> t("Settings", "Cài đặt")
+                    }) })
                 }
-                OutlinedButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        ttsEnabled = !ttsEnabled
-                        if (!ttsEnabled) runCatching { tts?.stop() }
-                    },
-                ) {
-                    Text(if (ttsEnabled) "🔊" else "🔇", style = MaterialTheme.typography.labelSmall)
-                }
+                TextButton({ reset(); taskId = null; section = Section.CHAT }, enabled = !busy) { Text(t("+ New", "+ Mới")) }
+                TextButton({ voice = if (voice == "vi-VN") "en-US" else "vi-VN" }) { Text(voice) }
+                TextButton({
+                    if (read) { read = false; tts?.stop() } else consent = Consent.READ
+                }) { Text(if (read) t("Mute", "Tắt đọc") else t("Read aloud", "Đọc to")) }
             }
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Message list
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 180.dp, max = 300.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(messages, key = { it.id }) { msg ->
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = if (msg.fromUser) Alignment.End else Alignment.Start,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (msg.fromUser) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                    ) {
-                        Text(
-                            text = if (msg.viaVoice) "🎙️ ${msg.text}" else msg.text,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (msg.fromUser) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
+            if (section != Section.CHAT) {
+                state?.let { GateControls(section.name, isVi, it, thread, !busy, { history(it, false) }, { update(it) }) }
+            } else {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = list,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (more && turns.isNotEmpty()) item {
+                        TextButton({ thread?.let { history(it, true) } }, enabled = !busy) { Text(t("Older", "Tin cũ hơn")) }
                     }
-                    if (!msg.actionLabel.isNullOrBlank()) {
-                        Spacer(Modifier.height(3.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(
-                                    if (msg.actionExecuted) Color(0x2210B981) else Color(0x22F59E0B),
-                                )
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = (if (msg.actionExecuted) "✓ " else "• ") + msg.actionLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (msg.actionExecuted) Color(0xFF10B981) else Color(0xFFD97706),
-                            )
+                    if (turns.isEmpty()) item {
+                        Text(if (privateMode) t("Only this session. Actions still change your plan.",
+                            "Chat chỉ tồn tại trong phiên này. Thao tác vẫn thay đổi kế hoạch.")
+                            else t("What would help you right now?", "Lúc này mình có thể giúp gì cho bạn?"),
+                            style = MaterialTheme.typography.titleMedium)
+                    }
+                    items(turns) { turn ->
+                        Box(Modifier.fillMaxWidth(), contentAlignment = if (turn.user) Alignment.TopEnd else Alignment.TopStart) {
+                            Surface(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(.94f),
+                                color = if (turn.user) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh) {
+                                Text(turn.text, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+                            }
                         }
                     }
-                    val confirmCmd = msg.pendingConfirmCommandJson
-                    val confirmLabel = msg.pendingConfirmLabel
-                    if (confirmCmd != null && confirmCmd.isNotBlank() && confirmLabel != null && confirmLabel.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Button(
-                            onClick = {
-                                sendToAi(
-                                    rawText = confirmLabel,
-                                    viaVoice = false,
-                                    confirmUnlock = true,
-                                    pendingCommandJson = confirmCmd,
-                                )
-                            },
-                            enabled = !busy,
-                        ) {
-                            Text("🔓 $confirmLabel", style = MaterialTheme.typography.labelMedium)
+                    pending?.let { request -> item {
+                        Row {
+                            Button({ submit(request) }, enabled = canSend) { Text(t("Confirm", "Xác nhận")) }
+                            TextButton({ pending = null }) { Text(t("Cancel", "Hủy")) }
+                        }
+                    } }
+                    retry?.let { request -> if (!busy) item {
+                        TextButton({ submit(request, true) }, enabled = canSend) { Text(t("Retry", "Thử lại")) }
+                    } }
+                }
+                if (tasks.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    FilterChip(taskId == null, { taskId = null }, { Text(t("Auto · Roadmap", "Tự chọn theo Roadmap")) }, enabled = !busy && pending == null)
+                    tasks.forEach { task ->
+                        FilterChip(taskId == task.taskId, { taskId = task.taskId }, { Text(task.title.take(44)) }, enabled = !busy && pending == null)
+                    }
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (privateMode) OutlinedButton({ consent = Consent.CLOUD }, enabled = canSend && input.isNotBlank()) {
+                        Text(t("Cloud once", "AI đám mây một lần"))
+                    }
+                    gatePrompts(isVi).forEach { prompt ->
+                        FilledTonalButton({ if (prompt.endsWith(" ")) input = prompt else send(prompt) }, enabled = canSend) {
+                            Text(prompt.trim(), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
-            }
-        }
-
-        if (busy) {
-            Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                Text(
-                    text = if (isVi) "Đang thực thi & đồng bộ..." else "Executing & syncing...",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
-        if (!voiceError.isNullOrBlank()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = voiceError.orEmpty(),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Quick chips
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            quickPrompts.forEach { (label, prompt) ->
-                FilledTonalButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        if (prompt.endsWith(": ")) {
-                            input = prompt
-                        } else {
-                            sendToAi(prompt, viaVoice = false)
-                        }
-                    },
-                    enabled = !busy,
-                    shape = RoundedCornerShape(999.dp),
-                ) {
-                    Text(label, style = MaterialTheme.typography.labelSmall)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 8.dp)) {
+                    TextButton({ consent = Consent.SPEECH }, enabled = !busy) { Text(t("Talk", "Nói")) }
+                    OutlinedTextField(input, { input = it.take(800) }, Modifier.weight(1f), enabled = !busy,
+                        maxLines = 3, shape = RoundedCornerShape(22.dp),
+                        placeholder = { Text(t("Message", "Nhắn tin")) })
+                    TextButton({ send(input) }, enabled = canSend && input.isNotBlank()) { Text(t("Send", "Gửi")) }
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-
-        // Input + Voice Mic + Send
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilledTonalButton(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    launchVoiceInput()
-                },
-                enabled = !busy,
-            ) {
-                Text("🎙️", style = MaterialTheme.typography.titleMedium)
-            }
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                enabled = !busy,
-                shape = RoundedCornerShape(16.dp),
-                placeholder = {
-                    Text(
-                        if (isVi) "Nhập hoặc bấm 🎙️ để nói..." else "Type or tap 🎙️ to speak...",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                },
-            )
-            Button(
-                onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    sendToAi(input, viaVoice = false)
-                },
-                enabled = !busy && input.isNotBlank(),
-            ) {
-                Text(if (isVi) "Gửi" else "Send")
-            }
+        consent?.let { choice ->
+            AlertDialog(onDismissRequest = { consent = null }, title = { Text("GateBot") },
+                text = { Text(when (choice) {
+                    Consent.SPEECH -> t("The system speech service may send audio online. Review the transcript before sending.",
+                        "Dịch vụ nhận giọng nói có thể gửi âm thanh lên mạng. Bạn xem lại văn bản trước khi gửi.")
+                    Consent.READ -> t("The system speech engine may process replies online and play them aloud for this chat.",
+                        "Dịch vụ giọng đọc có thể xử lý phản hồi qua mạng và đọc to trong cuộc trò chuyện này.")
+                    Consent.CLOUD -> t("Allow an external AI provider to process this message once?",
+                        "Cho phép nhà cung cấp AI bên ngoài xử lý riêng tin nhắn này một lần?")
+                }) }, dismissButton = { TextButton({ consent = null }) { Text(t("Cancel", "Hủy")) } },
+                confirmButton = { Button({
+                    consent = null
+                    when (choice) {
+                        Consent.CLOUD -> send(input, true)
+                        Consent.READ -> {
+                            tts?.shutdown()
+                            tts = TextToSpeech(c.applicationContext) { status ->
+                                read = status == TextToSpeech.SUCCESS
+                                if (!read) error = t("Voice unavailable", "Không có giọng đọc")
+                            }
+                        }
+                        Consent.SPEECH -> {
+                            listening = true
+                            runCatching { speech.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, voice)
+                                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)) }
+                                .onFailure { listening = false; error = t("Speech service unavailable", "Không có dịch vụ nhận giọng nói") }
+                        }
+                    }
+                }) { Text(t("Allow", "Cho phép")) } })
         }
-
-        Spacer(Modifier.height(18.dp))
     }
 }
+
+internal fun gatePrompts(vi: Boolean) = if (vi) listOf("Chào buổi sáng", "Lập kế hoạch hôm nay", "Lập kế hoạch nhẹ hơn",
+    "Làm gì tiếp", "Mình mệt", "Mở Mood", "Bắt đầu 25 phút", "Mở Studio", "Chia nhỏ việc này", "Nháp ",
+    "Tổng kết tối", "Chuyển ", "Tổng kết tuần", "Thói quen", "Tạm dừng", "Tiếp tục", "Kết thúc phiên", "Xong việc này",
+    "Thêm việc ngày mai: ", "Mở khóa 10 phút giải trí")
+else listOf("Good morning", "Plan my day", "Plan a lighter day", "What next", "I am tired", "Open Mood", "Start 25m",
+    "Open Studio", "Break this task down", "Draft ", "Evening review", "Carry ", "Weekly review", "Habits", "Pause",
+    "Resume", "Finish session", "Complete this task", "Add task tomorrow: ", "Unlock 10 minutes")

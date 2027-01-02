@@ -85,6 +85,7 @@ const MIGRATIONS = [
   "supabase/migrations/20260101000057_task_priority.sql",
   "supabase/migrations/20260101000058_focus_alarms.sql",
   "supabase/migrations/20260101000059_roadmap.sql",
+  "supabase/migrations/20260101000060_gatebot.sql",
 ];
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
@@ -217,6 +218,54 @@ await db.query(
 );
 
 const profileRows = await db.query("select count(*)::int as n from public.profiles");
+const gatebot = async (p) => (await db.query("select public.gatebot($1::jsonb) as result", [JSON.stringify(p)])).rows[0].result;
+let thread;
+await asUser(USER_A, async () => {
+  const first = await gatebot({op:"state"});
+  const stats = await gatebot({op:"stats"});
+  check("GateBot avoids cold start advice", stats.best===null && stats.minutes===0);
+  check("GateBot defaults keep history, cloud and lock details off", !first.prefs.sync && !first.prefs.cloud && !first.prefs.showTask);
+  await expectError("GateBot disabled history refuses append", () => gatebot({op:"append",epoch:1}),"sync disabled");
+  const {epoch} = await gatebot({op:"prefs",epoch:1,prefs:{sync:true,quietStart:0,quietEnd:0}});
+  const msg = {op:"append",epoch,message:"IELTS",reply:"Luyện nghe"};
+  thread = (await gatebot(msg)).conversationId;
+  await gatebot({...msg,threadId:thread});
+  const {messages} = await gatebot({op:"messages",id:thread,epoch});
+  check("GateBot ordered history", messages.length===4 && messages[0].role==="user" && messages[3].at>messages[2].at);
+  check("GateBot history search", (await gatebot({op:"search",query:"nghe",epoch})).threads.length===1);
+  const saved = await gatebot({op:"memory",threadId:thread,text:"Học sáng",epoch});
+  const off = await gatebot({op:"prefs",prefs:{sync:false},epoch:saved.epoch});
+  check("GateBot hides retained history", off.threads.length===0);
+  const on = await gatebot({op:"prefs",prefs:{sync:true},epoch:off.epoch});
+  check("GateBot restores opted-in history", on.threads.length===1);
+  const cleared = await gatebot({op:"thread",id:thread,remove:true,epoch:on.epoch});
+  check("GateBot unlink retained memory", !cleared.threads.length && cleared.memories[0].threadId===null);
+  await expectError("GateBot rejects stale offline chat",()=>gatebot(msg),"stale");
+  const next = await gatebot({...msg,epoch:cleared.epoch});
+  const remembered = await gatebot({op:"memory",threadId:next.conversationId,text:"Xóa",epoch:cleared.epoch});
+  const erased = await gatebot({op:"prefs",prefs:{sync:false},epoch:remembered.epoch,deleteHistory:true,deleteMemories:true});
+  check("GateBot deletes only associated memories", erased.memories.length===1 && erased.memories[0].text==="Học sáng");
+  const muted = await gatebot({op:"prefs",epoch:erased.epoch,prefs:{learning:false}});
+  const noMemory = await gatebot({op:"begin",epoch:muted.epoch,id:crypto.randomUUID()});
+  check("GateBot disabling learning keeps saved preferences out of replies", !noMemory.memories.length && muted.memories.length===1);
+  await gatebot({op:"prefs",epoch:muted.epoch,prefs:{learning:true}});
+  const {confirmationId} = await gatebot({op:"ask",binding:"a",confirmKey:"switch"});
+  const command = {op:"begin",privateMode:true,id:crypto.randomUUID(),confirmationId,binding:"a"};
+  await expectError("GateBot wrong command binding",()=>gatebot({...command,binding:"b"}),"stale");
+  const approved = await gatebot(command);
+  check("GateBot private confirmation", approved.confirmed==="switch" && approved.memories.length===0);
+  await expectError("GateBot rejects replay",()=>gatebot(command),"duplicate");
+  await expectError("GateBot single use token",()=>gatebot({...command,id:crypto.randomUUID()}),"stale");
+  const pulse = {op:"pulse",clientId:"desktop",platform:"web",activeAt:Date.now()};
+  await gatebot(pulse);
+  const mobile = await gatebot({...pulse,platform:"android",clientId:"mobile",activeAt:0});
+  check("GateBot background phone cannot steal reminder", !mobile.id);
+});
+await asUser(USER_B, async () => {
+  const other = await gatebot({op:"state"});
+  check("GateBot accounts isolated", !other.memories.length && !other.threads.length);
+  await expectError("GateBot direct reads denied",()=>db.query("select * from public.gatebot_messages"),"permission denied");
+});
 check("profile trigger created both profiles", profileRows.rows[0].n === 2, `count=${profileRows.rows[0].n}`);
 
 const settingsRows = await db.query(

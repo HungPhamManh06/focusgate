@@ -178,7 +178,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <TopProgressBar percent={topProgressPct} />
           <CommandPalette />
           <BrainDumpDrawer />
-          <AiAssistantDrawer tasks={openTasks} pin={pin?.taskId ?? null} />
+          <AiAssistantDrawer key={workspace.profile.id} tasks={openTasks} pin={pin?.taskId ?? null} />
           <RewardIsland owner={workspace.profile.id} />
           <IslandContext
             owner={workspace.profile.id}

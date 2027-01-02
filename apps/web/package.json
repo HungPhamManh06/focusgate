@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --experimental-strip-types --test --test-concurrency=3 tests/*.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.17",

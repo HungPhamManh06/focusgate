@@ -10,9 +10,9 @@ import { StudioLandscape } from "./studio-landscape";
 import { useStudioMedia } from "./studio-media";
 import styles from "./focus-ready-studio.module.css";
 
-export function FocusReadyStudio(props: ComponentProps<typeof FocusStarter>) {
+export function FocusReadyStudio({ openStudio, ...props }: ComponentProps<typeof FocusStarter> & { openStudio?: boolean }) {
   const vi = useLocale() === "vi";
-  const [open, setOpen] = useState(!!props.openRecovery);
+  const [open, setOpen] = useState(!!props.openRecovery || !!openStudio);
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
