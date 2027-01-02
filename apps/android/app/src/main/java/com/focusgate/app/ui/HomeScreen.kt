@@ -100,6 +100,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -4969,10 +4970,12 @@ internal fun GlassTopBar(
         colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(30.dp).clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF161619)), contentAlignment = Alignment.Center) {
-                    Image(painterResource(R.drawable.ic_focusgate_mark), null, Modifier.size(21.dp))
-                }
+                Image(
+                    painterResource(R.drawable.ic_focusgate_mark),
+                    contentDescription = if (iconOnlyNav) "FocusGate" else null,
+                    modifier = Modifier.size(30.dp)
+                        .background(colorResource(R.color.gate_background), RoundedCornerShape(9.dp)),
+                )
                 if (!iconOnlyNav) {
                     Spacer(Modifier.width(7.dp))
                     Text("FocusGate", style = MaterialTheme.typography.titleMedium,

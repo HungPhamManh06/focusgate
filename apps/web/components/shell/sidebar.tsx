@@ -138,13 +138,7 @@ export function Sidebar({
       <div className={cn("pb-4 pt-6", collapsed ? "px-3" : "px-5")}>
         <div className={cn("flex items-center", collapsed ? "justify-center" : "justify-between")}>
           <Link href="/" aria-label="FocusGate home" className="min-w-0">
-            {collapsed ? (
-              <span className="flex size-9 items-center justify-center rounded-xl bg-accent font-display text-[17px] font-bold text-accent-ink">
-                F
-              </span>
-            ) : (
-              <Logo hideTagline />
-            )}
+            <Logo compact={collapsed} hideTagline />
           </Link>
           {!collapsed ? (
             <button

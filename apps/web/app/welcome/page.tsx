@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ArrowRight, Chrome, Laptop, ShieldCheck, Smartphone, Sparkles } from "lucide-react";
+import { ArrowRight, Chrome, Laptop, Smartphone, Sparkles } from "lucide-react";
 import { LandingGateDemo } from "@/components/domain/landing-gate-demo";
 import { buttonVariants } from "@/components/ui/button";
+import { Logo } from "@/components/ui/logo";
 
 export const metadata = {
   title: "FocusGate — Hoàn thành nhiệm vụ. Tự do giải trí.",
@@ -13,12 +14,7 @@ export default function WelcomeLandingPage() {
   return (
     <div className="relative z-10 min-h-screen bg-canvas text-ink">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
-        <div className="flex items-center gap-2.5">
-          <span className="flex size-8 items-center justify-center rounded-xl bg-accent text-accent-ink">
-            <ShieldCheck className="size-4" />
-          </span>
-          <span className="text-[16px] font-bold tracking-tight">FocusGate</span>
-        </div>
+        <Logo hideTagline />
         <div className="flex items-center gap-2">
           <Link href="/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
             Đăng nhập

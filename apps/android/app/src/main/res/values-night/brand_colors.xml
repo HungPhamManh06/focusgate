@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="gate_background">#F4F5F6</color>
+    <color name="gate_arch">#14151A</color>
+    <color name="gate_sun">#E1382D</color>
+</resources>

@@ -79,7 +79,7 @@ export function FocusHeaderRibbon() {
           ? "#10b981"
           : "#e11d48";
 
-    ctx.fillStyle = "#140d0e";
+    ctx.fillStyle = "#15161b";
     ctx.beginPath();
     ctx.arc(16, 16, 15, 0, Math.PI * 2);
     ctx.fill();
@@ -96,6 +96,18 @@ export function FocusHeaderRibbon() {
     ctx.beginPath();
     ctx.arc(16, 16, 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
     ctx.stroke();
+
+    // Keep the gate visible inside the progress ring.
+    ctx.save();
+    ctx.translate(7, 7);
+    ctx.scale(0.18, 0.18);
+    ctx.fillStyle = "#fcfbf8";
+    ctx.fill(new Path2D("M17 80V47a33 33 0 0 1 66 0v33H66V47a16 16 0 0 0-32 0v33Z"));
+    ctx.fillStyle = "#ff6153";
+    ctx.beginPath();
+    ctx.arc(50, 51, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     link.dataset.fgDynamic = "1";
     link.href = canvas.toDataURL("image/png");
