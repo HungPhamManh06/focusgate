@@ -1,6 +1,6 @@
 "use client";
 
-import { Maximize2, X } from "lucide-react";
+import { X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ComponentProps } from "react";
 import { useLocale } from "@/components/i18n/language-provider";
 import { useStudioForeground } from "@/components/shell/backdrop-host";
@@ -41,10 +41,6 @@ export function FocusReadyStudio(props: ComponentProps<typeof FocusStarter>) {
   }, [open]);
 
   return <div className={styles.launcher}>
-    <button ref={trigger} type="button" className={styles.trigger} onClick={() => setOpen(true)}>
-      <Maximize2 size={17} aria-hidden />
-      {vi ? "Buồng lái Studio" : "Focus Studio"}
-    </button>
     <dialog ref={dialog} open className={open ? styles.stage : styles.inline}
       style={{"--studio": tint} as React.CSSProperties}
       aria-label={open ? (vi ? "Buồng lái Studio" : "Focus Studio") : undefined}
@@ -59,7 +55,7 @@ export function FocusReadyStudio(props: ComponentProps<typeof FocusStarter>) {
         </header>
       </>}
       <div className={open ? styles.form : undefined}>
-        <FocusStarter {...props} studio={open}/>
+        <FocusStarter {...props} studio={open} studioTriggerRef={trigger} onOpenStudio={() => setOpen(true)}/>
       </div>
     </dialog>
   </div>;

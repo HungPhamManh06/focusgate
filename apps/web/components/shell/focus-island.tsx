@@ -268,6 +268,7 @@ export function FocusIsland({
           idle ? "idle" : rest ? "break" : paused ? "paused" : "focus"
         }
         data-open={expanded}
+        data-clock={showClock || undefined}
         data-skin={prefs.skin}
         data-place={prefs.place}
         data-size={prefs.size}

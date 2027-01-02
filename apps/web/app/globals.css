@@ -1875,6 +1875,38 @@ body:has([data-focus-island]:not([data-place=bottom])) :is(#main-content,.fg-rev
 }
 [data-focus-island][data-skin=theme]{background:color-mix(in srgb,var(--accent) 18%,rgb(4 4 7 / var(--di-opacity)))}
 [data-focus-island][data-skin=minimal]{box-shadow:none;border:0}
+[data-focus-island] {
+  --di-theme-ink: color-mix(in srgb, var(--accent) 40%, white);
+  background: linear-gradient(145deg,
+    color-mix(in srgb, var(--accent) 16%, rgb(22 22 28 / var(--di-opacity))),
+    color-mix(in srgb, var(--accent) 7%, rgb(5 5 9 / var(--di-opacity))));
+  border-color: color-mix(in srgb, var(--accent) 34%, #ffffff35);
+}
+[data-focus-island][data-skin=glass] {
+  background: linear-gradient(155deg,
+    color-mix(in srgb, var(--accent) 22%, #ffffff23),
+    color-mix(in srgb, var(--accent) 10%, rgb(12 14 23 / var(--di-opacity))));
+}
+[data-focus-island][data-skin=theme] {
+  background: color-mix(in srgb, var(--accent) 24%, rgb(4 4 7 / var(--di-opacity)));
+}
+[data-focus-island][data-clock=true] { color: var(--di-theme-ink); }
+.di-clock {
+  display: grid; flex: 1; min-width: 0; align-items: center;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  color: var(--di-theme-ink); font-variant-numeric: tabular-nums;
+}
+.di-clock-side {
+  font-size: 13px; line-height: 1.2; font-weight: 550;
+  white-space: nowrap; color: inherit;
+}
+.di-clock-date { justify-self: start; }
+.di-clock-weather { display: flex; align-items: center; justify-content: flex-end; gap: 3px; }
+.di-clock-weather svg { flex: none; }
+.di-clock-time { font-size: 18px; line-height: 1.2; font-weight: 700; color: inherit; }
+[data-focus-island][data-size=small] .di-clock-side { font-size: 11px; }
+[data-focus-island][data-size=small] .di-clock-weather { gap: 2px; }
+[data-focus-island][data-size=small] .di-clock-time { font-size: 16px; }
 [data-focus-island][data-motion=smooth]{transition:width .25s ease}
 [data-focus-island][data-motion=minimal], [data-focus-island][data-motion=minimal] *{transition:none!important;animation:none!important}
 .di-panel {max-height:calc(100dvh - 174px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;text-align:center;padding:0 14px 14px;scrollbar-width:thin}

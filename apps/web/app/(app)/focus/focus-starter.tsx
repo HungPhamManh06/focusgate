@@ -1,8 +1,8 @@
 "use client";
 import {alarmClient} from "@/lib/client/focus-chime";
 
-import { AlertTriangle, Loader2, Play } from "lucide-react";
-import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
+import { AlertTriangle, Loader2, Maximize2, Play } from "lucide-react";
+import { useEffect, useMemo, useState, useTransition, type Ref } from "react";
 import { getActiveFocusSessionStatusAction, startFocusAction, startShortFocusAction } from "@/lib/actions/focus";
 import { getTodayEnergyAction } from "@/lib/actions/energy";
 import type { FocusCandidate } from "@/lib/data/focus";
@@ -27,12 +27,7 @@ import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { clearStudioLaunch, requestStudioLaunch } from "./studio-launch";
-
-function DurationOptions({studio,title,children}:{studio:boolean; title:string; children:ReactNode}) {
-  return studio
-    ? <div className="col-span-2 lg:contents">{children}</div>
-    : <MobileDisclosure title={title} className="col-span-2 lg:contents lg:[&>div]:contents">{children}</MobileDisclosure>;
-}
+import studioStyles from "./focus-ready-studio.module.css";
 
 export function FocusStarter({
   candidates,
@@ -45,6 +40,8 @@ export function FocusStarter({
   timezone = "UTC",
   userId = null,
   studio = false,
+  onOpenStudio,
+  studioTriggerRef,
 }: {
   candidates: FocusCandidate[];
   minValidMinutes: number;
@@ -56,6 +53,8 @@ export function FocusStarter({
   timezone?: string;
   userId?: string | null;
   studio?: boolean;
+  onOpenStudio?: () => void;
+  studioTriggerRef?: Ref<HTMLButtonElement>;
 }) {
   const isVi = useLocale() === "vi";
   const starterConfig = useMemo(
@@ -539,7 +538,8 @@ export function FocusStarter({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4" role="group" aria-label={isVi ? "Thời lượng phiên" : "Session length presets"}>
+          <div className={studioStyles.optionsContainer}>
+          <div className={studioStyles.optionsGrid} data-studio={studio} role="group" aria-label={isVi ? "Tùy chọn phiên" : "Session options"}>
             {starterConfig.presets.map((preset) => (
               <button
                 key={preset.mode}
@@ -588,8 +588,7 @@ export function FocusStarter({
               </button>
             ))}
 
-            <DurationOptions studio={studio} title={isVi ? "Thời lượng khác" : "Other durations"}>
-            <div className="grid grid-cols-2 gap-2 lg:contents">
+            <div className="flex min-w-0 flex-col gap-2">
             <button
               type="button"
               aria-pressed={mode === "open_ended"}
@@ -642,7 +641,15 @@ export function FocusStarter({
               </span>
             </button>
             </div>
-            </DurationOptions>
+            {!studio && onOpenStudio && <button ref={studioTriggerRef} type="button"
+              aria-haspopup="dialog" onClick={onOpenStudio}
+              className="flex min-h-16 flex-col justify-center rounded-xl border border-accent/35 bg-accent-soft/40 px-3.5 py-3 text-left transition-colors hover:border-accent hover:bg-accent-soft/70">
+              <span className="inline-flex items-center gap-2 text-[12.5px] font-semibold text-accent">
+                <Maximize2 className="size-4 shrink-0" aria-hidden />{isVi ? "Buồng lái Studio" : "Focus Studio"}
+              </span>
+              <span className="mt-0.5 text-[11px] text-muted">{isVi ? "Mở không gian tập trung" : "Open focus workspace"}</span>
+            </button>}
+          </div>
           </div>
 
           {mode === "custom" ? (

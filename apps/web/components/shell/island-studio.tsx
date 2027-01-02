@@ -26,7 +26,7 @@ const defaults = {
   place: "center",
   motion: "spring",
   wave: "bars",
-  accent: "mint",
+  accent: "theme",
   delay: "5",
   privacy: false,
   buddy: true,
@@ -35,12 +35,22 @@ const defaults = {
   opacity: 91,
 };
 const key = "focusgate:island:v1";
+const themeMigration = "focusgate:island:theme-default-v1";
 export function useIslandSettings() {
   const [prefs, set] = useState(defaults);
   useEffect(() => {
     function read() {
       try {
         const raw = JSON.parse(localStorage.getItem(key) || "{}");
+        // Earlier versions used mint as the default. Adopt theme sync once
+        // for that default while allowing later manual accent choices.
+        if (!localStorage.getItem(themeMigration) && Object.keys(raw).length) {
+          if (raw.accent === "mint") {
+            raw.accent = "theme";
+            localStorage.setItem(key, JSON.stringify(raw));
+          }
+          localStorage.setItem(themeMigration, "1");
+        }
         const next = { ...defaults };
         for (const k of Object.keys(options) as (keyof typeof options)[]) {
           if ((options[k] as readonly string[]).includes(raw[k]))

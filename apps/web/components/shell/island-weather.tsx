@@ -114,25 +114,25 @@ export function IslandClock({
   }, []);
   const opts = { timeZone: zone };
   return (
-    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center tabular-nums">
-      <span className="justify-self-start text-xs text-white">
+    <span className="di-clock">
+      <span className="di-clock-side di-clock-date">
         {now?.toLocaleDateString(vi ? "vi-VN" : "en-GB", {
           ...opts,
           day: "2-digit",
           month: "2-digit",
         })}
       </span>
-      <strong>
+      <strong className="di-clock-time">
         {now?.toLocaleTimeString("en-GB", {
           ...opts,
           hour: "2-digit",
           minute: "2-digit",
         })}
       </strong>
-      <span className="flex items-center justify-end gap-1 whitespace-nowrap">
-        {temperature && <CloudSun size={15} />}
+      <span className="di-clock-side di-clock-weather">
+        {temperature && <CloudSun size={14} aria-hidden />}
         {temperature}
-        <ChevronDown size={14} />
+        <ChevronDown size={12} aria-hidden />
       </span>
     </span>
   );
