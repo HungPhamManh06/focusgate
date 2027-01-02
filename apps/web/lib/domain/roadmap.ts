@@ -55,6 +55,13 @@ export function clock(zone: string, b: Board, now = new Date()) {
 export function shift(date: string, n: number) {
   return new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
 }
+/** Label the selected calendar date relative to the account's current date. */
+export function dayLabel(date: string, today: string) {
+  if (date === today) return "Hôm nay";
+  if (date === shift(today, 1)) return "Ngày mai";
+  if (date === shift(today, -1)) return "Hôm qua";
+  return date.split("-").reverse().join("/");
+}
 export function place(items: Item[], row: Item, before?: string) {
   if (before === row.id) return items;
   const rest = items.filter(

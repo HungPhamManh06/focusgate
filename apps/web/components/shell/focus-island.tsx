@@ -41,6 +41,39 @@ type Props = {
   idle?: boolean;
   children?: ReactNode;
 };
+
+function IslandSongTitle({ title }: { title: string }) {
+  const viewport = useRef<HTMLSpanElement>(null);
+  const text = useRef<HTMLSpanElement>(null);
+  const [overflow, setOverflow] = useState(0);
+
+  useEffect(() => {
+    const outer = viewport.current;
+    const inner = text.current;
+    if (!outer || !inner) return;
+    const measure = () => setOverflow(Math.max(0, inner.scrollWidth - outer.clientWidth));
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(outer);
+    observer.observe(inner);
+    return () => observer.disconnect();
+  }, [title]);
+
+  return (
+    <span
+      ref={viewport}
+      className="di-song-title"
+      title={title}
+      data-scrolling={overflow > 1 || undefined}
+      style={{
+        "--song-travel": `-${overflow}px`,
+        "--song-duration": `${Math.max(4, overflow / 24 + 2)}s`,
+      } as CSSProperties}
+    >
+      <span ref={text} className="di-song-title-text">{title}</span>
+    </span>
+  );
+}
 type Tab = "music" | "focus" | "quick";
 
 function useTint(url: string) {
@@ -328,18 +361,13 @@ export function FocusIsland({
                   </span>
                 )}
                 <span className="min-w-0 flex-1 text-left font-medium text-white">
-                  <span
-                    className="block truncate"
-                    title={music && !prefs.privacy ? song.title : undefined}
-                  >
-                    {music
-                      ? prefs.privacy
-                        ? "•••"
-                        : song.title
-                      : expanded
-                        ? label
-                        : name}
-                  </span>
+                  {music && !prefs.privacy ? (
+                    <IslandSongTitle title={song.title} />
+                  ) : (
+                    <span className="block truncate">
+                      {music ? "•••" : expanded ? label : name}
+                    </span>
+                  )}
                   {music && expanded && !prefs.privacy && (
                     <span className="block truncate text-xs font-normal opacity-75">
                       {song.artist || song.source}

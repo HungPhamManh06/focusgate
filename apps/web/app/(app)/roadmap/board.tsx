@@ -25,7 +25,7 @@ import {
 import { Journey, Timing } from "@/components/domain/journey";
 import { journey } from "@/lib/domain/roadmap";
 import { useRoadmap } from "@/components/shell/roadmap";
-import { place, shift, type Item, type Note } from "@/lib/domain/roadmap";
+import { dayLabel, place, shift, type Item, type Note } from "@/lib/domain/roadmap";
 import {
   TaskPinButton,
   TaskPriorityProvider,
@@ -368,7 +368,13 @@ function Board({
           <button title="Ngày trước" onClick={() => setDate(shift(date, -1))}>
             <ChevronLeft />
           </button>
-          <button onClick={() => setDate("")}>Hôm nay</button>
+          <button
+            title="Về hôm nay"
+            aria-label={date === today ? "Hôm nay" : `Đang xem ${dayLabel(date, today)}. Về hôm nay`}
+            onClick={() => setDate("")}
+          >
+            {dayLabel(date, today)}
+          </button>
           <button title="Ngày sau" onClick={() => setDate(shift(date, 1))}>
             <ChevronRight />
           </button>

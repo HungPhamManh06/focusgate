@@ -6,11 +6,23 @@ import {
   nextStop,
   clock,
   shift,
+  dayLabel,
   place,
   carry,
   empty,
   schema,
 } from "../lib/domain/roadmap.ts";
+test("selected day labels follow the account date across midnight and year boundaries", () => {
+  const now = new Date("2027-01-02T07:09:00Z");
+  const today = clock("Asia/Ho_Chi_Minh", empty, now).date;
+  assert.equal(today, "2027-01-02");
+  assert.equal(dayLabel(today, today), "Hôm nay");
+  assert.equal(dayLabel(shift(today, 1), today), "Ngày mai");
+  assert.equal(dayLabel(shift(today, -1), today), "Hôm qua");
+  assert.equal(dayLabel("2027-01-04", today), "04/01/2027");
+  assert.equal(dayLabel("2027-01-03", clock("Asia/Ho_Chi_Minh", empty, new Date("2027-01-02T17:00:00Z")).date), "Hôm nay");
+  assert.equal(dayLabel("2027-01-01", "2026-12-31"), "Ngày mai");
+});
 test("Roadmap hours respect the account date and custom switches", () => {
   const b = { ...empty, noon: "13:30" };
   for (const [iso, slot] of [

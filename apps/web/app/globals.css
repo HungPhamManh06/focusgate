@@ -1844,6 +1844,21 @@ body:has([data-focus-island]:not([data-place=bottom])) :is(#main-content,.fg-rev
 }
 [data-focus-island][data-size=small]{--di-width:224px}
 [data-focus-island][data-size=large]{--di-width:334px}
+.di-song-title{display:block;overflow:hidden;white-space:nowrap;min-width:0}
+.di-song-title-text{display:inline-block;min-width:max-content}
+@keyframes di-song-scroll{
+  0%,15%{transform:translateX(0)}
+  85%,100%{transform:translateX(var(--song-travel))}
+}
+@media(prefers-reduced-motion:no-preference){
+  .di-song-title[data-scrolling=true] .di-song-title-text{
+    animation:di-song-scroll var(--song-duration,6s) ease-in-out infinite alternate;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .di-song-title[data-scrolling=true]{white-space:normal;overflow-wrap:anywhere}
+  .di-song-title[data-scrolling=true] .di-song-title-text{min-width:0}
+}
 [data-focus-island][data-place=bottom]{top:auto;bottom:calc(96px + env(safe-area-inset-bottom))}
 @media(min-width:640px){
   [data-focus-island][data-place=left]{left:14px;transform:none}
