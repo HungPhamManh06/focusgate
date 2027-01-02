@@ -1,6 +1,6 @@
 "use client";
 import { useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import {
   Sun,
   Moon,
@@ -22,6 +22,43 @@ import s from "./journey.module.css";
 
 type State = NonNullable<ReturnType<typeof useRoadmap>>;
 type Route = ReturnType<typeof journey>;
+
+type RouteLine = { path: string; done: boolean };
+function useRouteLines(compact: boolean, rows: Route["rows"]) {
+  const container = useRef<HTMLDivElement>(null);
+  const [lines, setLines] = useState<RouteLine[]>([]);
+  const [columns, setColumns] = useState(1);
+  useLayoutEffect(() => {
+    const root = container.current;
+    if (!root || compact) return;
+    const measure = () => {
+      const box = root.getBoundingClientRect();
+      if (!box.width) return;
+      const count = Math.max(1, Math.floor((box.width - 32) / 125));
+      setColumns(count);
+      const pins = Array.from(root.querySelectorAll<HTMLElement>("[data-route-pin]")).map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top, done: el.dataset.done === "true" };
+      });
+      const next = pins.slice(1).map((p, i) => {
+        const from = pins[i]!;
+        // Follow the row, turning in the outer gutter when the route wraps.
+        const edge = from.x <= box.width / 2 ? 6 : box.width - 6;
+        const path = Math.abs(from.y - p.y) < 2
+          ? `M ${from.x} ${from.y} L ${p.x} ${p.y}`
+          : `M ${from.x} ${from.y} H ${edge} V ${p.y} H ${p.x}`;
+        return { path, done: from.done };
+      });
+      setLines((old) => JSON.stringify(old) === JSON.stringify(next) ? old : next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(root);
+    root.querySelectorAll("[data-route-pin]").forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [compact, rows, columns]);
+  return { container, lines, columns };
+}
 export function Timing({
   stage,
   vi = true,
@@ -85,6 +122,7 @@ export function Journey({
   const { board, minute, today, slot, zone, busy, save } = state;
   const t = (a: string, b: string) => (vi ? a : b);
   const { rows, stages, goal, ratio } = route;
+  const { container, lines, columns } = useRouteLines(compact, rows);
   const sky = skyAt(minute),
     live = date === today;
   const session = useFocusSessionSnapshot();
@@ -304,7 +342,12 @@ export function Journey({
             </time>
           </div>
         )}
-        <div className={s.legs}>
+        <div className={s.legs} ref={container} style={!compact ? { "--route-columns": columns } as React.CSSProperties : undefined}>
+          {!compact && (
+            <svg className={s.routeLines} aria-hidden="true">
+              {lines.map((line, i) => <path key={i} d={line.path} data-done={line.done} />)}
+            </svg>
+          )}
           {stages.map((stage, j) => {
             const here = live && slot === j;
             const heading = (
@@ -375,6 +418,12 @@ export function Journey({
                         data-done={row.done}
                         data-marker={row.id === marker?.id}
                         data-replay={row.id === entry?.id}
+                        style={!compact ? {
+                          gridRow: Math.floor(k / columns) + 1,
+                          gridColumn: Math.floor(k / columns) % 2
+                            ? columns - (k % columns)
+                            : (k % columns) + 1,
+                        } : undefined}
                         onClick={() => jump?.(row.id, j)}
                         title={row.title + " · " + label}
                         onDrop={(e) => drop?.(e, j, row.id)}
@@ -392,7 +441,7 @@ export function Journey({
                             />
                           </svg>
                         )}
-                        <span className={s.pin}>
+                        <span className={s.pin} data-route-pin data-done={row.done}>
                           {row.done ? (
                             <Check />
                           ) : goal?.id === row.id ? (
@@ -424,6 +473,7 @@ export function Journey({
           {(!compact || !!rows.length) && (
             <div
               className={s.finish}
+              data-route-pin
               data-side={rows.length % 2 ? "right" : "left"}
               title={t("Đích đến", "Finish")}
             >

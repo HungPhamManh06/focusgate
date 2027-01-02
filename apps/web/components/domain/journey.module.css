@@ -298,6 +298,55 @@
   left: 0;
   right: auto;
 }
+
+/* The desktop route follows the task pins across rows and periods. */
+.journey:not([data-compact="true"]) .legs {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 16px;
+}
+.journey:not([data-compact="true"]) .period {
+  position: relative;
+  z-index: 1;
+}
+.journey:not([data-compact="true"]) .nodes {
+  grid-template-columns: repeat(var(--route-columns, 1), minmax(0, 1fr));
+}
+.journey:not([data-compact="true"]) .node::before,
+.journey:not([data-compact="true"]) .empty::before {
+  display: none;
+}
+.journey:not([data-compact="true"]) .node .pin {
+  z-index: 1;
+}
+.journey:not([data-compact="true"]) .finish {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  align-self: flex-end;
+  margin: 0;
+}
+.routeLines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+}
+.routeLines path {
+  fill: none;
+  stroke: color-mix(in srgb, currentColor 40%, transparent);
+  stroke-width: 2;
+  stroke-dasharray: 5 5;
+  stroke-linejoin: round;
+}
+.routeLines path[data-done="true"] {
+  stroke: var(--success);
+  stroke-dasharray: none;
+}
 .journey[data-compact="true"] {
   --surface-2: #ffffff20;
   --surface: #29203e;
