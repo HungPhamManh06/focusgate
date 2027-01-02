@@ -658,6 +658,11 @@ export function parseAiIntent(rawInput: string): AiIntent {
     }
   }
 
+  // A date or a reference to progress can be context for a coaching question.
+  const question = normalizeVietnameseMatch(cleaned);
+  if (/\b(phan tich|de xuat|tu van|phuong phap|loi khuyen|giai thich|lam sao|lam the nao|cach hoc|analy[sz]e|advise|advice|how can|how should|strategy)\b/.test(question))
+    return { type: "coach" };
+
   // 15. Next move / recommendation
   if (
     /(làm gì tiếp|lam gi tiep|việc tiếp theo|viec tiep theo|ưu tiên|uu tien|gợi ý|goi y|what('?s)? next|next task|next move|recommend)/i.test(
@@ -669,9 +674,9 @@ export function parseAiIntent(rawInput: string): AiIntent {
 
   // 16. Status / Today summary
   if (
-    /(hôm nay|hom nay|tiến độ|tien do|còn việc|con viec|còn gì|con gi|trạng thái|trang thai|tổng quan|tong quan|báo cáo|bao cao|ví thưởng|vi thuong|today|status|summary|progress|overview|how am i doing)/i.test(
-      lower,
-    )
+    /^(hom nay|today|ke hoach hom nay|today s plan)$/.test(question) ||
+    /\b(tien do|con viec|con gi|con lai|trang thai|tong quan|bao cao|vi thuong|status|summary|progress|overview|how am i doing|tasks left)\b/.test(question) ||
+    /\b(hom nay|today)\b/.test(question) && /\b(viec gi|viec nao|nhiem vu|tasks?|da xong|lam gi|ke hoach|plan)\b/.test(question)
   ) {
     return { type: "status_summary" };
   }

@@ -22,6 +22,15 @@ const context = {
   slot: 1,
   snapshot: { priority: { taskId: "1" } },
 } as TaskContext;
+test("Advice about today's schedule is not a progress lookup", () => {
+  for (const message of [
+    "Tôi thường xuyên mất tập trung khi học tiếng Anh. Hãy phân tích và đề xuất cho tôi phương pháp học phù hợp với lịch trình hôm nay.",
+    "Phan tich tien do hom nay va de xuat cach hoc",
+    "How should I practice English given my progress today?",
+  ]) assert.equal(parseAiIntent(message).type, "coach", message);
+  assert.equal(parseAiIntent("Hôm nay mình thấy khá căng thẳng").type, "general");
+  assert.equal(parseAiIntent("Hôm nay tôi còn việc gì?").type, "status_summary");
+});
 test("Vietnamese Studio, remaining work and batch scheduling from chat", () => {
   const studio = parseAiIntent("vào buồng lái studio cho tôi");
   assert.ok(studio.type === "navigate" && studio.path === "/focus?studio=1");
