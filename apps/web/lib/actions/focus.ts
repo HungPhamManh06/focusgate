@@ -22,6 +22,8 @@ import type { FocusRelayState } from "@/lib/domain/focus-relay";
 import { revalidateWorkspace } from "./shared";
 import { firstIssue, type ActionState } from "./types";
 import type { FocusMode } from "@/lib/data/types";
+import { nextRecoveryStage } from "@/lib/domain/momentum-system";
+import { deadline } from "@/lib/domain/focus-deadline";
 
 export interface FocusStartActionResult extends ActionState {
   sessionId?: string;
@@ -115,6 +117,26 @@ export async function startShortFocusAction(input: {
   } catch (error) {
     return { error: friendlyDbError(error) };
   }
+}
+
+export async function advanceRecoveryAction(sessionId: string, target: number, clientId: string) {
+  const session = await getActiveSession();
+  if (!session || session.id !== sessionId || session.plannedMinutes !== target ||
+      session.status !== "paused" || deadline(session) === null) return "changed";
+  const minutes = nextRecoveryStage(session);
+  if (!minutes) return "changed";
+
+  // Only the device that actually saved this stage may start the next one.
+  const saved = await completeFocusSession(session.id);
+  if (saved.idempotent) return "changed";
+  if (saved.plannedMinutes === target && saved.activeSeconds >= target * 60) {
+    const started = await startShortFocusAction({
+      taskId: session.taskId, sessionType: "momentum_focus_5m", minutes, clientId,
+    });
+    if (started.sessionId) return "started";
+  }
+  revalidateWorkspace();
+  return "saved";
 }
 
 export async function getFocusRelayAction(

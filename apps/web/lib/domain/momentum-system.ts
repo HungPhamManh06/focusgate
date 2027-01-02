@@ -177,6 +177,12 @@ export function nextMomentumStageMinutes(currentMinutes: number): MomentumLadder
   return null;
 }
 
+/** A regular Pomodoro or a two-minute reset is not part of the recovery ladder. */
+export function nextRecoveryStage(session: { sessionType?: string; plannedMinutes: number }) {
+  if (session.sessionType !== "micro_focus_1m" && session.sessionType !== "momentum_focus_5m") return null;
+  return nextMomentumStageMinutes(session.plannedMinutes);
+}
+
 export function momentumLadderIndex(minutes: number): number {
   return (MOMENTUM_LADDER_MINUTES as readonly number[]).indexOf(minutes);
 }

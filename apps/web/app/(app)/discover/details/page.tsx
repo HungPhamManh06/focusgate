@@ -8,7 +8,6 @@ import { DayPulseTabs } from "@/components/domain/day-pulse-tabs";
 import { RetryButton } from "@/components/ui/retry-button";
 import { DayTimelineRibbon } from "@/components/domain/day-timeline-ribbon";
 import { EnergyCheckinPill } from "@/components/domain/energy-checkin-pill";
-import { EveningClutchLauncher } from "@/components/domain/evening-clutch-launcher";
 import { FocusFootprintBar } from "@/components/domain/focus-footprint-bar";
 import { FocusGhostCard } from "@/components/domain/focus-ghost-card";
 import { GameLoopHub } from "@/components/domain/game-loop-hub";
@@ -27,7 +26,7 @@ import { getRankOverview } from "@/lib/data/rank";
 import { getRankChallengeOverview } from "@/lib/data/rank-challenges";
 import { getWallet } from "@/lib/data/rewards";
 import { getStatistics } from "@/lib/data/stats";
-import { getTaskCounts, listTasks } from "@/lib/data/tasks";
+import { getTaskCounts } from "@/lib/data/tasks";
 import { getV2Settings } from "@/lib/data/v2-settings";
 import { listPlanSchedules } from "@/lib/data/v3-features";
 import { getPartnerOverview, getStalledTasks } from "@/lib/data/v4-ecosystem";
@@ -46,7 +45,6 @@ import {
   getSafeErrorMessage,
 } from "@/lib/domain/load-error";
 import type { FocusSession } from "@/lib/data/types";
-import type { Task } from "@/lib/data/types";
 
 export const dynamic = "force-dynamic";
 
@@ -75,7 +73,6 @@ export default async function DiscoverDetailsPage() {
   let activeSessionState: ActiveSessionState = { status: "empty" };
   let v2Settings: Awaited<ReturnType<typeof getV2Settings>> | null = null;
   let stalledTasks: Awaited<ReturnType<typeof getStalledTasks>> = [];
-  let openTasksRaw: Awaited<ReturnType<typeof listTasks>> = [];
   let guardOverview: Awaited<ReturnType<typeof getGuardOverview>> | null = null;
   let focusGhostSnapshot: Awaited<ReturnType<typeof getFocusGhostSnapshot>> | null = null;
   let partnerOverview: Awaited<ReturnType<typeof getPartnerOverview>> = {
@@ -87,7 +84,6 @@ export default async function DiscoverDetailsPage() {
   let sessionsLoadFailed = false;
   let countsLoadFailed = false;
   let stalledLoadFailed = false;
-  let openTasksLoadFailed = false;
 
   let dashboardErrorRaw: unknown = null;
   let dashboardReference: string | null = null;
@@ -180,14 +176,6 @@ export default async function DiscoverDetailsPage() {
         unavailable.push("stalled");
         return { ok: false as const, error };
       }),
-    listTasks({ view: "open" })
-      .then((value) => ({ ok: true as const, value }))
-      .catch((error) => {
-        if (classifyLoadError(error).category === "authentication") throw error;
-        logLoadError("/", "listTasks", error);
-        unavailable.push("openTasks");
-        return { ok: false as const, error };
-      }),
     getGuardOverview()
       .then((value) => ({ ok: true as const, value }))
       .catch((error) => {
@@ -211,7 +199,6 @@ export default async function DiscoverDetailsPage() {
     countsR,
     v2R,
     stalledR,
-    openTasksR,
     guardR,
     partnerR,
   ] = recoverable;
@@ -234,9 +221,6 @@ export default async function DiscoverDetailsPage() {
 
   if (stalledR.ok) stalledTasks = stalledR.value;
   else stalledLoadFailed = true;
-
-  if (openTasksR.ok) openTasksRaw = openTasksR.value;
-  else openTasksLoadFailed = true;
 
   if (guardR.ok) guardOverview = guardR.value;
 
@@ -312,13 +296,6 @@ export default async function DiscoverDetailsPage() {
     : [];
 
   const dueSoonTasks = filterDueSoonTasks(upcomingRaw, nextMove?.task.id, 5);
-  const clutchTasks = openTasksRaw.slice(0, 16).map((task: Task) => ({
-    id: task.id,
-    title: task.title,
-    kind: task.kind,
-    status: task.status,
-    inTodayPlan: (plan?.tasks ?? []).some((planTask) => planTask.taskId === task.id),
-  }));
   const locale = v2Settings?.language ?? "en";
   const isVi = locale === "vi";
   const activeSession = activeSessionState.status === "loaded" ? activeSessionState.session : null;
@@ -367,17 +344,6 @@ export default async function DiscoverDetailsPage() {
           todayIso={todayIso(workspace.profile.timezone)}
           nextTaskId={nextMove?.task.id ?? null}
           nextTaskTitle={nextMove?.task.title ?? null}
-        />
-      </div>
-
-      {/* 2b. Mood Recovery 2.0 — Random Restart entry card */}
-      <div className="mt-4" data-bento-id="mood-recovery" data-zen-hide="true">
-        <EveningClutchLauncher
-          variant="card"
-          todayIso={todayIso(workspace.profile.timezone)}
-          remainingTasks={clutchTasks}
-          source="dashboard_card"
-          tasksAvailable={!openTasksLoadFailed}
         />
       </div>
 

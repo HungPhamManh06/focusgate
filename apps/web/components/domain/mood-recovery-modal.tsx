@@ -1,5 +1,6 @@
 "use client";
 import {alarmClient} from "@/lib/client/focus-chime";
+import { broadcastFocusGateSync } from "@/lib/client/focus-session-sync";
 
 import Link from "next/link";
 import {
@@ -90,6 +91,14 @@ export interface MoodRecoveryModalProps {
   contextTaskId: string | null;
   source: MoodRecoverySource;
   autoSpin: boolean;
+  studio?: {
+    paused?: boolean;
+    initialMinutes: 1 | 5;
+    tool: MoodRecoveryManualTab | "restart";
+    prepare: (task: string | null, minutes?: number) => void;
+    onStarting: () => void;
+    onFailure: () => void;
+  };
   onClose: () => void;
 }
 
@@ -196,16 +205,19 @@ export function MoodRecoveryModal({
   contextTaskId,
   source,
   autoSpin,
+  studio,
   onClose,
 }: MoodRecoveryModalProps) {
   const isVi = useLocale() === "vi";
+  const paused = studio?.paused;
   const toast = useToast();
   const { playTrack } = useRoomMusic();
+  const studioDialog = useRef<HTMLDialogElement>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const rouletteIvRef = useRef<number | null>(null);
   const openTrackedRef = useRef(false);
 
-  const [tab, setTab] = useState<"restart" | MoodRecoveryManualTab>("restart");
+  const [tab, setTab] = useState<"restart" | MoodRecoveryManualTab>(studio?.tool ?? "restart");
   const [state, setState] = useState<EveningClutchState>(() =>
     createDefaultEveningClutchState(todayIso),
   );
@@ -238,7 +250,7 @@ export function MoodRecoveryModal({
   const startingShortFocusRef = useRef(false);
   const completingShortFocusRef = useRef(false);
   const autoCompleteAttemptedRef = useRef(false);
-  const [microStageMinutes, setMicroStageMinutes] = useState<number>(1);
+  const [microStageMinutes, setMicroStageMinutes] = useState<number>(studio?.initialMinutes ?? 1);
   const [microSelectedTaskId, setMicroSelectedTaskId] = useState<string>(
     () => contextTaskId ?? "",
   );
@@ -257,7 +269,7 @@ export function MoodRecoveryModal({
 
   // Existing slicer and reward states.
   const [selectedTaskId, setSelectedTaskId] = useState<string>(
-    tasks[0]?.id ?? "",
+    contextTaskId ?? tasks[0]?.id ?? "",
   );
   const [newStepText, setNewStepText] = useState("");
   const [customReward, setCustomReward] = useState("");
@@ -320,6 +332,7 @@ export function MoodRecoveryModal({
   useEffect(() => {
     let cancelled = false;
     async function hydrate() {
+      if (paused) return;
       try {
         const res = await fetch("/api/agent/focus-session", { cache: "no-store" });
         if (!res.ok || cancelled) return;
@@ -538,6 +551,9 @@ export function MoodRecoveryModal({
   useEffect(() => {
     if (typeof document === "undefined") return;
     const previous = document.activeElement as HTMLElement | null;
+    // Studio is already in the browser top layer. A body overlay would be inert behind it.
+    const nested = studioDialog.current;
+    nested?.showModal();
     const raf = window.requestAnimationFrame(() => dialogRef.current?.focus());
 
     function onKeyDown(event: KeyboardEvent) {
@@ -574,6 +590,7 @@ export function MoodRecoveryModal({
     return () => {
       window.cancelAnimationFrame(raf);
       document.removeEventListener("keydown", onKeyDown);
+      nested?.close();
       previous?.focus?.();
     };
     // Modal mounts once per open; handlers use the initial onClose prop.
@@ -682,7 +699,7 @@ export function MoodRecoveryModal({
     previousMinutes?: number | null;
     chainStart?: boolean;
   }) {
-    if (shortFocusRef.current || startingShortFocusRef.current) return;
+    if (paused || shortFocusRef.current || startingShortFocusRef.current) return;
     startingShortFocusRef.current = true;
     shortFocusBusyRef.current = true;
     setShortFocusBusy(true);
@@ -707,12 +724,14 @@ export function MoodRecoveryModal({
       const taskTitle = task?.title ?? null;
       const smallAction = (options.smallAction ?? "").trim().slice(0, 120);
 
+      studio?.onStarting();
       const result = await startShortFocusAction({ clientId: alarmClient(),
         taskId,
         minutes: options.plannedMinutes,
         sessionType: options.sessionType,
       });
       if (result.error || !result.sessionId) {
+        studio?.onFailure();
         reportShortFocusError(
           result.error ?? "",
           "Không thể bắt đầu phiên ngắn. Vui lòng thử lại.",
@@ -720,6 +739,7 @@ export function MoodRecoveryModal({
         );
         return;
       }
+      if (studio) broadcastFocusGateSync();
       autoCompleteAttemptedRef.current = false;
       const startedAt = result.startedAt ?? new Date().toISOString();
       setShortFocusState({
@@ -816,6 +836,7 @@ export function MoodRecoveryModal({
         );
       }
     } catch {
+      studio?.onFailure();
       reportShortFocusError(
         "",
         "Không thể bắt đầu phiên ngắn. Vui lòng thử lại.",
@@ -1372,11 +1393,15 @@ export function MoodRecoveryModal({
 
   if (typeof document === "undefined") return null;
 
-  return createPortal(
+  const manualTab = MANUAL_TABS.find(({ id }) => id === tab);
+  const studioTitle = tab === "micro" ? (isVi ? "Phiên ngắn" : "Short focus")
+    : manualTab ? (isVi ? manualTab.vi : manualTab.en)
+    : (isVi ? "Thử thách ngẫu nhiên" : "Random Restart");
+  const content = (
     <div
       className="fixed inset-0 z-[60] flex items-end justify-center bg-black/75 p-3 backdrop-blur-sm sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
+      role={studio ? undefined : "dialog"}
+      aria-modal={studio ? undefined : true}
       aria-labelledby="mood-recovery-title"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) closeWithDismiss();
@@ -1399,22 +1424,22 @@ export function MoodRecoveryModal({
         <div className="pr-11">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/35 bg-violet-500/15 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-[0.12em] text-violet-300">
             <Flame className="size-3" />
-            Mood Recovery 2.0
+            {studio ? (isVi ? "Studio · Hồi Mood" : "Studio · Mood Recovery") : "Mood Recovery 2.0"}
           </span>
           <h2
             id="mood-recovery-title"
             className="mt-1.5 text-[19px] font-extrabold leading-tight text-ink"
           >
-            {isVi ? "Đang mất mood?" : "Losing your mood?"}
+            {studio ? studioTitle : (isVi ? "Đang mất mood?" : "Losing your mood?")}
           </h2>
-          <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
+          {!studio && <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted">
             {isVi
               ? "Để FocusGate chọn một cách giúp bạn quay lại nhịp làm việc."
               : "Let FocusGate choose a way to get you back into your work rhythm."}
-          </p>
+          </p>}
         </div>
 
-        {tab !== "restart" ? (
+        {!studio && tab !== "restart" ? (
           <div className="mt-4 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
@@ -1465,9 +1490,11 @@ export function MoodRecoveryModal({
               adapter={adapter}
               onExit={closeWithDismiss}
               onAfterReturn={onClose}
+              prepare={studio?.prepare}
+              paused={paused}
             />
 
-            <button
+            {!paused && <button
               type="button"
               onClick={openMicroTab}
               className="mt-4 flex min-h-14 w-full items-center gap-3 rounded-2xl border border-cyan-400/35 bg-gradient-to-r from-cyan-500/15 via-violet-500/10 to-surface-2 p-3 text-left transition-all hover:border-cyan-300/60 active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
@@ -1486,9 +1513,9 @@ export function MoodRecoveryModal({
                 </span>
               </span>
               <Play className="size-4 shrink-0 fill-current text-cyan-300" />
-            </button>
+            </button>}
 
-            <div className="mt-3 rounded-2xl border border-line bg-surface-2/50 p-3">
+            {!studio && <div className="mt-3 rounded-2xl border border-line bg-surface-2/50 p-3">
               <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">
                 {isVi ? "Hoặc tự chọn công cụ Bơm Mood:" : "Or pick a Mood Boost tool:"}
               </p>
@@ -1517,7 +1544,7 @@ export function MoodRecoveryModal({
                   );
                 })}
               </div>
-            </div>
+            </div>}
           </>
         ) : null}
 
@@ -1641,7 +1668,7 @@ export function MoodRecoveryModal({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-500/15 via-rose-500/10 to-surface-2 p-4">
+            {!paused && <div className="rounded-2xl border border-amber-400/40 bg-gradient-to-r from-amber-500/15 via-rose-500/10 to-surface-2 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-[13px] font-bold text-ink">
@@ -1704,7 +1731,7 @@ export function MoodRecoveryModal({
                   )}
                 </div>
               </div>
-            </div>
+            </div>}
           </div>
         ) : null}
 
@@ -1751,6 +1778,7 @@ export function MoodRecoveryModal({
                 </button>
                 {state.rouletteTaskId ? (
                   <Link
+                    onNavigate={studio ? (event) => { event.preventDefault(); studio.prepare(state.rouletteTaskId ?? null, 10); } : undefined}
                     href={`/focus?preset=10&taskId=${encodeURIComponent(state.rouletteTaskId)}&from=mood-recovery`}
                     onClick={() => {
                       playFocusStartSfx();
@@ -1929,6 +1957,7 @@ export function MoodRecoveryModal({
                 </p>
               </div>
               <Link
+                onNavigate={studio ? (event) => { event.preventDefault(); studio.prepare(contextTaskId ?? remainingTasks[0]?.id ?? null, 10); } : undefined}
                 href={
                   remainingTasks[0]
                     ? `/focus?preset=10&taskId=${encodeURIComponent(remainingTasks[0].id)}&from=mood-recovery`
@@ -1956,7 +1985,16 @@ export function MoodRecoveryModal({
           </p>
         ) : null}
       </div>
-    </div>,
+    </div>
+  );
+  return createPortal(
+    studio ? (
+      <dialog ref={studioDialog} aria-labelledby="mood-recovery-title"
+        className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 bg-transparent p-0 text-ink backdrop:bg-transparent [color-scheme:dark] [--surface:#1b1930] [--surface-2:#2b2942] [--line:#ffffff29] [--ink:#fafaff] [--ink-soft:#e2e1f5] [--muted:#c4c2da] [--accent:#a9dcff] [--accent-ink:#14162a] [--accent-soft:#303a54]"
+        onCancel={(e) => { e.preventDefault(); closeWithDismiss(); }}>
+        {content}
+      </dialog>
+    ) : content,
     document.body,
   );
 }

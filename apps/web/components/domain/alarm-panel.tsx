@@ -12,6 +12,8 @@ export function AlarmPanel({
   quiet,
   onSilence,
   onChoose,
+  nextStage,
+  onAdvance,
   pending,
   error,
   blocked = false,
@@ -22,6 +24,8 @@ export function AlarmPanel({
   quiet: boolean;
   onSilence: () => void;
   onChoose: (action: Choice, n?: number) => void;
+  nextStage?: number | null;
+  onAdvance?: () => void;
   pending: boolean;
   error: string;
   blocked?: boolean;
@@ -108,7 +112,13 @@ export function AlarmPanel({
         </>
       ) : (
         <fieldset disabled={pending}>
-          <button className={styles.primary} onClick={() => onChoose("break")}>
+          {nextStage && onAdvance && (
+            <button className={styles.primary} onClick={onAdvance}>
+              <Play size={17} />
+              {t("Lưu và tiếp đà", "Save and continue")} · {nextStage} {t("phút", "min")}
+            </button>
+          )}
+          <button className={nextStage ? undefined : styles.primary} onClick={() => onChoose("break")}>
             <Coffee size={19} />
             {t("Lưu phiên và nghỉ 5 phút", "Save and take a 5 min break")}
           </button>

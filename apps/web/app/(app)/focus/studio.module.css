@@ -181,6 +181,34 @@
 @media(max-width:410px){.settings .times,.tones{grid-template-columns:1fr 1fr}.settings .times>div:first-child{grid-column:1/-1}}
 
 .brand{display:flex;gap:8px;align-items:center}
+.stage > header .recoveryButton {
+  margin-left: auto;
+  margin-right: 8px;
+  padding-inline: 14px;
+  font-size: 14px;
+  border: 1px solid #ffffff38;
+  background: #17133175;
+}
+.recovery {
+  --surface-2: #ffffff14;
+  --line: #ffffff24;
+  --accent-soft: #ffffff26;
+  text-shadow: none;
+  padding-block: 12px;
+}
+.recovery .pauseRecovery {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 18px;
+  border-radius: 24px;
+  background: var(--studio);
+  color: #16152b;
+  font-weight: 650;
+}
+@media (max-width: 440px) {
+  .stage > header .recoveryButton { padding: 0; }
+  .recoveryButton span { display: none; }
+}
 .stage > section[data-coaching=true]{gap:clamp(8px,2dvh,22px)}
 .stage > section[data-coaching=true] .dial {width:min(66vw,36dvh,390px);min-width:138px}
 .stage :global(.gb-break){

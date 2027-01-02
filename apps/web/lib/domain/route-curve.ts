@@ -1,5 +1,13 @@
 type Point = { x: number; y: number };
 
+/** Place a task in a continuous left-to-right, then right-to-left route. */
+export function routeGridPosition(index: number, columns: number) {
+  const count = Math.max(1, Math.floor(columns));
+  const row = Math.floor(index / count);
+  const offset = index % count;
+  return { row, column: row % 2 ? count - offset : offset + 1 };
+}
+
 /** Round each bend while keeping the original endpoints on their pins. */
 export function routeCurve(points: Point[], radius = 24): string {
   if (!points.length) return "";

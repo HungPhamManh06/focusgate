@@ -12,7 +12,7 @@ import styles from "./focus-ready-studio.module.css";
 
 export function FocusReadyStudio(props: ComponentProps<typeof FocusStarter>) {
   const vi = useLocale() === "vi";
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!props.openRecovery);
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);

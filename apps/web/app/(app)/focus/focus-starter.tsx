@@ -1,7 +1,8 @@
 "use client";
 import {alarmClient} from "@/lib/client/focus-chime";
+import { broadcastFocusGateSync } from "@/lib/client/focus-session-sync";
 
-import { AlertTriangle, Loader2, Maximize2, Play } from "lucide-react";
+import { AlertTriangle, Loader2, Maximize2, Play, Sparkles, Timer } from "lucide-react";
 import { useEffect, useMemo, useState, useTransition, type Ref } from "react";
 import { getActiveFocusSessionStatusAction, startFocusAction, startShortFocusAction } from "@/lib/actions/focus";
 import { getTodayEnergyAction } from "@/lib/actions/energy";
@@ -17,6 +18,7 @@ import { recommendRecoveryStrategy, translateRecoveryReason } from "@/lib/domain
 import type { ActiveSessionState, FocusHistorySession } from "@/lib/domain/adaptive-focus/types";
 import type { FocusMode } from "@/lib/data/types";
 import { evaluateFocusStarterOptions } from "@/lib/domain/focus-timer-state";
+import { MOMENTUM_LADDER_MINUTES, sessionTypeForShortMinutes, type MomentumLadderMinutes } from "@/lib/domain/momentum-system";
 import { trackFocusSessionEvent } from "@/lib/domain/focus-session-analytics";
 import { trackMoodRecoveryEvent } from "@/lib/domain/mood-recovery-analytics";
 import { validatePlannedDurationAgainstMinValid } from "@/lib/validation";
@@ -27,6 +29,7 @@ import { Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { clearStudioLaunch, requestStudioLaunch } from "./studio-launch";
+import { StudioRecovery } from "./studio-recovery";
 import studioStyles from "./focus-ready-studio.module.css";
 
 export function FocusStarter({
@@ -39,6 +42,7 @@ export function FocusStarter({
   adaptiveHistory = [],
   timezone = "UTC",
   userId = null,
+  openRecovery = false,
   studio = false,
   onOpenStudio,
   studioTriggerRef,
@@ -52,11 +56,14 @@ export function FocusStarter({
   adaptiveHistory?: FocusHistorySession[];
   timezone?: string;
   userId?: string | null;
+  openRecovery?: boolean;
   studio?: boolean;
   onOpenStudio?: () => void;
   studioTriggerRef?: Ref<HTMLButtonElement>;
 }) {
   const isVi = useLocale() === "vi";
+  const [mood, setMood] = useState(openRecovery);
+  const [returned, setReturned] = useState(false);
   const starterConfig = useMemo(
     () => evaluateFocusStarterOptions(minValidMinutes),
     [minValidMinutes],
@@ -72,7 +79,8 @@ export function FocusStarter({
   });
 
   const minimum = taskId ? Math.max(1, starterConfig.minValidMinutes) : starterConfig.minAllowedCustomMinutes;
-  const [mode, setMode] = useState<FocusMode>(() => {
+  const [rung, setRung] = useState<MomentumLadderMinutes | null>(null);
+  const [standardMode, setStandardMode] = useState<FocusMode>(() => {
     if (initialMinutes && initialMinutes > 0) {
       const matchingPreset = starterConfig.presets.find(
         (preset) => preset.minutes === initialMinutes && !preset.disabled,
@@ -88,6 +96,13 @@ export function FocusStarter({
     const firstValidPreset = starterConfig.presets.find((preset) => !preset.disabled);
     return firstValidPreset ? firstValidPreset.mode : "custom";
   });
+
+  const momentum = studio && rung !== null;
+  const mode = momentum ? "momentum" : standardMode;
+  function setMode(value: FocusMode) {
+    setRung(null);
+    setStandardMode(value);
+  }
 
   const [customMinutes, setCustomMinutes] = useState(() => {
     if (
@@ -107,6 +122,7 @@ export function FocusStarter({
   const [recoveryDismissed, setRecoveryDismissed] = useState(false);
   const [recoveryDismissCount, setRecoveryDismissCount] = useState(0);
   const [activeSessionState, setActiveSessionState] = useState<ActiveSessionState>("unknown");
+  const [checkingSession, setCheckingSession] = useState(true);
 
   useEffect(() => {
     setRecoveryDismissCount(readRecoveryDismissalCount(userId));
@@ -117,7 +133,8 @@ export function FocusStarter({
   useEffect(() => {
     void getActiveFocusSessionStatusAction()
       .then((res) => setActiveSessionState(res.status))
-      .catch(() => setActiveSessionState("unknown"));
+      .catch(() => setActiveSessionState("unknown"))
+      .finally(() => setCheckingSession(false));
   }, []);
 
   useEffect(() => {
@@ -218,6 +235,8 @@ export function FocusStarter({
       if (result.error) {
         toast.push("error", result.error);
       } else if (result.success) {
+        // The idle polling interval exceeds the first recovery stage.
+        broadcastFocusGateSync();
         toast.push("success", result.success);
         setActiveSessionState("running");
         resetRecoveryDismissalCount(userId);
@@ -258,12 +277,15 @@ export function FocusStarter({
   );
 
   const selectedPlannedMinutes = useMemo(() => {
+    if (momentum) return rung;
     if (mode === "open_ended") return 600;
     if (mode === "custom") return customMinutes;
     return starterConfig.presets.find((preset) => preset.mode === mode)?.minutes ?? 25;
-  }, [customMinutes, mode, starterConfig.presets]);
+  }, [customMinutes, mode, starterConfig.presets, momentum, rung]);
 
   const durationCheck = useMemo(() => {
+    // Short sessions have their own validation, including one minute of free focus.
+    if (momentum) return { valid: true as const };
     if (mode === "open_ended") {
       return validatePlannedDurationAgainstMinValid({
         plannedMinutes: 600,
@@ -290,13 +312,17 @@ export function FocusStarter({
     });
   }, [
     selectedPlannedMinutes,
+    momentum,
+    mode,
     minimum,
     starterConfig.minValidMinutes,
   ]);
 
   function start() {
-    if (activeSessionState !== "none") {
-      toast.push("error", isVi ? "Đang có phiên tập trung. Hoàn thành trước khi bắt đầu phiên mới." : "A focus session is already active. Finish it first.");
+    if (activeSessionState === "running" || activeSessionState === "paused") {
+      const message = isVi ? "Đang có phiên tập trung. Hoàn thành trước khi bắt đầu phiên mới." : "A focus session is already active. Finish it first.";
+      setValidationError(message);
+      toast.push("error", message);
       return;
     }
     if (!durationCheck.valid) {
@@ -310,14 +336,24 @@ export function FocusStarter({
       if (studio) requestStudioLaunch();
       let result;
       try {
-        result = await startFocusAction({ clientId: alarmClient(),
-          taskId: taskId || null,
-          mode,
-          minutes: selectedPlannedMinutes,
-        });
+        if (activeSessionState === "unknown") {
+          const { status } = await getActiveFocusSessionStatusAction();
+          setActiveSessionState(status);
+          if (status !== "none") {
+            if (studio) clearStudioLaunch();
+            setValidationError(isVi ? "Chưa thể mở phiên mới. Hãy kiểm tra kết nối và phiên đang chạy." : "Check your connection and any active session, then retry.");
+            return;
+          }
+        }
+        const input = { clientId: alarmClient(), taskId: taskId || null, minutes: selectedPlannedMinutes };
+        result = momentum
+          ? await startShortFocusAction({ ...input, sessionType: sessionTypeForShortMinutes(rung)! })
+          : await startFocusAction({ ...input, mode: standardMode });
       } catch {
         if (studio) clearStudioLaunch();
-        toast.push("error", isVi ? "Không thể bắt đầu phiên. Vui lòng thử lại." : "Could not start the session. Please try again.");
+        const message = isVi ? "Không thể bắt đầu phiên. Vui lòng thử lại." : "Could not start the session. Please try again.";
+        setValidationError(message);
+        toast.push("error", message);
         return;
       }
       if (result.error) {
@@ -325,6 +361,7 @@ export function FocusStarter({
         setValidationError(result.error);
         toast.push("error", result.error);
       } else if (result.success) {
+        broadcastFocusGateSync();
         toast.push("success", result.success);
         trackFocusSessionEvent("focus_session_started", {
           source: "focus_mode",
@@ -332,7 +369,7 @@ export function FocusStarter({
           sessionId: result.sessionId,
           activeSeconds: 0,
         });
-        if (fromMoodRecovery) {
+        if (momentum || fromMoodRecovery || returned) {
           trackMoodRecoveryEvent("mood_recovery_focus_started", {
             source: "return_to_task",
           });
@@ -446,7 +483,16 @@ export function FocusStarter({
       ) : null}
       </div>}
       <div className="surface-card order-1 lg:order-none">
-      <div className="border-b border-line px-5 py-5 sm:px-7">
+      {studio ? (
+        <div className={studioStyles.switcher} role="group" aria-label={isVi ? "Chế độ Studio" : "Studio mode"}>
+          <button type="button" disabled={pending} aria-pressed={!mood} onClick={() => setMood(false)}>
+            <Timer size={18}/>{isVi ? "Tập trung" : "Focus"}
+          </button>
+          <button type="button" disabled={pending} aria-pressed={mood} onClick={() => setMood(true)}>
+            <Sparkles size={18}/>{isVi ? "Công cụ Hồi Mood" : "Recovery tools"}
+          </button>
+        </div>
+      ) : <div className="border-b border-line px-5 py-5 sm:px-7">
         <p className="label-xs text-muted">{isVi ? "Phiên mới" : "New session"}</p>
         <h2 className="mt-2 font-display text-[28px] leading-none tracking-[-0.01em]">
           {isVi ? "Bắt đầu phiên tập trung." : "Start a focus block."}
@@ -456,7 +502,7 @@ export function FocusStarter({
             ? `Chọn một nhiệm vụ và giữ đúng cam kết. Thời gian hợp lệ được tính theo đồng hồ máy chủ và áp dụng ngưỡng tối thiểu ${formatMinutes(starterConfig.minValidMinutes)} khi bắt đầu.`
             : `Pick one task. Keep the block honest. Valid focus is computed from the server clock and locks your current ${formatMinutes(starterConfig.minValidMinutes)} minimum threshold when started.`}
         </p>
-      </div>
+      </div>}
 
       <div className="space-y-4 px-4 py-4 sm:space-y-6 sm:px-7 sm:py-6">
         <div>
@@ -503,19 +549,32 @@ export function FocusStarter({
           )}
         </div>
 
+        {studio && mood ? (
+          <StudioRecovery vi={isVi} candidates={candidates} taskId={taskId} timezone={timezone}
+            prepare={(id, minutes) => {
+              if (id && candidates.some((item) => item.id === id)) setTaskId(id);
+              if (minutes) {
+                setMode("custom");
+                setCustomMinutes(Math.max(minutes, minimum));
+              }
+              setValidationError(null);
+              setReturned(true);
+              setMood(false);
+            }} />
+        ) : <>
         <div>
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-[12px] font-medium text-ink-soft">
               {isVi ? "Thời lượng phiên" : "Session length"}
             </p>
             <p className="text-[11px] text-muted tabular-nums">
-              {isVi
+              {momentum ? (isVi ? "Chặng " : "Stage ") + (MOMENTUM_LADDER_MINUTES.indexOf(rung) + 1) + " / " + MOMENTUM_LADDER_MINUTES.length : isVi
                 ? `Hợp lệ tối thiểu: ${formatMinutes(starterConfig.minValidMinutes)} (cần đặt ≥ ${formatMinutes(minimum)})`
                 : `Minimum valid session: ${formatMinutes(starterConfig.minValidMinutes)} (requires ≥ ${formatMinutes(minimum)} planned)`}
             </p>
           </div>
 
-          {!starterConfig.anyPresetAvailable ? (
+          {!momentum && !starterConfig.anyPresetAvailable ? (
             <div
               role="note"
               className="mb-3 flex items-start gap-2.5 rounded-xl border border-warning/35 bg-warning-soft/80 px-3.5 py-2.5 text-[11.5px] text-ink"
@@ -588,7 +647,7 @@ export function FocusStarter({
               </button>
             ))}
 
-            <div className="flex min-w-0 flex-col gap-2">
+            <div className={studio ? "contents" : "flex min-w-0 flex-col gap-2"}>
             <button
               type="button"
               aria-pressed={mode === "open_ended"}
@@ -652,6 +711,25 @@ export function FocusStarter({
           </div>
           </div>
 
+          {studio && (
+            <div className={studioStyles.ladder} data-selected={momentum}>
+              <button type="button" disabled={pending} aria-pressed={momentum} className={studioStyles.ladderTitle}
+                onClick={() => { setRung(rung ?? 1); setValidationError(null); }}>
+                <Sparkles size={20} aria-hidden />
+                <span>Mood Recovery<small>{isVi ? "Chọn chặng khởi đầu" : "Choose a starting stage"}</small></span>
+              </button>
+              <div role="group" aria-label={isVi ? "Lộ trình Hồi Mood" : "Mood Recovery stages"}>
+                {MOMENTUM_LADDER_MINUTES.map(minutes => (
+                  <button type="button" key={minutes} disabled={pending} aria-pressed={rung === minutes}
+                    aria-label={minutes + (isVi ? " phút" : " minutes")}
+                    onClick={() => { setRung(minutes); setValidationError(null); }}>
+                    {minutes}{isVi ? "p" : "m"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {mode === "custom" ? (
             <div className="mt-3 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
@@ -698,17 +776,19 @@ export function FocusStarter({
         <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
           <Button
             onClick={start}
-            disabled={pending || !durationCheck.valid}
+            disabled={pending || checkingSession || !durationCheck.valid}
             variant="accent"
             size="lg"
           >
-            {pending ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
-            {mode === "open_ended"
+            {pending || checkingSession ? <Loader2 className="size-4 animate-spin" /> : <Play className="size-4" />}
+            {momentum ? (isVi ? "Bắt đầu " + rung + " phút" : "Start " + rung + " min") : mode === "open_ended"
               ? isVi ? "Bắt đầu bấm giờ" : "Start stopwatch"
               : isVi ? "Bắt đầu tập trung" : "Start focus"}
           </Button>
           <p className="text-[11px] leading-relaxed text-muted">
-            {mode === "open_ended"
+            {momentum
+              ? isVi ? "Tính vào thời gian tập trung hôm nay. Kết thúc mỗi chặng, bạn chọn tiếp tục hoặc nghỉ." : "Counts toward today’s focus time. Choose to continue or rest after each stage."
+              : mode === "open_ended"
               ? isVi
                 ? `Đếm từ 00:00 và ghi nhận thời gian thực tế (tối đa 10h; cần tối thiểu ${formatMinutes(starterConfig.minValidMinutes)} để được tính).`
                 : `Counts up from 00:00 and records your exact task time (up to 10h; minimum ${formatMinutes(starterConfig.minValidMinutes)} to earn credit).`
@@ -717,6 +797,7 @@ export function FocusStarter({
                 : `Sessions shorter than ${formatMinutes(starterConfig.minValidMinutes)} are saved to history with 0m credit. Maximum credit per session is ${formatMinutes(selectedPlannedMinutes * 2)} (2× planned).`}
           </p>
         </div>
+        </>}
       </div>
     </div>
     </div>

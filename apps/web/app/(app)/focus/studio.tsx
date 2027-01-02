@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { GateBotBreak } from "@/components/domain/gatebot-break";
+import { StudioRecovery } from "./studio-recovery";
 import { StudioGateBot } from "@/components/domain/studio-gatebot";
 import { Challenge, defaults, Settings, useStudioAlarm } from "./studio-controls";
 import { LanguageProvider } from "@/components/i18n/language-provider";
@@ -10,7 +11,7 @@ import { Appearance, Checklist, MusicLinks, useSaved } from "./studio-tools";
 import { MiniRoadmap } from "./studio-roadmap-mini";
 import { StudioRoadmap } from "./studio-roadmap";
 import { useRoadmap } from "@/components/shell/roadmap";
-import { Route, Monitor, Flame, Maximize, ListChecks, Music2, Palette, PictureInPicture2, Settings2, Square, X, Trophy } from "lucide-react";
+import { Sparkles, Route, Monitor, Flame, Maximize, ListChecks, Music2, Palette, PictureInPicture2, Settings2, Square, X, Trophy } from "lucide-react";
 import { studioAccent, publishStudioAccent } from "@/lib/client/studio-accent";
 import { formatClock } from "@/lib/data/format";
 import { useStudioMedia } from "./studio-media";
@@ -20,6 +21,8 @@ import { studioQuote } from "./studio-quotes";
 import styles from "./studio.module.css";
 
 type Props = {
+  openRecovery?: boolean;
+  momentum?: boolean;
   completed?:number;
   initial?:boolean;
   closePip:()=>void;
@@ -52,6 +55,9 @@ export function Studio(p: Props) {
   const [roadSelection,selectRoad]=useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState("");
+  useEffect(() => {
+    if (p.openRecovery) setPanel("recovery");
+  }, [p.openRecovery]);
   const [vi,setVi]=useSaved("vi",p.vi);
   const [options,save]=useSaved("options",defaults);
   const sound=useStudioAlarm(p.active,options);
@@ -185,6 +191,7 @@ export function Studio(p: Props) {
   }
   useEffect(()=>{if(p.previewBreak){const start=Date.now();setNow(start);setRest({index:1,seconds:300,end:start+300000})}},[p.previewBreak]);
   const resume = rest ? finished || rest.frozen !== undefined : p.paused;
+  const recovery = t("Hồi Mood","Mood Recovery");
   const audio = t("Nhạc","Music");
   const tasks = t("Công việc","Tasks");
   const settings = t("Cài đặt","Settings");
@@ -201,7 +208,7 @@ export function Studio(p: Props) {
     onKeyDownCapture={sound.unlock} className={p.active ? styles.stage : styles.inlineAudio}
     aria-label={p.active ? "Focus Studio" : audio}
     onKeyDown={event=>{
-      if(!p.active)return;
+      if(!p.active || !event.currentTarget.contains(event.target as Node))return;
       if(event.key==="Escape" && (challenge||panel||sound.ringing)){
         event.preventDefault(); event.stopPropagation();
         if(challenge)showChallenge(false);else if(sound.ringing)sound.stop();else closePanel();
@@ -223,12 +230,13 @@ export function Studio(p: Props) {
       {challenge && <Challenge vi={vi} day={new Date().toLocaleDateString(vi?"vi-VN":"en-US",{weekday:"long",timeZone:timezone})}
         goal={goal} seconds={today} accept={minutes=>saveGoal({day,minutes})} close={()=>showChallenge(false)}/>}
       {effect!=="off" && <div className={styles.snow} data-effect={effect} aria-hidden="true">{Array.from({length:74},(_,i)=><i key={i} style={{left:(i*73.73%100)+"%",animationDelay:-i*2.37+"s",animationDuration:(effect==="rain"?.7+i%6/10:effect==="stars"?2+i%5:12+i%16)+"s",top:effect==="stars"?(i*41.51%100)+"%":0,width:effect==="bubbles"?8+i%23:effect==="rain"?1:1+i%5}}/>)}</div>}
-      {hint && !notify && panel!==beauty && panel!==settings && panel!=="Roadmap" && <div className={styles.hint}>
+      {hint && !notify && panel!=="recovery" && panel!==beauty && panel!==settings && panel!=="Roadmap" && <div className={styles.hint}>
         <Monitor/><div><strong>{notifications}</strong><p>{t("Nhận thông báo khi hết giờ tập trung hoặc giờ nghỉ, kể cả khi bạn chuyển thẻ.","Get an alert when focus or break ends in another tab.")}</p>
         <button onClick={()=>setPanel(settings)}>{t("Mở cài đặt","Open settings")}</button></div>
         <button aria-label={t("Đóng","Close")} onClick={()=>dismiss(false)}><X size={16}/></button>
       </div>}
-      <header><strong className={styles.brand}>{coach&&<StudioGateBot vi={vi} mood={sound.ringing?"alarm":rest?"sleepy":p.initial?"idle":"focus"} onTasks={()=>togglePanel(tasks)} />}Pomodoro Timer</strong>
+      <header><strong className={styles.brand}>{coach&&<StudioGateBot vi={vi} mood={sound.ringing?"alarm":rest?"sleepy":p.initial?"idle":"focus"} onTasks={()=>togglePanel(tasks)} />}{p.momentum ? "Mood Recovery" : "Pomodoro Timer"}</strong>
+        {p.owner && !rest && (p.target === null || seconds > 0) && <button className={styles.recoveryButton} aria-label={recovery} aria-pressed={panel==="recovery"} onClick={()=>togglePanel("recovery")}><Sparkles size={18}/><span>{recovery}</span></button>}
         <button onClick={p.exit} aria-label={t("Thoát Studio","Exit Studio")}><X/></button>
       </header>
       <aside className={styles.glass}>
@@ -268,7 +276,26 @@ export function Studio(p: Props) {
       </footer>
     </>}
     <div data-side={dataSide} className={p.active ? styles.panel : undefined} hidden={p.active && !panel}>
-      {p.active && <header><strong>{panel}</strong><button key={panel} autoFocus={panel==="Roadmap"} aria-label={t("Đóng","Close")} onClick={()=>setPanel("")}><X/></button></header>}
+      {p.active && <header><strong>{panel==="recovery" ? recovery : panel}</strong><button key={panel} autoFocus={panel==="Roadmap"} aria-label={t("Đóng","Close")} onClick={()=>setPanel("")}><X/></button></header>}
+      {p.active && panel === "recovery" && (
+        <div className={styles.recovery}>
+          <p>{p.title}</p>
+          {p.paused && !disabled ? (
+            <LanguageProvider language={vi ? "vi" : "en"} syncDocument={false}>
+              <StudioRecovery vi={vi} timezone={timezone} taskId={p.taskId ?? ""}
+                candidates={p.taskId ? [{ id: p.taskId, title: p.title, status: "in_progress", inTodayPlan: false }] : []}
+                paused onReturn={closePanel} />
+            </LanguageProvider>
+          ) : (
+            <>
+              <small>{t("Tạm dừng đồng hồ để thử một thử thách, hít thở hoặc chia nhỏ công việc.", "Pause the timer for a random challenge, breathing or a smaller step.")}</small>
+              <button className={styles.pauseRecovery} disabled={disabled} onClick={async () => {
+                if (await p.toggle()) p.closePip();
+              }}>{t("Tạm dừng và Hồi Mood", "Pause for Mood Recovery")}</button>
+            </>
+          )}
+        </div>
+      )}
       {p.active && panel==="Roadmap" && roadmap && <StudioRoadmap initial={roadSelection} vi={vi} taskId={p.taskId} state={roadmap}/>}
       {p.active && panel===beauty && <Appearance vi={vi} custom={custom}/>}
       <div hidden={p.active && panel!==audio}>

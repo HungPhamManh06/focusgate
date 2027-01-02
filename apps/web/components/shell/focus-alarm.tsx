@@ -13,6 +13,8 @@ import {
   useFocusSessionSnapshot,
 } from "@/lib/client/focus-session-sync";
 import { deadline, nextCheck } from "@/lib/domain/focus-deadline";
+import { nextRecoveryStage } from "@/lib/domain/momentum-system";
+import { advanceRecoveryAction } from "@/lib/actions/focus";
 import { useNextStop } from "./roadmap";
 import { useToast } from "@/components/ui/toast";
 
@@ -30,7 +32,7 @@ type Report = {
 type Command = Choice | "claim" | "ringing" | "fail" | "silence" | "status";
 type Controls = {
   mute: () => void;
-  choose: (action: Choice, minutes?: number) => void;
+  choose: (action: Choice | "advance", minutes?: number) => void;
 };
 export function FocusAlarm({ vi }: { vi: boolean }) {
   const session = useFocusSessionSnapshot();
@@ -151,7 +153,7 @@ export function FocusAlarm({ vi }: { vi: boolean }) {
       channel?.postMessage("mute");
       void request("silence");
     }
-    function finish(r: Report) {
+    function finish(r: Partial<Report>) {
       if (finished) return;
       previous.current = null;
       finished = true;
@@ -289,13 +291,22 @@ export function FocusAlarm({ vi }: { vi: boolean }) {
         if (!quiet) schedule(6000);
       }
     }
-    async function choose(action: Choice, minutes?: number) {
+    async function choose(action: Choice | "advance", minutes?: number) {
       if (submitting || !quiet || finished) return;
       submitting = true;
       setBusy(true);
       try {
         if (!acknowledged) await request("silence");
-        if (acknowledged && !dead && !finished) await request(action, minutes);
+        if (!acknowledged || dead || finished) return;
+        if (action !== "advance") return await request(action, minutes);
+        const result = await advanceRecoveryAction(id!, target!, clientId);
+        if (result === "saved") {
+          notify.current.push("info", vi ? "Đã lưu chặng. Hãy chọn lại chặng tiếp theo trong Studio." : "Stage saved. Select the next stage in Studio.");
+        }
+        if (!dead) finish({});
+      } catch {
+        broadcastFocusGateSync();
+        if (!dead) warn(vi ? "Chưa xác nhận được chặng tiếp theo. Vui lòng thử lại." : "Could not confirm the next stage. Please retry.");
       } finally {
         submitting = false;
         if (!dead) setBusy(false);
@@ -359,6 +370,8 @@ export function FocusAlarm({ vi }: { vi: boolean }) {
       quiet={phase === "silenced"}
       onSilence={() => controls.current?.mute()}
       onChoose={(a, n) => controls.current?.choose(a, n)}
+      nextStage={nextRecoveryStage(session)}
+      onAdvance={() => controls.current?.choose("advance")}
       pending={busy}
       error={error}
       blocked={blocked}

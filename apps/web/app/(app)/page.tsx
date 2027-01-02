@@ -17,7 +17,6 @@ import { RetryButton } from "@/components/ui/retry-button";
 import { ZenViewToggle } from "@/components/shell/zen-view-toggle";
 import { DayTimelineRibbon } from "@/components/domain/day-timeline-ribbon";
 import { EnergyCheckinPill } from "@/components/domain/energy-checkin-pill";
-import { EveningClutchLauncher } from "@/components/domain/evening-clutch-launcher";
 import { EveningWrapupTrigger } from "@/components/domain/evening-wrapup-modal";
 import { FocusFootprintBar } from "@/components/domain/focus-footprint-bar";
 import { FocusGhostCard } from "@/components/domain/focus-ghost-card";
@@ -66,7 +65,6 @@ import {
   getSafeErrorMessage,
 } from "@/lib/domain/load-error";
 import type { FocusSession } from "@/lib/data/types";
-import type { Task } from "@/lib/data/types";
 
 export const dynamic = "force-dynamic";
 
@@ -340,13 +338,6 @@ export default async function DashboardPage({ searchParams }: {
   const activeSession = activeSessionState.status === "loaded" ? activeSessionState.session : null;
   const nextMove = selectNextMoveFromTasks(openTasksRaw, plan, priority?.taskId);
   const dueSoonTasks = filterDueSoonTasks(upcomingRaw, activeSession ? activeSession.taskId : nextMove?.task.id, 5);
-  const clutchTasks = openTasksRaw.slice(0, 16).map((task: Task) => ({
-    id: task.id,
-    title: task.title,
-    kind: task.kind,
-    status: task.status,
-    inTodayPlan: (plan?.tasks ?? []).some((planTask) => planTask.taskId === task.id),
-  }));
   const firstName = workspace.profile.displayName.split(/\s+/)[0] ?? workspace.profile.displayName;
   const dateLabel = new Intl.DateTimeFormat((v2Settings?.language ?? "en") === "vi" ? "vi-VN" : "en-GB", {
     weekday: "long",
@@ -626,17 +617,6 @@ export default async function DashboardPage({ searchParams }: {
           todayIso={todayIso(workspace.profile.timezone)}
           nextTaskId={activeSession ? null : nextMove?.task.id ?? null}
           nextTaskTitle={activeSession ? null : nextMove?.task.title ?? null}
-        />
-      </div>
-
-      {/* 2b. Mood Recovery 2.0 — Random Restart entry card */}
-      <div className="mt-4" data-bento-id="mood-recovery" data-zen-hide="true">
-        <EveningClutchLauncher
-          variant="card"
-          todayIso={todayIso(workspace.profile.timezone)}
-          remainingTasks={clutchTasks}
-          source="dashboard_card"
-          tasksAvailable={!openTasksLoadFailed}
         />
       </div>
 

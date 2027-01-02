@@ -84,6 +84,8 @@ interface RandomRestartFlowProps {
   adapter: MoodRecoveryFeatureAdapter;
   onExit: () => void;
   onAfterReturn: () => void;
+  paused?: boolean;
+  prepare?: (task: string | null, minutes?: number) => void;
 }
 
 const CATEGORY_STYLES: Record<
@@ -155,6 +157,8 @@ export function RandomRestartFlow({
   adapter,
   onExit,
   onAfterReturn,
+  prepare,
+  paused,
 }: RandomRestartFlowProps) {
   const [mounted, setMounted] = useState(false);
   const [session, setSession] = useState<RandomRestartSession>(() =>
@@ -250,8 +254,8 @@ export function RandomRestartFlow({
   }, [session.stage, session.challengeStartedAtMs]);
 
   const preferredTask = useMemo(
-    () => pickPreferredContinuationTask(tasks),
-    [tasks],
+    () => tasks.find((task) => task.id === contextTaskId) ?? pickPreferredContinuationTask(tasks),
+    [tasks, contextTaskId],
   );
 
   useEffect(() => {
@@ -767,7 +771,7 @@ export function RandomRestartFlow({
           </ol>
         </div>
 
-        {challenge.linkedFeature ? (
+        {challenge.linkedFeature && (!paused || ["breath", "vibe"].includes(challenge.linkedFeature)) ? (
           <div className="rounded-2xl border border-cyan-400/20 bg-cyan-500/[0.06] p-4">
             <p className="flex items-center gap-1.5 text-[11.5px] font-bold text-cyan-100">
               <Zap className="size-3.5" />
@@ -888,6 +892,7 @@ export function RandomRestartFlow({
                       ? `/focus?preset=10&taskId=${encodeURIComponent(preferredTask.id)}&from=mood-recovery`
                       : "/focus?preset=10&from=mood-recovery"
                   }
+                  onNavigate={prepare ? (event) => { event.preventDefault(); prepare(preferredTask?.id ?? null, 10); } : undefined}
                   onClick={handleMiniWinOpen}
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-indigo-400/40 bg-indigo-500/20 px-3.5 py-2 text-[12px] font-bold text-indigo-100 hover:bg-indigo-500/30"
                 >
@@ -936,7 +941,7 @@ export function RandomRestartFlow({
               className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-violet-500 to-cyan-500 px-5 py-3 text-[13px] font-extrabold text-white shadow-[0_8px_24px_-10px_rgba(139,92,246,.9)] transition-transform hover:scale-[1.01] active:scale-[0.98]"
             >
               <Play className="size-4 fill-current" />
-              I&apos;M READY
+              {isVi ? "Tôi sẵn sàng" : "I’m ready"}
             </button>
           ) : (
             <button
@@ -960,6 +965,7 @@ export function RandomRestartFlow({
           {preferredTask ? (
             <Link
               href={`/focus?taskId=${encodeURIComponent(preferredTask.id)}&from=mood-recovery`}
+              onNavigate={prepare ? (event) => { event.preventDefault(); prepare(preferredTask.id); } : undefined}
               onClick={onExit}
               className="inline-flex min-h-12 items-center justify-center gap-1.5 rounded-2xl border border-white/15 bg-white/5 px-4 py-3 text-[12px] font-semibold text-white/80 transition-colors hover:bg-white/10"
             >
@@ -1043,6 +1049,11 @@ export function RandomRestartFlow({
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-[#12101f] p-4">
+        {paused ? (
+          <button type="button" className="mt-4 min-h-12 w-full rounded-xl bg-white px-3 font-semibold text-black" onClick={handleReturnToWork}>
+            {isVi ? "Trở lại phiên đang tạm dừng" : "Return to paused session"}
+          </button>
+        ) : <>
         <fieldset>
           <legend className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/55">
             {isVi ? "Quay lại việc nào?" : "Which task will you return to?"}
@@ -1191,6 +1202,7 @@ export function RandomRestartFlow({
             </button>
             <Link
               href={workHref}
+              onNavigate={prepare && selectedTask ? (event) => { event.preventDefault(); prepare(selectedTask.id); } : undefined}
               onClick={handleReturnToWork}
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-emerald-400/35 bg-emerald-500/15 px-3.5 py-3 text-[12px] font-bold text-emerald-200 transition-colors hover:bg-emerald-500/25"
             >
@@ -1216,6 +1228,7 @@ export function RandomRestartFlow({
                 : "No task selected — you can still start a free 1-minute focus."}
           </p>
         </div>
+        </>}
       </div>
     </div>
   );

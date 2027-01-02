@@ -103,7 +103,7 @@ function FocusLoadError({
 export default async function FocusPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ taskId?: string; from?: string; minutes?: string }>;
+  searchParams?: Promise<{ taskId?: string; from?: string; minutes?: string; studio?: string }>;
 }) {
   const params = searchParams ? await searchParams : {};
 
@@ -429,7 +429,7 @@ export default async function FocusPage({
           </div>
           <div className="order-first min-w-0 space-y-4 lg:order-none">
           {active ? (
-            <FocusTimer completed={summary.validSessions} completedSeconds={summary.completedSeconds} timezone={timezone} owner={workspace.profile.id}
+            <FocusTimer openRecovery={params.studio === "mood"} completed={summary.validSessions} completedSeconds={summary.completedSeconds} timezone={timezone} owner={workspace.profile.id}
               initialNow={Date.now()}
               session={active}
               minValidMinutes={workspace.settings.minValidFocusMinutes}
@@ -448,6 +448,7 @@ export default async function FocusPage({
               </div>
               <div className="order-1 lg:order-none">
               <FocusReadyStudio
+                openRecovery={params.studio === "mood"}
                 candidates={candidates}
                 minValidMinutes={workspace.settings.minValidFocusMinutes}
                 initialTaskId={initialTaskId}

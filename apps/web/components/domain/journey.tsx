@@ -3,6 +3,10 @@ import { useFocusSessionSnapshot } from "@/lib/client/focus-session-sync";
 import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react";
 import {
   Sun,
+  Sunrise,
+  Route as RouteIcon,
+  Columns3,
+  ListOrdered,
   Moon,
   Flag,
   Medal,
@@ -16,7 +20,7 @@ import {
   Pause,
 } from "lucide-react";
 import { journey, skyAt, nextStop } from "@/lib/domain/roadmap";
-import { routeCurve } from "@/lib/domain/route-curve";
+import { routeCurve, routeGridPosition } from "@/lib/domain/route-curve";
 import type { useRoadmap } from "@/components/shell/roadmap";
 import { AiRobotAvatar } from "@/components/ui/ai-robot-avatar";
 import s from "./journey.module.css";
@@ -25,7 +29,14 @@ type State = NonNullable<ReturnType<typeof useRoadmap>>;
 type Route = ReturnType<typeof journey>;
 
 type RouteLine = { path: string; done: boolean };
-function useRouteLines(compact: boolean, rows: Route["rows"]) {
+const layouts = [
+  ["path", RouteIcon, "Hành trình", "Journey"],
+  ["stages", Columns3, "Theo buổi", "Periods"],
+  ["timeline", ListOrdered, "Dòng thời gian", "Timeline"],
+] as const;
+type Layout = (typeof layouts)[number][0];
+const layoutKey = "focusgate:roadmap:layout";
+function useRouteLines(compact: boolean, rows: Route["rows"], layout: Layout) {
   const container = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<RouteLine[]>([]);
   const [columns, setColumns] = useState(1);
@@ -35,19 +46,34 @@ function useRouteLines(compact: boolean, rows: Route["rows"]) {
     const measure = () => {
       const box = root.getBoundingClientRect();
       if (!box.width) return;
-      const count = Math.max(1, Math.floor((box.width - 32) / 125));
+      const count = Math.max(1, Math.min(7, Math.floor((box.width - 58) / (box.width < 550 ? 118 : 148))));
       setColumns(count);
       const pins = Array.from(root.querySelectorAll<HTMLElement>("[data-route-pin]")).map((el) => {
         const r = el.getBoundingClientRect();
-        return { x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top, done: el.dataset.done === "true" };
+        return {
+          x: r.left + r.width / 2 - box.left,
+          y: r.top + r.height / 2 - box.top,
+          row: Number(el.closest<HTMLElement>("[data-route-row]")?.dataset.routeRow ?? 0),
+          stage: el.closest("[data-period]"),
+          done: el.dataset.done === "true",
+        };
       });
       const next = pins.slice(1).map((p, i) => {
         const from = pins[i]!;
-        // Follow the row, turning in the outer gutter when the route wraps.
-        const edge = from.x <= box.width / 2 ? 6 : box.width - 6;
-        const path = Math.abs(from.y - p.y) < 2
-          ? `M ${from.x} ${from.y} L ${p.x} ${p.y}`
-          : routeCurve([from, { x: edge, y: from.y }, { x: edge, y: p.y }, p]);
+        let path: string;
+        if (layout === "stages" && p.stage !== from.stage && p.x > from.x + 50) {
+          // Cross through the gutter, clear of titles and period controls.
+          const rect = from.stage!.getBoundingClientRect();
+          const gutter = rect.right - box.left + 12;
+          const below = rect.bottom - box.top + 10;
+          path = routeCurve([from, { x: from.x, y: below }, { x: gutter, y: below },
+            { x: gutter, y: p.y }, p], 18);
+        } else if (layout !== "path" || Math.abs(from.y - p.y) < 2) {
+          path = routeCurve([from, p]);
+        } else {
+          const edge = from.row % 2 ? 8 : box.width - 8;
+          path = routeCurve([from, { x: edge, y: from.y }, { x: edge, y: p.y }, p], 40);
+        }
         return { path, done: from.done };
       });
       setLines((old) => JSON.stringify(old) === JSON.stringify(next) ? old : next);
@@ -55,9 +81,9 @@ function useRouteLines(compact: boolean, rows: Route["rows"]) {
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(root);
-    root.querySelectorAll("[data-route-pin]").forEach((el) => observer.observe(el));
+    root.querySelectorAll("[data-route-pin], [data-route-row], [data-period]").forEach((el) => observer.observe(el));
     return () => observer.disconnect();
-  }, [compact, rows, columns]);
+  }, [compact, rows, columns, layout]);
   return { container, lines, columns };
 }
 export function Timing({
@@ -123,7 +149,16 @@ export function Journey({
   const { board, minute, today, slot, zone, busy, save } = state;
   const t = (a: string, b: string) => (vi ? a : b);
   const { rows, stages, goal, ratio } = route;
-  const { container, lines, columns } = useRouteLines(compact, rows);
+  const [layout, setLayout] = useState<Layout>("path");
+  useEffect(() => {
+    if (compact) return;
+    try {
+      const saved = localStorage.getItem(layoutKey);
+      const match = layouts.find(([key]) => key === saved);
+      if (match) setLayout(match[0]);
+    } catch { /* Keep the default when storage is disabled. */ }
+  }, [compact]);
+  const { container, lines, columns } = useRouteLines(compact, rows, layout);
   const sky = skyAt(minute),
     live = date === today;
   const session = useFocusSessionSnapshot();
@@ -175,6 +210,10 @@ export function Journey({
   );
   const entry = sequence[replay];
   const positions = new Map(rows.map((r, index) => [r.id, index]));
+  const widths = stages.map(({ entries }) => Math.min(columns, Math.max(1, entries.length)));
+  const offsets = stages.map((_, j) => stages.slice(0, j).reduce(
+    (total, stage, i) => total + Math.ceil(stage.entries.length / widths[i]!), 0,
+  ));
   return (
     <div className={s.journey} data-compact={compact}>
       <div className={s.info}>
@@ -322,9 +361,23 @@ export function Journey({
           </div>
         )}
       </div>
+      {!compact && (
+        <div className={s.layouts} role="group" aria-label={t("Kiểu Roadmap", "Roadmap layout")}>
+          {layouts.map(([key, Icon, label, en]) => (
+            <button key={key} type="button" aria-pressed={layout === key}
+              onClick={() => {
+                setLayout(key);
+                try { localStorage.setItem(layoutKey, key); } catch { /* Session only */ }
+              }}>
+              <Icon size={16} aria-hidden />{t(label, en)}
+            </button>
+          ))}
+        </div>
+      )}
       <div
         role="navigation"
         className={s.map}
+        data-layout={compact ? undefined : layout}
         aria-label={t("Lộ trình trong ngày", "Day route")}
         data-spark={earned > 0 && spark}
       >
@@ -343,7 +396,7 @@ export function Journey({
             </time>
           </div>
         )}
-        <div className={s.legs} ref={container} style={!compact ? { "--route-columns": columns } as React.CSSProperties : undefined}>
+        <div className={s.legs} ref={container}>
           {!compact && (
             <svg className={s.routeLines} aria-hidden="true">
               {lines.map((line, i) => <path key={i} d={line.path} data-done={line.done} />)}
@@ -351,8 +404,10 @@ export function Journey({
           )}
           {stages.map((stage, j) => {
             const here = live && slot === j;
+            const PeriodIcon = [Sunrise, Sun, Moon][j]!;
             const heading = (
               <>
+                {!compact && <PeriodIcon aria-hidden size={16} />}
                 {names[j]}{" "}
                 <b>
                   {stage.entries.filter((r) => r.done).length}/
@@ -364,6 +419,7 @@ export function Journey({
               <div
                 key={j}
                 className={s.leg}
+                data-period={j}
                 data-here={here}
                 data-over={hover === j}
                 onDragOver={(e) => {
@@ -387,7 +443,7 @@ export function Journey({
                 ) : (
                   <div className={s.period}>{heading}</div>
                 )}
-                <div className={s.nodes}>
+                <div className={s.nodes} style={!compact ? { "--route-columns": widths[j] } as React.CSSProperties : undefined}>
                   {!compact && stage.entries.length === 0 && (
                     <div className={s.empty}>
                       {t("Chưa xếp việc", "No tasks")}
@@ -395,6 +451,9 @@ export function Journey({
                   )}
                   {stage.entries.map((row, k) => {
                     const index = positions.get(row.id)!;
+                    const stageFirstRow = offsets[j]!;
+                    const width = widths[j]!;
+                    const routePosition = routeGridPosition(stageFirstRow * width + k, width);
                     const focus = currentRow?.id === row.id;
                     const label = row.done
                       ? t("Đã xong", "Done")
@@ -418,12 +477,11 @@ export function Journey({
                         }
                         data-done={row.done}
                         data-marker={row.id === marker?.id}
+                        data-route-row={routePosition.row}
                         data-replay={row.id === entry?.id}
-                        style={!compact ? {
-                          gridRow: Math.floor(k / columns) + 1,
-                          gridColumn: Math.floor(k / columns) % 2
-                            ? columns - (k % columns)
-                            : (k % columns) + 1,
+                        style={!compact && layout === "path" ? {
+                          gridRow: routePosition.row - stageFirstRow + 1,
+                          gridColumn: routePosition.column,
                         } : undefined}
                         onClick={() => jump?.(row.id, j)}
                         title={row.title + " · " + label}
@@ -458,12 +516,23 @@ export function Journey({
                             </span>
                           )}
                         </span>
+                        {!compact && index === rows.length - 1 && (
+                          <span className={s.finish} data-route-pin data-reverse={routePosition.row % 2 === 1}
+                            title={t("Đích đến", "Finish")}>
+                            <Flag size={16} fill={complete ? "currentColor" : "none"} />
+                            {complete && <span className={s.bot}><AiRobotAvatar size={36} mood="success" /></span>}
+                          </span>
+                        )}
                         {compact && <span className={s.part}>{names[j]}</span>}
                         <strong>{row.title}</strong>
+                        {!compact && layout === "timeline" && row.left > 0 && (
+                          <span className={s.duration}>{row.left} {t("phút", "min")}</span>
+                        )}
                         <span className={s.status}>{label}</span>
                       </button>
                     );
                   })}
+
                 </div>
               </div>
             );
@@ -471,7 +540,7 @@ export function Journey({
           {compact && !rows.length && (
             <div className={s.blank}>{t("Chưa xếp việc", "No tasks")}</div>
           )}
-          {(!compact || !!rows.length) && (
+          {compact && (
             <div
               className={s.finish}
               data-route-pin

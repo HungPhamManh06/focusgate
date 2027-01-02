@@ -5,8 +5,51 @@
 }
 @container (min-width: 620px) {
   .optionsGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .optionsGrid[data-studio="true"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.ladder {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: linear-gradient(115deg, color-mix(in srgb, var(--studio) 16%, transparent), transparent), var(--surface-2);
+}
+.ladder[data-selected=true] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+.ladderTitle {
+  display: flex;
+  gap: 10px;
+  flex: 1 0 auto;
+  align-items: center;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 650;
+}
+.ladderTitle small { display: block; font-size: 12px; font-weight: 450; color: var(--muted); }
+.ladder > div {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  flex: 2 1 320px;
+  gap: 6px;
+  background: linear-gradient(var(--line), var(--line)) center / 90% 2px no-repeat;
+}
+.ladder button { min-height: 44px; cursor: pointer; }
+.ladder button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ladder > div button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 24px;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ladder > div button:hover { border-color: var(--accent); }
+.ladder > div button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
 .inline {
   position: static; display: block; width: 100%; max-width: none; max-height: none;
   margin: 0; padding: 0; border: 0; background: transparent; color: inherit;
@@ -29,3 +72,70 @@
 }
 .form { width: min(760px, calc(100% - 32px)); margin: clamp(12px, 5vh, 56px) auto 0; color: var(--ink); text-shadow: none; }
 .header button:focus-visible { outline: 2px solid var(--accent, #8de1ff); outline-offset: 3px; }
+.switcher {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 16px 16px 0;
+  padding: 4px;
+  border-radius: 24px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.switcher button, .tools button, .restart button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  padding: 8px;
+  border-radius: 22px;
+  cursor: pointer;
+}
+.switcher button[aria-pressed=true] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 2px 8px #0002;
+}
+.switcher svg, .tools svg { flex-shrink: 0; }
+.restart {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 24px);
+  background: radial-gradient(ellipse at top right, color-mix(in srgb, var(--studio) 28%, transparent), transparent 70%), #19182f;
+  color: white;
+  border: 1px solid #ffffff24;
+  border-radius: 20px;
+}
+.restart div { flex: 3 1 260px; }
+.restart strong { font-size: 19px; letter-spacing: -.02em; }
+.restart p { margin-top: 5px; font-size: 14px; color: #efedf9; }
+.restart button {
+  flex: 1 0 auto;
+  padding-inline: 16px;
+  color: #171527;
+  background: color-mix(in srgb, var(--studio) 75%, white);
+}
+.recovery h3 { margin: 20px 0 10px; font-size: 14px; font-weight: 600; }
+.tools { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); }
+.tools button {
+  flex-direction: column;
+  background: var(--surface-2);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  min-height: 92px;
+}
+.tools button:hover, .switcher button[aria-pressed=false]:hover { background: var(--accent-soft); }
+.tools button:only-child { grid-column: 1/-1; }
+@media (max-width: 540px) {
+  .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tools button:last-child:nth-child(odd) { grid-column: 1/-1; flex-direction: row; min-height: 48px; }
+  .switcher button { font-size: 13px; gap: 4px; }
+  .form { width: calc(100% - 20px); margin-top: 4px; }
+  .restart { gap: 12px; }
+  .tools button { min-height: 76px; font-size: 13px; gap: 5px; }
+  .recovery h3 { margin-top: 14px; }
+}

@@ -18,6 +18,7 @@ import {
   formatCountdownClock,
   normalizeAgentFocusStart,
   nextMomentumStageMinutes,
+  nextRecoveryStage,
   restoreShortFocusFromActiveSession,
   sessionTypeForShortMinutes,
   validateShortFocusPlannedMinutes,
@@ -107,6 +108,15 @@ const near = (actual: number | undefined, expected: number, tolerance = 5) => {
     `expected ~${expected}s (±${tolerance}), got ${actual}`,
   );
 };
+
+test("only the recovery ladder advances after an alarm, up to 25 minutes", () => {
+  const advance = (sessionType: string, plannedMinutes: number) =>
+    nextRecoveryStage({ sessionType, plannedMinutes });
+  assert.equal(advance("micro_focus_1m", 1), 5);
+  assert.deepEqual([5, 10, 15, 25].map(m => advance("momentum_focus_5m", m)), [10, 15, 25, null]);
+  assert.equal(advance("standard_focus", 5), null);
+  assert.equal(advance("quick_focus_2m", 2), null);
+});
 
 test("momentum domain and API validation are session-type aware", () => {
   // Shared API normalizer: session-type-aware without weakening standard focus.

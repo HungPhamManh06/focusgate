@@ -150,12 +150,14 @@ function vietnameseTimer(state: ReturnType<typeof computeFocusTimerState>, stopw
 }
 
 export function FocusTimer({
+  openRecovery = false,
   initialNow,
   session,
   minValidMinutes,
   completed = 0, completedSeconds, timezone, owner,
   queueItems = [],
 }: {
+  openRecovery?: boolean;
   initialNow: number;
   session: FocusSession;
   minValidMinutes: number;
@@ -173,9 +175,16 @@ export function FocusTimer({
   const [confirmEndOpen, setConfirmEndOpen] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [zenMode, setZenMode] = useState(false);
+  const [moodAtEntry, setMoodAtEntry] = useState(false);
+  const launchChecked = useRef(false);
   useEffect(() => {
-    if (consumeStudioLaunch()) setZenMode(true);
-  }, []);
+    if (launchChecked.current) return;
+    launchChecked.current = true;
+    // Starting a session from the Mood URL should take us straight to the timer.
+    const started = consumeStudioLaunch();
+    if (started || openRecovery) setZenMode(true);
+    if (!started && openRecovery) setMoodAtEntry(true);
+  }, [openRecovery]);
   const [breatheMode, setBreatheMode] = useState(false);
   const [nudgeVisible, setNudgeVisible] = useState(false);
   const [splitView, setSplitView] = useState(false);
@@ -251,7 +260,7 @@ export function FocusTimer({
       idleTimer = window.setTimeout(() => setZenControlsDimmed(true), 3000);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setZenMode(false);
+      if (event.key === "Escape" && !event.defaultPrevented) setZenMode(false);
       else wake();
     };
     window.addEventListener("keydown", onKeyDown);
@@ -1400,7 +1409,8 @@ export function FocusTimer({
         </div>
 
         <div className="mt-4 w-full max-w-xl">
-        <Studio taskId={session.taskId} sessionId={session.id} closePip={()=>pipDomRef.current?.close()} completed={completed} completedSeconds={completedSeconds} timezone={timezone} owner={owner} key={session.id} active={zenMode} vi={isVi}
+        <Studio openRecovery={moodAtEntry} momentum={session.sessionType === "micro_focus_1m" || session.sessionType === "momentum_focus_5m"}
+          taskId={session.taskId} sessionId={session.id} closePip={()=>pipDomRef.current?.close()} completed={completed} completedSeconds={completedSeconds} timezone={timezone} owner={owner} key={session.id} active={zenMode} vi={isVi}
           title={session.taskTitle || (isVi ? "Tập trung tự do" : "Free focus")}
           intention={pinnedIntention} tasks={queueItems} elapsed={timerState.elapsedSeconds}
           target={session.mode === "open_ended" ? null : session.plannedMinutes * 60}
