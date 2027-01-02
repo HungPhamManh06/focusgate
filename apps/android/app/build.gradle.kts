@@ -15,6 +15,7 @@ android {
             ?.toIntOrNull()
             ?.coerceAtLeast(1)
         applicationId = "com.focusgate.app"
+        manifestPlaceholders["launcherLabel"] = "@string/app_name"
         minSdk = 26
         targetSdk = 36
         versionCode = ciRunNumber ?: 1
@@ -46,6 +47,12 @@ android {
     productFlavors {
         create("personal") {
             dimension = "deployment"
+            // Opt-in, side-by-side review build. Normal distribution keeps its package and signing.
+            if (providers.gradleProperty("glassPreview").orNull == "true") {
+                applicationIdSuffix = ".preview"
+                versionNameSuffix = "-preview"
+                manifestPlaceholders["launcherLabel"] = "FocusGate Preview"
+            }
             buildConfigField("boolean", "MANAGED_MODE", "false")
         }
         create("managed") {
