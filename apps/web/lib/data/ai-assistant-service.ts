@@ -1,11 +1,28 @@
 import "server-only";
+import {
+  instructions,
+  readDecision,
+  priorQuery,
+  lightPlan,
+  needsPlanning,
+  similarTitles,
+  type History,
+  type Proposal,
+} from "../domain/companion-tools";
 import { createHash } from "node:crypto";
 import { getSupabaseContext, getSupabaseUserTimezone } from "@/lib/supabase/data-client";
 import { getWorkspace } from "./workspace";
 import { listTasks } from "./tasks";
 import { claimFocusCoinReward } from "./coin-wallet";
 import { getAiRoadmap, editedBoard, saveAiRoadmap, type RoadEdit } from "./ai-roadmap";
-import { allocateDay, preferredPeriod, rankTasks, matchTasks, isContextReference } from "../domain/ai-plan";
+import {
+  allocateDay,
+  preferredPeriod,
+  rankTasks,
+  matchTasks,
+  isContextReference,
+  resolveTaskList,
+} from "../domain/ai-plan";
 import { clock, shift } from "../domain/roadmap";
 
 import { completeAgentPlanTask, getAgentTodayPlan, type AgentPlanSnapshot } from "@/lib/data/agent-plan";
@@ -29,6 +46,9 @@ import {
 } from "@/lib/domain/ai-assistant";
 
 export interface RunFocusGateAiOptions {
+  history?: History;
+  shareContext?: boolean;
+  proposal?: Proposal;
   confirmUnlock?: boolean;
   clientId?: string;
   locale?: "vi" | "en";
@@ -42,9 +62,7 @@ export interface RunFocusGateAiOptions {
 }
 
 function isEnglishPrompt(text: string): boolean {
-  const hasViDiacritics = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(
-    text,
-  );
+  const hasViDiacritics = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(text);
   if (hasViDiacritics) return false;
   return /\b(add|create|start|focus|pause|resume|complete|finish|today|status|next|unlock|task|summary|help|what|how|open|launch|close|mute|volume|lock|dark|light)\b/i.test(
     text,
@@ -53,10 +71,10 @@ function isEnglishPrompt(text: string): boolean {
 
 async function callOptionalLlm(
   prompt: string,
-  contextSummary: string,
+  contextSummary: object,
   en: boolean,
   requestId: string,
-): Promise<{ reply: string; provider: "gemini" | "openai" } | null> {
+): Promise<{ reply: string; provider: "gemini" | "openai" } | { issue: string }> {
   const startedAt = Date.now();
   const steps: string[] = [];
   let lastModel = "none";
@@ -74,42 +92,52 @@ async function callOptionalLlm(
       // Tracing is best effort and must never change the AI response path.
     }
   };
-  const systemPrompt = en
-    ? `You are GateBot, a supportive focus companion. Suggest one achievable next step in 2-3 sentences. Never claim to have changed the user’s account or device. Today’s totals:\n${contextSummary}`
-    : `Bạn là GateBot, người bạn đồng hành giúp tập trung. Hãy lắng nghe và gợi ý một bước nhỏ khả thi trong 2-3 câu tiếng Việt. Không nói rằng bạn đã thay đổi tài khoản hoặc thiết bị. Tiến độ hôm nay:\n${contextSummary}`;
-
+  const systemPrompt = instructions + (en ? " Use English." : " Trả lời bằng tiếng Việt.");
+  const input = JSON.stringify({ context: contextSummary, message: prompt });
+  let issue = "unconfigured";
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   if (geminiKey) {
     try {
-      const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+      const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.6-flash";
       lastModel = model;
       steps.push("gemini:request");
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": geminiKey,
+          },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: "user", parts: [{ text: prompt }] }],
-            generationConfig: { maxOutputTokens: 260, temperature: 0.4 },
+            contents: [{ role: "user", parts: [{ text: input }] }],
+            generationConfig: {
+              responseMimeType: "application/json",
+              maxOutputTokens: 1800,
+              temperature: 0.4,
+            },
           }),
           signal: AbortSignal.timeout(12_000),
         },
       );
       if (res.ok) {
         const data = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          candidates?: Array<{
+            content?: { parts?: Array<{ text?: string }> };
+          }>;
         };
-        const text = data.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        const text = data.candidates?.[0]?.content?.parts?.at(-1)?.text?.trim();
         if (text) {
           steps.push("gemini:ok");
           emitTrace("ok");
           return { reply: text, provider: "gemini" };
         }
       }
-      steps.push("gemini:empty");
+      issue = res.ok ? "empty" : String(res.status);
+      steps.push(res.ok ? "gemini:empty" : "gemini:http_" + res.status);
     } catch {
+      issue = "network";
       steps.push("gemini:error");
       // Fall through
     }
@@ -133,9 +161,10 @@ async function callOptionalLlm(
           model,
           messages: [
             { role: "system", content: systemPrompt },
-            { role: "user", content: prompt },
+            { role: "user", content: input },
           ],
-          max_tokens: 260,
+          response_format: { type: "json_object" },
+          max_tokens: 1000,
           temperature: 0.4,
         }),
         signal: AbortSignal.timeout(12_000),
@@ -151,8 +180,10 @@ async function callOptionalLlm(
           return { reply: text, provider: "openai" };
         }
       }
+      issue = String(res.status);
       steps.push("openai:empty");
     } catch {
+      issue = "network";
       steps.push("openai:error");
       // Fall through
     }
@@ -161,7 +192,7 @@ async function callOptionalLlm(
   }
 
   emitTrace("unavailable");
-  return null;
+  return { issue };
 }
 
 async function dispatchDeviceCommand(
@@ -249,7 +280,11 @@ async function dispatchDeviceCommand(
 
   const clientCommands: AiClientCommand[] = [];
   if (command.type === "open_url_in_browser" && source === "web" && command.targetPlatform !== "android") {
-    clientCommands.push({ type: "open_url", url: command.url, label: command.label });
+    clientCommands.push({
+      type: "open_url",
+      url: command.url,
+      label: command.label,
+    });
   }
 
   const targetNote =
@@ -299,14 +334,20 @@ export async function runFocusGateAi(
 ): Promise<AiChatResponse> {
   const en = options.locale ? options.locale === "en" : isEnglishPrompt(message);
   const t = (vi: string, english: string) => (en ? english : vi);
-  const intent = parseAiIntent(message);
+  const parsed = parseAiIntent(message);
+  const complex =
+    needsPlanning(message) && !["create_task", "create_habit", "draft", "find_tasks"].includes(parsed.type);
+  const intent = complex ? { type: "general" as const, prompt: message } : parsed;
+  let cloudIssue: string | undefined;
+  let provider: AiChatResponse["provider"] = "focusgate-engine";
   function answer(reply: string, executed?: string, path?: string): AiChatResponse {
     return {
       reply,
       action: executed ? { type: executed, executed: true, label: t("Đã thực hiện", "Done") } : null,
       clientCommands: path ? [{ type: "navigate", path, label: path }] : [],
       shouldRefresh: !!executed,
-      provider: "focusgate-engine",
+      provider,
+      cloudIssue,
     };
   }
   const review = (key: unknown, reply: string): AiChatResponse | null => {
@@ -319,7 +360,12 @@ export async function runFocusGateAi(
   if (intent.type === "set_theme") {
     const label = t("Đổi giao diện", "Change theme");
     const ask = options.privateMode && review(intent.mode, label + "?");
-    return ask || { ...answer(label), clientCommands: [{ type: "set_theme", mode: intent.mode, label }] };
+    return (
+      ask || {
+        ...answer(label),
+        clientCommands: [{ type: "set_theme", mode: intent.mode, label }],
+      }
+    );
   }
   if (intent.type === "device_command") {
     if (
@@ -333,7 +379,7 @@ export async function runFocusGateAi(
     }
     return dispatchDeviceCommand(intent.command, en, options, request);
   }
-  if (intent.type === "coach")
+  if (intent.type === "coach" && !options.cloud)
     return answer(
       t(
         "Mình ở đây. Thử hít thở chậm một phút rồi chọn một bước nhỏ nhé. Gõ “Mở Mood” để khởi động lại trong 1 hoặc 5 phút.",
@@ -436,26 +482,244 @@ export async function runFocusGateAi(
   const planned = snapshot.plan?.tasks ?? [];
   const todo = planned.filter((p) => p.status !== "completed");
   const done = planned.length - todo.length;
+  const summary = !planned.length
+    ? t("Hôm nay chưa có việc nào trong kế hoạch.", "There are no tasks in today's plan.")
+    : t(
+        `Kế hoạch hôm nay còn ${todo.length} việc. Đã xong ${done}/${planned.length}.`,
+        `Today's plan has ${todo.length} tasks left. ${done}/${planned.length} done.`,
+      );
   const next = ranked[0];
   const current = options.selectedTaskId ? ranked.find((task) => task.id === options.selectedTaskId) : next;
   const query = ("taskQuery" in intent ? (intent.taskQuery ?? "") : "").replace(
     /\s+(giúp tôi|giup toi|please)$/i,
     "",
   );
-  const matches = isContextReference(query) ? (current ? [current] : []) : matchTasks(ranked, query);
+  const previousName =
+    query && isContextReference(query) && !options.selectedTaskId
+      ? priorQuery(options.history ?? [])
+      : undefined;
+  const matches = previousName
+    ? matchTasks(ranked, previousName)
+    : isContextReference(query)
+      ? current
+        ? [current]
+        : []
+      : matchTasks(ranked, query);
   const task = matches.length === 1 ? matches[0] : undefined;
+  const suggestions = query && !matches.length ? similarTitles(ranked, query) : [];
   const clarify = () =>
     answer(
-      matches.length > 1
-        ? t("Bạn muốn chọn việc nào? ", "Which task? ") +
+      suggestions.length
+        ? t("Có phải bạn muốn chọn ", "Did you mean ") + suggestions.join(" / ") + "?"
+        : matches.length > 1
+          ? t("Bạn muốn chọn việc nào? ", "Which task? ") +
             matches
               .slice(0, 5)
               .map((m) => m.title)
               .join(" · ")
-        : t(
-            "Mình chưa tìm thấy việc này. Hãy chọn nhiệm vụ hoặc nhập tên đầy đủ.",
-            "Please choose a task or enter its full name.",
+          : t(
+              "Mình chưa tìm thấy việc này. Hãy chọn nhiệm vụ hoặc nhập tên đầy đủ.",
+              "Please choose a task or enter its full name.",
+            ),
+    );
+  const openTasks = all.filter((i) => i.status === "todo" || i.status === "in_progress");
+  const lookup = new Map(openTasks.map((i) => [i.id, i]));
+  const planKind = new Map(todo.map((i) => [i.taskId, i.kind]));
+  const todayIds = new Set([
+    ...todo.map((i) => i.taskId),
+    ...board.items.filter((i) => i.date === date).map((i) => i.task),
+  ]);
+  let proposal = options.proposal;
+  const question = normalizeVietnameseMatch(message);
+  const askCloud =
+    intent.type === "general" ||
+    intent.type === "coach" ||
+    (["status_summary", "next_move", "plan_day"].includes(intent.type) &&
+      /\b(vi sao|tai sao|nhu the nao|neu|the nao|giup|nen|why|how should|suggest|tom tat|danh gia)\b/.test(
+        question,
+      )) ||
+    (!!query &&
+      !task &&
+      !matches.length &&
+      ["start_focus", "move", "carry", "steps"].includes(intent.type) &&
+      resolveTaskList(openTasks, query).unresolved.length > 0);
+  if (!options.confirmed && options.cloud && askCloud && !/\b(ghi nho|remember|memories)\b/.test(question)) {
+    const detailed = options.shareContext && !options.privateMode;
+    const stats =
+      options.learning && detailed
+        ? await (
+            await import("./gatebot")
+          )
+            .gatebotClient(request)
+            .then((rpc) =>
+              rpc<{ best: number | null; minutes: number; sessions: number }>({
+                op: "stats",
+              }),
+            )
+            .catch(() => undefined)
+        : undefined;
+    const candidates = detailed ? [...new Set([...ranked, ...openTasks])].slice(0, 40) : [];
+    const context = !detailed
+      ? { completed: done, remaining: todo.length }
+      : {
+          date,
+          minute,
+          slot,
+          completed: done,
+          remaining: todo.length,
+          walletMinutes: snapshot.activeGrantMinutes,
+          active: active?.taskTitle,
+          selected: options.selectedTaskId,
+          pinned: snapshot.priority?.taskId,
+          history: options.history,
+          bestSlot: options.learning ? preferredPeriod(options.memories ?? [], stats?.best ?? null) : null,
+          weeklyMinutes: stats?.minutes,
+          sessions: stats?.sessions,
+          tasks: candidates.map(({ id, title, kind, priority, estimatedMinutes, dueDate }) => ({
+            id,
+            title: title.slice(0, 120),
+            kind: planKind.get(id) ?? kind,
+            priority,
+            estimatedMinutes,
+            dueDate,
+            planned: todayIds.has(id),
+            focusDone: todo.find((i) => i.taskId === id)?.focusDone,
+            slot: board.items.find((i) => i.date === date && i.task === id)?.slot,
+          })),
+        };
+    const cloud = await callOptionalLlm(message, context, en, crypto.randomUUID());
+    if ("issue" in cloud) cloudIssue = cloud.issue;
+    else {
+      const decision = readDecision(cloud.reply, new Set(candidates.map((i) => i.id)));
+      if (!decision) cloudIssue = "format";
+      else {
+        provider = cloud.provider;
+        proposal = decision.plan;
+        if (!proposal?.moves.length && !proposal?.focus && !proposal?.open) return answer(decision.reply);
+      }
+    }
+  }
+  if (!proposal && complex && !options.confirmed) {
+    proposal = lightPlan(
+      message,
+      ranked.filter((i) => todayIds.has(i.id)).map((i) => ({ ...i, kind: planKind.get(i.id) ?? i.kind })),
+      snapshot.priority?.taskId ?? undefined,
+      slot,
+    );
+  }
+  if (proposal) {
+    const { moves, focus, open } = proposal;
+    const focusTask = focus && lookup.get(focus.id);
+    const route = open === "roadmap" ? "/roadmap" : open === "studio" ? "/focus?studio=1" : undefined;
+    const stale = () =>
+      answer(
+        t(
+          "Dữ liệu đã đổi. Hãy gửi lại yêu cầu để xem lịch mới.",
+          "Your data changed. Please request a fresh plan.",
+        ),
+      );
+    if (!moves.length && !focus)
+      return answer(open === "studio" ? "Focus Studio" : "Roadmap", undefined, route);
+    if (focus && (!focusTask || focus.minutes * 2 < (snapshot.plan?.minValidMinutes ?? 1))) return stale();
+    const changes: RoadEdit[] = [];
+    const lines: string[] = [];
+    for (const m of moves) {
+      const item = lookup.get(m.id);
+      if (!item) return stale();
+      if (
+        m.day === "tomorrow" &&
+        /khong quan trong|it quan trong|low priority|less important/.test(question) &&
+        (item.id === snapshot.priority?.taskId ||
+          (planKind.get(item.id) ?? item.kind) === "must_do" ||
+          ["high", "urgent"].includes(item.priority))
+      )
+        return answer(
+          t(
+            "Đề xuất có việc ưu tiên cao. Bạn chọn tên từng việc cần chuyển nhé.",
+            "Please specify the tasks to move. The proposal includes protected work.",
           ),
+        );
+      const target = m.day === "today" ? date : shift(date, 1);
+      changes.push({
+        date: target,
+        copyFrom: target === date ? undefined : date,
+        slot: m.slot,
+        task: m.id,
+        title: item.title,
+        steps: m.steps,
+      });
+      lines.push(
+        target +
+          " · " +
+          (en ? ["Morning", "Afternoon", "Evening"] : ["Sáng", "Chiều", "Tối"])[m.slot] +
+          " · " +
+          item.title +
+          m.steps.map((step) => "\n  – " + step).join(""),
+      );
+    }
+    if (focusTask && focus) {
+      if (active) lines.push(t("Lưu và kết thúc phiên hiện tại", "Save and end current session"));
+      lines.push("Studio · " + focusTask.title + " · " + focus.minutes + "m");
+    } else if (open) lines.push(open === "studio" ? "Focus Studio" : "Roadmap");
+    const preview = lines.join("\n");
+    const key = [version, changes, focus, focusTask?.title, active?.id, active?.status, open];
+    const ask = review(
+      key,
+      (moves.length
+        ? t("Xếp Roadmap, giữ lịch sử hôm nay", "Schedule on Roadmap, keeping today's history")
+        : "Studio") +
+        "\n" +
+        preview +
+        "\n" +
+        t("Bạn xác nhận chứ?", "Confirm?"),
+    );
+    if (ask) return options.confirmed ? stale() : { ...ask, proposal };
+    if (changes.length && !(await saveAiRoadmap(editedBoard(board, changes), version, request)))
+      return stale();
+    if (focus) {
+      try {
+        if (active) await finish(active.id, request);
+        await startFocusSession(
+          {
+            clientId: options.clientId,
+            taskId: focus.id,
+            plannedMinutes: focus.minutes,
+            mode: focus.minutes === 25 ? "pomodoro_25_5" : focus.minutes === 50 ? "pomodoro_50_10" : "custom",
+          },
+          request,
+        );
+      } catch {
+        return {
+          ...answer(
+            (moves.length ? t("Đã lưu Roadmap. ", "Roadmap saved. ") : "") +
+              t("Hãy kiểm tra trạng thái phiên trong Studio.", "Check your session in Studio."),
+            moves.length ? "move" : undefined,
+            "/focus?studio=1",
+          ),
+          shouldRefresh: true,
+        };
+      }
+    }
+    return answer(
+      t("Đã thực hiện", "Done") + "\n" + preview,
+      focus ? "start_focus" : "move",
+      focus ? "/focus?studio=1" : route,
+    );
+  }
+  if (complex && /\b(met|qua tai|overloaded|tired)\b/.test(question) && !/\b(mai|tomorrow)\b/.test(question))
+    return answer(
+      next
+        ? t("Mình gợi ý bắt đầu 5 phút với “", "Try five minutes on “") +
+            next.title +
+            t("”. Gõ “Mở Mood” nếu bạn muốn khởi động nhẹ hơn.", "”. Say “Open Mood” for a gentler start.")
+        : summary,
+    );
+  if (complex)
+    return answer(
+      t(
+        "Mình cần tên việc muốn giữ và việc muốn chuyển. Bạn có thể ghi rõ từng nhóm không?",
+        "Which tasks should stay and which should move?",
+      ),
     );
   if (intent.type === "start_focus") {
     if ((query || options.selectedTaskId) && !task) return clarify();
@@ -493,10 +757,7 @@ export async function runFocusGateAi(
       review(
         [active?.id, active?.status, taskId, plannedMinutes],
         warning +
-          t(
-            `bắt đầu “${title}” ${plannedMinutes} phút?`,
-            `start “${title}” for ${plannedMinutes} minutes?`,
-          ),
+          t(`bắt đầu “${title}” ${plannedMinutes} phút?`, `start “${title}” for ${plannedMinutes} minutes?`),
       );
     if (ask) return ask;
     if (active) await finish(active.id, request);
@@ -506,8 +767,7 @@ export async function runFocusGateAi(
           clientId: options.clientId,
           taskId,
           plannedMinutes,
-          mode:
-            plannedMinutes === 25 ? "pomodoro_25_5" : plannedMinutes === 50 ? "pomodoro_50_10" : "custom",
+          mode: plannedMinutes === 25 ? "pomodoro_25_5" : plannedMinutes === 50 ? "pomodoro_50_10" : "custom",
         },
         request,
       );
@@ -572,9 +832,7 @@ export async function runFocusGateAi(
       );
     if (allocations[0]?.slot === preferred)
       overload += t(
-        "Mình xếp việc ưu tiên vào buổi " +
-          periods[preferred]?.toLowerCase() +
-          " theo thói quen của bạn.\n",
+        "Mình xếp việc ưu tiên vào buổi " + periods[preferred]?.toLowerCase() + " theo thói quen của bạn.\n",
         "Based on your preferences, I put your first priority in the " +
           periods[preferred]?.toLowerCase() +
           ".\n",
@@ -586,28 +844,53 @@ export async function runFocusGateAi(
       return answer(t("Nháp tối đa 160 ký tự.", "Limit drafts to 160 characters."));
     edits.push({ date, slot, title: intent.title });
   }
-  if (intent.type === "move" || intent.type === "carry" || intent.type === "steps") {
+  if (intent.type === "move" || intent.type === "carry" || intent.type === "find_tasks") {
+    const lookup = intent.type === "find_tasks";
+    const names = lookup ? priorQuery(options.history ?? []) : previousName || query;
+    if (!names) return answer(t("Bạn muốn tìm những việc nào?", "Which tasks should I look up?"));
+
+    const { found, unresolved } = isContextReference(names)
+      ? { found: current ? [current] : [], unresolved: [] }
+      : resolveTaskList(openTasks, names);
+    const list = found.map((item) => item.title).join(" · ");
+    if (unresolved.length && !found.length && suggestions.length) return clarify();
+    if (unresolved.length)
+      return answer(
+        (list ? t("Đã tìm thấy ", "Found ") + list + ".\n" : "") +
+          t("Bạn ghi rõ tên giúp mình nhé — ", "Please clarify — ") +
+          unresolved.join(" · "),
+      );
+    if (!found.length) return clarify();
+    if (lookup) return answer(t("Đã tìm thấy ", "Found ") + found.length + " · " + list);
+    for (const item of found) {
+      const prev = board.items.find((i) => i.date === date && i.task === item.id);
+      const tomorrow = intent.type === "carry";
+      edits.push({
+        date: tomorrow ? shift(date, 1) : date,
+        copyFrom: tomorrow ? date : undefined,
+        slot: intent.type === "move" ? intent.slot : (prev?.slot ?? slot),
+        title: item.title,
+        task: item.id,
+      });
+    }
+  }
+  if (intent.type === "steps") {
     if (!task) return clarify();
     const prev = board.items.find((i) => i.date === date && i.task === task.id);
-    const steps =
-      intent.type === "steps"
-        ? en
-          ? [
-              "Prepare the materials",
-              "Work on the first part for 5 minutes",
-              "Check the result and note what remains",
-            ]
-          : [
-              "Chuẩn bị tài liệu cần dùng",
-              "Làm phần đầu tiên trong 5 phút",
-              "Kiểm tra kết quả và ghi lại phần còn thiếu",
-            ]
-        : undefined;
-    const tomorrow = intent.type === "carry";
+    const steps = en
+      ? [
+          "Prepare the materials",
+          "Work on the first part for 5 minutes",
+          "Check the result and note what remains",
+        ]
+      : [
+          "Chuẩn bị tài liệu cần dùng",
+          "Làm phần đầu tiên trong 5 phút",
+          "Kiểm tra kết quả và ghi lại phần còn thiếu",
+        ];
     edits.push({
-      date: tomorrow ? shift(date, 1) : date,
-      copyFrom: tomorrow ? date : undefined,
-      slot: intent.type === "move" ? intent.slot : (prev?.slot ?? slot),
+      date,
+      slot: prev?.slot ?? slot,
       title: task.title,
       task: task.id,
       steps,
@@ -640,10 +923,6 @@ export async function runFocusGateAi(
     .slice(0, 3)
     .map((task, i) => `${i + 1}. ${task.title} · ${task.estimatedMinutes}m`)
     .join("\n");
-  const summary = t(
-    `Hôm nay hoàn thành ${done}/${planned.length} việc.`,
-    `Today · ${done}/${planned.length} done.`,
-  );
   if (intent.type === "morning")
     return answer(
       t("Chào buổi sáng! ", "Good morning! ") +
@@ -684,10 +963,7 @@ export async function runFocusGateAi(
       .slice(0, 10)
       .join(" · ");
     const insight = options.privateMode
-      ? t(
-          "Chế độ riêng tư không sử dụng thói quen đã học.",
-          "Private chat does not use learned preferences.",
-        )
+      ? t("Chế độ riêng tư không sử dụng thói quen đã học.", "Private chat does not use learned preferences.")
       : options.learning && stats.best !== null
         ? t(
             `Bạn tập trung nhiều nhất vào buổi ${periods[stats.best]?.toLowerCase()}. Hãy thử dành khung giờ này cho việc khó.`,
@@ -710,6 +986,13 @@ export async function runFocusGateAi(
   const nextText = next
     ? t("Tiếp theo · ", "Next · ") + next.title
     : t("Không còn việc đang mở.", "No open tasks.");
+  if (
+    intent.type === "status_summary" &&
+    /\b(danh sach|liet ke|viec gi|viec nao|tasks nao|which tasks|list)\b/.test(question)
+  )
+    return answer(
+      [summary, ...todo.slice(0, 15).map((item, index) => String(index + 1) + ". " + item.title)].join("\n"),
+    );
   if (intent.type === "next_move" || intent.type === "status_summary")
     return {
       ...answer(
@@ -733,12 +1016,19 @@ export async function runFocusGateAi(
       (options.learning && options.memories?.join("\n")) ||
         t("Chưa có ghi nhớ. Mở Trí nhớ để thêm khi bạn muốn.", "No saved memories. Use Memory to add one."),
     );
-  if (options.cloud) {
-    const llm = await callOptionalLlm(message, summary, en, crypto.randomUUID());
-    if (llm) return { ...answer(llm.reply), provider: llm.provider };
-  }
+  if (intent.type === "coach")
+    return answer(
+      t(
+        "Mình ở đây. Thử một bước nhỏ trong 5 phút nhé. Gõ “Mở Mood” để bắt đầu.",
+        "Try one small step. Say “Open Mood” to begin.",
+      ),
+    );
+  if (cloudIssue) return answer(t("AI đám mây chưa trả lời được. ", "Cloud AI unavailable. ") + summary);
   return answer(
-    nextText +
+    t(
+      "Mình chưa hiểu yêu cầu này. AI đám mây chưa được bật cho tin nhắn này.",
+      "I didn't understand. Cloud AI is off for this message.",
+    ) +
       t(
         "\nThử “Lập kế hoạch hôm nay”, “Tập trung 25 phút” hoặc “Tổng kết tuần”.",
         "\nTry “Plan my day”, “Focus 25m” or “Weekly review”.",

@@ -67,7 +67,28 @@ export function matchTasks(tasks: Task[], query: string) {
   const name = input.replace(/^(?:nhiem vu|cong viec|viec|task) /, "");
   const names = tasks.filter((t) => normalizeVietnameseMatch(t.title) === name);
   if (names.length) return names;
+  const compact=tasks.filter(t=>normalizeVietnameseMatch(t.title).replaceAll(" ","")===name.replaceAll(" ",""));
+  if (compact.length) return compact;
   return tasks.filter((t) => (" " + normalizeVietnameseMatch(t.title) + " ").includes(" " + name + " "));
+}
+
+export function resolveTaskList(tasks: Task[], query: string) {
+  const whole = matchTasks(tasks, query);
+  // Preserve titles containing a conjunction, even when individual words also match.
+  const parts = whole.length ? [query] : query.split(/\s*(?:[,;&]|\s+(?:và|va|and)\s+)\s*/i);
+  const found = new Map<string, Task>();
+  const unresolved: string[] = [];
+  for (const part of parts) {
+    const candidates = matchTasks(tasks, part);
+    if (candidates.length === 1) {
+      const item = candidates[0]!;
+      found.set(item.id, item);
+    } else {
+      const choices = candidates.slice(0, 4).map(item => item.title).join(" / ");
+      unresolved.push(choices ? part + " (" + choices + ")" : part || "?");
+    }
+  }
+  return { found: [...found.values()], unresolved };
 }
 
 /** A conflicting or ambiguous preference should not silently steer scheduling. */

@@ -41,18 +41,18 @@ export async function POST(request: Request) {
     );
   }
 
-  // 1. Try Gemini 2.0 Flash native audio transcription if GEMINI_API_KEY is configured
+  // 1. Try Gemini native audio transcription if GEMINI_API_KEY is configured
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
   if (geminiKey) {
     try {
-      const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.0-flash";
+      const model = process.env.GEMINI_MODEL?.trim() || "gemini-3.6-flash";
       const bytes = Buffer.from(await audio.arrayBuffer());
       const mimeType = audio.type || "audio/webm";
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-goog-api-key":geminiKey },
           body: JSON.stringify({
             contents: [
               {

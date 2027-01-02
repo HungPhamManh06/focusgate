@@ -24,6 +24,7 @@ import com.focusgate.app.ui.v2.data.AgentMobileApi
 import com.focusgate.app.ui.v2.data.AgentApiException
 import com.focusgate.app.util.*
 import kotlinx.coroutines.*
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
 import java.util.UUID
@@ -63,6 +64,8 @@ fun AiAssistantSheetContent(
         var state by remember { mutableStateOf<JSONObject?>(null) }
         var busy by remember { mutableStateOf(false) }
         var section by remember { mutableStateOf(Section.CHAT) }
+        var shareContext by remember { mutableStateOf(false) }
+        var askContext by remember { mutableStateOf(false) }
         var privateMode by remember { mutableStateOf(false) }
         var taskId by remember { mutableStateOf(selectedId) }
         var thread by remember { mutableStateOf<String?>(null) }
@@ -99,6 +102,7 @@ fun AiAssistantSheetContent(
             }
         }
         fun reset() {
+            shareContext = false
             turns.clear()
             thread = null
             pending = null
@@ -173,11 +177,18 @@ fun AiAssistantSheetContent(
             val reply = data.getString("reply")
             turns.add(Turn(false, buildString {
                 append(reply)
+                append("\n").append(when {
+                    !data.isNull("cloudIssue") -> t("Local · Cloud error ", "Nội bộ · Lỗi AI đám mây ") + data.optString("cloudIssue")
+                    data.optString("provider") == "gemini" -> "Gemini"
+                    data.optString("provider") == "openai" -> "OpenAI"
+                    else -> t("Local GateBot", "GateBot nội bộ")
+                })
                 if (done) append("\n✓ ").append(action.optString("label"))
                 if (synced && !saved) append(t("\nHistory not saved.", "\nChưa lưu lịch sử."))
             }))
             if (!data.isNull("confirmationId")) {
                 pending = JSONObject(body.toString()).put("confirmationId", data.getString("confirmationId"))
+                    .put("proposal", data.optJSONObject("proposal"))
                     .put("conversationId", thread.takeIf { synced })
                     .put("requestId", UUID.randomUUID().toString())
             }
@@ -201,7 +212,12 @@ fun AiAssistantSheetContent(
         }
         fun send(text: String, cloud: Boolean = false) {
             if (text.isBlank() || busy || state == null) return
-            submit(JSONObject().put("message", text.trim()).put("requestId", UUID.randomUUID().toString())
+            val history = JSONArray()
+            turns.takeLast(8).forEach { turn ->
+                history.put(JSONObject().put("role", if (turn.user) "user" else "assistant")
+                    .put("text", turn.text.take(800)))
+            }
+            submit(JSONObject().put("shareContext", shareContext && !privateMode).put("history", history).put("message", text.trim()).put("requestId", UUID.randomUUID().toString())
                 .put("sourcePlatform", "android").put("locale", locale).put("clientId", FocusAlarm.clientId(c))
                 .put("epoch", state!!.getLong("epoch")).put("privateMode", privateMode)
                 .put("cloudOnce", privateMode && cloud).put("selectedTaskId", taskId)
@@ -210,6 +226,13 @@ fun AiAssistantSheetContent(
         LaunchedEffect(turns.lastOrNull(), pending) {
             if (turns.isNotEmpty()) list.scrollToItem(turns.size - 1 + (if (more) 1 else 0) + (if (pending != null) 1 else 0))
         }
+        if (askContext) AlertDialog(
+            onDismissRequest = { askContext = false },
+            title = { Text(t("AI context", "Ngữ cảnh AI")) },
+            text = { Text(t("Share up to 8 recent messages, 40 tasks, schedule, rewards and focus stats with cloud AI in this chat?",
+                "Cho phép AI đám mây đọc 8 tin gần nhất, tối đa 40 việc, lịch, quỹ thưởng và thống kê tập trung trong cuộc trò chuyện này?")) },
+            confirmButton = { TextButton({ shareContext = true; askContext = false }) { Text(t("Allow", "Cho phép")) } },
+            dismissButton = { TextButton({ askContext = false }) { Text(t("Cancel", "Hủy")) } })
         val canSend = !busy && state != null && !FocusAlarm.waiting()
         Column(Modifier.fillMaxWidth().fillMaxHeight(.94f).imePadding().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -296,6 +319,10 @@ fun AiAssistantSheetContent(
                     }
                 }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!privateMode && prefs?.optBoolean("cloud") == true) FilterChip(
+                        selected = shareContext, enabled = canSend,
+                        onClick = { if (shareContext) shareContext = false else askContext = true },
+                        label = { Text(t("AI context", "Ngữ cảnh AI")) })
                     if (privateMode) OutlinedButton({ consent = Consent.CLOUD }, enabled = canSend && input.isNotBlank()) {
                         Text(t("Cloud once", "AI đám mây một lần"))
                     }

@@ -1,3 +1,8 @@
+import { getSupabaseContext, getSupabaseUserTimezone } from "@/lib/supabase/data-client";
+import { getWorkspace } from "@/lib/data/workspace";
+import { clock, empty } from "@/lib/domain/roadmap";
+import { workload } from "@/lib/domain/companion-tools";
+import { getAgentTodayPlan } from "@/lib/data/agent-plan";
 import { z } from "zod";
 import { gatebotClient, respond, gatebotError } from "@/lib/data/gatebot";
 import { reminderFor, surfaces, type CompanionPrefs } from "@/lib/domain/companion";
@@ -19,7 +24,13 @@ const prefs = z
   .strict();
 const command = z.discriminatedUnion("op", [
   z.object({ op: z.literal("state") }),
-  z.object({ op: z.literal("prefs"), epoch, prefs, deleteHistory: flag, deleteMemories: flag }),
+  z.object({
+    op: z.literal("prefs"),
+    epoch,
+    prefs,
+    deleteHistory: flag,
+    deleteMemories: flag,
+  }),
   z.object({
     op: z.literal("thread"),
     epoch,
@@ -29,7 +40,12 @@ const command = z.discriminatedUnion("op", [
     remove: flag,
     deleteMemories: flag,
   }),
-  z.object({ op: z.literal("messages"), epoch, id, before: z.number().int().positive().optional() }),
+  z.object({
+    op: z.literal("messages"),
+    epoch,
+    id,
+    before: z.number().int().positive().optional(),
+  }),
   z.object({
     op: z.literal("memory"),
     epoch,
@@ -38,7 +54,11 @@ const command = z.discriminatedUnion("op", [
     text: z.string().trim().min(1).max(600).optional(),
     remove: flag,
   }),
-  z.object({ op: z.literal("search"), epoch, query: z.string().trim().max(160) }),
+  z.object({
+    op: z.literal("search"),
+    epoch,
+    query: z.string().trim().max(160),
+  }),
   z.object({
     op: z.literal("pulse"),
     clientId: z.string().min(1).max(128),
@@ -46,7 +66,11 @@ const command = z.discriminatedUnion("op", [
     platform: z.enum(["web", "android"]),
     locale: z.enum(["vi", "en"]).default("vi"),
   }),
-  z.object({ op: z.literal("feedback"), id, choice: z.enum(["open", "later", "dismiss"]) }),
+  z.object({
+    op: z.literal("feedback"),
+    id,
+    choice: z.enum(["open", "later", "dismiss"]),
+  }),
 ]);
 
 export async function POST(request: Request) {
@@ -64,10 +88,30 @@ export async function POST(request: Request) {
         prefs: CompanionPrefs;
         epoch: number;
       }>(input);
+      const vi = input.locale === "vi";
+      const reminder = id ? { id, ...reminderFor(slot, vi) } : undefined;
+      if (reminder && slot !== "evening") {
+        const plan = await getAgentTodayPlan(request).catch(() => null);
+        const ctx = await getSupabaseContext(request);
+        const zone = ctx
+          ? await getSupabaseUserTimezone(ctx.supabase, ctx.userId)
+          : (await getWorkspace()).profile.timezone;
+        const prompt = workload(plan?.plan?.tasks ?? [], clock(zone, empty).minute, vi);
+        if (prompt) {
+          reminder.text = prompt;
+          reminder.prompt = prompt.includes("5")
+            ? vi
+              ? "Việc tiếp theo"
+              : "Next task"
+            : vi
+              ? "Lập kế hoạch nhẹ hôm nay"
+              : "Plan a lighter day";
+        }
+      }
       return respond({
         prefs,
         epoch,
-        reminder: id ? { id, ...reminderFor(slot, input.locale === "vi") } : undefined,
+        reminder,
       });
     }
     return respond(await rpc(input));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAiIntent } from "../lib/domain/ai-assistant.ts";
-import { preferredPeriod, allocateDay, matchTasks, rankTasks } from "../lib/domain/ai-plan.ts";
+import { preferredPeriod, allocateDay, matchTasks, rankTasks, resolveTaskList } from "../lib/domain/ai-plan.ts";
 import { reminderFor } from "../lib/domain/companion.ts";
 import { allowReminder, canBackupSetting, chatContext } from "../components/shell/companion-policy.ts";
 import type { Task } from "../lib/data/types";
@@ -22,6 +22,20 @@ const context = {
   slot: 1,
   snapshot: { priority: { taskId: "1" } },
 } as TaskContext;
+test("Vietnamese Studio, remaining work and batch scheduling from chat", () => {
+  const studio = parseAiIntent("vào buồng lái studio cho tôi");
+  assert.ok(studio.type === "navigate" && studio.path === "/focus?studio=1");
+  assert.equal(parseAiIntent("hôm nay tôi còn mấy tasks nữa").type, "status_summary");
+  const intent = parseAiIntent("chuyển việc học IELTS theo chat gpt và ôn java sang ngày mai cho tôi");
+  assert.ok(intent.type === "carry");
+  const open = ["Học IELTS theo chat gpt", "Ôn Java"].map((title, i) => ({ ...tasks[i]!, title }));
+  assert.deepEqual(resolveTaskList(open, intent.taskQuery), { found: open, unresolved: [] });
+  assert.equal(parseAiIntent("tìm 2 tasks đó ở trong nhiệm vụ là sẽ thấy").type, "find_tasks");
+  assert.equal(resolveTaskList(tasks, "Code và IELTS").unresolved.length, 1);
+  assert.deepEqual(resolveTaskList(tasks, "Code và missing").unresolved, ["missing"]);
+  const combined = { ...tasks[0]!, title: "Code và Yoga" };
+  assert.deepEqual(resolveTaskList([...tasks, combined], combined.title).found, [combined]);
+});
 test("GateBot ranks live, selected, pinned, roadmap and must-do work", () => {
   assert.equal(rankTasks(tasks, { ...context, activeId: "0", selectedId: "3" })[0]?.id, "0");
   assert.equal(rankTasks(tasks, { ...context, selectedId: "3" })[0]?.id, "3");

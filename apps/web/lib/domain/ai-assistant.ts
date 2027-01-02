@@ -57,6 +57,7 @@ export type AiIntent =
   | { type: "morning" | "evening" | "weekly" | "coach" | "habits" }
   | { type: "plan_day"; light: boolean }
   | { type: "move"; taskQuery: string; slot: number }
+  | { type: "find_tasks"; taskQuery: string }
   | { type: "carry" | "steps"; taskQuery: string }
   | { type: "draft"; title: string }
   | { type: "create_habit"; title: string; estimatedMinutes: number }
@@ -91,6 +92,8 @@ export interface AiSummaryCard {
 }
 
 export interface AiChatResponse {
+  proposal?: import("./companion-tools").Proposal;
+  cloudIssue?: string;
   /** Internal only. The API exchanges this for a single-use confirmation. */
   confirmKey?: string;
   reply: string;
@@ -267,8 +270,13 @@ function parseCompanion(cleaned: string): AiIntent | null {
   const norm = normalizeVietnameseMatch(cleaned);
   if (/^(?:dung co|khong|dont|don t|do not|never|đừng)\b/.test(norm) || /^đừng\b/i.test(cleaned))
     return { type: "general", prompt: cleaned };
-  if (/^(?:(?:mo|vao|open|go to) )?(?:focus )?studio$/.test(norm))
+  if (/^(?:(?:mo|vao|dua toi vao|open|go to) )?(?:buong lai )?(?:focus )?studio(?: tap trung)?$/.test(norm))
     return { type: "navigate", path: "/focus?studio=1", label: "Focus Studio" };
+  if (/^(?:tim|tim lai|tim kiem|xem|find|show) (?:\d+ |hai |cac |nhung |those |these )*(?:tasks?|viec|nhiem vu)(?: do| nay| ay)?(?: (?:o |trong |o trong ).*)?$/.test(norm))
+    return { type: "find_tasks", taskQuery: "" };
+  if (/^(?:hom nay |toi |minh |van |hien tai )*(?:con |co )*(?:may|bao nhieu) (?:cong viec|viec|nhiem vu|tasks?)\b/.test(norm)
+      || /^how many tasks? (?:do i have|are left|remain)/.test(norm))
+    return { type: "status_summary" };
   if (/^(?:(?:mo|vao|open|go to) )?(?:mood|tam trang|mood check in)$/.test(norm))
     return { type: "navigate", path: "/focus?mood=1", label: "Mood" };
   if (/^(?:mo|open|go to) roadmap$/.test(norm))

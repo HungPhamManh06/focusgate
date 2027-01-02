@@ -49,6 +49,7 @@ interface ChatEntry {
   actionLabel?: string | null;
   actionExecuted?: boolean;
   confirm?: string;
+  source?:string;
   at?: number;
   summaryCard?: AiSummaryCard | null;
 }
@@ -151,7 +152,8 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
   const [celebrating, setCelebrating] = useState(false);
   const [proactiveGreeting, setProactiveGreeting] = useState<string | null>(null);
   const [fabPetted, setFabPetted] = useState(false);
-  const [pendingConfirm, setPendingConfirm] = useState<{id:string; message:string;selected?:string}>();
+  const [pendingConfirm, setPendingConfirm] = useState<{id:string; message:string;history: {role:"user"|"assistant";text:string}[];proposal?:AiChatResponse["proposal"];selected?:string}>();
+  const [shareContext,setShareContext]=useState(false);
   const [privateMode, privacy] = useState(false);
   const [selected, select] = useState("");
   const [panel, navigate] = useState<Panel>("chat");
@@ -175,7 +177,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
 
   const clearChat = useCallback(() => {
     generation.current++;
-    setMessages([]); setThread(undefined); setPendingConfirm(undefined); hasOlder(false);
+    setShareContext(false); setMessages([]); setThread(undefined); setPendingConfirm(undefined); hasOlder(false);
     setInput(""); select(""); window.speechSynthesis?.cancel();
   },[]);
   useEffect(()=>{
@@ -191,7 +193,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
     try {
       const page=await companionRequest<{messages:CompanionMessage[]}>({op:"messages",id,epoch,before});
       if(ticket!==generation.current) return;
-      setPendingConfirm(undefined); setThread(id);
+      setShareContext(false); setPendingConfirm(undefined); setThread(id);
       setMessages(prev=>before?[...page.messages,...prev]:page.messages);
       hasOlder(page.messages.length===50); navigate("chat");
     } catch { void companion.reload(); setVoiceStatus(t("Không tải được hội thoại","Unable to load conversation")); }
@@ -359,12 +361,14 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
       setBusy(true);
 
       try {
+        const history = messages.filter(m=>m.id!=="welcome").slice(-8)
+          .map(({role,text})=>({role,text:text.slice(0,800)}));
         const response = await fetch("/api/agent/ai", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             message: confirmation?.message??text, requestId:crypto.randomUUID(),clientId:alarmClient(),
-            confirmationId:confirmation?.id,
+            shareContext, confirmationId:confirmation?.id, proposal:confirmation?.proposal, history:confirmation?.history??history,
             ...chatContext(companion.prefs, privateMode, thread, confirmation?.selected ?? selected),
             epoch,locale:isVi?"vi":"en",cloudOnce:privateMode && cloudOnce && !confirmation,
             sourcePlatform: getWebViewBridge() ? "windows" : "web",
@@ -384,6 +388,8 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
           actionLabel: data.action?.label ?? null,
           actionExecuted: data.action?.executed ?? false,
           confirm:data.confirmationId,
+          source:data.cloudIssue ? (isVi?"Nội bộ · Lỗi AI đám mây ":"Local · Cloud error ")+data.cloudIssue :
+            data.provider==="gemini"?"Gemini":data.provider==="openai"?"OpenAI":(isVi?"GateBot nội bộ":"Local GateBot"),
           summaryCard: data.summaryCard ?? null,
         };
         setMessages((prev) => [...prev, aiEntry]);
@@ -391,7 +397,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
           setCelebrating(true);
           window.setTimeout(() => setCelebrating(false), 2800);
         }
-        if (data.confirmationId) setPendingConfirm({id:data.confirmationId,message:confirmation?.message??text,selected});
+        if (data.confirmationId) setPendingConfirm({id:data.confirmationId,history:confirmation?.history??history,proposal:data.proposal,message:confirmation?.message??text,selected});
         if(data.historySaved) {
           await companion.reload();
           if(turn!==generation.current) return;
@@ -427,7 +433,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
         setBusy(false);
       }
     },
-    [busy,isVi,pendingConfirm,router,speakReply,selected,privateMode,epoch,thread,companion.reload,companion.prefs?.sync],
+    [busy,isVi,pendingConfirm,router,speakReply,selected,privateMode,epoch,thread,messages,shareContext,companion.reload,companion.prefs?.sync],
   );
 
   const stopListening = useCallback(
@@ -1301,6 +1307,7 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
                       <Mic className="mr-1 inline-block size-3 align-middle opacity-85" aria-hidden="true" />
                     )}
                     {msg.text}
+                    {msg.source && <span className="mt-2 block text-xs text-muted">{msg.source}</span>}
                   </div>
                 </div>
                 {msg.actionLabel && (
@@ -1391,6 +1398,10 @@ export function AiAssistantDrawer({tasks,pin}:{tasks:Suggestion[];pin:string|nul
             <button className="min-h-10 text-sm font-semibold text-accent" disabled={busy||listening} onClick={()=>openChat()}>+ {t("Mới","New")}</button>
           </div>
           <div className={glass.actions}>
+            {!privateMode && companion.prefs?.cloud && <button type="button" aria-pressed={shareContext}
+              disabled={busy} onClick={()=>{
+                if(shareContext || window.confirm(t("Cho phép AI đám mây đọc 8 tin gần nhất, tối đa 40 việc, lịch, quỹ thưởng và thống kê tập trung trong cuộc trò chuyện này?", "Allow cloud AI to use the last 8 messages, up to 40 tasks, schedule, rewards and focus stats in this chat?"))) setShareContext(!shareContext);
+              }}>{shareContext?t("✓ AI có ngữ cảnh","✓ AI context"):t("Bật ngữ cảnh AI","Enable AI context")}</button>}
             {privateMode && <button type="button" disabled={busy || listening || !input.trim()}
               onClick={() => {
                 if(window.confirm(t("Cho phép gửi tin này và tổng số việc tới nhà cung cấp AI nếu cần?", "Allow this message and task totals to go to an AI provider if needed?")))
