@@ -54,26 +54,35 @@ private fun Planet(mood: Mood, onTap: () -> Unit) {
                     position = (position + amount.x / travel).coerceIn(0f, 1f)
                 }
             }.clickable(role = Role.Button) { pet = true; onTap() }) {
-            val u = size.width / 100f
-            val ink = Color(0xff163666)
-            val ring = if (mood == Mood.ALARM) Color(0xffffb755) else Color(0xff98dafa)
-            rotate(-14f) { drawOval(ring, Offset(u * 2, u * 40), Size(u * 96, u * 23), style = Stroke(u * 3)) }
-            drawCircle(Brush.radialGradient(listOf(Color(0xffeffbff), Color(0xff94c8f6), Color(0xff5385c2)),
-                center - Offset(8*u, 9*u), radius = 46*u), 34*u)
-            rotate(-14f) { drawArc(ring, 0f, 180f, false, Offset(u * 2, u * 40), Size(u * 96, u * 23), style = Stroke(u * 3)) }
-            for (x in listOf(38, 62)) {
-                val eye = Offset(x*u + gaze, 41*u)
-                when {
-                    pet || mood == Mood.HAPPY -> drawArc(ink, 180f, 180f, false, eye - Offset(5*u, 3*u), Size(10*u, 9*u), style = Stroke(3*u))
-                    mood == Mood.REST -> drawArc(ink, 0f, 180f, false, eye - Offset(5*u, 3*u), Size(10*u, 7*u), style = Stroke(3*u))
-                    mood == Mood.FOCUS -> drawLine(ink, eye - Offset(4*u, 0f), eye + Offset(4*u, 0f), 4*u)
-                    else -> drawCircle(ink, if (mood == Mood.ALARM) 5*u else 4*u, eye)
-                }
-            }
-            if (mood == Mood.ALARM && !pet) drawCircle(ink, 4*u, center)
-            else drawArc(ink, 15f, 150f, false, Offset(44*u, 46*u), Size(12*u, 8*u), style = Stroke(2.6f*u))
+            drawPlanet(mood, gaze, pet)
         }
     }
+}
+
+@Composable
+internal fun GateBotEmblem(modifier: Modifier) {
+    Canvas(modifier) { drawPlanet(Mood.READY, 0f, false) }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPlanet(mood: Mood, gaze: Float, pet: Boolean) {
+    val u = size.width / 100f
+    val ink = Color(0xff163666)
+    val ring = if (mood == Mood.ALARM) Color(0xffffb755) else Color(0xff98dafa)
+    rotate(-14f) { drawOval(ring, Offset(u * 2, u * 40), Size(u * 96, u * 23), style = Stroke(u * 3)) }
+    drawCircle(Brush.radialGradient(listOf(Color(0xffeffbff), Color(0xff94c8f6), Color(0xff5385c2)),
+        center - Offset(8*u, 9*u), radius = 46*u), 34*u)
+    rotate(-14f) { drawArc(ring, 0f, 180f, false, Offset(u * 2, u * 40), Size(u * 96, u * 23), style = Stroke(u * 3)) }
+    for (x in listOf(38, 62)) {
+        val eye = Offset(x*u + gaze, 41*u)
+        when {
+            pet || mood == Mood.HAPPY -> drawArc(ink, 180f, 180f, false, eye - Offset(5*u, 3*u), Size(10*u, 9*u), style = Stroke(3*u))
+            mood == Mood.REST -> drawArc(ink, 0f, 180f, false, eye - Offset(5*u, 3*u), Size(10*u, 7*u), style = Stroke(3*u))
+            mood == Mood.FOCUS -> drawLine(ink, eye - Offset(4*u, 0f), eye + Offset(4*u, 0f), 4*u)
+            else -> drawCircle(ink, if (mood == Mood.ALARM) 5*u else 4*u, eye)
+        }
+    }
+    if (mood == Mood.ALARM && !pet) drawCircle(ink, 4*u, center)
+    else drawArc(ink, 15f, 150f, false, Offset(44*u, 46*u), Size(12*u, 8*u), style = Stroke(2.6f*u))
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

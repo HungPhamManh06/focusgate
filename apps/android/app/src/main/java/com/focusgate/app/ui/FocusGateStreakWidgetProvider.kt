@@ -8,10 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import com.focusgate.app.R
-import com.focusgate.app.util.AgentPreferences
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import android.os.Bundle
 
 /**
  * FocusGate 7.0: Compact 2x2 Streak & 1-Tap Focus Home Screen Widget.
@@ -26,6 +23,12 @@ class FocusGateStreakWidgetProvider : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             updateWidget(context, appWidgetManager, appWidgetId)
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle,
+    ) {
+        updateWidget(context, appWidgetManager, appWidgetId)
     }
 
     companion object {
@@ -45,41 +48,7 @@ class FocusGateStreakWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int,
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_focusgate_streak)
-            val isVi = AgentPreferences.getLanguage(context) == "vi"
-            val unlocked = AgentPreferences.isPlanUnlocked(context)
-            val focusing = AgentPreferences.isActiveFocusRunning(context)
-
-            val syncTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
-            val badge = when {
-                focusing -> if (isVi) "Đang tập trung · $syncTime" else "Focusing · $syncTime"
-                unlocked -> if (isVi) "Cổng đã mở · $syncTime" else "Gate Open · $syncTime"
-                else -> if (isVi) "Cổng đang khóa · $syncTime" else "Gate Locked · $syncTime"
-            }
-            views.setTextViewText(R.id.streak_widget_badge, badge)
-            val baseSummary = AgentPreferences.getPlanSummaryText(context)
-            val topTask = if (!unlocked) {
-                AgentPreferences.getWidgetTasksPreview(context)
-                    .lineSequence()
-                    .map { it.trim().removePrefix("•").removePrefix("☐").trim() }
-                    .firstOrNull { it.isNotBlank() && !it.startsWith("✓") }
-            } else {
-                null
-            }
-            val displaySummary = if (!topTask.isNullOrBlank()) {
-                val clipped = if (topTask.length > 26) "${topTask.take(25)}…" else topTask
-                "$baseSummary\n→ $clipped"
-            } else {
-                baseSummary
-            }
-            views.setTextViewText(R.id.streak_widget_summary, displaySummary)
-            views.setTextViewText(
-                R.id.streak_widget_cta,
-                if (focusing) {
-                    if (isVi) "Mở phiên" else "Open Sprint"
-                } else {
-                    if (isVi) "⚡ Focus 25p" else "⚡ 25m Focus"
-                },
-            )
+            val focusing = views.bindDashboard(context, manager.getAppWidgetOptions(appWidgetId), small = true)
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP

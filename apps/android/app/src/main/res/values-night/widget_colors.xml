@@ -1,8 +1,10 @@
 <resources>
-    <color name="widget_top">#F535353B</color>
-    <color name="widget_bottom">#F515151A</color>
+    <color name="widget_top">#EE29333F</color>
+    <color name="widget_bottom">#EA10121D</color>
     <color name="widget_edge">#42FFFFFF</color>
     <color name="widget_control">#24FFFFFF</color>
     <color name="widget_text">#FFFFFF</color>
     <color name="widget_hint">#D1D1DB</color>
+    <color name="widget_accent">#89E9D2</color>
+    <color name="widget_on_accent">#062B28</color>
 </resources>

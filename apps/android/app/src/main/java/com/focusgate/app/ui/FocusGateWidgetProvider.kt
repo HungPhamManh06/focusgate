@@ -8,10 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import com.focusgate.app.R
-import com.focusgate.app.util.AgentPreferences
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import android.os.Bundle
 
 class FocusGateWidgetProvider : AppWidgetProvider() {
 
@@ -23,6 +20,12 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             updateWidget(context, appWidgetManager, appWidgetId)
         }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle,
+    ) {
+        updateWidget(context, appWidgetManager, appWidgetId)
     }
 
     companion object {
@@ -43,42 +46,7 @@ class FocusGateWidgetProvider : AppWidgetProvider() {
             appWidgetId: Int,
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_focusgate)
-            val isVi = AgentPreferences.getLanguage(context) == "vi"
-            val summary = AgentPreferences.getPlanSummaryText(context)
-            val lastSync = AgentPreferences.getLastSyncAt(context)
-            val syncTag = if (lastSync > 0L) {
-                " · " + SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(lastSync))
-            } else {
-                ""
-            }
-            val focusRunning = AgentPreferences.isActiveFocusRunning(context)
-            val unlocked = AgentPreferences.isPlanUnlocked(context)
-            val statusPrefix = when {
-                focusRunning -> "⚡ "
-                unlocked -> "✓ "
-                else -> "🔒 "
-            }
-            val preview = AgentPreferences.getWidgetTasksPreview(context)
-            val rpg = com.focusgate.app.util.MobileRpgEngine.loadSnapshot(context)
-            val rpgStrip = if (isVi) {
-                "📱 Mở: ${rpg.pickupsToday}/${rpg.pickupGoal} · 🛡️ Kháng: ${rpg.resistStreakToday} · ${rpg.bossSpec.emoji} ${rpg.bossHp}HP"
-            } else {
-                "📱 Pickups: ${rpg.pickupsToday}/${rpg.pickupGoal} · 🛡️ ${rpg.resistStreakToday} · ${rpg.bossSpec.emoji} ${rpg.bossHp}HP"
-            }
-            val discoverSummary = AgentPreferences.getDiscoverSummaryText(context)
-            val combinedPreview = if (preview.isNotBlank()) "$rpgStrip\n$preview" else rpgStrip
-            val widgetPreview = if (discoverSummary.isNotBlank()) "$combinedPreview\n$discoverSummary" else combinedPreview
-            views.setTextViewText(R.id.widget_status, "$statusPrefix$summary$syncTag")
-            views.setTextViewText(R.id.widget_tasks_preview, widgetPreview)
-            views.setTextViewText(
-                R.id.widget_focus_btn,
-                if (focusRunning) {
-                    if (isVi) "● Đang chạy" else "● Live"
-                } else {
-                    if (isVi) "▶ 25p" else "▶ 25m"
-                },
-            )
-            views.setTextViewText(R.id.widget_add_btn, if (isVi) "+ Thêm" else "+ Add")
+            val focusRunning = views.bindDashboard(context, manager.getAppWidgetOptions(appWidgetId), small = false)
 
             val launchIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP

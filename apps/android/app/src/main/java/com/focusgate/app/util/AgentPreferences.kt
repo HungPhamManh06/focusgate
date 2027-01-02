@@ -138,6 +138,11 @@ object AgentPreferences {
             .remove(KEY_DEVICE_ID)
             .putBoolean(KEY_PLAN_UNLOCKED, false)
             .remove(KEY_LAST_SYNC_AT)
+            .remove(KEY_PLAN_SUMMARY_TEXT)
+            .remove("widget_tasks_preview")
+            .remove("widget_date")
+            .remove("widget_done")
+            .remove("widget_total")
             .remove(KEY_PENDING_MUST_DO_COUNT)
             .remove(KEY_PENDING_MUST_DO_DATE)
             .apply()
@@ -369,10 +374,18 @@ object AgentPreferences {
     }
 
     fun getWidgetTasksPreview(context: Context): String =
-        prefs(context).getString("widget_tasks_preview", "") ?: ""
+        if (hasTodayWidgetData(context)) prefs(context).getString("widget_tasks_preview", "").orEmpty() else ""
 
-    fun setWidgetTasksPreview(context: Context, text: String) {
-        prefs(context).edit().putString("widget_tasks_preview", text).apply()
+    fun hasTodayWidgetData(context: Context) =
+        prefs(context).getString("widget_date", null) == LocalDate.now().toString()
+
+    fun widgetDone(context: Context) = prefs(context).getInt("widget_done", 0)
+    fun widgetTotal(context: Context) = prefs(context).getInt("widget_total", 0)
+
+    fun setWidgetTasks(context: Context, date: LocalDate, done: Int, total: Int, preview: String) {
+        prefs(context).edit().putString("widget_date", date.toString())
+            .putInt("widget_done", done).putInt("widget_total", total)
+            .putString("widget_tasks_preview", preview).apply()
     }
 
     fun getDiscoverSummaryText(context: Context): String =

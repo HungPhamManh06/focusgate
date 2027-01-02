@@ -157,7 +157,8 @@ class BlockingSurfacesTest {
     @Test fun fallbackShowsGate() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         ActivityScenario.launch<LockActivity>(LockActivity.createIntent(context, "Video")).use {
-            compose.onNode(hasText("Focus gate is locked.") or hasText("Cổng tập trung đang khóa."))
+            compose.onNode(hasText("App locked") or hasText("Đang khóa ứng dụng") or
+                hasText("Time for rest") or hasText("Đến giờ nghỉ"))
                 .performScrollTo().assertIsDisplayed()
             compose.captureGlass("fallback")
         }

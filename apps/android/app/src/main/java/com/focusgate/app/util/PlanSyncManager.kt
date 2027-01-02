@@ -99,6 +99,9 @@ object PlanSyncManager {
                 if (isVi) "Đang khóa (${plan.allTasksCompleted}/${plan.allTasksTotal} xong)"
                 else "Locked (${plan.allTasksCompleted}/${plan.allTasksTotal} tasks done)"
         }
+        val dashboard = com.focusgate.app.ui.LockScreenDashboardData.from(snapshot, isVi)
+        AgentPreferences.setWidgetTasks(context, dashboard.date, dashboard.completedToday, dashboard.totalToday,
+            dashboard.pending.take(3).joinToString("\n") { "• $it" })
         AgentPreferences.setPlanSummaryText(context, summary)
         FocusGateWidgetProvider.updateAll(context)
     }

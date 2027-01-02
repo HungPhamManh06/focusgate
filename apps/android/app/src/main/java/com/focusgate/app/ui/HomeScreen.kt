@@ -419,12 +419,6 @@ fun HomeScreen(
                 lastSyncedAtMs = System.currentTimeMillis()
                 focusSyncVersion += 1
                 coinsRefreshTick += 1
-                val topMustDos = snapshot.plan?.tasks
-                    ?.filter { it.kind == "must_do" && it.status != "completed" && !it.cancelled }
-                    ?.take(3)
-                    ?.joinToString("\n") { "• ${it.title}" }
-                    .orEmpty()
-                AgentPreferences.setWidgetTasksPreview(context, topMustDos)
                 val now = System.currentTimeMillis()
                 if (now - AgentPreferences.getDiscoverSummaryLastAt(context) > 6 * 60 * 60 * 1000L) {
                     runCatching {
@@ -438,10 +432,10 @@ fun HomeScreen(
                             }
                             AgentPreferences.setDiscoverSummaryText(context, text)
                             AgentPreferences.setDiscoverSummaryLastAt(context, now)
+                            FocusGateWidgetProvider.updateAll(context)
                         }
                     }
                 }
-                FocusGateWidgetProvider.updateAll(context)
                 if (!silent) {
                     launch { rankState.refresh() }
                 }
@@ -1370,24 +1364,7 @@ fun HomeScreen(
     }
 
     if (showLockScreenThemeSheet) {
-        val todayTasks = planSnapshot?.plan?.tasks.orEmpty().filterNot { it.cancelled }
-        val completedCount = todayTasks.count { it.status == "completed" }
-        val dashboardData = remember(todayTasks, isVi) {
-            val orderedTasks = todayTasks.sortedBy { if (it.status == "completed") 1 else 0 }
-            LockScreenDashboardData(
-                completedToday = completedCount,
-                totalToday = todayTasks.size,
-                habits = orderedTasks.map { t ->
-                    LockScreenHabitRow(
-                        title = t.title,
-                        completedToday = t.status == "completed",
-                        streakDays = 0,
-                    )
-                },
-                weeklyActivity = emptyList(),
-                isVi = isVi,
-            )
-        }
+        val dashboardData = LockScreenDashboardData.from(planSnapshot, isVi)
         UtilitySheet(onDismissRequest = { showLockScreenThemeSheet = false }) {
             LockScreenThemeSheetContent(
                 dashboardData = dashboardData,
@@ -1400,28 +1377,10 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(planSnapshot?.plan?.tasks) {
-        if (!AgentPreferences.isAutoLockWallpaperEnabled(context)) return@LaunchedEffect
-        val todayTasks = planSnapshot?.plan?.tasks.orEmpty().filterNot { it.cancelled }
-        if (todayTasks.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(planSnapshot, isVi, lastSyncedAtMs) {
+        val snapshot = planSnapshot ?: return@LaunchedEffect
         withContext(Dispatchers.IO) {
-            val completedCount = todayTasks.count { it.status == "completed" }
-            val orderedTasks = todayTasks.sortedBy { if (it.status == "completed") 1 else 0 }
-            val data = LockScreenDashboardData(
-                completedToday = completedCount,
-                totalToday = todayTasks.size,
-                habits = orderedTasks.map { t ->
-                    LockScreenHabitRow(
-                        title = t.title,
-                        completedToday = t.status == "completed",
-                        streakDays = 0,
-                    )
-                },
-                weeklyActivity = emptyList(),
-                isVi = isVi,
-            )
-            val theme = LockScreenTheme.fromId(AgentPreferences.getLockScreenTheme(context))
-            LockScreenWallpaperRenderer.applyWallpaper(context, data, theme, applyHomeToo = false)
+            LockScreenWallpaperRenderer.refreshIfEnabled(context, snapshot)
         }
     }
 

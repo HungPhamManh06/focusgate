@@ -25,12 +25,8 @@ import com.focusgate.app.data.BlockedApp
 import com.focusgate.app.data.FocusGateDatabase
 import com.focusgate.app.data.UsageEvent
 import com.focusgate.app.policy.PolicyEvaluator
-import com.focusgate.app.ui.FocusGateStreakWidgetProvider
 import com.focusgate.app.ui.FocusGateWidgetProvider
 import com.focusgate.app.ui.LockActivity
-import com.focusgate.app.ui.LockScreenDashboardData
-import com.focusgate.app.ui.LockScreenHabitRow
-import com.focusgate.app.ui.LockScreenTheme
 import com.focusgate.app.ui.LockScreenWallpaperRenderer
 import com.focusgate.app.ui.MainActivity
 import com.focusgate.app.util.AgentPreferences
@@ -569,7 +565,6 @@ class AppUsageMonitorService : Service() {
      * requiring the user to open the app.
      */
     private suspend fun liveSurfaceSyncLoop() {
-        var lastWallpaperSig: String? = null
         while (scope.isActive) {
             try {
                 val hasToken = !AgentPreferences.getAccessToken(this).isNullOrBlank()
@@ -577,8 +572,6 @@ class AppUsageMonitorService : Service() {
                     if (!FocusAlarm.waiting()) PlanSyncManager.syncRemoteFocusSession(this)
                     val snapshot = runCatching { PlanSyncManager.syncNow(this) }.getOrNull()
                     if (snapshot != null) {
-                        FocusGateWidgetProvider.updateAll(this)
-                        FocusGateStreakWidgetProvider.updateAll(this)
                         Notifications.updateMonitorNotification(
                             context = this,
                             usageGranted = PermissionChecks.hasUsageAccess(this),
@@ -586,43 +579,7 @@ class AppUsageMonitorService : Service() {
                             emergencyActive = EmergencyAccess.isActive(this),
                             emergencyPresentation = lastEmergencyPresentation,
                         )
-                        if (AgentPreferences.isAutoLockWallpaperEnabled(this)) {
-                            val todayTasks = snapshot.plan?.tasks.orEmpty()
-                            if (todayTasks.isNotEmpty()) {
-                                val completedCount = todayTasks.count { it.status == "completed" }
-                                val sig = buildString {
-                                    append(snapshot.unlocked).append('|')
-                                    append(completedCount).append('/').append(todayTasks.size).append('|')
-                                    todayTasks.forEach { t -> append(t.title).append(':').append(t.status).append(',') }
-                                }
-                                if (sig != lastWallpaperSig) {
-                                    lastWallpaperSig = sig
-                                    val isVi = AgentPreferences.getLanguage(this) == "vi"
-                                    val weeklyActivity = List(7) { idx ->
-                                        if (idx == 6) completedCount else completedCount.coerceAtLeast(1)
-                                    }
-                                    val streakBase = if (completedCount > 0) 5 else 1
-                                    val orderedTasks = todayTasks.sortedBy { if (it.status == "completed") 1 else 0 }
-                                    val data = LockScreenDashboardData(
-                                        completedToday = completedCount,
-                                        totalToday = todayTasks.size,
-                                        habits = orderedTasks.mapIndexed { idx, t ->
-                                            LockScreenHabitRow(
-                                                title = t.title,
-                                                completedToday = t.status == "completed",
-                                                streakDays = if (t.status == "completed") streakBase + (idx % 4) + 1 else streakBase,
-                                            )
-                                        },
-                                        weeklyActivity = weeklyActivity,
-                                        isVi = isVi,
-                                    )
-                                    val theme = LockScreenTheme.fromId(AgentPreferences.getLockScreenTheme(this))
-                                    runCatching {
-                                        LockScreenWallpaperRenderer.applyWallpaper(this, data, theme, applyHomeToo = false)
-                                    }
-                                }
-                            }
-                        }
+                        LockScreenWallpaperRenderer.refreshIfEnabled(this, snapshot)
                     }
                 }
             } catch (cancelled: CancellationException) {

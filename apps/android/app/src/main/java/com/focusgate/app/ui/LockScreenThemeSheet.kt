@@ -1,12 +1,16 @@
 package com.focusgate.app.ui
 
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,7 +47,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +73,7 @@ fun LockScreenThemeSheetContent(
     var autoUpdate by remember {
         mutableStateOf(AgentPreferences.isAutoLockWallpaperEnabled(context))
     }
+    var error by remember { mutableStateOf<String?>(null) }
     var applying by remember { mutableStateOf(false) }
     var photoVersion by remember { mutableIntStateOf(0) }
     val hasCustomPhoto = remember(photoVersion) {
@@ -86,344 +90,135 @@ fun LockScreenThemeSheetContent(
                 }
                 if (saved) {
                     photoVersion += 1
-                }
+                    error = null
+                } else error = if (isVi) "Không đọc được ảnh này." else "Cannot read this photo."
             }
         }
     }
 
-    val previewBitmap = remember(selectedTheme, dashboardData, photoVersion) {
-        val basePhoto = LockScreenWallpaperRenderer.loadBaseWallpaperBitmap(context)
-        LockScreenWallpaperRenderer.renderBitmap(
-            data = dashboardData,
-            theme = selectedTheme,
-            width = 540,
-            height = 1160,
-            basePhoto = basePhoto,
-        )
+    val metrics = context.resources.displayMetrics
+    val aspect = minOf(metrics.widthPixels, metrics.heightPixels).toFloat() /
+        maxOf(metrics.widthPixels, metrics.heightPixels)
+    val preview by produceState<Bitmap?>(null, selectedTheme, dashboardData, photoVersion, aspect) {
+        value = withContext(Dispatchers.IO) {
+            val photo = LockScreenWallpaperRenderer.loadBaseWallpaperBitmap(context)
+            try {
+                LockScreenWallpaperRenderer.renderBitmap(dashboardData, selectedTheme, 540, (540 / aspect).toInt(), photo)
+            } finally {
+                photo?.recycle()
+            }
+        }
+    }
+    fun applyTheme(home: Boolean) {
+        if (applying) return
+        applying = true
+        error = null
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                LockScreenWallpaperRenderer.applyWallpaper(context, dashboardData, selectedTheme, home)
+            }
+            applying = false
+            if (ok) {
+                onApplied(when {
+                    home -> if (isVi) "Đã đổi cả hai hình nền" else "Both wallpapers updated"
+                    isVi -> "Đã đổi hình nền màn hình khóa"
+                    else -> "Lock screen updated"
+                })
+            } else error = if (isVi) "Không thể đặt hình nền trên thiết bị này." else "Unable to set wallpaper."
+        }
     }
 
+    val colors = MaterialTheme.colorScheme
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (isVi) "Theme Màn Hình Khóa" else "Lock Screen Dashboard Themes",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            if (autoUpdate) {
-                Text(
-                    text = if (isVi) "● Đồng bộ 60s" else "● Live 60s",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-        Text(
-            text = if (isVi) {
-                "Hiển thị tiến độ năm, thanh các thứ và số việc còn lại hôm nay trực tiếp ngoài màn hình khóa."
-            } else {
-                "Display your live year progress, weekday bar, and today's remaining tasks right on your lock screen."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        // Live Phone Lock Screen Mockup Preview
+        Text(if (isVi) "Màn hình khóa" else "Lock screen",
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(if (isVi) "Tên việc và tiến độ sẽ hiển thị khi máy đang khóa." else "Task names and progress will be visible while locked.",
+            style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         Box(
-            modifier = Modifier
-                .fillMaxWidth(),
-            contentAlignment = Alignment.Center,
+            Modifier.align(Alignment.CenterHorizontally).width(168.dp).aspectRatio(aspect)
+                .clip(RoundedCornerShape(26.dp)).background(Color(selectedTheme.bgTop))
+                .border(2.dp, colors.outlineVariant, RoundedCornerShape(26.dp)),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Box(
-                modifier = Modifier
-                    .width(210.dp)
-                    .aspectRatio(9f / 19.3f)
-                    .clip(RoundedCornerShape(28.dp))
-                    .border(2.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(28.dp)),
-            ) {
-                Image(
-                    bitmap = previewBitmap.asImageBitmap(),
-                    contentDescription = "Lock screen preview",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                // Simulated system lock screen clock at top
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = if (isVi) "T4, 2 thg 12" else "Wed, Dec 2",
-                        color = Color.White.copy(alpha = 0.88f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        text = "22:09",
-                        color = Color.White.copy(alpha = 0.94f),
-                        fontSize = 38.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-1).sp,
-                    )
-                }
+            preview?.let {
+                Image(it.asImageBitmap(), if (isVi) "Xem trước màn hình khóa" else "Lock screen preview", Modifier.fillMaxSize())
             }
+            val clock = remember { android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date()) }
+            Text(clock, Modifier.padding(top = 22.dp), color = Color.White, fontSize = 31.sp,
+                fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
 
-        Spacer(Modifier.height(14.dp))
-
-        // Background Photo Picker (overlays theme cards on the user's own wallpaper photo!)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp))
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                Text(
-                    text = if (isVi) "Ảnh nền màn hình khóa của bạn" else "Your Lock Screen Background",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = if (hasCustomPhoto) {
-                        if (isVi) "Đang phủ thẻ kính lên ảnh nền bạn đã chọn." else "Overlaying glass cards on your chosen photo."
-                    } else {
-                        if (isVi) "Chọn ảnh nền từ máy để phủ các thẻ kính lên trên." else "Pick your wallpaper photo so cards float over it."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (hasCustomPhoto) {
-                    TextButton(
-                        onClick = {
-                            LockScreenWallpaperRenderer.clearCustomBaseWallpaper(context)
-                            photoVersion += 1
-                        },
-                    ) {
-                        Text(if (isVi) "Xóa" else "Reset")
-                    }
-                }
-                OutlinedButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    },
-                ) {
-                    Text(if (isVi) "🖼️ Chọn ảnh" else "🖼️ Photo")
-                }
-            }
-        }
-
-        Spacer(Modifier.height(14.dp))
-
-        Text(
-            text = if (isVi) "Chọn phong cách thẻ kính" else "Choose glass card style",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Spacer(Modifier.height(8.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LockScreenTheme.entries.forEach { theme ->
-                val selected = selectedTheme == theme
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .border(
-                            width = if (selected) 2.dp else 1.dp,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                            shape = RoundedCornerShape(16.dp),
-                        )
-                        .clickable(role = Role.Button) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            selectedTheme = theme
-                            AgentPreferences.setLockScreenTheme(context, theme.id)
-                        }
-                        .padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+        LockScreenTheme.entries.chunked(2).forEach { pair ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pair.forEach { theme ->
+                    val selected = selectedTheme == theme
+                    val shape = RoundedCornerShape(20.dp)
                     Row(
+                        Modifier.weight(1f).heightIn(min = 62.dp).clip(shape)
+                            .background(if (selected) colors.primary.copy(.1f) else colors.surfaceContainerHigh)
+                            .border(if (selected) 1.5.dp else 1.dp,
+                                if (selected) colors.primary else colors.outlineVariant, shape)
+                            .selectable(selected, enabled = !applying, role = Role.RadioButton) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedTheme = theme
+                            }.padding(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color(theme.bgTop))
-                                .border(2.dp, Color(theme.accentColor), CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(theme.accentColor)),
-                            )
+                        Box(Modifier.size(32.dp).background(
+                            Brush.linearGradient(listOf(Color(theme.accentColor), Color(theme.bgMid))), CircleShape),
+                            contentAlignment = Alignment.Center) {
+                            if (selected) Text("✓", color = Color.White, fontWeight = FontWeight.Bold)
                         }
-                        Column {
-                            Text(
-                                text = if (isVi) theme.titleVi else theme.titleEn,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = theme.subtitleVi,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                    if (selected) {
-                        Text(
-                            text = "✓",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        Text(if (isVi) theme.titleVi else theme.titleEn, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
         }
-
-        Spacer(Modifier.height(14.dp))
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                Text(
-                    text = if (isVi) "Tự động cập nhật màn hình khóa" else "Auto-refresh lock screen",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = if (isVi) {
-                        "Tự vẽ lại số liệu mới mỗi khi bạn hoàn thành việc."
-                    } else {
-                        "Automatically refreshes stats whenever you complete a task."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.surfaceContainerHigh)
+            .padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(if (isVi) "Ảnh nền" else "Wallpaper", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                if (hasCustomPhoto) {
+                    TextButton(enabled = !applying, onClick = {
+                        LockScreenWallpaperRenderer.clearCustomBaseWallpaper(context)
+                        photoVersion += 1
+                    }) { Text(if (isVi) "Đặt lại" else "Reset") }
+                }
+                TextButton(enabled = !applying, onClick = {
+                    photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }) { Text(if (isVi) "Chọn ảnh" else "Photo") }
             }
-            Switch(
-                checked = autoUpdate,
-                onCheckedChange = {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            androidx.compose.material3.HorizontalDivider(color = colors.outlineVariant)
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text(if (isVi) "Tự cập nhật" else "Auto-refresh", fontWeight = FontWeight.Medium)
+                    Text(if (isVi) "Làm mới màn hình khóa khi đồng bộ kế hoạch." else "Refresh the lock screen on plan sync.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                Switch(checked = autoUpdate, enabled = !applying, onCheckedChange = {
                     autoUpdate = it
                     AgentPreferences.setAutoLockWallpaperEnabled(context, it)
-                },
-            )
+                })
+            }
         }
-
-        Spacer(Modifier.height(16.dp))
-
-        Button(
-            onClick = {
-                if (applying) return@Button
-                applying = true
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                scope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        AgentPreferences.setLockScreenTheme(context, selectedTheme.id)
-                        LockScreenWallpaperRenderer.applyWallpaper(
-                            context = context,
-                            data = dashboardData,
-                            theme = selectedTheme,
-                            applyHomeToo = false,
-                        )
-                    }
-                    applying = false
-                    onApplied(
-                        if (ok) {
-                            if (isVi) "Đã áp dụng theme \"${selectedTheme.titleVi}\" cho Màn hình khóa!" else "Applied \"${selectedTheme.titleEn}\" to Lock Screen!"
-                        } else {
-                            if (isVi) "Không thể đặt hình nền màn hình khóa trên thiết bị này." else "Could not update lock screen wallpaper on this device."
-                        },
-                    )
-                }
-            },
-            enabled = !applying,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = if (applying) {
-                    if (isVi) "Đang áp dụng…" else "Applying…"
-                } else {
-                    if (isVi) "✨ Áp dụng cho Màn hình khóa" else "✨ Apply to Lock Screen"
-                },
-                fontWeight = FontWeight.Bold,
-            )
+        error?.let { Text(it, color = colors.error) }
+        Button(onClick = { applyTheme(false) }, enabled = !applying,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) {
+            Text(when {
+                applying -> if (isVi) "Đang áp dụng…" else "Applying…"
+                isVi -> "Đặt cho màn hình khóa"
+                else -> "Set lock screen"
+            }, fontWeight = FontWeight.SemiBold)
         }
-
-        Spacer(Modifier.height(8.dp))
-
-        OutlinedButton(
-            onClick = {
-                if (applying) return@OutlinedButton
-                applying = true
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                scope.launch {
-                    val ok = withContext(Dispatchers.IO) {
-                        AgentPreferences.setLockScreenTheme(context, selectedTheme.id)
-                        LockScreenWallpaperRenderer.applyWallpaper(
-                            context = context,
-                            data = dashboardData,
-                            theme = selectedTheme,
-                            applyHomeToo = true,
-                        )
-                    }
-                    applying = false
-                    onApplied(
-                        if (ok) {
-                            if (isVi) "Đã áp dụng cho cả Màn hình khóa & Màn hình chính!" else "Applied to Lock & Home Screen!"
-                        } else {
-                            if (isVi) "Không thể đặt hình nền trên thiết bị này." else "Could not update wallpaper on this device."
-                        },
-                    )
-                }
-            },
-            enabled = !applying,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                text = if (isVi) "Áp dụng cho cả Màn hình khóa & Chính" else "Apply to Lock & Home Screen",
-            )
+        OutlinedButton(onClick = { applyTheme(true) }, enabled = !applying,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(if (isVi) "Đặt cho cả hai màn hình" else "Set lock and home screens")
         }
-
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(6.dp))
     }
 }
