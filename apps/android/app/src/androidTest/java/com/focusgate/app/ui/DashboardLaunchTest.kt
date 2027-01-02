@@ -2,11 +2,8 @@ package com.focusgate.app.ui
 
 import android.content.ComponentName
 import android.content.Intent
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import com.focusgate.app.util.AgentPreferences
@@ -15,6 +12,35 @@ import org.junit.Test
 
 class DashboardLaunchTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun nativeTabsAndMoreReturnToTheSelectedTab() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val onboarded = AgentPreferences.isOnboardingComplete(context)
+        val vi = AgentPreferences.getLanguage(context) == "vi"
+        fun tab(en: String, vn: String): SemanticsNodeInteraction {
+            val label = if (vi) vn else en
+            return compose.onNode((hasText(label) or hasContentDescription(label)) and isSelectable())
+        }
+        AgentPreferences.setOnboardingComplete(context, true)
+        try {
+            ActivityScenario.launch<MainActivity>(Intent.makeMainActivity(ComponentName(context, MainActivity::class.java))).use {
+                tab("Today", "Hôm nay").assertIsSelected()
+                tab("Tasks", "Việc").performClick().assertIsSelected()
+                tab("Focus", "Tập trung").performClick().assertIsSelected()
+                tab("Guard", "Bảo vệ").performClick().assertIsSelected()
+                tab("More", "Thêm").performClick()
+                val search = if (vi) "Tìm tính năng" else "Search features"
+                compose.onNodeWithText(search).assertIsDisplayed()
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
+                compose.waitUntil(5000) { compose.onAllNodesWithText(search).fetchSemanticsNodes().isEmpty() }
+                tab("Guard", "Bảo vệ").assertIsSelected()
+                tab("Today", "Hôm nay").performClick().assertIsSelected()
+            }
+        } finally {
+            AgentPreferences.setOnboardingComplete(context, onboarded)
+        }
+    }
 
     @Test fun webDashboardRequiresExplicitSelectionOnEveryLauncherOpen() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -88,5 +89,53 @@ class TodayLayoutTest {
         compose.onNodeWithText(toggle).performClick()
         list.performScrollToNode(hasText(tasks[2].title))
         compose.onNodeWithText(tasks[2].title).assertIsDisplayed()
+    }
+
+    @Test fun singleTapUsesConfirmedMinutesAndChangeDurationIsSeparate() {
+        val first = RemotePlanTask("row", "id", "Luyện nghe IELTS", "must_do", "pending", 45, 42, 10)
+        val snapshot = RemotePlanSnapshot(
+            plan = RemoteDailyPlan("day", "2027-01-02", "active", 1, 0, false, listOf(first)),
+            activeGrantMinutes = 0, unlocked = false
+        )
+        val today = todayTasks(snapshot, false, null)
+        val requests = mutableListOf<Pair<String, Int?>>()
+        val starting = mutableStateOf(false)
+        compose.setContent {
+            FocusGateTheme {
+                TodayMission(today, true, false, false, false, false, null, 0, starting.value,
+                    {}, {}, true, {}, { task, minutes ->
+                        requests += task.taskId to minutes
+                        starting.value = minutes != null
+                    }, {}, {}, {}, {}, {}, {})
+            }
+        }
+        compose.onNodeWithText("Đổi thời lượng").performClick()
+        compose.onNodeWithText("Tập trung 10 phút").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithText("Đang xử lý…").assertIsNotEnabled()
+        compose.runOnIdle {
+            org.junit.Assert.assertEquals(listOf("id" to null, "id" to 10), requests)
+        }
+    }
+
+    @Test fun previewRequiresConfirmationAndCanBeCancelled() {
+        var saved = "auto"
+        compose.setContent { FocusGateTheme { ThemePickerSheetContent("auto", true, { saved = it }) } }
+        compose.onNodeWithText("Giấy Ấm & Đỏ Thẫm").performClick()
+        compose.onNodeWithText("Hủy").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals("auto", saved) }
+        compose.onNodeWithText("Giấy Ấm & Đỏ Thẫm").performClick()
+        compose.onNodeWithText("Áp dụng").performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals("crimson", saved) }
+    }
+
+    @Test fun durationEditorRejectsShortSessions() {
+        val task = RemotePlanTask("row", "id", "Luyện nghe IELTS", "must_do", "pending", 45, 42, 10)
+        var requested = 0
+        compose.setContent { FocusGateTheme { TaskDurationSheet(task, true, false, {}, { requested = it }) } }
+        compose.onNode(hasSetTextAction()).performTextReplacement("3")
+        compose.onNodeWithText("Bắt đầu tập trung").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextReplacement("15")
+        compose.onNodeWithText("Bắt đầu tập trung").assertIsEnabled().performClick()
+        compose.runOnIdle { org.junit.Assert.assertEquals(15, requested) }
     }
 }

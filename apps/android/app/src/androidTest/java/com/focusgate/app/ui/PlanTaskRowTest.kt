@@ -78,7 +78,8 @@ class PlanTaskRowTest {
             task.value = task.value.copy(focusDone = 10)
             busy.value = true
         }
-        play.assertIsNotEnabled()
+        // The goal was reached. Only the completion action is offered once sync is done.
+        compose.onNodeWithContentDescription("Focus · Read").assertDoesNotExist()
         compose.onNodeWithContentDescription("Mark done · Read").assertIsNotEnabled()
         compose.onNodeWithContentDescription("Options · Read").assertIsNotEnabled()
     }
@@ -124,5 +125,15 @@ class PlanTaskRowTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(PlanFilter.DONE.ordinal)
         compose.onNodeWithText("Done · 3").performClick().assertIsSelected()
         compose.onNodeWithText("3/16 done · 13 remaining").assertIsDisplayed()
+    }
+
+    @Test fun playAndSwipeSendSameTaskAndRespectMinimum() {
+        task.value = task.value.copy(requiredFocusMinutes = 45, focusDone = 42, minValidMinutes = 10)
+        showRow()
+        compose.onNodeWithText("10m").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Focus · Read").assertHeightIsAtLeast(48.dp).performClick()
+        compose.onNodeWithTag("row").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        compose.runOnIdle { assertEquals(listOf("focus a", "focus a"), events) }
     }
 }
